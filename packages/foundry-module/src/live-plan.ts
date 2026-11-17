@@ -34,6 +34,7 @@ import type {
 } from '@gnuminator/shared';
 
 import { planTokenChange } from './live-plan-token.js';
+import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
 import { findStatusEffect, statusEffectList } from './systems/dnd5e/status-effects.js';
 import { viewedScene } from './viewed-scene.js';
 
@@ -391,10 +392,9 @@ export interface StatusInfo {
 export function statusInfo(idOrName: string): StatusInfo {
   const status = findStatusEffect(idOrName.trim());
   if (!status) {
-    const known = statusEffectList()
-      .map(s => s.id)
-      .slice(0, 40)
-      .join(', ');
+    // Built dark (D-146): the full list only on dnd5e 6.1 and newer; 6.0.x keeps the first 40.
+    const ids = statusEffectList().map(s => s.id);
+    const known = (isDnd5eAtLeast61() ? ids : ids.slice(0, 40)).join(', ');
     throw new Error(`Unknown condition "${idOrName}". Known: ${known}`);
   }
   const levels = num(status.levels);

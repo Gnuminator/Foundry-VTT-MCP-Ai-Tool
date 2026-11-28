@@ -237,12 +237,16 @@ export class LedgerStore {
     text?: string;
     limit?: number;
   }): Promise<LedgerView[]> {
-    const who = filter.who?.trim().toLowerCase();
+    const whoRaw = filter.who?.trim();
+    const who = whoRaw?.toLowerCase();
     const text = filter.text?.trim().toLowerCase();
     const limit = Math.min(Math.max(filter.limit ?? 40, 1), 100);
     return (await this.list())
       .filter(e => {
-        if (who && !e.knownBy.some(k => k.name.toLowerCase().includes(who) || k.userId === who)) {
+        if (
+          who &&
+          !e.knownBy.some(k => k.name.toLowerCase().includes(who) || k.userId === whoRaw)
+        ) {
           return false;
         }
         if (filter.pageId && e.pageId !== filter.pageId) return false;

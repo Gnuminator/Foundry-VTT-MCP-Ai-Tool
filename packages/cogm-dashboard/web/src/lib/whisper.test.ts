@@ -6,7 +6,7 @@ describe('whisperDone', () => {
   it('says it went out in Foundry and is queued on Discord', () => {
     expect(whisperDone('Jorr', { foundry: true, discord: 'queued' })).toEqual({
       ok: true,
-      text: '✓ Whispered to Jorr in Foundry. Discord message goes out within a few minutes.',
+      text: '✓ Whispered to Jorr in Foundry. Discord message is queued for the bot (dropped after an hour).',
     });
   });
 

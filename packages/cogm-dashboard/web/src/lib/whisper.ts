@@ -13,7 +13,8 @@ export interface WhisperAnswer {
 /** The toast after a whisper: where it went, and what did not happen. */
 export function whisperDone(name: string, answer: WhisperAnswer): { ok: boolean; text: string } {
   const parts = [`✓ Whispered to ${name} in Foundry`];
-  if (answer.discord === 'queued') parts.push('Discord message goes out within a few minutes');
+  if (answer.discord === 'queued')
+    parts.push('Discord message is queued for the bot (dropped after an hour)');
   else if (answer.discord === 'no-link') parts.push(`${name} has no Discord link, so no message`);
   else parts.push('the Discord message was not queued');
   const warnings = answer.warnings ?? [];

@@ -53,9 +53,12 @@ export function PageKnows({
   }
 
   async function save(): Promise<void> {
-    const knownBy: LedgerKnower[] = (names.data ?? [])
-      .filter(p => picked.includes(p.userId))
-      .map(p => ({ userId: p.userId, name: p.name }));
+    // Names come from the player list, or from the entry for someone no longer on it.
+    const known = new Map<string, string>(entry?.knownBy.map(k => [k.userId, k.name]) ?? []);
+    for (const p of names.data ?? []) known.set(p.userId, p.name);
+    const knownBy: LedgerKnower[] = picked
+      .filter(userId => known.has(userId))
+      .map(userId => ({ userId, name: known.get(userId) ?? '' }));
     try {
       if (entry) {
         await api('/api/ledger/known-by', {
@@ -126,7 +129,7 @@ export function PageKnows({
               {p.name}
             </label>
           ))}
-          <Button type="button" size="sm" onClick={() => void save()}>
+          <Button type="button" size="sm" disabled={!names.isSuccess} onClick={() => void save()}>
             Save
           </Button>{' '}
           {entry && (

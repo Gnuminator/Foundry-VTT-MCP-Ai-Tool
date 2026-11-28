@@ -52,11 +52,14 @@ export class SecretLedgerTools {
       })
       .parse(args ?? {});
     const entries = await this.ledger.query({
+      limit: 100,
       ...(p.who ? { who: p.who } : {}),
       ...(p.pageId ? { pageId: p.pageId } : {}),
       ...(p.text ? { text: p.text } : {}),
     });
     return {
+      // The newest 100 at most: a full list may be cut, so narrow it with who, pageId or text.
+      truncated: entries.length >= 100,
       entries: entries.map(e => ({
         id: e.id,
         kind: e.kind,

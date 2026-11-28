@@ -31,7 +31,7 @@ export function stageStatus(reply: StageReply | null): string {
   const { name, nameShown } = reply.onStage;
   return nameShown
     ? `Speaking as ${name}. The TV shows the name.`
-    : `Speaking as ${name}. The TV shows a "?" until the players know the name.`;
+    : `Speaking as ${name}. The TV shows "?" or the name on the NPC's token, not the true name.`;
 }
 
 /** The living NPCs of the fight (not the party), once per actor, as chips to put on stage in one tap. */

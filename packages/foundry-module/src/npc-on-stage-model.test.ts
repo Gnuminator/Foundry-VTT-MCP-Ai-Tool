@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseOnStage, safeImagePath, stageCaption, stageLabel } from './npc-on-stage-model.js';
+import {
+  parseOnStage,
+  safeImagePath,
+  stageCaption,
+  stageLabel,
+  trueNameShown,
+} from './npc-on-stage-model.js';
 
 describe('npc on stage model', () => {
   it('shows the name only when the players know it', () => {
@@ -11,6 +17,14 @@ describe('npc on stage model', () => {
     expect(stageLabel('Morgantha', 'Old woman', true)).toBe('Morgantha');
     expect(stageLabel('Hrafne', null, true)).toBe('Hrafne');
     expect(stageLabel('  ', null, true)).toBeNull();
+  });
+
+  it('knows when the TV shows the true name', () => {
+    expect(trueNameShown('Hrafne', 'Hrafne')).toBe(true);
+    expect(trueNameShown('Hrafne', null)).toBe(false);
+    expect(trueNameShown('Vasili (Strahd)', 'Vasili')).toBe(false);
+    const long = 'A'.repeat(81);
+    expect(trueNameShown(long, stageLabel(long, null, true))).toBe(true);
   });
 
   it('shows a question mark while the name is not known', () => {

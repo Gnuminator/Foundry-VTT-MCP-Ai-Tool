@@ -48,6 +48,11 @@ export function stageLabel(
   return name.slice(0, MAX_LABEL);
 }
 
+/** True when the TV shows the actor's true name (not "?" and not a different token name). */
+export function trueNameShown(trueName: string, label: string | null): boolean {
+  return label !== null && label === trueName.trim().slice(0, MAX_LABEL);
+}
+
 /** Read the stored setting; anything that is not a well-formed entry means nobody is on stage. */
 export function parseOnStage(raw: unknown): NpcOnStage | null {
   if (raw === null || typeof raw !== 'object') return null;

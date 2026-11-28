@@ -10,6 +10,7 @@ import {
   safeImagePath,
   stageCaption,
   stageLabel,
+  trueNameShown,
   type NpcOnStage,
 } from './npc-on-stage-model.js';
 import { eventVisibilityFor } from './player-visibility.js';
@@ -118,7 +119,7 @@ export async function setNpcOnStage(data: SetNpcOnStageRequest): Promise<SetNpcO
     onStage: {
       actorId: actor.id,
       name: actor.name,
-      nameShown: label !== null && label === actor.name.trim().slice(0, label.length),
+      nameShown: trueNameShown(actor.name, label),
     },
     previous: prev,
   };

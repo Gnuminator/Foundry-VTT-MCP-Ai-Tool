@@ -18,6 +18,8 @@ export type ToolRouterDeps = ToolInstances;
 export interface ToolCallContext {
   /** Who asked (`CallToolParams.requestedBy`), for the writes that record a person's name. */
   requestedBy?: string;
+  /** True when the call came from a connector (the GM's Claude), not the dashboard or a Foundry window. */
+  viaConnector?: boolean;
   /** Aborts when the control connection that asked closes (long waits end then). */
   signal?: AbortSignal;
 }

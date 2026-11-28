@@ -120,6 +120,8 @@ interface DrawerProps {
   /** The bar under the head (.tarokka-actions). */
   actions?: ReactNode;
   bodyClassName?: string;
+  /** Props for the scrolling body (a long drawer: role, aria-label and tabIndex 0 for the keyboard). */
+  bodyProps?: ComponentProps<typeof Panel>['bodyProps'];
   /** Which face of the panel to show (Panel's states); the children show when it is ready. */
   state?: PanelState;
   /** What the state says instead of its default. */
@@ -258,6 +260,7 @@ export function Drawer({
   onOpenAutoFocus,
   actions,
   bodyClassName,
+  bodyProps,
   state,
   stateMessage,
   children,
@@ -290,6 +293,7 @@ export function Drawer({
     sub,
     lead: bar,
     bodyClassName,
+    bodyProps,
     state,
     stateMessage,
   } as const;

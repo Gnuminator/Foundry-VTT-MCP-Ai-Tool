@@ -591,6 +591,8 @@ export function PrepDrawer({
       close={<DrawerClose data-track="dash.prep.close" />}
       onEscape={() => usage().track('shortcut', 'dash.shortcut.escape-prep')}
       bodyClassName="prep-body"
+      // The long list scrolls inside the drawer; the keyboard scrolls the body itself.
+      bodyProps={{ role: 'group', 'aria-label': 'Prep, scrollable', tabIndex: 0 }}
       actions={
         <Button
           variant="primary"

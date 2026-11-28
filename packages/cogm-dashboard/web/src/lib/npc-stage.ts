@@ -9,6 +9,8 @@ export interface StagePick {
   /** An actor id from the picker, or a name from a combat card. */
   actorId?: string;
   actorName?: string;
+  /** The chip text (the token's name in a fight). */
+  label?: string;
 }
 
 /** The tool arguments to put an NPC on stage. */
@@ -24,20 +26,32 @@ export const STAGE_CLEAR_ARGS = { clear: true } as const;
 
 /** What the chip says about the NPC on stage. */
 export function stageStatus(reply: StageReply | null): string {
-  if (!reply?.onStage) return 'Nobody on stage.';
+  if (!reply) return 'Pick an NPC to put on the TV.';
+  if (!reply.onStage) return 'Nobody on stage.';
   const { name, nameShown } = reply.onStage;
   return nameShown
     ? `Speaking as ${name}. The TV shows the name.`
     : `Speaking as ${name}. The TV shows a "?" until the players know the name.`;
 }
 
-/** The NPC names of the fight (not the party, no repeats), as chips to put on stage in one tap. */
-export function combatNpcNames(
-  combatants: readonly { name: string; isPC: boolean; defeated: boolean }[]
-): string[] {
-  const seen = new Set<string>();
+/** The living NPCs of the fight (not the party), once per actor, as chips to put on stage in one tap. */
+export function combatNpcs(
+  combatants: readonly {
+    name: string;
+    isPC: boolean;
+    defeated: boolean;
+    actorId?: string | null;
+  }[]
+): StagePick[] {
+  const seen = new Map<string, StagePick>();
   for (const c of combatants) {
-    if (!c.isPC && !c.defeated) seen.add(c.name);
+    if (c.isPC || c.defeated) continue;
+    const key = c.actorId ?? `name:${c.name}`;
+    if (seen.has(key)) continue;
+    seen.set(
+      key,
+      c.actorId ? { actorId: c.actorId, label: c.name } : { actorName: c.name, label: c.name }
+    );
   }
-  return [...seen];
+  return [...seen.values()];
 }

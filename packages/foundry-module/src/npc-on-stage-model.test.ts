@@ -6,6 +6,9 @@ describe('npc on stage model', () => {
   it('shows the name only when the players know it', () => {
     expect(stageLabel('Hrafne', null, false)).toBeNull();
     expect(stageLabel('Hrafne', 'Hrafne', false)).toBe('Hrafne');
+    // the players know only the token's name: the true name never shows
+    expect(stageLabel('Morgantha', 'Old woman', false)).toBe('Old woman');
+    expect(stageLabel('Morgantha', 'Old woman', true)).toBe('Morgantha');
     expect(stageLabel('Hrafne', null, true)).toBe('Hrafne');
     expect(stageLabel('  ', null, true)).toBeNull();
   });

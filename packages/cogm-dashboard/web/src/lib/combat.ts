@@ -44,6 +44,8 @@ export interface Combatant {
   defeated: boolean;
   deathSaves: { successes: number; failures: number } | null;
   boss: BossResources | null;
+  /** The combatant's actor (absent from an older module): what NPC on stage puts on the TV. */
+  actorId?: string | null;
   /** The combatant's token (null from an older module or the sample fight): what a plan targets. */
   tokenId: string | null;
   /** The token's uuid (null from an older module): what the ribbon pans to. */

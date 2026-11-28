@@ -8,7 +8,7 @@ import { useState, type JSX } from 'react';
 import { callTool, errorText } from '../lib/api';
 import {
   STAGE_CLEAR_ARGS,
-  combatNpcNames,
+  combatNpcs,
   stageArgs,
   stageStatus,
   type StagePick,
@@ -50,7 +50,7 @@ export function NpcStage(): JSX.Element {
   const [reply, setReply] = useState<StageReply | null>(null);
   const [busy, setBusy] = useState(false);
   const choices = useNpcSearch(query);
-  const fightNpcs = combat?.active ? combatNpcNames(combat.combatants) : [];
+  const fightNpcs = combat?.active ? combatNpcs(combat.combatants) : [];
 
   const send = async (args: Record<string, unknown>): Promise<void> => {
     setBusy(true);
@@ -73,16 +73,14 @@ export function NpcStage(): JSX.Element {
         <span className={styles['status']} aria-live="polite">
           {stageStatus(reply)}
         </span>
-        {reply?.onStage ? (
-          <Button
-            type="button"
-            data-track="dash.npc-stage.clear"
-            disabled={busy}
-            onClick={() => void send({ ...STAGE_CLEAR_ARGS })}
-          >
-            Off stage
-          </Button>
-        ) : null}
+        <Button
+          type="button"
+          data-track="dash.npc-stage.clear"
+          disabled={busy}
+          onClick={() => void send({ ...STAGE_CLEAR_ARGS })}
+        >
+          Off stage
+        </Button>
       </div>
       <div className={styles['row']}>
         <input
@@ -116,16 +114,16 @@ export function NpcStage(): JSX.Element {
               {c.name}
             </Button>
           ))}
-          {fightNpcs.map(name => (
+          {fightNpcs.map(pick => (
             <Button
-              key={`fight-${name}`}
+              key={`fight-${pick.actorId ?? pick.actorName}`}
               type="button"
               data-track="dash.npc-stage.fight"
               disabled={busy}
               title="In the fight"
-              onClick={() => put({ actorName: name })}
+              onClick={() => put(pick)}
             >
-              {name}
+              {pick.label}
             </Button>
           ))}
         </div>

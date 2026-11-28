@@ -42,9 +42,9 @@ export function stageLabel(
   playerName: string | null,
   nameKnown: boolean
 ): string | null {
-  const name = trueName.trim();
+  // The GM said the players know the true name; else only the name they see on a token.
+  const name = (nameKnown ? trueName : (playerName ?? '')).trim();
   if (name === '') return null;
-  if (!nameKnown && playerName === null) return null;
   return name.slice(0, MAX_LABEL);
 }
 

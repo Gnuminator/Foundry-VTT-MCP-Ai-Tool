@@ -90,6 +90,37 @@ def test_stage_names_join_the_roster(tmp_path: Path) -> None:
     assert "Hrafne" in load_roster(session, lines).names
 
 
+def test_an_npc_put_on_stage_before_the_recording_speaks_from_its_start(tmp_path: Path) -> None:
+    session = make(tmp_path)
+    log = tmp_path / "log.jsonl"
+    log.write_text(log_line("2026-11-22T19:00:00+00:00", "Hrafne"), encoding="utf-8")
+    assert stage.export(session, [log]) == 1
+    lines = apply_speakers(load_timeline(session / "timeline" / "timeline.jsonl"), session)
+    assert lines[0].text.startswith("[as Hrafne] Welcome")
+
+
+def test_a_name_the_players_do_not_know_is_marked_and_stays_a_plain_roster_name(
+    tmp_path: Path,
+) -> None:
+    session = make(tmp_path)
+    log = tmp_path / "log.jsonl"
+    log.write_text(
+        json.dumps(
+            {
+                "eventType": "npc-on-stage",
+                "timestamp": "2026-11-22T19:06:05+00:00",
+                "actorName": "Hrafne",
+                "details": {"onStage": True, "nameShown": False},
+            }
+        ),
+        encoding="utf-8",
+    )
+    stage.export(session, [log])
+    lines = apply_speakers(load_timeline(session / "timeline" / "timeline.jsonl"), session)
+    assert lines[0].text.startswith("[as Hrafne, name unknown to players] Welcome")
+    assert stage.names(session) == ["Hrafne"]
+
+
 def test_no_stage_file_changes_nothing(tmp_path: Path) -> None:
     session = make(tmp_path)
     lines = apply_speakers(load_timeline(session / "timeline" / "timeline.jsonl"), session)

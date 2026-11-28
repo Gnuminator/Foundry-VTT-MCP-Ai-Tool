@@ -33,6 +33,8 @@ const MAX_OMENS = 60;
  * moment, and a message that arrives sessions later is worse than none.
  */
 export const WHISPER_STALE_MS = 60 * 60 * 1000;
+const STALE_WHISPER_TEXT =
+  'Not sent on Discord in time (older than an hour). The Foundry whisper still went out; send a new one if needed.';
 
 type OmenStatus = 'draft' | 'approved' | 'rejected' | 'sending' | 'sent' | 'failed';
 
@@ -143,7 +145,13 @@ export class OmensStore {
     const worldId = await this.worldIds.current();
     const file = (await this.store.read<OmensFile>(worldId, 'gm', OMENS_FILE))?.data ?? {};
     const omens = Object.entries(file.omens ?? {})
-      .map(([id, omen]) => ({ id, ...omen }))
+      .map(([id, omen]) => ({
+        id,
+        // A whisper nobody sent in time shows as failed, so the GM is not told it is still coming.
+        ...(this.staleWhisper(omen)
+          ? { ...omen, status: 'failed' as const, lastError: STALE_WHISPER_TEXT }
+          : omen),
+      }))
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
     return { omens, players: await this.players(worldId) };
   }
@@ -295,6 +303,10 @@ export class OmensStore {
   ): Promise<Omen> {
     const worldId = await this.worldIds.current();
     return this.change(worldId, id, omen => {
+      // A whisper is said once, in the moment: a stale one is not approved or reopened again.
+      if (omen.kind === 'whisper' && decision !== 'reject' && this.staleWhisper(omen)) {
+        throw new Error(`Omen ${id} is a whisper older than an hour; send a new whisper instead`);
+      }
       if (decision === 'reopen') {
         if (omen.status === 'sent') throw new Error('A sent omen cannot be reopened');
         if (omen.status === 'sending' && !confirmUnsure) {

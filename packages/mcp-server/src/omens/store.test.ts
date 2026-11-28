@@ -178,6 +178,12 @@ describe('whispers that nobody sends', () => {
     clock += 61 * 60 * 1000;
     expect(await timed.outbox()).toEqual([]);
     expect(await timed.claim(whisper!.id)).toBeNull();
+    // The list says it was not sent, and it cannot be approved or reopened again.
+    const listed = (await timed.list()).omens.find(o => o.id === whisper!.id);
+    expect(listed?.status).toBe('failed');
+    expect(listed?.lastError).toMatch(/older than an hour/);
+    await expect(timed.decide(whisper!.id, 'approve')).rejects.toThrow(/send a new whisper/);
+    await expect(timed.decide(whisper!.id, 'reopen')).rejects.toThrow(/send a new whisper/);
     // Claude's own list is not blocked by whispers.
     for (let i = 0; i < 60; i++) await timed.addWhisper(ANNA, `Whisper ${i}`);
     await expect(timed.add(ANNA, 'A raven watches you.')).resolves.toBeTruthy();

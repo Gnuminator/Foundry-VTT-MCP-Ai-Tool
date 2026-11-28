@@ -132,6 +132,14 @@ export function PageKnows({
           <Button type="button" size="sm" disabled={!names.isSuccess} onClick={() => void save()}>
             Save
           </Button>{' '}
+          {names.isError && (
+            <span className="pf-detail">
+              Couldn&apos;t load the players.{' '}
+              <Button type="button" size="sm" onClick={() => void names.refetch()}>
+                Try again
+              </Button>
+            </span>
+          )}
           {entry && (
             <Button type="button" size="sm" onClick={() => void clear()}>
               Remove mark

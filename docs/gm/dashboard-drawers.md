@@ -259,7 +259,8 @@ never changes it.
 whisper**. It goes out in Foundry as a whisper that only that player (and you) can read. If the
 player has a Discord id linked (the same list as for omens) and the bot runs with `DISCORD_OMENS=1`,
 the line also arrives as a private Discord message headed "A whisper from your GM", within a few
-minutes. The line is saved in Who knows what as "Only Jorr knows this", Claude can read it from
+minutes. If the bot has not sent it within an hour, the Discord message is dropped (the Omens list
+shows it as not sent) and only the Foundry whisper remains. The line is saved in Who knows what as "Only Jorr knows this", Claude can read it from
 there, and the Foundry whisper also stays in the play log as a GM-only message. If the Foundry whisper does not reach the player (a wrong name, or
 "Allow Write Operations" is off) nothing is saved or sent on Discord, and the strip says so.
 

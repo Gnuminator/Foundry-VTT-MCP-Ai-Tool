@@ -15,14 +15,21 @@ export const TEST_SCENE = 'Test Arena';
  */
 export async function ensureTestScene(page, name = TEST_SCENE) {
   const state = await page.evaluate(async sceneName => {
-    const scene = globalThis.game.scenes.getName(sceneName);
+    const game = /** @type {any} */ (globalThis).game;
+    const scene = game.scenes.getName(sceneName);
     if (!scene) return { found: false };
     const wasActive = scene.active === true;
     if (!wasActive) await scene.activate();
-    if (globalThis.game.canvas?.scene?.id !== scene.id) await scene.view();
-    return { found: true, wasActive, active: scene.active === true };
+    if (game.canvas?.scene?.id !== scene.id) await scene.view();
+    return {
+      found: true,
+      wasActive,
+      active: scene.active === true,
+      viewed: game.canvas?.scene?.id === scene.id,
+    };
   }, name);
   if (!state?.found) throw new Error(`the scene "${name}" does not exist in the world`);
   if (!state.active) throw new Error(`the scene "${name}" would not become the active scene`);
+  if (!state.viewed) throw new Error(`the scene "${name}" would not become the viewed scene`);
   return state.wasActive ? `${name} is already active` : `activated ${name}`;
 }

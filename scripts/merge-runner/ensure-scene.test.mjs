@@ -17,7 +17,7 @@ function fakePage(scenes) {
       },
       view: async () => {
         calls.push(`view ${s.name}`);
-        game.canvas.scene = scene;
+        if (s.viewable ?? true) game.canvas.scene = scene;
       },
     };
     return scene;
@@ -51,6 +51,13 @@ test('fails with one clear line when the scene is missing', async () => {
   await assert.rejects(
     ensureTestScene(fakePage([{ name: 'Other', active: true }])),
     /the scene "Test Arena" does not exist in the world/
+  );
+});
+
+test('fails with one clear line when the scene will not be viewed', async () => {
+  await assert.rejects(
+    ensureTestScene(fakePage([{ name: 'Test Arena', active: false, viewable: false }])),
+    /would not become the viewed scene/
   );
 });
 

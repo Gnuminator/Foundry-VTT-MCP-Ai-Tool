@@ -72,6 +72,12 @@ describe('GuardedChangeTools handlers', () => {
     expect(guardedWrites.applyPlan).toHaveBeenLastCalledWith('p1', {}, undefined);
     await tools.handleApplyPlannedChange({ planId: 'p1', confirm: true }, 'Danni');
     expect(guardedWrites.applyPlan).toHaveBeenLastCalledWith('p1', { confirm: true }, 'Danni');
+    await tools.handleApplyPlannedChange({ planId: 'p1', confirm: true }, undefined, true);
+    expect(guardedWrites.applyPlan).toHaveBeenLastCalledWith(
+      'p1',
+      { confirm: true, viaConnector: true },
+      undefined
+    );
     await expect(tools.handleApplyPlannedChange({})).rejects.toThrow();
     await expect(
       tools.handleApplyPlannedChange({ planId: 'p1', confirm: 'yes' })

@@ -27,7 +27,8 @@ function fake({ world = 'strahd-kit', risk = 'safe', undoFails = false, applyFai
       if (name === 'get-world-info') return { id: state.world };
       if (name === 'plan-actor-change') return { planId: 'p1', risk };
       if (name === 'apply-planned-change') {
-        if (applyFails) throw applyFails instanceof Error ? applyFails : new Error('POST /api/tool timed out');
+        if (applyFails)
+          throw applyFails instanceof Error ? applyFails : new Error('POST /api/tool timed out');
         return { changeId: 'c1' };
       }
       if (name === 'undo-change') {
@@ -148,7 +149,12 @@ test('soak guard: an apply that fails in transit is reported as possibly applied
 
 test('soak guard: a 4xx refusal on apply is a refusal, not possibly applied', async () => {
   const { dashboard } = fake({
-    applyFails: new KitToolError({ kind: 'bad-request', status: 400, error: 'no such plan', name: 'apply-planned-change' }),
+    applyFails: new KitToolError({
+      kind: 'bad-request',
+      status: 400,
+      error: 'no such plan',
+      name: 'apply-planned-change',
+    }),
   });
   const g = createPiSoakGuard(dashboard, { world: 'strahd-kit', allowWrites: true });
   await assert.rejects(
@@ -157,19 +163,35 @@ test('soak guard: a 4xx refusal on apply is a refusal, not possibly applied', as
   );
   assert.deepEqual(g.stranded, []);
   for (const err of [
-    new KitToolError({ kind: 'tool', status: 422, error: 'was applied but could not be recorded', name: 'apply-planned-change' }),
+    new KitToolError({
+      kind: 'tool',
+      status: 422,
+      error: 'was applied but could not be recorded',
+      name: 'apply-planned-change',
+    }),
     new EnvError('nothing is listening on http://pi:3000'),
   ]) {
     const f = fake({ applyFails: err });
     const gx = createPiSoakGuard(f.dashboard, { world: 'strahd-kit', allowWrites: true });
-    await assert.rejects(gx.damageRoundTrip({ target: 'G', action: 'damage', amount: 1 }), /failed in transit/);
+    await assert.rejects(
+      gx.damageRoundTrip({ target: 'G', action: 'damage', amount: 1 }),
+      /failed in transit/
+    );
     assert.equal(gx.stranded.length, 1);
   }
   const five = fake({
-    applyFails: new KitToolError({ kind: 'x', status: 502, error: 'bad gateway', name: 'apply-planned-change' }),
+    applyFails: new KitToolError({
+      kind: 'x',
+      status: 502,
+      error: 'bad gateway',
+      name: 'apply-planned-change',
+    }),
   });
   const g5 = createPiSoakGuard(five.dashboard, { world: 'strahd-kit', allowWrites: true });
-  await assert.rejects(g5.damageRoundTrip({ target: 'G', action: 'damage', amount: 1 }), /failed in transit/);
+  await assert.rejects(
+    g5.damageRoundTrip({ target: 'G', action: 'damage', amount: 1 }),
+    /failed in transit/
+  );
   assert.equal(g5.stranded.length, 1);
 });
 
@@ -317,4 +339,49 @@ test('parseArgs and playerNames', () => {
   assert.equal(a.durationMin, 180);
   assert.throws(() => parseArgs(['--label', 'x', '--players', '6']), /--players/);
   assert.deepEqual(playerNames(3), ['Kit Player', 'Kit Player 2', 'Kit Player 3']);
+});
+
+const ID = 'a'.repeat(64);
+const CONTAINER_SAMPLE = (restarts = 0, pid = 500, cgId = ID) =>
+  [
+    'DT 10',
+    'A',
+    `1 0 0 1000 system.slice/docker-${cgId}.scope`,
+    `2 0 0 1000 system.slice/docker-${cgId}.scope`,
+    'B',
+    `1 500 0 1000 system.slice/docker-${cgId}.scope`,
+    `2 300 0 1000 system.slice/docker-${cgId}.scope`,
+    'LOAD 1.00 1.00 1.00',
+    'MEM 16000000 8000000',
+    'TEMP 55000',
+    'NCPU 8',
+    'CPUSTAT cpu 100 0 50 800 20 0 0 0',
+    'FREQ 1800000 | 1800000',
+    'UNIT foundry.service ActiveState=inactive MainPID=0 NRestarts=0',
+    `CONTAINER foundry ${ID} running ${restarts} ${pid}`,
+  ].join('\n');
+
+test('buildRecord: Foundry CPU comes from the foundry container on the compose stack', () => {
+  const r = buildRecord(CONTAINER_SAMPLE(), null);
+  assert.equal(Math.round(r.foundryCpu ?? -1), 80);
+  assert.equal(Math.round(r.unitCpu['container:foundry']), 80);
+  assert.match(remoteExtras(), /docker ps -a/);
+});
+
+test('buildRecord: a container restart is a unit event; with no container the systemd unit is the fallback', () => {
+  const first = buildRecord(CONTAINER_SAMPLE(0), null);
+  const second = buildRecord(CONTAINER_SAMPLE(1), first.counters);
+  assert.ok(second.unitEvents.some(e => /container:foundry restarted/.test(e)));
+  const systemd = buildRecord(SAMPLE('cpu 100 0 50 800 20 0 0 0'), null);
+  assert.equal(Math.round(systemd.foundryCpu ?? -1), 80);
+});
+
+test('buildRecord: a container with no matching cgroup is not measured, a new pid or a vanished container is an event', () => {
+  const none = buildRecord(CONTAINER_SAMPLE(0, 500, 'b'.repeat(64)), null);
+  assert.equal(none.foundryCpu, null);
+  const first = buildRecord(CONTAINER_SAMPLE(0, 500), null);
+  const repid = buildRecord(CONTAINER_SAMPLE(0, 501), first.counters);
+  assert.ok(repid.unitEvents.some(e => /container:foundry main process changed/.test(e)));
+  const gone = buildRecord(SAMPLE('cpu 100 0 50 800 20 0 0 0'), first.counters);
+  assert.ok(gone.unitEvents.some(e => /container:foundry is gone/.test(e)));
 });

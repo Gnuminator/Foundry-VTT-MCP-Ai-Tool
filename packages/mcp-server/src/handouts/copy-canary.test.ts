@@ -113,6 +113,7 @@ beforeEach(async () => {
     store,
     audit: new AuditLog(store),
     logger,
+    minDestructiveAgeMs: 0,
   });
   handouts = new HandoutsService({
     guardedWrites: guarded,

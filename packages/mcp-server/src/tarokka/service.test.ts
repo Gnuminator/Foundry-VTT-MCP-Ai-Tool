@@ -49,6 +49,7 @@ beforeEach(async () => {
     audit: new AuditLog(store),
     logger,
     now: (): number => now,
+    minDestructiveAgeMs: 0,
   });
   tarokka = new TarokkaService({
     guardedWrites: guarded,

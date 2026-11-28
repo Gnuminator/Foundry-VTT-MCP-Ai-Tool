@@ -130,6 +130,7 @@ beforeEach(async () => {
     audit,
     logger,
     now: (): number => now,
+    minDestructiveAgeMs: 0,
   });
   handouts = new HandoutsService({
     guardedWrites: guarded,

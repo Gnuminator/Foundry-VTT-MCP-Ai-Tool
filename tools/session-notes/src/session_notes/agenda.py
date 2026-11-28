@@ -187,12 +187,20 @@ def update(
             item["source"] = link
         if prev.get("settledBy"):
             item["settledBy"] = prev["settledBy"]
+        if prev.get("hand"):
+            item["hand"] = True
         items.append(item)
+    # A re-run recomputes what this session settled: an automatic settle that no longer matches reopens
+    for item in items:
+        by = item.get("settledBy")
+        if item["status"] == "settled" and not item.get("hand") and by and by.get("session") == session:
+            item["status"] = "open"
+            item.pop("settledBy", None)
     # House rules of this session settle open items of earlier sessions (folder names start with the date)
     for raw in _table_items(notes, ("house_rules",)):
         link = _link(session, "en", list(raw.get("cites", [])), starts)
         for item in items:
-            if item["status"] != "open" or item["session"] >= session:
+            if item["status"] != "open" or item.get("hand") or item["session"] >= session:
                 continue
             if matches(_both(item.get("en"), item.get("da")), _both(raw.get("en"), raw.get("da"))):
                 item["status"] = "settled"
@@ -217,6 +225,7 @@ def set_status(sessions_root: Path, item: str, status: str) -> dict[str, Any]:
     if len(hits) != 1:
         raise ValueError(f"{len(hits)} agenda items match {item!r}; give more of the id")
     hits[0]["status"] = status
+    hits[0]["hand"] = True  # a hand status is never taken back by a re-run of the notes
     if status != "settled":
         hits[0].pop("settledBy", None)
     _write(sessions_root, agenda)

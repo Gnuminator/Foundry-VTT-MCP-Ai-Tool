@@ -103,3 +103,20 @@ def test_corrupt_file_is_kept_aside_and_pages_follow_hand_changes(tmp_path: Path
     assert (tmp_path / "table-agenda.json.bak").read_text(encoding="utf-8") == "{nope"
     agenda.set_status(tmp_path, result["items"][0]["id"], "dropped")
     assert "## Dropped\n\n- Who brings snacks" in (tmp_path / "table-agenda.en.md").read_text(encoding="utf-8")
+
+
+def test_hand_reopen_sticks_and_stale_auto_settle_reverts(tmp_path: Path) -> None:
+    s0 = [scene(("proposed", "Fumble rule on a natural one", "Fumble-regel ved en 1'er"))]
+    agenda.update(tmp_path, S0, s0, [line("u000001", 10.0)])
+    s1 = [scene(("house_rules", "Fumble rule: a natural one fumbles", "Fumble-regel: en 1'er fumbler"))]
+    settled = agenda.update(tmp_path, S1, s1, [line("u000001", 5.0)])
+    iid = settled["items"][0]["id"]
+    assert settled["items"][0]["status"] == "settled"
+    # the notes of S1 are re-run without the rule line: the automatic settle goes back
+    reverted = agenda.update(tmp_path, S1, [scene(("open", "Something else", "x"))], [line("u000001", 5.0)])
+    assert reverted["items"][0]["status"] == "open" and "settledBy" not in reverted["items"][0]
+    # settle again, then Danni reopens by hand: a re-run of S1 leaves it open
+    agenda.update(tmp_path, S1, s1, [line("u000001", 5.0)])
+    agenda.set_status(tmp_path, iid[:4], "open")
+    again = agenda.update(tmp_path, S1, s1, [line("u000001", 5.0)])
+    assert next(i for i in again["items"] if i["id"] == iid)["status"] == "open"

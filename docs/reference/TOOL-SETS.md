@@ -4,11 +4,11 @@ description: The five tool sets Claude Desktop loads (core, play, prep, build, a
 
 # Tool sets
 
-The bridge has 120 tools. Their definitions are about 129,250 characters of JSON, about 30,800 to
-40,400 tokens that Claude reads at the start of every conversation, before anyone types. Many
-tools also look alike, which makes Claude pick the wrong one more often. Eight of the 120 are the
+The bridge has 121 tools. Their definitions are about 132,400 characters of JSON, about 31,500 to
+41,350 tokens that Claude reads at the start of every conversation, before anyone types. Many
+tools also look alike, which makes Claude pick the wrong one more often. Eight of the 121 are the
 player set (see below), which no Claude Desktop entry carries: the GM's Claude Desktop can load at
-most the other 112, about 126,150 characters.
+most the other 113, about 129,300 characters.
 
 So the tools are split into five sets. Each set is its own entry in Claude Desktop's
 configuration, so Claude Desktop shows one switch per set in the **+** menu, then **Plugins**. Turn on
@@ -16,14 +16,14 @@ what the conversation needs. The switches are remembered for new chats.
 
 | Set        | Claude Desktop entry      | Tools | Size (characters) | For                                                                                                                                                                                                                                                        |
 | ---------- | ------------------------- | ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **core**   | `foundry-mcp`             | 25    | about 19,000      | Look things up (world, characters, scenes, journals, compendiums, combat) and review, apply or undo planned changes. Always on.                                                                                                                            |
-| **play**   | `foundry-mcp-play`        | 43    | about 45,000      | Run the table live: tokens, combat turns, rolls, damage, conditions, resources, chat, scene mood, map notes and loot.                                                                                                                                      |
-| **prep**   | `foundry-mcp-prep`        | 23    | about 25,500      | Prepare sessions and write recaps: quests and journals, encounter budgets, the Tarokka reading, handouts, the session log, play stats and the pre-flight check.                                                                                            |
-| **build**  | `foundry-mcp-build`       | 10    | about 24,700      | Make and change NPCs, monsters and items: from a compendium or from scratch, with features, attacks and spells. Set up rooms: teleports and tokens in a room.                                                                                              |
-| **admin**  | `foundry-mcp-admin`       | 11    | about 11,000      | Set up and troubleshoot: installed modules and their errors, Foundry settings, modules on or off, user roles, who can open a pack, journal or scene, who owns which actor, round token rings, and the Obsidian mirror settings.                            |
-| **player** | none (`/mcp/player` only) | 8     | about 3,050       | A player's own read-only view: their character sheet, what their next level grants, short passages from the books their Foundry user can see, their revealed handouts, recap and quests, and their play stats. Served only on /mcp/player, never on stdio. |
+| **core**   | `foundry-mcp`             | 25    | about 19,150      | Look things up (world, characters, scenes, journals, compendiums, combat) and review, apply or undo planned changes. Always on.                                                                                                                            |
+| **play**   | `foundry-mcp-play`        | 44    | about 46,900      | Run the table live: tokens, combat turns, rolls, damage, conditions, resources, chat, scene mood, map notes and loot.                                                                                                                                      |
+| **prep**   | `foundry-mcp-prep`        | 23    | about 26,250      | Prepare sessions and write recaps: quests and journals, encounter budgets, the Tarokka reading, handouts, the session log, play stats and the pre-flight check.                                                                                            |
+| **build**  | `foundry-mcp-build`       | 10    | about 25,000      | Make and change NPCs, monsters and items: from a compendium or from scratch, with features, attacks and spells. Set up rooms: teleports and tokens in a room.                                                                                              |
+| **admin**  | `foundry-mcp-admin`       | 11    | about 11,300      | Set up and troubleshoot: installed modules and their errors, Foundry settings, modules on or off, user roles, who can open a pack, journal or scene, who owns which actor, round token rings, and the Obsidian mirror settings.                            |
+| **player** | none (`/mcp/player` only) | 8     | about 3,100       | A player's own read-only view: their character sheet, what their next level grants, short passages from the books their Foundry user can see, their revealed handouts, recap and quests, and their play stats. Served only on /mcp/player, never on stdio. |
 
-A prep chat with core and prep on carries about 42,250 characters instead of 129,250. Core alone is
+A prep chat with core and prep on carries about 45,400 characters instead of 130,350. Core alone is
 about 15% of everything.
 
 The dashboard is not affected: it reads the bridge directly and always has every tool.
@@ -61,7 +61,7 @@ Each tool's set is the `set` field of its entry in the `tools` map of its module
   `get-character-resources`, `get-active-effects`, `advance-combat-turn`, `set-initiative`,
   `roll-initiative-for-npcs`, `measure-distance`, `get-targets`, `get-recent-events`,
   `wait-for-game-event`, `roll-saving-throws`, `use-npc-activity`, `manage-rest`,
-  `mark-play-session`, `get-read-aloud`, `get-secret-ledger`, `get-party`, `plan-party-change`, `plan-actor-change`, `plan-token-change`,
+  `mark-play-session`, `get-read-aloud`, `get-secret-ledger`, `set-npc-on-stage`, `get-party`, `plan-party-change`, `plan-actor-change`, `plan-token-change`,
   `plan-scene-change`, `play-playlist`, `plan-combat-change`, `get-renown`, `plan-renown-change`
 - **prep:** `create-quest-journal`, `link-quest-to-npc`, `update-quest-journal`,
   `create-campaign-dashboard`, `get-session-log`, `suggest-balanced-encounter`,

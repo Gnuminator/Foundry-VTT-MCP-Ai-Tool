@@ -159,7 +159,11 @@ export class GuardedChangeTools {
   }
 
   /** `requestedBy`: who asked, from a GM's window in Foundry; absent for the control channel (Claude or the dashboard). */
-  async handleApplyPlannedChange(args: unknown, requestedBy?: string): Promise<AppliedChange> {
+  async handleApplyPlannedChange(
+    args: unknown,
+    requestedBy?: string,
+    viaConnector = false
+  ): Promise<AppliedChange> {
     const params = z
       .object({
         planId: z.string().min(1),
@@ -175,6 +179,7 @@ export class GuardedChangeTools {
           ...(params.confirmDestructive !== undefined
             ? { confirmDestructive: params.confirmDestructive }
             : {}),
+          ...(viaConnector ? { viaConnector: true } : {}),
         },
         requestedBy
       );

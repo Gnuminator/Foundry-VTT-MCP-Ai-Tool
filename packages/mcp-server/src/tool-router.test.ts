@@ -209,7 +209,14 @@ describe('buildToolRouter', () => {
     await router['apply-planned-change'](args, { requestedBy: 'GM (dashboard)' });
     expect(tool(deps, 'guarded-changes').handleApplyPlannedChange).toHaveBeenCalledWith(
       args,
-      'GM (dashboard)'
+      'GM (dashboard)',
+      false
+    );
+    await router['apply-planned-change'](args, { viaConnector: true });
+    expect(tool(deps, 'guarded-changes').handleApplyPlannedChange).toHaveBeenLastCalledWith(
+      args,
+      undefined,
+      true
     );
     await router['undo-change']({ changeId: 'c1' }, { requestedBy: 'GM (dashboard)' });
     expect(tool(deps, 'guarded-changes').handleUndoChange).toHaveBeenCalledWith(
@@ -219,7 +226,8 @@ describe('buildToolRouter', () => {
     await router['apply-planned-change'](args);
     expect(tool(deps, 'guarded-changes').handleApplyPlannedChange).toHaveBeenLastCalledWith(
       args,
-      undefined
+      undefined,
+      false
     );
   });
 

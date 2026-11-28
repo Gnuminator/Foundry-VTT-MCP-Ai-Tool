@@ -54,7 +54,6 @@ beforeEach(async () => {
     store,
     audit: new AuditLog(store),
     logger,
-    minDestructiveAgeMs: 0,
   });
   tools = new PaperSyncTools({ foundryClient: foundry, guardedWrites: service, logger });
   foundry.add('Actor.mira', 'Actor', {

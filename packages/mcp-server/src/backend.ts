@@ -633,6 +633,7 @@ async function startBackend(): Promise<void> {
                 const result: unknown = await repeatGuard.run(name, args, requester, () =>
                   route(args, {
                     ...(requester ? { requestedBy: requester } : {}),
+                    ...(caller.via === 'connector' ? { viaConnector: true } : {}),
                     signal: socketAbort.signal,
                   })
                 );

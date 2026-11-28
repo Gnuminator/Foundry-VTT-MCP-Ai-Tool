@@ -34,7 +34,6 @@ function makeService(
     audit,
     logger,
     now: (): number => now,
-    minDestructiveAgeMs: 0,
     ...extra,
   });
 }
@@ -323,9 +322,8 @@ describe('applyPlan (Foundry ops)', () => {
   });
 
   it('refuses a destructive apply on a plan made seconds ago, allows it later', async () => {
-    service = makeService({ minDestructiveAgeMs: 10_000 });
     const d = await plan([{ kind: 'delete', uuid: 'Actor.ilvara' }]);
-    const flags = { confirm: true, confirmDestructive: true };
+    const flags = { confirm: true, confirmDestructive: true, viaConnector: true };
     await expect(service.applyPlan(d.planId, flags)).rejects.toThrow(/made seconds ago/);
     expect(foundry.docs.has('Actor.ilvara')).toBe(true);
     now += 11_000;
@@ -333,10 +331,15 @@ describe('applyPlan (Foundry ops)', () => {
     expect(foundry.docs.has('Actor.ilvara')).toBe(false);
   });
 
+  it('does not delay a destructive apply from the dashboard or a Foundry window', async () => {
+    const d = await plan([{ kind: 'delete', uuid: 'Actor.ilvara' }]);
+    await service.applyPlan(d.planId, { confirm: true, confirmDestructive: true });
+    expect(foundry.docs.has('Actor.ilvara')).toBe(false);
+  });
+
   it('does not delay a plain write plan', async () => {
-    service = makeService({ minDestructiveAgeMs: 10_000 });
     const p = await plan([HP_UPDATE]);
-    await service.applyPlan(p.planId, { confirm: true });
+    await service.applyPlan(p.planId, { confirm: true, viaConnector: true });
   });
 
   it('applies, records the audit entry and consumes the plan', async () => {

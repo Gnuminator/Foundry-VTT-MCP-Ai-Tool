@@ -74,10 +74,9 @@ import {
   stableStringify,
   writeDataPath,
 } from './values.js';
+import { type ConfirmFlags, assertNotTooFresh } from './apply-age.js';
 
 export const PLAN_TTL_MS = 15 * 60 * 1000;
-/** A destructive plan cannot be applied sooner than this after it was made: a model that plans a delete and hears "go ahead" applies in the same breath, a real second yes takes longer (D-065). */
-export const MIN_DESTRUCTIVE_AGE_MS = 10 * 1000;
 const MAX_PLANS = 100;
 export const MAX_OPS = 200;
 /** A Foundry apply may take long (big batches); the default 10 s query timeout is too short. */
@@ -228,11 +227,6 @@ interface StoredPlan extends PlanView {
   createdMs: number;
 }
 
-export interface ConfirmFlags {
-  confirm?: boolean;
-  confirmDestructive?: boolean;
-}
-
 export interface AppliedChange {
   changeId: string;
   planId: string | null;
@@ -276,8 +270,6 @@ export interface GuardedWriteServiceOptions {
   logger: Logger;
   now?: () => number;
   ttlMs?: number;
-  /** Minimum plan age for a destructive apply; default {@link MIN_DESTRUCTIVE_AGE_MS}. */
-  minDestructiveAgeMs?: number;
   maxPlans?: number;
   /**
    * Called after an apply or undo was recorded in the audit log. A throwing
@@ -548,7 +540,6 @@ export class GuardedWriteService {
   private readonly logger: Logger;
   private readonly now: () => number;
   private readonly ttlMs: number;
-  private readonly minDestructiveAgeMs: number;
   private readonly maxPlans: number;
   private readonly onRecorded: GuardedWriteServiceOptions['onRecorded'];
   private readonly recordedListeners: RecordedListener[] = [];
@@ -570,7 +561,6 @@ export class GuardedWriteService {
     this.logger = options.logger.child({ component: 'GuardedWriteService' });
     this.now = options.now ?? ((): number => Date.now());
     this.ttlMs = options.ttlMs ?? PLAN_TTL_MS;
-    this.minDestructiveAgeMs = options.minDestructiveAgeMs ?? MIN_DESTRUCTIVE_AGE_MS;
     this.maxPlans = options.maxPlans ?? MAX_PLANS;
     this.onRecorded = options.onRecorded;
     this.applyTimeoutMs = options.applyTimeoutMs ?? APPLY_TIMEOUT_MS;
@@ -786,14 +776,7 @@ export class GuardedWriteService {
           'This change is destructive (it deletes data or cannot be taken back); it needs confirmDestructive: true'
         );
       }
-      if (plan.risk === 'destructive') {
-        const waitMs = plan.createdMs + this.minDestructiveAgeMs - this.now();
-        if (waitMs > 0) {
-          throw new Error(
-            `This destructive plan was made seconds ago. Show it to the GM, get a separate yes to this plan, then apply it (try again in ${Math.ceil(waitMs / 1000)} s); nothing was changed`
-          );
-        }
-      }
+      assertNotTooFresh(plan, flags, this.now());
       const worldId = await this.worldIds.current();
       if (worldId !== plan.worldId) {
         throw new Error(`This plan was made for world "${plan.worldId}", not "${worldId}"`);

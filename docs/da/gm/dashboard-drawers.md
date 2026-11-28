@@ -1,6 +1,6 @@
 ---
 source: gm/dashboard-drawers.md
-sourceHash: ab4ca0fd75f1
+sourceHash: d404b22ac7b7
 title: 'Dashboardet: confirm-vindue, Tool Runner og skuffer'
 description: 'Confirm-vinduet, Tool Runner og skufferne Tarokka, Handouts, Prep og Party.'
 ---
@@ -265,7 +265,7 @@ læse listen, men aldrig ændre den.
 **Whisper.** På live-stripen trykker du **Whisper**, vælger en spiller, skriver en linje og trykker
 **Send whisper**. Den går ud i Foundry som en hvisken, kun den spiller (og du) kan læse. Har spilleren et
 Discord-id koblet på (samme liste som til omens), og kører botten med `DISCORD_OMENS=1`, kommer linjen
-også som en privat Discord-besked med overskriften "A whisper from your GM", inden for få minutter. Har botten ikke sendt den inden for en time, droppes Discord-beskeden (Omens-listen viser den som ikke sendt),
+også som en privat Discord-besked med overskriften "A whisper from your GM", inden for få minutter. Har botten ikke sendt den inden for en time, droppes Discord-beskeden (den forsvinder fra Omens-listen og kan ikke godkendes igen),
 og kun Foundry-hviskningen er tilbage.
 Linjen gemmes i Who knows what som "Only Jorr knows this", Claude kan læse den derfra, og
 Foundry-hviskningen bliver også i spillogget som en besked kun til GM. Når Foundry-hviskningen ikke når frem til spilleren (et forkert navn, eller "Allow Write

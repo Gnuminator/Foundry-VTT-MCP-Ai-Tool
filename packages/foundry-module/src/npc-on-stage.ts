@@ -115,7 +115,11 @@ export async function setNpcOnStage(data: SetNpcOnStageRequest): Promise<SetNpcO
   await game.settings.set(MODULE_ID, STAGE_SETTING, stage);
   return {
     success: true,
-    onStage: { actorId: actor.id, name: actor.name, nameShown: label !== null },
+    onStage: {
+      actorId: actor.id,
+      name: actor.name,
+      nameShown: label !== null && label === actor.name.trim().slice(0, label.length),
+    },
     previous: prev,
   };
 }

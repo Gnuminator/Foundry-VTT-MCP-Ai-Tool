@@ -109,6 +109,7 @@ function readCombatant(v: unknown): Combatant | null {
       ? { successes: num(saves['successes'], 0), failures: num(saves['failures'], 0) }
       : null,
     boss: readBoss(v['boss']),
+    actorId: typeof v['actorId'] === 'string' && v['actorId'] ? v['actorId'] : null,
     tokenId: typeof v['tokenId'] === 'string' && v['tokenId'] ? v['tokenId'] : null,
     tokenUuid: typeof v['tokenUuid'] === 'string' && v['tokenUuid'] ? v['tokenUuid'] : null,
     img: typeof v['img'] === 'string' && /^https?:\/\//i.test(v['img']) ? v['img'] : null,

@@ -21,7 +21,7 @@ function build(query: () => Promise<unknown>): ReturnType<typeof createGmPrivate
   return createGmPrivate(
     new VaultStore({ dataDir }),
     { current: async (): Promise<string> => 'curse-of-strahd' },
-    { findSecretTerms: async (): Promise<string[]> => [] },
+    { findSecretTerms: async () => ({ matches: [] }) },
     { query } as never
   );
 }

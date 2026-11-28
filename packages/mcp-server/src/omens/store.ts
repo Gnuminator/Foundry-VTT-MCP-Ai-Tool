@@ -32,7 +32,7 @@ const MAX_OMENS = 60;
  * A whisper the bot has not taken within this long is not sent any more: the GM said it for that
  * moment, and a message that arrives sessions later is worse than none.
  */
-export const WHISPER_STALE_MS = 60 * 60 * 1000;
+const WHISPER_STALE_MS = 60 * 60 * 1000;
 const STALE_WHISPER_TEXT =
   'Not sent on Discord in time (older than an hour). The Foundry whisper still went out; send a new one if needed.';
 

@@ -44,6 +44,8 @@ export interface Combatant {
   defeated: boolean;
   deathSaves: { successes: number; failures: number } | null;
   boss: BossResources | null;
+  /** The combatant's actor (absent from an older module): what NPC on stage puts on the TV. */
+  actorId?: string | null;
   /** The combatant's token (null from an older module or the sample fight): what a plan targets. */
   tokenId: string | null;
   /** The token's uuid (null from an older module): what the ribbon pans to. */
@@ -107,6 +109,7 @@ function readCombatant(v: unknown): Combatant | null {
       ? { successes: num(saves['successes'], 0), failures: num(saves['failures'], 0) }
       : null,
     boss: readBoss(v['boss']),
+    actorId: typeof v['actorId'] === 'string' && v['actorId'] ? v['actorId'] : null,
     tokenId: typeof v['tokenId'] === 'string' && v['tokenId'] ? v['tokenId'] : null,
     tokenUuid: typeof v['tokenUuid'] === 'string' && v['tokenUuid'] ? v['tokenUuid'] : null,
     img: typeof v['img'] === 'string' && /^https?:\/\//i.test(v['img']) ? v['img'] : null,

@@ -93,6 +93,7 @@ describe('reading a fight off the stream', () => {
           initiative: 18,
           isPC: true,
           category: 'pc',
+          actorId: 'act-a',
           tokenId: 'tok-a',
           tokenUuid: 'Scene.sceneAAAAAAAAAAAA.Token.tokAAAAAAAAAAAAA',
           img: 'http://localhost:30001/tokens/alder.webp',
@@ -119,6 +120,7 @@ describe('reading a fight off the stream', () => {
     expect(combat?.combatants.map(c => c.id)).toEqual(['a', 'b']);
     expect(combat?.combatants[0]?.hp).toEqual({ value: 5, max: 9, temp: 2 });
     expect(combat?.combatants.map(c => c.tokenId)).toEqual(['tok-a', null]);
+    expect(combat?.combatants.map(c => c.actorId)).toEqual(['act-a', null]);
     expect(combat?.combatants.map(c => c.tokenUuid)).toEqual([
       'Scene.sceneAAAAAAAAAAAA.Token.tokAAAAAAAAAAAAA',
       null,

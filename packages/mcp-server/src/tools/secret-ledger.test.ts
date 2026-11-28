@@ -27,7 +27,7 @@ describe('get-secret-ledger', () => {
     const result = (await tools.handleGetSecretLedger({ who: 'Jorr' })) as {
       entries: Array<{ line: string; knownBy: string[]; text: string }>;
     };
-    expect(query).toHaveBeenCalledWith({ who: 'Jorr' });
+    expect(query).toHaveBeenCalledWith({ limit: 100, who: 'Jorr' });
     expect(result.entries[0]).toMatchObject({
       line: 'Only Jorr knows this',
       knownBy: ['Jorr'],
@@ -38,6 +38,6 @@ describe('get-secret-ledger', () => {
   it('passes no filter when none is given', async () => {
     const query = vi.fn().mockResolvedValue([]);
     await new SecretLedgerTools({ ledger: { query } }).handleGetSecretLedger(undefined);
-    expect(query).toHaveBeenCalledWith({});
+    expect(query).toHaveBeenCalledWith({ limit: 100 });
   });
 });

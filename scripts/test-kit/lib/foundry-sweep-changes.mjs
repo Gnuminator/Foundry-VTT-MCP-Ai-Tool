@@ -93,9 +93,27 @@ export async function sceneRows(sweep, { gm, player }) {
         return `${el.dataset.tool}=${el.getAttribute('aria-label') || el.dataset.tooltip || el.title}`;
       })
     );
-    const wanted = TOOLS.map(([tool, label]) => `${tool}=${label}`);
-    if (JSON.stringify(tools) !== JSON.stringify(wanted)) {
-      throw new Error(`the group lists ${tools.join(', ')}, expected ${wanted.join(', ')}`);
+    // The four window tools come first and the Run / Prep mode switch (no window, so not in TOOLS) last.
+    // Between them sit the GM Actions tools, which show only while that setting is on: an earlier
+    // scenario in the same run (the live strip) may have turned it on, so they are allowed, not required.
+    const wanted = [...TOOLS.map(([tool, label]) => `${tool}=${label}`), 'runMode=Run / Prep mode'];
+    const gmActions = [
+      'combat=Combat',
+      'party=Party',
+      'session=Session',
+      'scene=Scene',
+      'loot=Loot',
+    ];
+    const head = wanted.slice(0, TOOLS.length);
+    const middle = tools.slice(TOOLS.length, -1);
+    if (
+      JSON.stringify(tools.slice(0, TOOLS.length)) !== JSON.stringify(head) ||
+      tools[tools.length - 1] !== wanted[wanted.length - 1] ||
+      middle.some(t => !gmActions.includes(t))
+    ) {
+      throw new Error(
+        `the group lists ${tools.join(', ')}, expected ${head.join(', ')}, then optionally ${gmActions.join(', ')}, then ${wanted[wanted.length - 1]}`
+      );
     }
     // The group has no canvas layer: the canvas keeps the layer it had.
     const layerAfter = await gm.evaluate(() => canvas.activeLayer?.constructor?.name ?? '');
@@ -103,7 +121,7 @@ export async function sceneRows(sweep, { gm, player }) {
       throw new Error(`the canvas layer changed from ${layerBefore} to ${layerAfter}`);
     }
     await resetControls(gm);
-    return `${TOOLS.length} tools:${TOOLS.map(t => t[1]).join(', ')}; the canvas layer stays ${layerBefore}`;
+    return `${wanted.length} tools:${[...TOOLS.map(t => t[1]), 'Run / Prep mode'].join(', ')}; the canvas layer stays ${layerBefore}`;
   });
   await sweep.row('foundry.scene.group', 'player', async () => {
     const info = await player.evaluate(() => ({

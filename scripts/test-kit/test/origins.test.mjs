@@ -421,6 +421,17 @@ test('checkOrigin: a clean species passes; each wrong fact is named with its kin
   );
 });
 
+test('checkOrigin: the fixed increase of a feat the origin took counts toward the scores', () => {
+  const f = speciesFacts();
+  f.actor = { abilities: abilitiesOf({ ...BASE, con: BASE.con + 1 }) };
+  assert.deepEqual(
+    checkOrigin(f).problems.map(p => `${p.kind} ${p.what}`),
+    ['SYSTEM ability score'],
+    'without the feat answer the +1 is unexplained'
+  );
+  assert.deepEqual(checkOrigin({ ...f, featFixed: { con: 1 } }).problems, []);
+});
+
 test('checkOrigin: a pool with nothing left is a note, an answered size must match', () => {
   const f = speciesFacts();
   f.hero.picks = [];

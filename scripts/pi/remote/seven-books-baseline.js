@@ -71,8 +71,29 @@ const targetFor = (type, subtype) => {
 // Undo: empty this list and run MODE=baseline again, the copies come back. An entry is skipped only when it is still
 // the 2014 race it was listed for.
 const SUPERSEDED_SPECIES = new Set(['d2bLqBHqlmOFt4m8', 'I7AP6K8xuCDQBmIH', 'iT8VhyVlZlWdAnHn']);
+// The same for the entries the Player's Handbook 3.0.0 module replaces (the user, 2026-11-29; Backlog dnd5e-61-update, item 5):
+// aitool-content still holds the old PHB 2024 lineages as species of their own (Drow, High Elf and Wood Elf next to the
+// module's Elf; the Forest and Rock Gnome next to its Gnome; three Tiefling variants next to its Tiefling) and the Open
+// Hand subclass, so Actor Studio listed them twice. id -> [type, the module pack, the id that replaces it]. An entry is
+// skipped only when that replacement is in the module pack (a world still on the older Handbook copies it as before),
+// is still the type listed and still says PHB 2024. Undo: empty this map and run MODE=baseline again.
+const SUPERSEDED_BY_PHB = new Map([
+  ['xyBvecaP8gGxEKwF', ['race', 'dnd-players-handbook.origins', 'phbspElf00000000']],
+  ['Mqm9ZMXoVYXroQ9d', ['race', 'dnd-players-handbook.origins', 'phbspElf00000000']],
+  ['eTmV5rbQHjrodSNE', ['race', 'dnd-players-handbook.origins', 'phbspElf00000000']],
+  ['w9KmwHdgpzGAOrgz', ['race', 'dnd-players-handbook.origins', 'phbspGnome000000']],
+  ['B1Si7B3T48Pxg8Ew', ['race', 'dnd-players-handbook.origins', 'phbspGnome000000']],
+  ['2Otq4JsXOD4xnr6p', ['race', 'dnd-players-handbook.origins', 'phbspTiefling000']],
+  ['5Sp9VuXHf0O1Q7Zh', ['race', 'dnd-players-handbook.origins', 'phbspTiefling000']],
+  ['nA76RBdQA2SNgx2q', ['race', 'dnd-players-handbook.origins', 'phbspTiefling000']],
+  ['2RPcRgrmXsoT9ARi', ['subclass', 'dnd-players-handbook.classes', 'phbmnkOpenHandWa']],
+]);
+const phbReplaced = new Set(); // the ids above whose replacement is in the module pack (filled once the packs are read)
 const isSuperseded = o =>
-  SUPERSEDED_SPECIES.has(o._id) && o.type === 'race' && o.system?.source?.rules === '2014';
+  (SUPERSEDED_SPECIES.has(o._id) && o.type === 'race' && o.system?.source?.rules === '2014') ||
+  (phbReplaced.has(o._id) &&
+    SUPERSEDED_BY_PHB.get(o._id)?.[0] === o.type &&
+    o.system?.source?.book === 'PHB 2024');
 const LEGACY = 'world.legacy-other-books';
 const HIDDEN = { PLAYER: 'NONE', TRUSTED: 'NONE', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
 const OPEN = { PLAYER: 'OBSERVER', TRUSTED: 'OBSERVER', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
@@ -318,6 +339,15 @@ if (MODE === 'undo') {
 // ---------- plan ----------
 const sourceIndex = {};
 for (const id of sourcePacks) sourceIndex[id] = await idx(id, ['system', 'effects', 'flags']);
+// Only with Player's Handbook 3 or later: an older module copy may hold entries with the same ids, and those worlds copy
+// everything as before. A module version that cannot be read (a test world) does not block the rule.
+const phbMajor = Number.parseInt(
+  String(game.modules?.get?.('dnd-players-handbook')?.version ?? '3'),
+  10
+);
+if (phbMajor >= 3)
+  for (const [old, [type, pack, now]] of SUPERSEDED_BY_PHB)
+    if (sourceIndex[pack]?.some(e => e._id === now && e.type === type)) phbReplaced.add(old);
 const to = new Map(); // "old pack|id" -> world pack
 const typeOf = new Map(); // id -> "pack name"
 const collisions = [];
@@ -341,7 +371,7 @@ if (collisions.length)
     `${collisions.length} id collision(s) between the kept packs, nothing changed: ${collisions.slice(0, 10).join(' | ')}`
   );
 const miss = new Set();
-const supersededKeys = new Set(); // "pack|id" of the 2014 species this run does not copy
+const supersededKeys = new Set(); // "pack|id" of the species and subclasses this run does not copy
 let nameLinks = 0;
 const sourceRe = sourcePacks;
 const wantedCopy = new Map(); // id -> { data (rewritten, plain), target }
@@ -372,7 +402,11 @@ for (const id of sourcePacks) {
     const o = doc.toObject();
     if (isSuperseded(o)) {
       supersededKeys.add(`${id}|${o._id}`);
-      log(`SKIPPED superseded 2014 species ${o.name} (not copied to the players' pack)`);
+      log(
+        phbReplaced.has(o._id) && !SUPERSEDED_SPECIES.has(o._id)
+          ? `SKIPPED ${o.name} (${o.type}): the Player's Handbook module replaces it (not copied to the players' pack)`
+          : `SKIPPED superseded 2014 species ${o.name} (not copied to the players' pack)`
+      );
       continue;
     }
     const target = targetFor(o.type, o.system?.type?.value);
@@ -455,17 +489,31 @@ for (const t of targetIds) log(`COUNT ${t}: ${JSON.stringify(counts[t])}`);
 
 // The journal pages.
 const journalPlan = []; // [pack, entry id, page id]
+// A page an earlier run pointed at the players' copy of an entry that is skipped now goes back to the kept pack, since the
+// copy is removed as an orphan and the link would be dead for everyone.
+const repair = new Map(
+  [...supersededKeys].map(k => {
+    const [pack, docId] = k.split('|');
+    return [`${typeOf.get(docId).target}|${docId}`, pack];
+  })
+);
+const repairText = text => (repair.size ? rewrite(text, targetIds, repair) : text);
+let repairedPages = 0;
 for (const jp of journalPacks) {
   for (const entry of await journalEntries(jp)) {
     for (const p of entry.pages ?? []) {
       const blob = JSON.stringify({ text: p.text, system: p.system });
-      const next = rewrite(blob, sourceRe, to, miss);
+      const next = repairText(rewrite(blob, sourceRe, to, miss));
       nameLinks += (next.match(nameLinkRe(sourceRe)) ?? []).length;
       if (next !== blob) journalPlan.push([jp, entry._id, p._id]);
+      if (repairText(blob) !== blob) repairedPages++;
     }
   }
 }
 log(`JOURNAL PAGES to rewrite: ${journalPlan.length}`);
+log(
+  `JOURNAL PAGES whose link to a skipped entry's players' copy goes back to the kept pack: ${repairedPages}`
+);
 log(
   `NAME-FORM LINKS @Compendium[pack.Name] to kept packs (not rewritten, they stay as they are): ${nameLinks}`
 );
@@ -477,7 +525,7 @@ log(
   `LINKS TO KEPT PACKS WITH NO ENTRY (already dead, left as they are): ${deadMiss.length}${deadMiss.length ? ` (${deadMiss.slice(0, 20).join(', ')})` : ''}`
 );
 log(
-  `LINKS TO SUPERSEDED 2014 SPECIES (not copied, so these links are dead for players after the run): ${supersededMiss.length}${supersededMiss.length ? ` (${supersededMiss.slice(0, 20).join(', ')})` : ''}`
+  `LINKS TO SUPERSEDED SPECIES AND SUBCLASSES (not copied, so these links are dead for players after the run): ${supersededMiss.length}${supersededMiss.length ? ` (${supersededMiss.slice(0, 20).join(', ')})` : ''}`
 );
 const toHide = sourcePacks.filter(id => !same(ownershipOf(game.packs.get(id)), HIDDEN));
 const toOpen = targetIds.filter(
@@ -594,7 +642,7 @@ const real = async () => {
         const updates = [];
         for (const p of doc.toObject().pages ?? []) {
           const blob = JSON.stringify({ text: p.text, system: p.system });
-          const next = rewrite(blob, sourceRe, to);
+          const next = repairText(rewrite(blob, sourceRe, to));
           if (next !== blob) updates.push({ _id: p._id, ...JSON.parse(next) });
         }
         if (updates.length) {

@@ -156,8 +156,15 @@ export async function runMulticlass(t) {
                   featureGrants.push(...(a.grants ?? []));
               for (const e of sub.effects ?? []) featureGrants.push(...(e.profs ?? []));
             }
+            // PHB 3.0.0 moved a subclass's proficiencies into a feature of its own (Warrior of Mercy: the
+            // herbalism tools sit on Implements of Mercy), so a feature this class added counts like a chosen one.
+            const beforeSources = new Set(
+              (before.items ?? []).map((/** @type {any} */ i) => i.sourceUuid)
+            );
             for (const item of after.items ?? []) {
-              if (!item.sourceUuid || !chosenNames.has(String(item.name).toLowerCase())) continue;
+              if (!item.sourceUuid) continue;
+              const addedFeat = item.type === 'feat' && !beforeSources.has(item.sourceUuid);
+              if (!addedFeat && !chosenNames.has(String(item.name).toLowerCase())) continue;
               // A feature the data cannot describe adds no grants; any proficiency it gave then shows as extra.
               const feature = await t
                 .gm('describeOrigin', { uuid: item.sourceUuid })
@@ -193,6 +200,7 @@ export async function runMulticlass(t) {
             classes.push({
               identifier: p.entry.identifier,
               name: p.entry.name,
+              subclass: p.subclass?.name ?? '',
               levels: p.level,
               rules: p.entry.rules === '2024' ? '2024' : '2014',
               expected: d.expected,

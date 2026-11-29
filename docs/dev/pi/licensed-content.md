@@ -316,7 +316,7 @@ The player-facing content is cut to the seven kept books (PHB 2024, DMG 2024, Co
   them, and goes back to the module packs when they are hidden).
   - **Pi sitting:** snapshot (`/boot/dietpi/dietpi-backup 1`), the user's OK, `scp` the three scripts, trim if not done
     (`MODE=trim`), then `MODE=baseline` (dry run: read `COUNT`, `JOURNAL PAGES`, `REFRESH`, `ORPHANS`, `SOURCE PACK MISSING`,
-    `NAME-FORM LINKS`, `LINKS TO KEPT PACKS WITH NO ENTRY` (dead before the run), `LINKS TO SUPERSEDED 2014 SPECIES` (not copied, so dead for players after it); `SOURCE PACK MISSING` means a module pack is gone and its copies are kept, so stop and look and note
+    `NAME-FORM LINKS`, `LINKS TO KEPT PACKS WITH NO ENTRY` (dead before the run), `LINKS TO SUPERSEDED SPECIES AND SUBCLASSES` (not copied, so dead for players after it; the `SKIPPED` lines name them: three 2014 MotM species, and, once the Player's Handbook module is 3.0.0, the old PHB 2024 Drow, High Elf, Wood Elf, Forest Gnome, Rock Gnome, three Tiefling variants and the Open Hand subclass that the module's own Elf, Gnome, Tiefling and Warrior of the Open Hand replace; a world still on the older module copies them as before); `SOURCE PACK MISSING` means a module pack is gone and its copies are kept, so stop and look and note
     that the check fails on it; `NAME-FORM LINKS` are `@Compendium[pack.Name]` links, which are not rewritten and are only counted; the baseline refuses to run, dry run and real run, when the legacy pack is missing and no
     `world.player-*` pack exists, i.e. before the trim),
     `MODE=baseline APPLY=1 OTHER_WORLDS_OK=1` (the baseline rewrites the journal pages of the shared module packs

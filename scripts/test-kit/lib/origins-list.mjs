@@ -21,6 +21,37 @@ import {
 export const SMOKE_COUNT = { species: 3, background: 2 };
 
 /**
+ * The fixed ability increases of the feats an item choice of the origin took (a Variant Human taking
+ * Dwarven Fortitude gets +1 Constitution from the feat with no pick). The feat is found by name among
+ * the profile's feats.
+ * @param {import('./contract.mjs').ScenarioContext} t
+ * @param {Array<{name: string, uuid: string}>} feats
+ * @param {{picks?: any[]}} hero
+ * @param {string} originName
+ * @returns {Promise<Record<string, number>>}
+ */
+async function featFixedIncreases(t, feats, hero, originName) {
+  /** @type {Record<string, number>} */
+  const out = {};
+  for (const p of hero.picks ?? []) {
+    if (p.advancement !== 'ItemChoice' || p.pool !== 'feat') continue;
+    if (!String(p.title).startsWith(`${originName}: `)) continue;
+    for (const name of p.chosen ?? []) {
+      const feat = feats.find(f => f.name === name);
+      if (!feat) continue;
+      const desc = await t.gm('describeOrigin', { uuid: feat.uuid });
+      for (const adv of desc.advancements ?? []) {
+        for (const [id, n] of Object.entries(
+          adv.type === 'AbilityScoreImprovement' ? (adv.asi?.fixed ?? {}) : {}
+        ))
+          out[id] = (out[id] ?? 0) + Number(n);
+      }
+    }
+  }
+  return out;
+}
+
+/**
  * @param {import('./contract.mjs').ScenarioContext} t
  * @param {'species'|'background'} kind
  */
@@ -50,7 +81,14 @@ export async function runOriginList(t, kind) {
   let used = 0;
   let features = 0;
 
+  // KIT_ORIGINS_ONLY="Variant Human,Wood Elf": a development filter by part of the name (case-insensitive).
+  // The rotation still counts the whole list, so the hero is the one the full run builds.
+  const only = (process.env.KIT_ORIGINS_ONLY ?? '')
+    .split(',')
+    .map(x => x.trim().toLowerCase())
+    .filter(Boolean);
   for (const [i, entry] of list.entries()) {
+    if (only.length && !only.some(x => entry.name.toLowerCase().includes(x))) continue;
     await t.step(
       `${entry.name} (${entry.packId})`,
       async () => {
@@ -86,8 +124,12 @@ export async function runOriginList(t, kind) {
             actor,
             base: STANDARD_ARRAY,
             chosenSize: size ?? null,
+            featFixed: await featFixedIncreases(t, ctx.feats.entries, hero, entry.name),
           });
           problems = checked.problems;
+          // Where the scores went wrong, the picks of the build say which choices fed them.
+          if (problems.some(p => p.what === 'ability score'))
+            t.log(`${entry.name}: picks ${JSON.stringify(hero.picks ?? [])}`);
           for (const n of checked.notes) notes.add(`${entry.name}: ${n}`);
           // A feat the origin grants (an origin feat) is checked against its own data too.
           for (const adv of desc.advancements ?? []) {

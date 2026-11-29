@@ -209,6 +209,8 @@ const ROOT_TYPE = /** @type {const} */ ({
  *   hostBuild?: any,                         inspectBuild before (a feat added to a host)
  *   chosenSize?: string | null,
  *   skipScores?: boolean,                    leave the ability scores to the caller (a feat a background grants)
+ *   featFixed?: Record<string, number>,      the fixed increases of the feats the answers took (an item choice
+ *                                            feat such as Dwarven Fortitude): the system applies them with no pick
  * }} input
  * @returns {{problems: Problem[], notes: string[], summary: string}}
  */
@@ -223,6 +225,7 @@ export function checkOrigin({
   hostBuild,
   chosenSize,
   skipScores = false,
+  featFixed = {},
 }) {
   /** @type {Problem[]} */
   const problems = [];
@@ -436,7 +439,10 @@ export function checkOrigin({
     ...advancements.map(a => (typeof a.asi?.max === 'number' ? a.asi.max : 0))
   );
   for (const id of skipScores ? [] : ABILITY_IDS) {
-    const want = Math.min(cap, (base[id] ?? 10) + (all[id] ?? 0) + Number(fixed[id] ?? 0));
+    const want = Math.min(
+      cap,
+      (base[id] ?? 10) + (all[id] ?? 0) + Number(fixed[id] ?? 0) + Number(featFixed[id] ?? 0)
+    );
     const got = actor.abilities?.[id]?.value;
     if (got !== want)
       bad(

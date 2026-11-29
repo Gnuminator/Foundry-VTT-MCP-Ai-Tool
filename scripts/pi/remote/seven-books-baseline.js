@@ -339,8 +339,15 @@ if (MODE === 'undo') {
 // ---------- plan ----------
 const sourceIndex = {};
 for (const id of sourcePacks) sourceIndex[id] = await idx(id, ['system', 'effects', 'flags']);
-for (const [old, [type, pack, now]] of SUPERSEDED_BY_PHB)
-  if (sourceIndex[pack]?.some(e => e._id === now && e.type === type)) phbReplaced.add(old);
+// Only with Player's Handbook 3 or later: an older module copy may hold entries with the same ids, and those worlds copy
+// everything as before. A module version that cannot be read (a test world) does not block the rule.
+const phbMajor = Number.parseInt(
+  String(game.modules?.get?.('dnd-players-handbook')?.version ?? '3'),
+  10
+);
+if (phbMajor >= 3)
+  for (const [old, [type, pack, now]] of SUPERSEDED_BY_PHB)
+    if (sourceIndex[pack]?.some(e => e._id === now && e.type === type)) phbReplaced.add(old);
 const to = new Map(); // "old pack|id" -> world pack
 const typeOf = new Map(); // id -> "pack name"
 const collisions = [];
@@ -482,17 +489,31 @@ for (const t of targetIds) log(`COUNT ${t}: ${JSON.stringify(counts[t])}`);
 
 // The journal pages.
 const journalPlan = []; // [pack, entry id, page id]
+// A page an earlier run pointed at the players' copy of an entry that is skipped now goes back to the kept pack, since the
+// copy is removed as an orphan and the link would be dead for everyone.
+const repair = new Map(
+  [...supersededKeys].map(k => {
+    const [pack, docId] = k.split('|');
+    return [`${typeOf.get(docId).target}|${docId}`, pack];
+  })
+);
+const repairText = text => (repair.size ? rewrite(text, targetIds, repair) : text);
+let repairedPages = 0;
 for (const jp of journalPacks) {
   for (const entry of await journalEntries(jp)) {
     for (const p of entry.pages ?? []) {
       const blob = JSON.stringify({ text: p.text, system: p.system });
-      const next = rewrite(blob, sourceRe, to, miss);
+      const next = repairText(rewrite(blob, sourceRe, to, miss));
       nameLinks += (next.match(nameLinkRe(sourceRe)) ?? []).length;
       if (next !== blob) journalPlan.push([jp, entry._id, p._id]);
+      if (repairText(blob) !== blob) repairedPages++;
     }
   }
 }
 log(`JOURNAL PAGES to rewrite: ${journalPlan.length}`);
+log(
+  `JOURNAL PAGES whose link to a skipped entry's players' copy goes back to the kept pack: ${repairedPages}`
+);
 log(
   `NAME-FORM LINKS @Compendium[pack.Name] to kept packs (not rewritten, they stay as they are): ${nameLinks}`
 );
@@ -621,7 +642,7 @@ const real = async () => {
         const updates = [];
         for (const p of doc.toObject().pages ?? []) {
           const blob = JSON.stringify({ text: p.text, system: p.system });
-          const next = rewrite(blob, sourceRe, to);
+          const next = repairText(rewrite(blob, sourceRe, to));
           if (next !== blob) updates.push({ _id: p._id, ...JSON.parse(next) });
         }
         if (updates.length) {

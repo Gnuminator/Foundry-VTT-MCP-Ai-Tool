@@ -982,7 +982,15 @@ describe('seven-books-baseline.js', () => {
     assert.ok(player(older, 'classes').docs.has('2RPcRgrmXsoT9ARi'));
     // a copy made before the Handbook module changed is removed as an orphan by the next run, then no drift
     const upgraded = build({ phb: false });
+    const journalPages = () =>
+      upgraded.packs.get('dnd-players-handbook.content').docs.get(id(100)).pages;
+    journalPages()[2].text.content = `@Compendium[aitool-content.species.eTmV5rbQHjrodSNE]{Wood Elf} ${link('aitool-content.species', 'eTmV5rbQHjrodSNE')}`;
     await run(baselineSource, upgraded, false);
+    assert.match(
+      journalPages()[2].text.content,
+      /world\.player-species/,
+      'an older module: the page names the copy'
+    );
     for (const [pid, docId, type, pack] of [
       ['dnd-players-handbook.origins', 'phbspElf00000000', 'race', 'Elf'],
       ['dnd-players-handbook.origins', 'phbspGnome000000', 'race', 'Gnome'],
@@ -998,8 +1006,24 @@ describe('seven-books-baseline.js', () => {
     const real = await run(baselineSource, upgraded, false);
     assert.match(real.lines.join('\n'), /REMOVED \d+ orphan cop/);
     assert.ok(!names(player(upgraded, 'species')).includes('Wood Elf'));
+    // the page an earlier run pointed at the removed copy goes back to the kept pack, so the link is not dead
+    assert.doesNotMatch(journalPages()[2].text.content, /world\.player-species/);
+    assert.match(
+      journalPages()[2].text.content,
+      /Compendium\.aitool-content\.species\.Item\.eTmV5rbQHjrodSNE/
+    );
+    assert.match(
+      real.lines.join('\n'),
+      /JOURNAL PAGES whose link to a skipped entry's players' copy goes back to the kept pack: 1/
+    );
     const again = await run(`const BASELINE_MODE = 'check';\n${baselineSource}`, upgraded, true);
     assert.match(again.lines.join('\n'), /no drift: the world matches the seven-book baseline/);
+    // an older Player's Handbook module (2.x) that holds the same ids: everything is copied as before
+    const older2 = build();
+    older2.globals.game.modules = new Map([['dnd-players-handbook', { version: '2.2.0' }]]);
+    await run(baselineSource, older2, false);
+    assert.ok(names(player(older2, 'species')).includes('Wood Elf'));
+    assert.ok(player(older2, 'classes').docs.has('2RPcRgrmXsoT9ARi'));
     // a changed entry is never skipped: the book is not PHB 2024 any more
     const mod = build();
     mod.packs.get('aitool-content.species').docs.get('eTmV5rbQHjrodSNE').system.source.book =

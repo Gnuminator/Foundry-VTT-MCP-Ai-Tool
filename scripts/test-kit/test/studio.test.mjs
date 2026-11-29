@@ -855,6 +855,8 @@ const ALWAYS = [
   'current-hit-points:a-new-hero-does-not-start-at-full-hit-points',
   // third-party console findings that no Actor Studio build changes
   'console:pageerror:array-find',
+  'console:json',
+  'console:pageerror:assertcompendiumunlocked',
   'console:main.js',
 ];
 

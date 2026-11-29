@@ -18,6 +18,7 @@
   Actor Studio on the Pi lists the world player packs, which still held aitool-content's Drow, High
   Elf, Wood Elf, Forest Gnome, Rock Gnome, three Tiefling variants and the Open Hand subclass next
   to the module's own Elf, Gnome, Tiefling and Warrior of the Open Hand. `seven-books-baseline.js`
-  skips an entry only when the module pack holds its replacement, so a world on the older module
-  copies them as before, and the next baseline run removes copies made earlier. Stage 22 needs a
-  baseline run after the Pi switches to PHB 3.0.0.
+  skips an entry only with module version 3 or later and when the module pack holds its
+  replacement, so a world on the older module copies them as before. The next baseline run removes
+  copies made earlier and points journal pages that named such a copy back at the kept pack.
+  Stage 22 needs a baseline run after the Pi switches to PHB 3.0.0.

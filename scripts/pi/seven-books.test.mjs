@@ -911,6 +911,103 @@ describe('seven-books-baseline.js', () => {
     assert.ok(names(player(mod, 'species')).includes('Orc (MotM)'));
   });
 
+  test('the old PHB 2024 lineages and the Open Hand subclass are not copied once the Handbook module replaces them', async () => {
+    const stale = (_id, name, type = 'race', book = 'PHB 2024') => ({
+      ...mk(0, name, type),
+      _id,
+      system: { description: { value: '' }, source: { book, rules: '2024' } },
+    });
+    const build = ({ phb = true } = {}) => {
+      const world = worlds();
+      world.packs.set(
+        'aitool-content.species',
+        makePack('aitool-content.species', 'Item', [
+          stale('eTmV5rbQHjrodSNE', 'Wood Elf'),
+          stale('B1Si7B3T48Pxg8Ew', 'Rock Gnome'),
+          stale('nA76RBdQA2SNgx2q', 'Tiefling (Infernal)'),
+          stale('xyBvecaP8gGxEKwF', 'Elf (Drow)', 'race', 'MotM'), // another book: never skipped
+          mk(40, 'Sea Elf', 'race'), // not on the list
+        ])
+      );
+      world.packs.set(
+        'aitool-content.classes',
+        makePack('aitool-content.classes', 'Item', [
+          stale('2RPcRgrmXsoT9ARi', 'Warrior of the Open Hand', 'subclass'),
+        ])
+      );
+      if (phb) {
+        const origins = world.packs.get('dnd-players-handbook.origins');
+        origins.docs.set('phbspElf00000000', {
+          ...mk(41, 'Elf', 'race'),
+          _id: 'phbspElf00000000',
+        });
+        origins.docs.set('phbspGnome000000', {
+          ...mk(42, 'Gnome', 'race'),
+          _id: 'phbspGnome000000',
+        });
+        // no Tiefling in this module copy: its three variants are copied as before
+        world.packs.get('dnd-players-handbook.classes').docs.set('phbmnkOpenHandWa', {
+          ...mk(43, 'Warrior of the Open Hand', 'subclass'),
+          _id: 'phbmnkOpenHandWa',
+        });
+      }
+      return world;
+    };
+    const world = build();
+    const first = await run(baselineSource, world, false);
+    const log = first.lines.join('\n');
+    assert.match(log, /SKIPPED Wood Elf \(race\): the Player's Handbook module replaces it/);
+    assert.match(
+      log,
+      /SKIPPED Warrior of the Open Hand \(subclass\): the Player's Handbook module replaces it/
+    );
+    const species = names(player(world, 'species'));
+    assert.ok(!species.includes('Wood Elf') && !species.includes('Rock Gnome'));
+    assert.ok(species.includes('Elf') && species.includes('Gnome') && species.includes('Sea Elf'));
+    assert.ok(
+      species.includes('Tiefling (Infernal)'),
+      'no replacement in the module: still copied'
+    );
+    assert.ok(species.includes('Elf (Drow)'), 'another book: still copied');
+    assert.deepEqual(
+      names(player(world, 'classes')).filter(n => /Open Hand/.test(n)),
+      ['Warrior of the Open Hand'] // the module's own, not the aitool-content one
+    );
+    assert.equal(player(world, 'classes').docs.has('2RPcRgrmXsoT9ARi'), false);
+    assert.equal(world.packs.get('aitool-content.species').docs.size, 5, 'the source entries stay');
+    // a world still on the older Handbook copies them all, as before
+    const older = build({ phb: false });
+    await run(baselineSource, older, false);
+    assert.ok(names(player(older, 'species')).includes('Wood Elf'));
+    assert.ok(player(older, 'classes').docs.has('2RPcRgrmXsoT9ARi'));
+    // a copy made before the Handbook module changed is removed as an orphan by the next run, then no drift
+    const upgraded = build({ phb: false });
+    await run(baselineSource, upgraded, false);
+    for (const [pid, docId, type, pack] of [
+      ['dnd-players-handbook.origins', 'phbspElf00000000', 'race', 'Elf'],
+      ['dnd-players-handbook.origins', 'phbspGnome000000', 'race', 'Gnome'],
+      ['dnd-players-handbook.classes', 'phbmnkOpenHandWa', 'subclass', 'Open Hand'],
+    ])
+      upgraded.packs.get(pid).docs.set(docId, { ...mk(50, pack, type), _id: docId });
+    const drift = await run(
+      `const BASELINE_MODE = 'check';\n${baselineSource}`,
+      upgraded,
+      true
+    ).catch(e => e);
+    assert.match(String(drift.message ?? drift), /DRIFT/);
+    const real = await run(baselineSource, upgraded, false);
+    assert.match(real.lines.join('\n'), /REMOVED \d+ orphan cop/);
+    assert.ok(!names(player(upgraded, 'species')).includes('Wood Elf'));
+    const again = await run(`const BASELINE_MODE = 'check';\n${baselineSource}`, upgraded, true);
+    assert.match(again.lines.join('\n'), /no drift: the world matches the seven-book baseline/);
+    // a changed entry is never skipped: the book is not PHB 2024 any more
+    const mod = build();
+    mod.packs.get('aitool-content.species').docs.get('eTmV5rbQHjrodSNE').system.source.book =
+      'MotM';
+    await run(baselineSource, mod, false);
+    assert.ok(names(player(mod, 'species')).includes('Wood Elf'));
+  });
+
   test('a trimmed and baselined world passes the combined check of stage 22', async () => {
     const trimSrc = readFileSync(path.join(remote, 'seven-books-trim.js'), 'utf8');
     const world = worlds();

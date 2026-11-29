@@ -32,7 +32,7 @@
     "scripts/test-kit/lib/features.mjs": 1387,
     "scripts/test-kit/lib/gm-actions.mjs": 1989,
     "scripts/test-kit/lib/monsters.mjs": 1187,
-    "scripts/test-kit/lib/origins.mjs": 1044,
+    "scripts/test-kit/lib/origins.mjs": 1050,
     "scripts/test-kit/lib/spells-deep.mjs": 1020
   },
   "exceptions": [
@@ -272,8 +272,8 @@
     },
     {
       "file": "scripts/test-kit/lib/origins.mjs",
-      "lines": 1044,
-      "reason": "multiclass choice counting for dnd5e 6.1 sits in checkMulticlass with the other counting",
+      "lines": 1050,
+      "reason": "multiclass choice counting and the fixed feat ability increase for dnd5e 6.1 sit in checkMulticlass and checkOrigin with the other counting",
       "pr": ""
     }
   ]

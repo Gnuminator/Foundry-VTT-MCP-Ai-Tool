@@ -56,6 +56,16 @@
     "why": "Automated Animations 8.0.7 getTokenFromItemID reads .id of a null token when a monster uses an activity with no token on the canvas (monsters-odd); a third-party module bug, no effect on the checks"
   },
   {
+    "id": "console:json",
+    "kind": "SYSTEM",
+    "why": "DDB Importer 7.6.2 asks its proxy for the DDB config when the game is ready and the proxy is not reachable from the test PC (net::ERR_CONNECTION_REFUSED on /proxy/api/config/json); a third-party module, no effect on the checks"
+  },
+  {
+    "id": "console:pageerror:assertcompendiumunlocked",
+    "kind": "SYSTEM",
+    "why": "DDB Importer 7.6.2 onceReady updates a journal page in the locked aitool-content.journals pack (seen first on dnd5e 6.1.1, strahd-barovia); a third-party module, no effect on the checks"
+  },
+  {
     "id": "console:main.js",
     "kind": "SYSTEM",
     "why": "spells-deep: the bridge's undo or cleanup deletes an effect (the concentration dependents) that dnd5e already removed, so Foundry answers 'ActiveEffect does not exist'; harmless, the same race the profile list knows for dnd5eparalyzed00"

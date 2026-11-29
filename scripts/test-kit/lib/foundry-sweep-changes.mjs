@@ -93,10 +93,27 @@ export async function sceneRows(sweep, { gm, player }) {
         return `${el.dataset.tool}=${el.getAttribute('aria-label') || el.dataset.tooltip || el.title}`;
       })
     );
-    // The group also holds the Run / Prep mode switch, which opens no window (so it is not in TOOLS).
+    // The four window tools come first and the Run / Prep mode switch (no window, so not in TOOLS) last.
+    // Between them sit the GM Actions tools, which show only while that setting is on: an earlier
+    // scenario in the same run (the live strip) may have turned it on, so they are allowed, not required.
     const wanted = [...TOOLS.map(([tool, label]) => `${tool}=${label}`), 'runMode=Run / Prep mode'];
-    if (JSON.stringify(tools) !== JSON.stringify(wanted)) {
-      throw new Error(`the group lists ${tools.join(', ')}, expected ${wanted.join(', ')}`);
+    const gmActions = [
+      'combat=Combat',
+      'party=Party',
+      'session=Session',
+      'scene=Scene',
+      'loot=Loot',
+    ];
+    const head = wanted.slice(0, TOOLS.length);
+    const middle = tools.slice(TOOLS.length, -1);
+    if (
+      JSON.stringify(tools.slice(0, TOOLS.length)) !== JSON.stringify(head) ||
+      tools[tools.length - 1] !== wanted[wanted.length - 1] ||
+      middle.some(t => !gmActions.includes(t))
+    ) {
+      throw new Error(
+        `the group lists ${tools.join(', ')}, expected ${head.join(', ')}, then optionally ${gmActions.join(', ')}, then ${wanted[wanted.length - 1]}`
+      );
     }
     // The group has no canvas layer: the canvas keeps the layer it had.
     const layerAfter = await gm.evaluate(() => canvas.activeLayer?.constructor?.name ?? '');

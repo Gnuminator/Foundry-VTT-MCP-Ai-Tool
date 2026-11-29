@@ -28,6 +28,13 @@
       "why": "One finding per bat actor prepared, so the count follows the kit (55 or more in a full srd run). dnd5e 6.1.1 SRD monsters pack: the Echolocation feature on the Bat actor (seen; other bats may share it) has an effect with a multiply change (1 - @statuses.deafened) on senses.blindsight, which 6.1 maps to senses.ranges.blind and then logs as an invalid change. Stock compendium data, not ours (2026-11-17, 6.1.1)."
     },
     {
+      "id": "dnd5e-61-swim-upgrade-walk",
+      "module": "*",
+      "match": "\"upgrade\" change to \"system.attributes.movement.speeds.swim\" with 0 failed to validate: Unresolved StringTerm ##attributes.movement.walk",
+      "max": 400,
+      "why": "One finding per preparation of an actor holding an item whose effect upgrades movement.speeds.swim to the walking speed; the value reaches the roll parser as ##attributes.movement.walk, which 6.1.1 cannot resolve (seen 200 times, one effect, in the licensed full kit run on server A, 2026-11-29). The effect comes from the PHB 3.0.0 or aitool-content item data (the 2026-11-17 PHB 3.0.0 note names Gift of the Depths, Investment of the Chain Master, Alter Self and Freedom of Movement as swim-speed entries), not our code. Upstream data, report only."
+    },
+    {
       "id": "autoanimations-null-id",
       "module": "autoanimations",
       "match": "Cannot read properties of null (reading 'id')",

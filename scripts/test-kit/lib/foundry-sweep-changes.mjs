@@ -93,7 +93,8 @@ export async function sceneRows(sweep, { gm, player }) {
         return `${el.dataset.tool}=${el.getAttribute('aria-label') || el.dataset.tooltip || el.title}`;
       })
     );
-    const wanted = TOOLS.map(([tool, label]) => `${tool}=${label}`);
+    // The group also holds the Run / Prep mode switch, which opens no window (so it is not in TOOLS).
+    const wanted = [...TOOLS.map(([tool, label]) => `${tool}=${label}`), 'runMode=Run / Prep mode'];
     if (JSON.stringify(tools) !== JSON.stringify(wanted)) {
       throw new Error(`the group lists ${tools.join(', ')}, expected ${wanted.join(', ')}`);
     }
@@ -103,7 +104,7 @@ export async function sceneRows(sweep, { gm, player }) {
       throw new Error(`the canvas layer changed from ${layerBefore} to ${layerAfter}`);
     }
     await resetControls(gm);
-    return `${TOOLS.length} tools:${TOOLS.map(t => t[1]).join(', ')}; the canvas layer stays ${layerBefore}`;
+    return `${wanted.length} tools:${[...TOOLS.map(t => t[1]), 'Run / Prep mode'].join(', ')}; the canvas layer stays ${layerBefore}`;
   });
   await sweep.row('foundry.scene.group', 'player', async () => {
     const info = await player.evaluate(() => ({

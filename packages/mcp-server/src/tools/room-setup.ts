@@ -97,6 +97,10 @@ const planParams = z.discriminatedUnion('action', [
     effectUuid: z.string().min(1).optional(),
   }),
   z.object({
+    action: z.literal('practice'),
+    name: z.string().min(1).max(120).optional(),
+  }),
+  z.object({
     action: z.literal('whisper'),
     name: z.string().min(1).max(120),
     ...place,
@@ -155,7 +159,7 @@ export class RoomSetupTools {
       {
         name: 'plan-room-setup',
         description:
-          'Plan Region-based scene parts: "teleport" moves tokens entering one rectangle to another (same or other scene); "spawn" makes a room rectangle plus tokens from actors on free squares; "levels" adds Scene Levels; "stairs" joins levels; "hazard" makes difficult terrain, darkness or an existing effect; "whisper" whispers a room card to the GM when a token enters. Apply with apply-planned-change, undo with undo-change. Needs the module switch "Room setup" (off by default).',
+          'Plan Region-based scene parts: "teleport" moves tokens entering one rectangle to another (same or other scene); "spawn" makes a room rectangle plus tokens from actors on free squares; "levels" adds Scene Levels; "stairs" joins levels; "hazard" makes difficult terrain, darkness or an existing effect; "whisper" whispers a room card to the GM when a token enters the rectangle; "practice": a practice room. Apply with apply-planned-change, undo with undo-change. Needs the module switch "Room setup" (off by default).',
         inputSchema: {
           type: 'object',
           properties: {

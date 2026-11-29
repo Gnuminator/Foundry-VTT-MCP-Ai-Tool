@@ -321,6 +321,27 @@ describe('applyPlan (Foundry ops)', () => {
     expect(service.listPlans()).toHaveLength(2);
   });
 
+  it('refuses a destructive apply on a plan made seconds ago, allows it later', async () => {
+    const d = await plan([{ kind: 'delete', uuid: 'Actor.ilvara' }]);
+    const flags = { confirm: true, confirmDestructive: true, viaConnector: true };
+    await expect(service.applyPlan(d.planId, flags)).rejects.toThrow(/made seconds ago/);
+    expect(foundry.docs.has('Actor.ilvara')).toBe(true);
+    now += 11_000;
+    await service.applyPlan(d.planId, flags);
+    expect(foundry.docs.has('Actor.ilvara')).toBe(false);
+  });
+
+  it('does not delay a destructive apply from the dashboard or a Foundry window', async () => {
+    const d = await plan([{ kind: 'delete', uuid: 'Actor.ilvara' }]);
+    await service.applyPlan(d.planId, { confirm: true, confirmDestructive: true });
+    expect(foundry.docs.has('Actor.ilvara')).toBe(false);
+  });
+
+  it('does not delay a plain write plan', async () => {
+    const p = await plan([HP_UPDATE]);
+    await service.applyPlan(p.planId, { confirm: true, viaConnector: true });
+  });
+
   it('applies, records the audit entry and consumes the plan', async () => {
     const p = await plan([HP_UPDATE], { rulesVersion: '2024' });
     const applied = await service.applyPlan(p.planId, { confirm: true });

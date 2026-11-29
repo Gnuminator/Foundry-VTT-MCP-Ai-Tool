@@ -13,7 +13,7 @@ export const guardedChangesModule = defineToolModule({
   routes: {
     'get-planned-change': (tools, args) => tools.handleGetPlannedChange(args),
     'apply-planned-change': (tools, args, context) =>
-      tools.handleApplyPlannedChange(args, context?.requestedBy),
+      tools.handleApplyPlannedChange(args, context?.requestedBy, context?.viaConnector === true),
     'list-recent-changes': (tools, args) => tools.handleListRecentChanges(args),
     'undo-change': (tools, args, context) => tools.handleUndoChange(args, context?.requestedBy),
     'open-in-foundry': (tools, args) => tools.handleOpenInFoundry(args),

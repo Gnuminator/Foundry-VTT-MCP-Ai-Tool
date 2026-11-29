@@ -74,6 +74,7 @@ import {
   stableStringify,
   writeDataPath,
 } from './values.js';
+import { type ConfirmFlags, assertNotTooFresh } from './apply-age.js';
 
 export const PLAN_TTL_MS = 15 * 60 * 1000;
 const MAX_PLANS = 100;
@@ -224,11 +225,6 @@ interface StoredPlan extends PlanView {
   noticeToPlayers?: { uuid: string; users: string[] };
   undoes?: { actions?: string[]; changes?: string[] };
   createdMs: number;
-}
-
-export interface ConfirmFlags {
-  confirm?: boolean;
-  confirmDestructive?: boolean;
 }
 
 export interface AppliedChange {
@@ -780,6 +776,7 @@ export class GuardedWriteService {
           'This change is destructive (it deletes data or cannot be taken back); it needs confirmDestructive: true'
         );
       }
+      assertNotTooFresh(plan, flags, this.now());
       const worldId = await this.worldIds.current();
       if (worldId !== plan.worldId) {
         throw new Error(`This plan was made for world "${plan.worldId}", not "${worldId}"`);

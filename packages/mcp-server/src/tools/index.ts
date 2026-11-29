@@ -34,6 +34,7 @@ import { npcTurnModule } from './modules/npc-turn.js';
 import { obsidianMirrorModule } from './modules/obsidian-mirror.js';
 import { draftsModule } from './modules/drafts.js';
 import { omensModule } from './modules/omens.js';
+import { secretLedgerModule } from './modules/secret-ledger.js';
 import { ownershipModule } from './modules/ownership.js';
 import { characterDiariesModule } from './modules/character-diaries.js';
 import { paperSyncModule } from './modules/paper-sync.js';
@@ -45,6 +46,7 @@ import { playerViewModule } from './modules/player-view.js';
 import { playerModule } from './modules/player.js';
 import { preflightModule } from './modules/preflight.js';
 import { prepDigestModule } from './modules/prep-digest.js';
+import { npcOnStageModule } from './modules/npc-on-stage.js';
 import { readAloudModule } from './modules/read-aloud.js';
 import { questCreationModule } from './modules/quest-creation.js';
 import { refChoicesModule } from './modules/ref-choices.js';
@@ -123,6 +125,8 @@ export const TOOL_MODULES: readonly AnyToolModule[] = [
   preflightModule,
   prepDigestModule,
   readAloudModule,
+  secretLedgerModule,
+  npcOnStageModule,
   partyModule,
   livePlayModule,
   sceneChangeModule,

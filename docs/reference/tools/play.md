@@ -455,6 +455,18 @@ Parameters:
 
 - `sceneId` (string): The scene to read (default: the scene on screen).
 
+## get-secret-ledger
+
+GM ONLY. Who knows which secret: whispers the GM sent, private backstories, rumours held by one player. Filter by a player name (who), a journal page id (pageId) or a word in the text. Read only. Never repeat it to players.
+
+Kind: read-only. Title: Get who knows what.
+
+Parameters:
+
+- `who` (string)
+- `pageId` (string)
+- `text` (string)
+
 ## set-npc-on-stage
 
 Direct write. GM ONLY. Put the NPC the GM is speaking as on stage: the Table TV shows its portrait, and its name once the players know it (they see the name on a token, or nameKnown is true; otherwise "?"). Logs the time in the session log so the notes can attribute the GM's lines to the NPC. clear: true takes it off. Only one NPC is on stage at a time. Player characters are refused.

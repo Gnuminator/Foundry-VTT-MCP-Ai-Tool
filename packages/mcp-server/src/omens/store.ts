@@ -28,14 +28,23 @@ const DISCORD_ID = /^\d{15,25}$/;
 /** Discord allows 2000 characters in a message; leave room for the heading. */
 export const MAX_OMEN_TEXT = 1500;
 const MAX_OMENS = 60;
+/**
+ * A whisper the bot has not taken within this long is not sent any more: the GM said it for that
+ * moment, and a message that arrives sessions later is worse than none.
+ */
+const WHISPER_STALE_MS = 60 * 60 * 1000;
 
 type OmenStatus = 'draft' | 'approved' | 'rejected' | 'sending' | 'sent' | 'failed';
 
 /** After this many failed sends an omen stops retrying and shows the error to the GM. */
 const MAX_SEND_ATTEMPTS = 3;
 
+type OmenKind = 'omen' | 'whisper';
+
 interface Omen {
   userId: string;
+  /** A whisper the GM wrote at the table (whisper desk): sent as is, no draft or approval step. */
+  kind?: OmenKind;
   text: string;
   status: OmenStatus;
   createdAt: string;
@@ -63,6 +72,8 @@ interface OutboxItem {
   userId: string;
   discordId: string;
   text: string;
+  /** Absent for an omen; 'whisper' changes the heading the bot puts on it. */
+  kind?: OmenKind;
 }
 
 interface OmensStoreOptions {
@@ -110,6 +121,20 @@ export class OmensStore {
     return new Date(this.now()).toISOString();
   }
 
+  /**
+   * A whisper older than WHISPER_STALE_MS that was not sent (or is not being sent): whatever its
+   * stored status, it is dropped from the list and never goes out. The Foundry whisper and the
+   * ledger entry are unaffected.
+   */
+  private staleWhisper(omen: Omen): boolean {
+    return (
+      omen.kind === 'whisper' &&
+      omen.status !== 'sent' &&
+      omen.status !== 'sending' &&
+      this.now() - Date.parse(omen.createdAt) > WHISPER_STALE_MS
+    );
+  }
+
   private async terms(worldId: string, text: string): Promise<string[] | undefined> {
     const found = this.findSecretTerms ? [...(await this.findSecretTerms(worldId, text))] : [];
     return found.length > 0 ? [...new Set(found)] : undefined;
@@ -123,6 +148,8 @@ export class OmensStore {
     const worldId = await this.worldIds.current();
     const file = (await this.store.read<OmensFile>(worldId, 'gm', OMENS_FILE))?.data ?? {};
     const omens = Object.entries(file.omens ?? {})
+      // A whisper nobody sent in time is not listed: the GM is not told it is still coming.
+      .filter(([, omen]) => !this.staleWhisper(omen))
       .map(([id, omen]) => ({ id, ...omen }))
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
     return { omens, players: await this.players(worldId) };
@@ -160,7 +187,8 @@ export class OmensStore {
     let result: { id: string; omen: Omen } | null = null;
     await this.store.update<OmensFile>(worldId, 'gm', OMENS_FILE, 1, current => {
       const omens = { ...(current?.data?.omens ?? {}) };
-      if (Object.keys(omens).length >= MAX_OMENS) {
+      // Whispers are the desk's own traffic and pruned there; they do not fill Claude's list.
+      if (Object.values(omens).filter(o => o.kind !== 'whisper').length >= MAX_OMENS) {
         throw new Error(`The omens list is full (${MAX_OMENS}); remove old ones first`);
       }
       const id = this.newId();
@@ -178,6 +206,51 @@ export class OmensStore {
     return result!;
   }
 
+  /**
+   * The whisper desk: a text the GM wrote for one player is approved at once (the GM is the author),
+   * so the bot sends it at its next check. Returns null when the player has no Discord link, so the
+   * caller can say so instead of queueing a message nobody will send.
+   */
+  async addWhisper(userId: unknown, text: unknown): Promise<{ id: string } | null> {
+    const uid = assertUserId(userId);
+    const clean = cleanText(text);
+    const worldId = await this.worldIds.current();
+    if (!(await this.players(worldId))[uid]) return null;
+    let id = '';
+    await this.store.update<OmensFile>(worldId, 'gm', OMENS_FILE, 1, current => {
+      const omens = { ...(current?.data?.omens ?? {}) };
+      // A full list drops the oldest sent or failed entries (and whispers nobody sent in time); a
+      // fresh pending one is never dropped.
+      const keys = Object.keys(omens);
+      if (keys.length >= MAX_OMENS) {
+        const done = keys
+          .filter(
+            k =>
+              omens[k].status === 'sent' ||
+              omens[k].status === 'failed' ||
+              this.staleWhisper(omens[k])
+          )
+          .sort((a, b) => (omens[a].createdAt < omens[b].createdAt ? -1 : 1));
+        for (const k of done.slice(0, keys.length - MAX_OMENS + 1)) delete omens[k];
+        if (Object.keys(omens).length >= MAX_OMENS) {
+          throw new Error(`The omens list is full (${MAX_OMENS}); remove old ones first`);
+        }
+      }
+      id = this.newId();
+      const stamp = this.stamp();
+      omens[id] = {
+        userId: uid,
+        kind: 'whisper',
+        text: clean,
+        status: 'approved',
+        createdAt: stamp,
+        decidedAt: stamp,
+      };
+      return { omens };
+    });
+    return { id };
+  }
+
   /** Change a draft's (or a rejected omen's) text; it goes back to draft. */
   async edit(id: string, text: unknown): Promise<Omen> {
     const clean = cleanText(text);
@@ -192,6 +265,7 @@ export class OmensStore {
       ) {
         throw new Error(`Omen ${id} is ${omen.status} and cannot be edited`);
       }
+      if (omen.kind === 'whisper') throw new Error(`Omen ${id} is a whisper and cannot be edited`);
       const next: Omen = {
         userId: omen.userId,
         text: clean,
@@ -211,7 +285,7 @@ export class OmensStore {
       const omens = { ...(current?.data?.omens ?? {}) };
       const omen = omens[id];
       if (!omen) throw new Error(`No omen ${id}`);
-      if (omen.status === 'approved' || omen.status === 'sending') {
+      if ((omen.status === 'approved' && !this.staleWhisper(omen)) || omen.status === 'sending') {
         throw new Error(`Omen ${id} is ${omen.status}; the GM must reopen it first`);
       }
       delete omens[id];
@@ -228,6 +302,10 @@ export class OmensStore {
   ): Promise<Omen> {
     const worldId = await this.worldIds.current();
     return this.change(worldId, id, omen => {
+      // A whisper is said once, in the moment: a stale one was dropped and is not decided on.
+      if (this.staleWhisper(omen)) {
+        throw new Error(`Omen ${id} is a whisper older than an hour; send a new whisper instead`);
+      }
       if (decision === 'reopen') {
         if (omen.status === 'sent') throw new Error('A sent omen cannot be reopened');
         if (omen.status === 'sending' && !confirmUnsure) {
@@ -260,8 +338,14 @@ export class OmensStore {
     const items: OutboxItem[] = [];
     for (const omen of omens) {
       const discordId = players[omen.userId];
-      if (omen.status === 'approved' && discordId) {
-        items.push({ id: omen.id, userId: omen.userId, discordId, text: omen.text });
+      if (omen.status === 'approved' && discordId && !this.staleWhisper(omen)) {
+        items.push({
+          id: omen.id,
+          userId: omen.userId,
+          discordId,
+          text: omen.text,
+          ...(omen.kind ? { kind: omen.kind } : {}),
+        });
       }
     }
     return items;
@@ -280,9 +364,15 @@ export class OmensStore {
     await this.store.update<OmensFile>(worldId, 'gm', OMENS_FILE, 1, current => {
       const omens = { ...(current?.data?.omens ?? {}) };
       const omen = omens[id];
-      if (omen?.status !== 'approved') return { omens };
+      if (omen?.status !== 'approved' || this.staleWhisper(omen)) return { omens };
       omens[id] = { ...omen, status: 'sending', claimedText: omen.text };
-      claimed = { id, userId: omen.userId, discordId, text: omen.text };
+      claimed = {
+        id,
+        userId: omen.userId,
+        discordId,
+        text: omen.text,
+        ...(omen.kind ? { kind: omen.kind } : {}),
+      };
       return { omens };
     });
     return claimed;

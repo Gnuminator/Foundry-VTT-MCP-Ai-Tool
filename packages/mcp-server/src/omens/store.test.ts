@@ -162,3 +162,34 @@ describe('omens by post', () => {
     await expect(handleOmensControl(omens, { action: 'bogus' })).rejects.toThrow(/Unknown/);
   });
 });
+
+describe('whispers that nobody sends', () => {
+  it('stop being offered after an hour and do not fill the omens list', async () => {
+    let clock = Date.parse('2026-11-28T10:00:00Z');
+    const timed = new OmensStore({
+      store: new VaultStore({ dataDir }),
+      worldIds: { current: async (): Promise<string> => 'curse-of-strahd' },
+      newId: (): string => `w${++counter}`,
+      now: (): number => clock,
+    });
+    await timed.setPlayer(ANNA, DISCORD_ANNA);
+    const whisper = await timed.addWhisper(ANNA, 'You smell smoke.');
+    expect(await timed.outbox()).toHaveLength(1);
+    clock += 61 * 60 * 1000;
+    expect(await timed.outbox()).toEqual([]);
+    expect(await timed.claim(whisper!.id)).toBeNull();
+    // It is dropped from the list and cannot be approved, reopened or retried, whatever its status.
+    expect((await timed.list()).omens.find(o => o.id === whisper!.id)).toBeUndefined();
+    await expect(timed.decide(whisper!.id, 'approve')).rejects.toThrow(/send a new whisper/);
+    await expect(timed.decide(whisper!.id, 'reopen')).rejects.toThrow(/send a new whisper/);
+    await timed.remove(whisper!.id);
+    // A whisper taken back to draft before the hour is dropped after it too.
+    const second = await timed.addWhisper(ANNA, 'Second.');
+    await timed.decide(second!.id, 'reopen');
+    clock += 61 * 60 * 1000;
+    await expect(timed.decide(second!.id, 'approve')).rejects.toThrow(/send a new whisper/);
+    // Claude's own list is not blocked by whispers.
+    for (let i = 0; i < 60; i++) await timed.addWhisper(ANNA, `Whisper ${i}`);
+    await expect(timed.add(ANNA, 'A raven watches you.')).resolves.toBeTruthy();
+  });
+});

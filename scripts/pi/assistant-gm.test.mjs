@@ -522,6 +522,29 @@ describe('gm-script.sh', { skip: !hasBash && 'no bash here' }, () => {
   });
 });
 
+describe('gm-script.sh on the Docker stack', { skip: !hasBash && 'no bash here' }, () => {
+  test('uses use_stack and the svc_ helpers, not the units or refuse_when_cut_over', () => {
+    const text = readFileSync(path.join(remote, 'gm-script.sh'), 'utf8');
+    assert.match(text, /^use_stack "gm-script/m);
+    assert.doesNotMatch(text, /refuse_when_cut_over/);
+    assert.match(text, /svc_stop gm-browser/);
+    assert.match(text, /svc_start gm-browser/);
+    assert.doesNotMatch(text, /systemctl (start|stop|is-active) "?\$service/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('gm-script-stack-scenarios.sh', t => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/gm-script-stack-scenarios.sh')],
+      { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 300000 }
+    );
+    if (r.error) return t.skip('no bash here');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
+  });
+});
+
 describe('bridge user and stale profile locks (compose container)', () => {
   test('isBridgeUser mirrors the module rule: empty or non-string means every GM', () => {
     assert.equal(isBridgeUser('', 'u1'), true);
@@ -536,7 +559,11 @@ describe('bridge user and stale profile locks (compose container)', () => {
     for (const n of ['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'Preferences']) {
       writeFileSync(path.join(profile, n), 'x');
     }
-    assert.deepEqual(clearProfileLocks(profile).sort(), ['SingletonCookie', 'SingletonLock', 'SingletonSocket']);
+    assert.deepEqual(clearProfileLocks(profile).sort(), [
+      'SingletonCookie',
+      'SingletonLock',
+      'SingletonSocket',
+    ]);
     assert.deepEqual(readdirSync(profile), ['Preferences']);
     assert.deepEqual(clearProfileLocks(profile), []);
     assert.deepEqual(clearProfileLocks(undefined), []);
@@ -601,7 +628,9 @@ describe('link check', () => {
   test('probeLink reads link_status from the control port', async () => {
     const answer = module =>
       net.createServer(s =>
-        s.on('data', () => s.write(`${JSON.stringify({ id: 'link', result: { ok: true, module } })}\n`))
+        s.on('data', () =>
+          s.write(`${JSON.stringify({ id: 'link', result: { ok: true, module } })}\n`)
+        )
       );
     const listen = server =>
       new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
@@ -612,7 +641,9 @@ describe('link check', () => {
     assert.equal(await probeLink(upPort), 'connected');
     assert.equal(await probeLink(downPort), 'disconnected');
     // An older bridge answers an unknown method with an error: never a reason to restart.
-    const old = net.createServer(s => s.on('data', () => s.write('{"id":"link","error":"unknown method"}\n')));
+    const old = net.createServer(s =>
+      s.on('data', () => s.write('{"id":"link","error":"unknown method"}\n'))
+    );
     assert.equal(await probeLink(await listen(old)), 'unreachable');
     old.close();
     up.close();

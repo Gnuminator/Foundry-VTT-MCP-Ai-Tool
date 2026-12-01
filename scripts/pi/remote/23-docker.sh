@@ -36,8 +36,10 @@
 #   4. writes deploy/pi/.env in that checkout: FOUNDRY_UID and FOUNDRY_GID (the foundry user's ids),
 #      DASHBOARD_ALLOWED_HOSTS (the Pi's tailnet name, found the way stage 5 finds it, else from the dashboard unit, then the hosts
 #      already in the line, which stage 30 wrote: they are kept) and
-#      FOUNDRY_AI_PLAYER_VAULTS_DIR (from stage 21's dashboard drop-in; empty when stage 21 has not run).
-#      Other lines already in the file (a rehearsal's ports, say) are kept; the four names are rewritten;
+#      FOUNDRY_AI_PLAYER_VAULTS_DIR (from stage 21's dashboard drop-in; empty when stage 21 has not run) and
+#      DASHBOARD_BOT_STATUS_URL (from stage 27's dashboard drop-in, else the value already in the file, which stage 27 wrote on
+#      containers; the line is left out when there is none).
+#      Other lines already in the file (a rehearsal's ports, say) are kept; the managed names are rewritten;
 #   5. builds the images: `docker compose -f deploy/pi/compose.yml build` in the checkout (log: $TOOL_DIR/docker-build.log).
 # Safe to run again: the packages are checked first, an unchanged .env is left alone, and a build that finds its layers
 # cached takes seconds. On a cut-over Pi stage 5 carries this .env into the new checkout and builds the images itself (day
@@ -61,6 +63,7 @@ compose_file="$compose_dir/compose.yml"
 env_file="$compose_dir/.env"
 dash_unit="${DASHBOARD_UNIT:-/etc/systemd/system/foundry-ai-tool-dashboard.service}"
 player_dropin="${PLAYER_VAULT_DROPIN:-/etc/systemd/system/foundry-ai-tool-dashboard.service.d/player-vault.conf}"
+botstatus_dropin="${BOT_STATUS_DROPIN:-/etc/systemd/system/foundry-ai-tool-dashboard.service.d/bot-status.conf}"
 build_log="$TOOL_DIR/docker-build.log"
 daemon_json="${DOCKER_DAEMON_JSON:-/etc/docker/daemon.json}"
 min_compose=2.24.0
@@ -111,10 +114,24 @@ player_vaults_dir() {
   printf '%s' "$v"
 }
 
-# The .env content: the four managed names first, then whatever else the file already held (comments of ours dropped).
+# The recorder status URL stage 27 put into the dashboard unit's drop-in (the compose dashboard has no drop-in); without a drop-in,
+# the value the .env already has (stage 27 on containers writes it there). Empty when neither has one.
+bot_status_url() {
+  local v=""
+  if [ -f "$botstatus_dropin" ]; then
+    v="$(sed -n 's/^Environment=DASHBOARD_BOT_STATUS_URL=//p' "$botstatus_dropin" | head -n 1)"
+  fi
+  [ -n "$v" ] || v="$(env_file_value "$env_file" DASHBOARD_BOT_STATUS_URL)"
+  # A URL; anything else would end up in an env file.
+  case "$v" in *[!A-Za-z0-9/._,:@+-]*) v="" ;; esac
+  printf '%s' "$v"
+}
+
+# The .env content: the managed names first, then whatever else the file already held (comments of ours dropped).
 build_env_content() {
-  local hosts="$1" kept="" vaults old_hosts h
+  local hosts="$1" kept="" vaults old_hosts h bot_url
   vaults="$(player_vaults_dir)"
+  bot_url="$(bot_status_url)"
   # Stage 30 puts more hosts (the GM host, the player hosts) into this line: the hosts already there are kept after the tailnet name,
   # so a stage 23 rerun never takes the player connector's hosts away. Only names (the same filter as tailnet_name).
   old_hosts="$(env_file_value "$env_file" DASHBOARD_ALLOWED_HOSTS)"
@@ -123,10 +140,11 @@ build_env_content() {
     case ",$hosts," in *",$h,"*) ;; *) hosts="${hosts:+$hosts,}$h" ;; esac
   done
   if [ -f "$env_file" ]; then
-    kept="$(grep -vE '^(#|[[:space:]]*$|FOUNDRY_UID=|FOUNDRY_GID=|DASHBOARD_ALLOWED_HOSTS=|FOUNDRY_AI_PLAYER_VAULTS_DIR=)' "$env_file" || true)"
+    kept="$(grep -vE '^(#|[[:space:]]*$|FOUNDRY_UID=|FOUNDRY_GID=|DASHBOARD_ALLOWED_HOSTS=|FOUNDRY_AI_PLAYER_VAULTS_DIR=|DASHBOARD_BOT_STATUS_URL=)' "$env_file" || true)"
   fi
   printf '%s\n' "# Written by scripts/pi/remote/23-docker.sh (rewritten on every run; other lines are kept). No secrets here."
   printf '%s\n' "FOUNDRY_UID=$uid" "FOUNDRY_GID=$gid" "DASHBOARD_ALLOWED_HOSTS=$hosts" "FOUNDRY_AI_PLAYER_VAULTS_DIR=$vaults"
+  if [ -n "$bot_url" ]; then printf '%s\n' "DASHBOARD_BOT_STATUS_URL=$bot_url"; fi
   if [ -n "$kept" ]; then printf '%s\n' "$kept"; fi
 }
 

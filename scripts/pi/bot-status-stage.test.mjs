@@ -83,6 +83,8 @@ case "$1" in
 esac
 exit 0`
   );
+  // a Docker daemon that answers and has no container of the stack: use_stack finds the units (a dev PC may have a real docker)
+  stub('docker', 'exit 0');
   stub(
     'ss',
     portBusy
@@ -290,7 +292,9 @@ describe('27-bot-status.sh', { skip: !hasBash && 'no bash here' }, () => {
   });
 
   test('a grep read error (exit 2) or a copy without the token line is never moved into place', () => {
-    const realGrep = spawnSync('bash', ['-c', 'command -v grep'], { encoding: 'utf8' }).stdout.trim();
+    const realGrep = spawnSync('bash', ['-c', 'command -v grep'], {
+      encoding: 'utf8',
+    }).stdout.trim();
     const fail = fakePi();
     writeFileSync(
       path.join(fail, 'bin', 'grep'),
@@ -387,5 +391,34 @@ describe('27-bot-status.sh as text', () => {
     assert.match(stage, /^require_root\n(?:.*\n)*?.*require_recent_snapshot/m);
     assert.doesNotMatch(stage, /FOUNDRY_AI_BOT_STATUS_HOST=/);
     assert.match(stage, /http:\/\/127\.0\.0\.1:\$port\/status/);
+  });
+});
+
+describe('27-bot-status.sh on the Docker stack', () => {
+  test('compose.yml passes DASHBOARD_BOT_STATUS_URL from .env to the dashboard', () => {
+    const compose = readFileSync(path.join(repo, 'deploy/pi/compose.yml'), 'utf8');
+    assert.match(compose, /^\s+DASHBOARD_BOT_STATUS_URL: \$\{DASHBOARD_BOT_STATUS_URL:-\}$/m);
+  });
+
+  test('it uses use_stack and the lib.sh helpers, never docker or a dashboard restart of its own', () => {
+    assert.match(stage, /^use_stack "stage 27/m);
+    assert.doesNotMatch(stage, /refuse_when_cut_over/);
+    assert.doesNotMatch(stage, /stack_docker|stack_compose|docker (stop|restart|rm)/);
+    assert.match(stage, /stack_env_apply dashboard DASHBOARD_BOT_STATUS_URL/);
+    assert.doesNotMatch(stage, /svc_restart|svc_try_restart/);
+    // a bot container is never restarted here: stage 24 MODE=bot-restart does it and checks the login
+    assert.match(stage, /MODE=bot-restart/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('stage27-stack-scenarios.sh', t => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/stage27-stack-scenarios.sh')],
+      { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 300000 }
+    );
+    if (r.error) return t.skip('no bash here');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
   });
 });

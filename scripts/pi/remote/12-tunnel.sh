@@ -27,11 +27,15 @@
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/12-tunnel.sh | ssh foundry-pi 'bash -s'
 #   (with the public name:  ... | ssh foundry-pi 'FOUNDRY_PUBLIC_HOST=play.example.com bash -s')
 # Safe to run again. Test container: the stage skips what needs systemd.
+# On a Pi that runs the stack as containers (use_stack in lib.sh finds out) the cloudflared service stays a host unit (the tunnel is
+# no part of the stack); only the Foundry restart for the public hostname uses docker stop and docker start on the Foundry container.
 
 require_root
 require_recent_snapshot
-refuse_when_cut_over "stage 12 (tunnel)"
+use_stack "stage 12 (tunnel)"
 require_arm64
+# True when Foundry can be stopped and started here: its container (a cut-over Pi, D-142, D-153) or its unit (a test container has neither).
+can_run_services() { [ "$STACK" = containers ] || have_systemd; }
 
 # ---- no GM without a password (#273) ----------------------------------------------------------------
 say "Foundry's administrator password and the GM passwords in every world"
@@ -200,25 +204,38 @@ else
       trap - EXIT
       if [ "$rc" -ne 0 ] && [ "$in_edit" = 1 ]; then
         foundry_copy_file "$run_backup" "$options" || true
-        if have_systemd; then systemctl start foundry.service || true; fi
-        printf 'ERROR: stage 12 failed while Foundry was stopped: options.json put back from %s and Foundry started again\n' "$run_backup" >&2
+        back=1
+        if can_run_services; then
+          svc_start foundry || back=0
+          if [ "$back" = 1 ] && [ "$STACK" = containers ]; then svc_stays_up foundry || back=0; fi
+        fi
+        if [ "$back" = 1 ]; then
+          printf 'ERROR: stage 12 failed while Foundry was stopped: options.json put back from %s and Foundry started again\n' "$run_backup" >&2
+        else
+          printf 'ERROR: stage 12 failed while Foundry was stopped: options.json put back from %s, but Foundry did NOT come back; see: %s\n' "$run_backup" "$(svc_logs_hint foundry)" >&2
+        fi
       fi
       exit "$rc"
     }
     trap restore_foundry EXIT
+    # A dropped SSH link must not kill the run between the stop and the start (Foundry would stay down): the other stages that stop Foundry do the same.
+    trap '' HUP PIPE
     # Copied and written by the foundry user (lib.sh), so root never writes in its Config folder.
     foundry_can_write "${options%/*}" || die "the $FOUNDRY_USER user cannot write in ${options%/*}, where options.json is changed. Foundry was not stopped (the tunnel service above is already set up)"
     require_quiet "restarting Foundry for the public hostname"
     foundry_copy_file "$options" "$run_backup"
     in_edit=1
-    if have_systemd; then systemctl stop foundry.service; fi
+    # A stop that is not confirmed fails the run here: the trap puts options.json back and starts Foundry again.
+    if can_run_services; then svc_stop foundry || die "Foundry could not be stopped (see above): options.json is put back and Foundry started again"; fi
     foundry_edit_json "$options" 'o.hostname = a[0]; o.proxySSL = true; o.proxyPort = 443' "$public_host"
     ok "options.json: hostname $public_host, proxySSL true, proxyPort 443 (old file: $run_backup)"
-    if have_systemd; then
-      systemctl start foundry.service
+    if can_run_services; then
+      svc_start foundry
+      # Containers: docker start returns at once, so a Foundry that exits on the new options must fail the run (the trap undoes them).
+      if [ "$STACK" = containers ]; then svc_stays_up foundry || die "the Foundry container did not stay up after its start; see: $(svc_logs_hint foundry)"; fi
       ok "Foundry restarted (players in a session reconnect by themselves)"
     else
-      warn "no systemd here (a test container?): Foundry not restarted"
+      warn "neither systemd nor containers here (a test container?): Foundry not restarted"
     fi
     in_edit=0
     trap - EXIT
@@ -258,7 +275,7 @@ else
   case "$cp_rc" in
     0) ok "the bridge control port answers on loopback and listens nowhere else (the origin of the mcp TCP route)" ;;
     2) warn "the bridge control port 31414 listens beyond loopback: with the TCP route that bypasses nothing, but it must not be reachable from the home network (ss -ltn | grep 31414)" ;;
-    *) warn "the bridge control port 31414 does not answer a ping on 127.0.0.1: a TCP route to it would fail (journalctl -u foundry-ai-tool-bridge -n 30)" ;;
+    *) warn "the bridge control port 31414 does not answer a ping on 127.0.0.1: a TCP route to it would fail ($(svc_logs_hint bridge))" ;;
   esac
   # The two local origins the Cloudflare dashboard routes to (a dead one gives players a 502).
   for origin in "30000 Foundry" "3000 the dashboard"; do

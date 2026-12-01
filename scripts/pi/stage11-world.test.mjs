@@ -34,7 +34,10 @@ const noDockerInCi = Boolean(process.env.CI) && containerReason === 'no Docker h
 
 // A few minutes under QEMU emulation on a PC (every node start is slow), less on an ARM runner.
 function runContainer() {
-  const res = runStageContainer('stage11-scenarios.sh', { timeout: 45 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+  const res = runStageContainer('stage11-scenarios.sh', {
+    timeout: 45 * 60_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return `${res.stdout ?? ''}\n${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
 }
 
@@ -60,6 +63,7 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
           output: part('output'),
           exit: block.match(/^--- exit (\d+)$/m)?.[1] ?? '?',
           calls: part('calls'),
+          events: part('events'),
           provision: part('provision'),
           switches: part('switches'),
           prevSettings: part('prev settings'),
@@ -698,9 +702,18 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
   test('replace-clean: REPLACE_WORLD=1 with a named snapshot runs the change check, not the push-back rules', () => {
     const r = run('replace-clean');
     assert.equal(r.exit, '0', r.output);
-    assert.match(r.output, /replacing frostmaiden-training on the Pi, based on the Pi backup of 2026-10-30T12:00:00Z/);
-    assert.match(r.output, /change check: did frostmaiden-training on the Pi change after the Pi backup of/);
-    assert.match(r.output, /change check against the Pi backup of 2026-10-30T12:00:00Z: nothing on the Pi was newer/);
+    assert.match(
+      r.output,
+      /replacing frostmaiden-training on the Pi, based on the Pi backup of 2026-10-30T12:00:00Z/
+    );
+    assert.match(
+      r.output,
+      /change check: did frostmaiden-training on the Pi change after the Pi backup of/
+    );
+    assert.match(
+      r.output,
+      /change check against the Pi backup of 2026-10-30T12:00:00Z: nothing on the Pi was newer/
+    );
     assert.ok(!/Plan B push-back of/.test(r.output), 'a plain copy is not a push-back');
   });
 
@@ -783,12 +796,20 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
 
   test('world switches: a push-back that replaces the world clears the owed-switches marker, and no switches run', () => {
     const r = run('switches-stale-pushback');
-    assert.equal(r.firstSwitchesPending, 'world-frostmaiden-training.switches-pending', 'the failed first run owed them');
+    assert.equal(
+      r.firstSwitchesPending,
+      'world-frostmaiden-training.switches-pending',
+      'the failed first run owed them'
+    );
     assert.equal(r.exit, '0', r.output);
     assert.match(r.output, /a Plan B push-back of frostmaiden-training/);
     assert.match(r.output, /old owed-switches marker is cleared/);
     assert.equal(r.switchesPending, '', 'the stale marker is gone');
-    assert.deepEqual(lines(r.switches), [`${SW('frostmaiden-training')} FAILED`], 'the push-back runs no driver');
+    assert.deepEqual(
+      lines(r.switches),
+      [`${SW('frostmaiden-training')} FAILED`],
+      'the push-back runs no driver'
+    );
   });
 
   test('world switches: WORLD_SWITCHES=0 on the kept world clears the owed-switches marker', () => {
@@ -804,9 +825,20 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
   test('world switches: WORLD_SWITCHES=1 with a push-back is refused before anything changes', () => {
     const r = run('switches-1-pushback');
     assert.equal(r.exit, '1', r.output);
-    assert.match(r.output, /WORLD_SWITCHES=1 does not go with a Plan B push-back.*Nothing was changed/);
-    assert.doesNotMatch(r.output, /stopping the Assistant GM browser and Foundry/, 'refused before the stop');
-    assert.deepEqual(lines(r.switches), [SW('frostmaiden-training')], 'only the first run set switches');
+    assert.match(
+      r.output,
+      /WORLD_SWITCHES=1 does not go with a Plan B push-back.*Nothing was changed/
+    );
+    assert.doesNotMatch(
+      r.output,
+      /stopping the Assistant GM browser and Foundry/,
+      'refused before the stop'
+    );
+    assert.deepEqual(
+      lines(r.switches),
+      [SW('frostmaiden-training')],
+      'only the first run set switches'
+    );
   });
 
   test('world switches: a failing kit world says to run the same command, never WORLD_SWITCHES=1', () => {
@@ -817,5 +849,66 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
     assert.doesNotMatch(r.output, /run the stage again with WORLD_SWITCHES=1/);
     assert.equal(r.switchesPending, 'world-strahd-kit.switches-pending');
     assert.ok(sentinel(r, 'curse-of-strahd'), 'the kept campaign is untouched');
+  });
+
+  // The Docker stack (D-153): the same stage on a cut-over Pi (fake docker, every unit off). The containers are stopped (and read
+  // back as stopped) before any world folder is touched, Foundry starts again, the Assistant GM container is started again (no recreate:
+  // stage 11 changes none of its settings), and no unit is started, stopped, restarted or enabled.
+  const events = r => lines(r.events);
+  const unitCalls = r =>
+    lines(r.calls).filter(c => /^(start|stop|restart|enable|try-restart|daemon-reload) /.test(c));
+  const assertContainersOnly = r => {
+    assert.deepEqual(unitCalls(r), [], 'a unit was changed on a cut-over Pi');
+    assert.equal(lines(r.calls).filter(c => /^docker (rm|kill|compose down)/.test(c)).length, 0);
+  };
+
+  test('stack-training: a world installed on containers (both stopped first, Foundry started again, the Assistant GM started again), no unit touched', () => {
+    const r = run('stack-training');
+    assert.equal(r.exit, '0', r.output);
+    assert.match(r.output, /world frostmaiden-training installed/);
+    assert.match(r.worlds, /^frostmaiden-training=frostmaiden-training \(bundle\)$/m);
+    const ev = events(r);
+    assert.equal(ev[0], 'stop gm-browser');
+    assert.equal(ev[1], 'stop foundry');
+    assert.ok(ev.includes('start foundry'), ev.join(' / '));
+    assert.equal(ev.at(-1), 'start gm-browser');
+    assert.ok(!ev.includes('recreate gm-browser'), ev.join(' / '));
+    assertContainersOnly(r);
+    assert.equal(r.world, 'curse-of-strahd');
+    assert.equal(r.leak, 'no');
+  });
+
+  test('stack-install: the campaign bundle on containers runs to the end and keeps the campaign already on the Pi', () => {
+    const r = run('stack-install');
+    assert.equal(r.exit, '0', r.output);
+    assert.deepEqual(events(r).slice(0, 2), ['stop gm-browser', 'stop foundry']);
+    assert.equal(events(r).at(-1), 'start gm-browser');
+    assert.ok(!events(r).includes('recreate gm-browser'), events(r).join(' / '));
+    assert.ok(sentinel(r, 'curse-of-strahd'));
+    assertContainersOnly(r);
+  });
+
+  test('stack-install-kit: LAUNCH=strahd-kit on containers changes options.json and starts the Assistant GM again (its health check is still "starting")', () => {
+    const r = run('stack-install-kit');
+    assert.equal(r.exit, '0', r.output);
+    assert.equal(r.world, 'strahd-kit');
+    assert.deepEqual(events(r).slice(0, 2), ['stop gm-browser', 'stop foundry']);
+    assert.equal(events(r).at(-1), 'start gm-browser');
+    assertContainersOnly(r);
+  });
+
+  test('stack-stop-fails: a Foundry container that does not stop leaves every world folder as it was and both containers running', () => {
+    const r = run('stack-stop-fails');
+    assert.notEqual(r.exit, '0', r.output);
+    assert.match(r.output, /Foundry did not stop, so no world folder was touched/);
+    assert.ok(sentinel(r, 'curse-of-strahd'));
+    assert.ok(sentinel(r, 'strahd-kit'));
+    assert.doesNotMatch(r.worlds, /(bundle)/);
+    const ev = events(r);
+    assert.ok(!ev.includes('recreate gm-browser'), ev.join(' / '));
+    assert.ok(ev.includes('restart foundry'), 'Foundry is started again');
+    assert.ok(ev.includes('start gm-browser'), 'the Assistant GM container is started again');
+    assert.equal(r.world, 'curse-of-strahd');
+    assertContainersOnly(r);
   });
 });

@@ -64,8 +64,10 @@
 
 require_root
 require_recent_snapshot
-refuse_when_cut_over "stage 11 (worlds)"
+use_stack "stage 11 (worlds)"
 require_arm64
+# True when the four services can be driven: the containers of the stack, or systemd (a test container has neither).
+can_run_services() { [ "$STACK" = containers ] || have_systemd; }
 BUNDLE="${BUNDLE:-}"
 WORLD="${WORLD:-curse-of-strahd}"
 # The strahd-kit default is only for the campaign world: any other WORLD would reset strahd-kit from its own bundle.
@@ -240,7 +242,7 @@ on_exit() {
     [ ! -d "$prev/worlds/$WORLD" ] || old="the Pi's old one is in $prev/worlds/$WORLD"
     warn "the run failed after $WORLD was replaced: the bundle's $WORLD is installed, $old. Fix the cause above and run again with the same bundle (still in $IMPORT)"
   fi
-  if [ "$stopped" = 1 ] && have_systemd; then
+  if [ "$stopped" = 1 ] && can_run_services; then
     # A failure after set_world can leave Foundry running another world (the kit copy): put the original
     # world back and restart, so the Pi runs what it ran before.
     if [ "$world_changed" = 1 ]; then
@@ -249,12 +251,12 @@ on_exit() {
     fi
     # Back to what ran before the run: stop what provisioning started, start what was running.
     if [ "$was_foundry" = 1 ]; then
-      systemctl restart foundry.service || true
+      svc_restart foundry || true
     else
-      systemctl stop foundry.service 2>/dev/null || true
+      svc_stop foundry 2>/dev/null || true
     fi
     if [ "$was_gm_browser" = 1 ]; then
-      systemctl is-active --quiet foundry-ai-tool-gm-browser.service || systemctl start foundry-ai-tool-gm-browser.service || true
+      svc_active gm-browser || svc_start gm-browser || true
     fi
     if [ "$world_swapped" = 1 ]; then
       warn "the run did not finish: Foundry runs ${orig_world:-no world} again and the Assistant GM browser is back as it was; $WORLD from the bundle stays installed (see above); old copies are in $prev"
@@ -364,7 +366,7 @@ fi
 # command push-world.ps1 prints for it has no scp) need no driver. Checked here, before Foundry stops.
 if [ "$WORLD_SWITCHES" = 1 ] ||
   { [ "$WORLD_SWITCHES" = auto ] && [ "$pushback" = 0 ] && { [ -n "$KIT_WORLD" ] || [ ! -e "$data/worlds/$WORLD" ] || [ "$REPLACE_WORLD" = 1 ] || [ -e "$TOOL_ETC/world-$WORLD.switches-pending" ]; }; }; then
-  if have_systemd; then
+  if can_run_services; then
     [ -f "$SWITCH_DRIVER" ] || [ -f "$TOOL_DIR/gm-browser/world-switches.mjs" ] ||
       die "no $SWITCH_DRIVER: scp scripts/pi/remote/world-switches.mjs foundry-pi:/root/ first, or run with WORLD_SWITCHES=0. Nothing was changed"
   fi
@@ -521,17 +523,19 @@ chown -R "$FOUNDRY_USER:$FOUNDRY_USER" "$work/extract/Data"
 find "$work/extract/Data" -type d -exec chmod 755 {} +
 find "$work/extract/Data" -type f -exec chmod 644 {} +
 
-if have_systemd; then
+if can_run_services; then
   # Remember what ran, so a failed run starts only that again.
   was_foundry=0
   was_gm_browser=0
-  systemctl is-active --quiet foundry.service && was_foundry=1
-  systemctl is-active --quiet foundry-ai-tool-gm-browser.service && was_gm_browser=1
+  svc_active foundry && was_foundry=1
+  svc_active gm-browser && was_gm_browser=1
   require_quiet "installing the world (it stops Foundry)"
   say "stopping the Assistant GM browser and Foundry"
-  systemctl stop foundry-ai-tool-gm-browser.service 2>/dev/null || true
-  systemctl stop foundry.service
+  # stopped=1 before the stops: a stop that fails halfway still puts back what ran (the on-exit restart below).
   stopped=1
+  svc_stop gm-browser 2>/dev/null || true
+  # svc_stop reads the container back (not running); no world folder is touched until Foundry is confirmed stopped.
+  svc_stop foundry || die "Foundry did not stop, so no world folder was touched. Nothing was changed; see: $(svc_logs_hint foundry)"
 fi
 
 # The change check for a push-back and for REPLACE_WORLD=1 on an existing world (docs/dev/PLAN-B.md, "After the night", the rule for the push-back): the Pi's
@@ -780,7 +784,7 @@ provision_world() { # $1 world id
     ok "added the $EXTRA_GM_USER login to $envf"
   fi
   set_world "$id"
-  if ! have_systemd; then
+  if ! can_run_services; then
     warn "no systemd here (a test container?): $id is set in options.json but Foundry was not started and nothing was provisioned"
     [[ " ${switch_ids[*]} " != *" $id "* ]] || warn "the world switches of $id were skipped too (no systemd)"
     return 0
@@ -792,7 +796,7 @@ provision_world() { # $1 world id
     cp -a "$data/worlds/$id/data/settings" "$prev/worlds/$id/settings"
     ok "the settings of $id before the world switches: $prev/worlds/$id/settings"
   fi
-  systemctl start foundry.service
+  svc_start foundry
   running="$id"
   local up=0
   for _ in $(seq 1 60); do
@@ -802,7 +806,7 @@ provision_world() { # $1 world id
     fi
     sleep 2
   done
-  [ "$up" = 1 ] || die "$id is not running on port 30000 (see: journalctl -u foundry -n 50)"
+  [ "$up" = 1 ] || die "$id is not running on port 30000 (see: $(svc_logs_hint foundry))"
   ok "$id is running"
   (
     unset EXTRA_GM_USER EXTRA_GM_PASSWORD # only the file's extra GM (if any) is provisioned
@@ -867,7 +871,7 @@ done
 # The same for the switches: owed until the driver has set and verified them (a plain rerun does them for a kept WORLD).
 for id in "${switch_ids[@]}"; do (umask 077 && : >"$TOOL_ETC/world-$id.switches-pending"); done
 
-if [ "${#switch_ids[@]}" -gt 0 ] && have_systemd; then
+if [ "${#switch_ids[@]}" -gt 0 ] && can_run_services; then
   if [ -f "$SWITCH_DRIVER" ]; then
     install -d -m 755 "$TOOL_DIR/gm-browser"
     install -m 0644 "$SWITCH_DRIVER" "$TOOL_DIR/gm-browser/world-switches.mjs"
@@ -883,9 +887,9 @@ ordered=()
 for id in "${todo[@]}"; do [ "$id" = "$LAUNCH" ] || ordered+=("$id"); done
 for id in "${todo[@]}"; do [ "$id" != "$LAUNCH" ] || ordered+=("$id"); done
 for id in "${ordered[@]}"; do
-  if [ "$id" != "$LAUNCH" ] && have_systemd; then
+  if [ "$id" != "$LAUNCH" ] && can_run_services; then
     provision_world "$id"
-    systemctl stop foundry.service
+    svc_stop foundry || die "Foundry did not stop after provisioning $id, so no other world folder is touched. See: $(svc_logs_hint foundry)"
     running=""
   else
     provision_world "$id"
@@ -895,21 +899,28 @@ done
 say "Foundry launches $LAUNCH"
 set_world "$LAUNCH"
 ok "options.json launches $LAUNCH"
-if have_systemd; then
+if can_run_services; then
   if [ "$running" != "$LAUNCH" ]; then
-    systemctl restart foundry.service
+    svc_restart foundry
     for _ in $(seq 1 60); do
       world_up && break
       sleep 2
     done
-    world_up || die "$LAUNCH is not running on port 30000 (see: journalctl -u foundry -n 50)"
+    world_up || die "$LAUNCH is not running on port 30000 (see: $(svc_logs_hint foundry))"
   fi
-  enable_unit foundry-ai-tool-gm-browser.service
+  gm_since="$(date '+%Y-%m-%d %H:%M:%S')" # only a join line of this start counts
+  # Containers: a plain start, not svc_up_or_enable (its 60 s health wait is shorter than a world join; the loop below waits).
+  if [ "$STACK" = containers ]; then
+    svc_start gm-browser
+    svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+  else
+    svc_up_or_enable gm-browser
+  fi
   for _ in $(seq 1 45); do
-    journalctl -u foundry-ai-tool-gm-browser --since '-3 min' --no-pager | grep -q 'joined world' && break
+    svc_gm_joined "$gm_since" && break
     sleep 2
   done
-  journalctl -u foundry-ai-tool-gm-browser -n 5 --no-pager | grep 'assistant-gm' || true
+  svc_logs gm-browser | tail -n 5 | grep 'assistant-gm' || true
   # The bridge does not log connects, so look for the connection itself: an established TCP
   # connection on the bridge's Foundry port 31415 (the Assistant GM browser's module). A warning only.
   linked=0
@@ -923,7 +934,7 @@ if have_systemd; then
   if [ "$linked" = 1 ]; then
     ok "a Foundry connection is established on the bridge's port 31415"
   else
-    warn "no established connection on the bridge's port 31415 yet; see: journalctl -u foundry-ai-tool-gm-browser -n 30"
+    warn "no established connection on the bridge's port 31415 yet; see: $(svc_logs_hint gm-browser)"
   fi
 else
   warn "no systemd here (a test container?): Foundry and the Assistant GM browser were not started"
@@ -972,7 +983,7 @@ done
 for id in "${unsure_modules[@]}"; do
   out "    module $id $(module_version "$id") (the Pi's copy kept: its version and the bundle's cannot be compared)"
 done
-if [ "${#switch_ids[@]}" -gt 0 ] && have_systemd; then
+if [ "${#switch_ids[@]}" -gt 0 ] && can_run_services; then
   out "    world switches set and verified in: ${switch_ids[*]}"
 elif [ "${#switch_ids[@]}" -gt 0 ]; then
   out "    world switches: skipped (no systemd)"

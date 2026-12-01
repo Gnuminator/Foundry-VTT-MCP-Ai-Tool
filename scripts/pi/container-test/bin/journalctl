@@ -19,6 +19,6 @@ case "$*" in
     fi
     ;;
   *)
-    echo "assistant-gm: joined world curse-of-strahd"
+    echo "[assistant-gm] joined world curse-of-strahd as Assistant GM (GM: true, module active: true)"
     ;;
 esac

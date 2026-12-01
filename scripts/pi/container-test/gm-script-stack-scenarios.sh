@@ -40,9 +40,10 @@ new_pi() { # a cut-over Pi: four running containers, the host driver and env fil
   : >"$FAKE_DOCKER_CALLS"
   : >"$FAKE_DOCKER_DIR/events"
   # The shared fake reads its switches from /tmp (dockerdown, stopfail, gm-nojoin, restart-hook), where another test running at
-  # the same time (or another session's) can set or clear them: this sandbox gets its own copy that reads $SB/tmp instead.
+  # the same time (or another session's) can set or clear them: FAKE_DOCKER_SWITCHES points it at this sandbox's own folder.
   mkdir -p "$SB/tmp"
-  sed "s#/tmp/#$SB/tmp/#g" "$H/bin/fake-docker" >"$BIN/docker"
+  export FAKE_DOCKER_SWITCHES="$SB/tmp"
+  cp "$H/bin/fake-docker" "$BIN/docker"
   printf '%s\n' '#!/bin/sh' "exec \"$REAL_NODE\" \"\$@\"" >"$SB/node/bin/node"
   chmod +x "$SB/node/bin/node"
   echo '// stand-in' >"$SB/tool/gm-browser/assistant-gm.mjs"

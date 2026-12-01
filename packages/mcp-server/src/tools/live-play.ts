@@ -220,13 +220,13 @@ export class LivePlayTools {
               type: 'array',
               items: { type: 'string', enum: [...DAMAGE_IGNORE_STEPS] },
               description:
-                'damage: skip only these steps (dnd5e 6.1): immunity, resistance, vulnerability, modification, threshold.',
+                'damage: only on dnd5e 6.1 and newer: skip only these steps: immunity, resistance, vulnerability, modification, threshold.',
             },
             downgrade: {
               type: 'array',
               items: { type: 'string' },
               description:
-                'damage: damage types (or "all") where immunity counts as resistance and resistance as none (dnd5e 6.1).',
+                'damage: only on dnd5e 6.1 and newer: damage types (or "all") where immunity counts as resistance and resistance as none.',
             },
             condition: {
               type: 'string',

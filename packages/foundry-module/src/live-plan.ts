@@ -34,6 +34,7 @@ import type {
 } from '@gnuminator/shared';
 
 import { planTokenChange } from './live-plan-token.js';
+import { damageDowngradeTypes } from './live-plan-damage.js';
 import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
 import { findStatusEffect, statusEffectList } from './systems/dnd5e/status-effects.js';
 import { viewedScene } from './viewed-scene.js';
@@ -292,36 +293,13 @@ export function damageTypeLabel(type: string | undefined): string {
   return ` ${(label ? localize(label) : type).toLowerCase()}`;
 }
 
-/**
- * The `downgrade` names as dnd5e matches them (lowercase damage type or resistance keys, or "all").
- * dnd5e compares them exactly and ignores a name it does not know, so an unknown one is refused
- * here instead of showing up in the plan as a downgrade that never happens.
- */
-function validDowngradeTypes(names: string[] | undefined): string[] {
-  if (!names?.length) return [];
-  const config = rec(rec((globalThis as Rec).CONFIG)?.DND5E);
-  const known = new Set([
-    'all',
-    ...Object.keys(rec(config?.damageTypes) ?? {}),
-    ...Object.keys(rec(config?.damageResistanceTypes) ?? {}),
-  ]);
-  const wanted = [...new Set(names.map(n => n.trim().toLowerCase()))];
-  const unknown = wanted.filter(n => !known.has(n));
-  if (unknown.length > 0) {
-    throw new Error(
-      `Unknown downgrade type ${unknown.join(', ')}. Use "all" or a damage type: ${[...known].join(', ')}`
-    );
-  }
-  return wanted;
-}
-
 async function planHp(
   targets: Target[],
   request: LiveActorRequest
 ): Promise<{ ops: GuardedOp[]; previews: LiveTargetPreview[] }> {
   const amount = num(request.amount);
   if (amount === null || amount < 0) throw new Error('Give an amount of 0 or more');
-  const downgradeTypes = request.action === 'damage' ? validDowngradeTypes(request.downgrade) : [];
+  const downgradeTypes = request.action === 'damage' ? damageDowngradeTypes(request) : [];
   const ops: GuardedOp[] = [];
   const previews: LiveTargetPreview[] = [];
   for (const { name, actor } of targets) {

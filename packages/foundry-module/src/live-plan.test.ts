@@ -83,7 +83,7 @@ const STATUS_EFFECTS = {
 };
 
 beforeEach(() => {
-  world = createTestWorld();
+  world = createTestWorld({ systemVersion: '6.1.1' });
   restore = world.install();
   hooks = installHooksStub();
   g.CONFIG.statusEffects = structuredClone(STATUS_EFFECTS);
@@ -497,6 +497,19 @@ describe('damage and healing (dry run)', () => {
     expect([...options.downgrade]).toEqual(['fire', 'ALL']);
     expect(plan.targets[0]?.line).toContain('(ignores resistance, threshold)');
     expect(plan.targets[0]?.line).toContain('(downgrades fire, all)');
+  });
+
+  it('refuses ignore and downgrade on dnd5e 6.0 and leaves ignoreResistance alone', async () => {
+    g.game.system.version = '6.0.6';
+    const wolf = addActor({ id: 'a1', name: 'Wolf', hp: { value: 20, max: 20 } });
+    await expect(
+      planLiveChange(hpRequest({ action: 'damage', amount: 5, ignore: ['resistance'] }))
+    ).rejects.toThrow(/dnd5e 6.1/);
+    await expect(
+      planLiveChange(hpRequest({ action: 'damage', amount: 5, downgrade: ['fire'] }))
+    ).rejects.toThrow(/dnd5e 6.1/);
+    await planLiveChange(hpRequest({ action: 'damage', amount: 5, ignoreResistance: true }));
+    expect((wolf.applyOptions[0] as Record<string, any>).ignore).toBe(true);
   });
 
   it('lowercases downgrade names and refuses one dnd5e would not know', async () => {

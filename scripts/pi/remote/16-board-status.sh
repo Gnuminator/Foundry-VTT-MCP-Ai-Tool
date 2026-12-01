@@ -197,6 +197,14 @@ if command -v docker >/dev/null 2>&1 && systemctl is-active --quiet docker.servi
     container_rows="$container_rows$cservice|$cline"$'\n'
   done <<<"$names"
 fi
+# On a cut-over Pi the Foundry container is the service: its state replaces the unit's (the unit is off on purpose, and a
+# failed leftover unit is no problem then). Only when the stack is asked and a foundry container exists; else the unit stands.
+case "$container_rows" in
+foundry\|running\|*) foundry_unit_state=active ;;
+foundry\|*) foundry_unit_state=inactive ;;
+*$'\n'foundry\|running\|*) foundry_unit_state=active ;;
+*$'\n'foundry\|*) foundry_unit_state=inactive ;;
+esac
 
 payload="$(
   DISK_TOTAL_KB="$disk_total_kb" DISK_FREE_KB="$disk_free_kb" UPTIME_S="$uptime_s" BACKUP_RESULT="$backup_result" \

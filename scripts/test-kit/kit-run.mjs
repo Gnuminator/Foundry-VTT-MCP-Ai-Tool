@@ -629,7 +629,11 @@ export async function kitRun(o, deps = {}) {
         { echo: true, signal: abort.signal }
       );
       halt();
-      if (init.code !== 0) throw new Stop('env', `kit init failed: ${firstLine(init.stderr)}`);
+      if (init.code !== 0)
+        throw new Stop(
+          init.code === 2 ? 'env' : 'error',
+          `kit init failed: ${firstLine(init.stderr).replace(/^ENV /, '')}`
+        );
     }
 
     const dir = newRunDir(home, o.size);

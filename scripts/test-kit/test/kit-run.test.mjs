@@ -275,6 +275,27 @@ test('a profile with modules runs kit init before the kit, so modules an older s
   }
 });
 
+test('kit init gets the run profile; a real init defect is an error, not an environment problem', async () => {
+  let initArgs = [];
+  const t = setup(
+    {
+      'kit.mjs init': args => {
+        initArgs = args;
+        return { code: 1, stderr: 'module "x" is not installed on this Foundry\n' };
+      },
+    },
+    { states: [DOWN, MODULES_UP], opts: { profile: 'modules-all' } }
+  );
+  try {
+    const { result } = await kitRun(t.o, t.deps);
+    assert.deepEqual(initArgs.slice(-3), ['init', '--profile', 'modules-all']);
+    assert.equal(result.state, 'error');
+    assert.ok(!t.fake.calls.includes('kit.mjs all'));
+  } finally {
+    t.cleanup();
+  }
+});
+
 test('a failing kit init stops the run as an environment problem, without running the kit', async () => {
   const t = setup(
     { 'kit.mjs init': { code: 2, stderr: 'ENV no browser\n' } },

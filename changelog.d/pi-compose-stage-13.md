@@ -1,0 +1,1 @@
+- Pi: stage 13 (player creation, Actor Studio and its world settings) now works on a Pi that runs the stack as Docker containers. Foundry and the Assistant GM browser are stopped and started as their two existing containers, and a failed run puts options.json, the old module and both containers back. On a Pi with systemd units it behaves as before.

@@ -362,7 +362,10 @@ const noDockerInCi = Boolean(process.env.CI) && containerReason === 'no Docker h
 
 // About 30 minutes under QEMU emulation on a PC, a few minutes on an ARM runner.
 function runContainer() {
-  const res = runStageContainer('stage13-scenarios.sh', { timeout: 45 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+  const res = runStageContainer('stage13-scenarios.sh', {
+    timeout: 45 * 60_000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
   return `${res.stdout ?? ''}\n${res.stderr ?? ''}${res.error ? `\n${res.error.message}` : ''}`;
 }
 
@@ -640,5 +643,30 @@ describe('13-player-creation.sh in an ARM64 container', { skip: containerReason 
     assert.equal(r.world, 'curse-of-strahd');
     assert.deepEqual(r.files, ['options mode 644 owner foundry tmp absent'], r.files.join('\n'));
     assert.deepEqual(r.prev, []);
+  });
+});
+
+describe('13-player-creation.sh on the Docker stack (D-153)', () => {
+  const stage = readFileSync(path.join(repo, 'scripts/pi/remote/13-player-creation.sh'), 'utf8');
+
+  test('it uses use_stack and the svc_* helpers, never systemctl, journalctl or docker of its own', () => {
+    assert.match(stage, /^\s*use_stack "stage 13/m);
+    assert.doesNotMatch(stage, /refuse_when_cut_over/);
+    const code = stage.replace(/^\s*#.*$/gm, '');
+    assert.doesNotMatch(code, /stack_docker|stack_compose|docker (stop|restart|rm)/);
+    assert.doesNotMatch(code, /\bsystemctl\b|\bjournalctl\b|browser_joined/);
+    assert.match(stage, /svc_gm_joined "\$since"/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('stage13-stack-scenarios.sh', t => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/stage13-stack-scenarios.sh')],
+      { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 300000 }
+    );
+    if (r.error) return t.skip('no bash here');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
   });
 });

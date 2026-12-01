@@ -34,6 +34,11 @@ the same check as `gm-passwords.sh`): it warns when Foundry has no administrator
 Gamemaster or Assistant GM without one, so a world or GM user added after stage 12 is noticed. It changes
 nothing and does not fail the stage. Without the extra file the stage warns that the check was skipped.
 
+Stage 13 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are stopped
+and started as the two existing containers (no recreate), the module folder and the worlds are the same bind-mounted
+folders, and the settings driver still runs on the Pi's own Chromium. A failed run puts options.json, the old module
+and both containers back.
+
 - **A. The build.** `STUDIO_VERSION` and `STUDIO_SHA256` are pinned in the script
   (`PINNED_VERSION`, `PINNED_SHA256`). The zip comes from
   `github.com/Gnuminator/foundryvtt-actor-studio/releases/download/<version>/module.zip` and must match

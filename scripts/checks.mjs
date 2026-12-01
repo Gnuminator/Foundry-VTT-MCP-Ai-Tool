@@ -424,6 +424,7 @@ export const PI_SCENARIOS_ELSEWHERE = {
   'stack-helpers-scenarios.sh': 'plain bash, no container (stack-helpers.test.mjs)',
   'stage27-stack-scenarios.sh': 'plain bash, no container (bot-status-stage.test.mjs)',
   'system-trial-stack-scenarios.sh': 'plain bash, no container (system-trial-guard.test.mjs)',
+  'stage13-stack-scenarios.sh': 'plain bash, no container (player-creation.test.mjs)',
 };
 
 /**

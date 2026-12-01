@@ -231,8 +231,8 @@ done
 new_pi
 open_trial switched curse-of-strahd
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run; then
-  pass "a switched trial no longer blocks the stage"
+if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && ! echo "$out" | grep -q 'BEFORE MODE=rollback'; then
+  pass "a switched trial no longer blocks the stage and gives no rollback warning"
 else
   fail "switched (exit $rc): $out"
 fi

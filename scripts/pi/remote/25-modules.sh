@@ -33,7 +33,7 @@
 # mirror, every zip's sha256 (of a copy), its entry names (no absolute path, no "..", no link or device in what is
 # unpacked), the room on the disk (all zips unpacked at once plus the largest zip), the module.json inside (its id and
 # version must be the pin's), and (for a real run) a snapshot from today, nobody online and no recording, no kit
-# session, no open dnd5e trial, Foundry running with a world. The last run's state is in $STATE; UNDO=1 puts that run's
+# session, no open dnd5e trial (unless the kit world is launched in phase trial), Foundry running with a world. The last run's state is in $STATE; UNDO=1 puts that run's
 # old folders back (a module that had no old folder is moved aside, never deleted) and reads the versions back. A real
 # run is refused while the state says an earlier run did not finish (phase=installing): UNDO=1 first.
 # A real run that fails after Foundry stopped (an unpack, a move, the start, the read-back) undoes what it did in the
@@ -86,7 +86,7 @@ if [ -n "$APPLY$UNDO" ]; then STAGE_LOG="$LOG_FILE"; else STAGE_LOG=""; fi
 if [ -n "$UNDO" ]; then run_word=UNDO; elif [ -n "$APPLY" ]; then run_word=APPLY; else run_word="dry run"; fi
 ok "$run_word started${STAGE_LOG:+ (logged in $STAGE_LOG)}"
 [ -z "$APPLY$UNDO" ] || require_recent_snapshot
-if [ -n "$APPLY" ] && [ -e "$SYSTEM_TRIAL_DIR" ]; then
+if [ -n "$APPLY" ] && [ "$(sed -n 's/^phase=//p' "$SYSTEM_TRIAL_DIR/state" 2>/dev/null | head -n1)" = trial ]; then # only an open trial: after a switch the folder stays, no rollback exists
   warn "a dnd5e trial is open: these modules go into the folder every world shares, so the campaign gets them too, and stage 14 MODE=rollback does not put them back. If the kit run fails, run this stage with UNDO=1 BEFORE MODE=rollback"
 fi
 

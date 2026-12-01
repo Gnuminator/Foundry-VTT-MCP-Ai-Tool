@@ -82,7 +82,7 @@ describe('forward text', () => {
 });
 
 describe('relayToOwner', () => {
-  const base = () => {
+  const base = (): { calls: string[]; deps: Parameters<typeof relayToOwner>[0] } => {
     const calls: string[] = [];
     return {
       calls,
@@ -90,20 +90,26 @@ describe('relayToOwner', () => {
         limiter: new ReplyLimiter(),
         now: 0,
         senderId: 'a',
-        message: () => ({
+        message: (): {
+          senderName: string;
+          senderUsername: string;
+          at: Date;
+          text: string;
+          attachmentNames: string[];
+        } => ({
           senderName: 'a',
           senderUsername: 'a',
           at: new Date(2026, 11, 1),
           text: 'hej',
           attachmentNames: [],
         }),
-        forward: async (t: string) => {
+        forward: async (t: string): Promise<void> => {
           calls.push(`forward:${t.includes('hej')}`);
         },
-        reply: async () => {
+        reply: async (): Promise<void> => {
           calls.push('reply');
         },
-        log: () => undefined,
+        log: (): void => undefined,
       },
     };
   };

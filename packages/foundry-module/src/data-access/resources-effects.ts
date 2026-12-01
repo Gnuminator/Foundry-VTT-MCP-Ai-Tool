@@ -4,6 +4,7 @@ import { dig } from '../doc-read.js';
 import * as shared from './shared.js';
 import { effectChanges, effectDuration, effectImg, type EffectChange } from '../systems/core.js';
 import { statusEffectList } from '../systems/dnd5e/status-effects.js';
+import { isDnd5eAtLeast61 } from '../systems/dnd5e/version.js';
 
 /** The uuid of the rules page dnd5e keeps for a condition (`CONFIG.DND5E.conditionTypes`), if any. */
 function localizeName(key: unknown): string {
@@ -146,12 +147,26 @@ export class ResourcesEffectsDataAccess {
         gameSystem: game.system?.id,
         conditions: rawConditions.map(c => {
           const reference = conditionReference(c.id);
+          const v61 = isDnd5eAtLeast61();
+          const levels = typeof c.levels === 'number' && c.levels > 0 ? c.levels : undefined;
+          const riders = Array.isArray(c.riders)
+            ? c.riders.filter((r): r is string => typeof r === 'string')
+            : [];
+          const group =
+            typeof c.exclusiveGroup === 'string' && c.exclusiveGroup !== ''
+              ? c.exclusiveGroup
+              : undefined;
           return {
             id: c.id,
             name: localizeName(c.name || c.label) || c.id,
             icon: c.icon || c.img,
             description: c.description || '',
             ...(reference ? { reference } : {}),
+            // Built dark (D-146): the 6.1 fields only on a world running dnd5e 6.1 or newer.
+            ...(v61 && c.hud === false ? { automatic: true as const } : {}),
+            ...(v61 && levels ? { levels } : {}),
+            ...(v61 && riders.length > 0 ? { riders } : {}),
+            ...(v61 && group ? { exclusiveGroup: group } : {}),
           };
         }),
       };

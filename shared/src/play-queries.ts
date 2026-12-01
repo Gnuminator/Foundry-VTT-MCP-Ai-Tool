@@ -454,6 +454,14 @@ export interface ConditionEntry {
   description: unknown;
   /** dnd5e's own rules page for the condition (a uuid, no text); absent for ones it has none for. */
   reference?: string | undefined;
+  /** dnd5e 6.1 and newer only: the game puts it on itself (Antimagic region, encumbrance). */
+  automatic?: true;
+  /** dnd5e 6.1 and newer only: highest level of a leveled condition (Exhaustion). */
+  levels?: number;
+  /** dnd5e 6.1 and newer only: conditions that come with this one (Unconscious brings Prone). */
+  riders?: string[];
+  /** dnd5e 6.1 and newer only: conditions in the same group replace each other (the covers). */
+  exclusiveGroup?: string;
 }
 
 /** Reply of `get-available-conditions`. */

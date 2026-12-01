@@ -252,7 +252,7 @@ Parameters:
 
 ## get-available-conditions
 
-Get a list of all available status effects/conditions that can be applied to tokens in the current game system
+Get a list of all available status effects/conditions that can be applied to tokens in the current game system. On dnd5e 6.1 and newer, entries also say whether the game puts them on itself (automatic), and carry levels, riders and exclusiveGroup.
 
 Kind: read-only. Title: List conditions.
 

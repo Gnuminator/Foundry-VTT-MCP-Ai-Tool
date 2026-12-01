@@ -1,22 +1,105 @@
 #!/usr/bin/env bash
-# Stand-in for docker on a cut-over Pi (stage 25 scenarios; installed as /usr/local/sbin/docker only for them). Every call is
-# logged to /tmp/calls, next to the systemctl stand-in's. State is files under /tmp/dk:
-#   c/<service>          "running" or "exited" (a service with no file has no container)
+# THE stand-in for docker on a cut-over Pi (D-153): one fake for every scenario that needs the stack's containers (stages 6, 25 and
+# every port; install it as /usr/local/sbin/docker, or put it on PATH as docker). Every call is logged as "docker <args>" to
+# $FAKE_DOCKER_CALLS (default /tmp/calls, next to the systemctl stand-in's). State is files under $FAKE_DOCKER_DIR (default
+# /tmp/dk), a scenario sets it up and reads it back:
+#   c/<service>          "running", "exited" or "restarting" (a service with no file has no container)
 #   started-<service>    epoch seconds of its last start or restart (default 0)
 #   log-<service>        log lines, "<epoch> <text>"
-# Services: foundry, bridge, dashboard, gm-browser; the container id of a service is cid-<service>. Switches (files):
-#   /tmp/stopfail        "docker stop" of the foundry container fails
+#   env-<service>        the container's Config.Env as created (NAME=VALUE lines): `compose up` writes it from the .env of
+#                        the current folder (deploy/pi/.env), restricted to the names in passes-<service> when that file exists
+#   passes-<service>     optional: the .env names that service reads (default: all of them), so an unrelated key recreates nothing
+#   health-<service>     optional: healthy, unhealthy or starting, what `inspect` reports as State.Health.Status (default: the
+#                        container has no health check and inspect reports its State.Status)
+#   events               one line per change: "stop S", "start S", "restart S", "recreate S", "create S", "exec S" (a scenario
+#                        counts these to prove only one service was touched)
+# Services: foundry, bridge, dashboard, gm-browser (and discord-bot once it exists); the container id of a service is cid-<service>.
+# `docker compose [-p P] [-f F] up [-d] [--no-deps] [--no-start] SERVICE`: creates a missing container (running), recreates one whose
+#   env differs from the .env it reads, starts a stopped one (unless --no-start); other verbs do nothing; `down` and `kill` fail.
+# Switches (files; the first two live in /tmp as before, the rest under $FAKE_DOCKER_DIR):
+#   /tmp/dockerdown      the daemon does not answer (info and ps fail)
+#   /tmp/stopfail        "docker stop" of the foundry container fails; stopfail-<service> any other one
+#   startfail-<service>  start, restart and compose up of that service fail (the container stays as it was)
+#   upfail               every compose up fails
+#   badhealth-<service>  a started service reports unhealthy (health-<service> is written when it starts)
+#   crashloop-<service>  a started service reports restarting (not running, never healthy)
 #   /tmp/gm-nojoin       a started gm-browser container logs no "joined world" line
-#   /tmp/dk/badline      a started foundry container logs a module problem
+#   badline              a started foundry container logs a module problem
 #   /tmp/restart-hook    an executable run when the foundry container is (re)started
+#   execfail             "docker exec" fails
 # A stopped foundry container sets /tmp/foundry-container-down (the curl stand-in then answers nothing on /join).
-D=/tmp/dk
-echo "docker $*" >>/tmp/calls
-svcs="foundry bridge dashboard gm-browser"
+D="${FAKE_DOCKER_DIR:-/tmp/dk}"
+echo "docker $*" >>"${FAKE_DOCKER_CALLS:-/tmp/calls}"
+svcs="foundry bridge dashboard gm-browser discord-bot"
 state() { cat "$D/c/$1" 2>/dev/null; }
+event() { echo "$*" >>"$D/events" 2>/dev/null || true; }
+
+# started S: what a container that just started or was created does
+started() {
+  local s="$1" now
+  now="$(date +%s)"
+  echo running >"$D/c/$s"
+  date +%s >"$D/started-$s"
+  rm -f "$D/health-$s"
+  if [ -f "$D/crashloop-$s" ]; then echo restarting >"$D/c/$s"; fi
+  if [ -f "$D/badhealth-$s" ]; then echo unhealthy >"$D/health-$s"; fi
+  if [ "$s" = foundry ]; then
+    rm -f /tmp/foundry-container-down
+    if [ -x /tmp/restart-hook ]; then /tmp/restart-hook; fi
+    if [ -f "$D/badline" ]; then echo "$now module foo failed to load" >>"$D/log-foundry"; fi
+  fi
+  if [ "$s" = gm-browser ] && [ ! -f /tmp/gm-nojoin ]; then
+    echo "$now [assistant-gm] joined world curse-of-strahd as Assistant GM (GM: true, module active: true)" >>"$D/log-gm-browser"
+  fi
+}
+
+# env_of S: the names compose would give the container, from .env in the current folder
+env_of() {
+  local s="$1" f=.env
+  [ -f "$f" ] || return 0
+  if [ -f "$D/passes-$s" ]; then
+    while read -r n; do grep -E "^$n=" "$f" | tail -n 1; done <"$D/passes-$s"
+  else
+    grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$f"
+  fi
+}
+
+compose_up() {
+  local nostart=0 a s=""
+  for a in "$@"; do
+    case "$a" in
+      --no-start) nostart=1 ;;
+      -*) ;;
+      up) ;;
+      *) s="$a" ;;
+    esac
+  done
+  [ ! -f "$D/upfail" ] || exit 1
+  [ -n "$s" ] || exit 0
+  [ ! -f "$D/startfail-$s" ] || exit 1
+  mkdir -p "$D/c"
+  if [ ! -f "$D/c/$s" ]; then
+    env_of "$s" >"$D/env-$s"
+    echo exited >"$D/c/$s"
+    event "create $s"
+    [ "$nostart" = 1 ] || { started "$s"; event "start $s"; }
+  elif [ "$(env_of "$s")" != "$(cat "$D/env-$s" 2>/dev/null)" ]; then
+    env_of "$s" >"$D/env-$s"
+    event "recreate $s"
+    if [ "$nostart" = 1 ]; then echo exited >"$D/c/$s"; else started "$s"; fi
+  elif [ "$nostart" = 0 ] && [ "$(state "$s")" != running ]; then
+    started "$s"
+    event "start $s"
+  fi
+}
+
 case "${1:-}" in
-  info) exit 0 ;;
+  info)
+    [ ! -f /tmp/dockerdown ] || exit 1
+    exit 0
+    ;;
   ps)
+    [ ! -f /tmp/dockerdown ] || exit 1
     shift
     all=0 proj="" want=""
     while [ $# -gt 0 ]; do
@@ -43,30 +126,64 @@ case "${1:-}" in
   stop)
     s="${2#cid-}"
     if [ "$s" = foundry ] && [ -f /tmp/stopfail ]; then exit 1; fi
+    [ ! -f "$D/stopfail-$s" ] || exit 1
     [ -f "$D/c/$s" ] || exit 1
     echo exited >"$D/c/$s"
+    event "stop $s"
     [ "$s" != foundry ] || touch /tmp/foundry-container-down
     ;;
   start | restart)
     s="${2#cid-}"
     [ -f "$D/c/$s" ] || exit 1
-    echo running >"$D/c/$s"
-    date +%s >"$D/started-$s"
-    now="$(date +%s)"
-    if [ "$s" = foundry ]; then
-      rm -f /tmp/foundry-container-down
-      if [ -x /tmp/restart-hook ]; then /tmp/restart-hook; fi
-      if [ -f "$D/badline" ]; then echo "$now module foo failed to load" >>"$D/log-foundry"; fi
-    fi
-    if [ "$s" = gm-browser ] && [ ! -f /tmp/gm-nojoin ]; then
-      echo "$now [assistant-gm] joined world curse-of-strahd as Assistant GM (GM: true, module active: true)" >>"$D/log-gm-browser"
-    fi
+    [ ! -f "$D/startfail-$s" ] || exit 1
+    started "$s"
+    event "$1 $s"
+    ;;
+  rm)
+    s="${*: -1}"
+    s="${s#cid-}"
+    rm -f "$D/c/$s"
+    event "rm $s"
+    ;;
+  compose)
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -p | -f) shift ;;
+        up)
+          compose_up "$@"
+          exit 0
+          ;;
+        down | kill) exit 1 ;;
+        *) exit 0 ;;
+      esac
+      shift
+    done
+    ;;
+  exec)
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in -i | -t | -it) shift ;; *) break ;; esac
+    done
+    s="${1#cid-}"
+    shift
+    [ ! -f "$D/execfail" ] || exit 1
+    [ "$(state "$s")" = running ] || exit 1
+    event "exec $s"
+    exec "$@"
     ;;
   inspect)
     last="${*: -1}"
     s="${last#cid-}"
     [ "$s" != "$last" ] && [ -f "$D/c/$s" ] || exit 1
     case "$*" in
+      *Config.Env*)
+        echo "NODE_ENV=production"
+        cat "$D/env-$s" 2>/dev/null
+        ;;
+      *State.Health*)
+        if [ -f "$D/health-$s" ]; then cat "$D/health-$s"; else state "$s"; fi
+        ;;
       *State.Running*) [ "$(state "$s")" = running ] && echo true || echo false ;;
       *StartedAt*) date -u -d "@$(cat "$D/started-$s" 2>/dev/null || echo 0)" +%Y-%m-%dT%H:%M:%SZ ;;
     esac

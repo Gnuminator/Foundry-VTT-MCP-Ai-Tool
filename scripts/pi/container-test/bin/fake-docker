@@ -129,7 +129,7 @@ case "${1:-}" in
     for s in $svcs; do
       [ -f "$D/c/$s" ] || continue
       [ -z "$want" ] || [ "$want" = "$s" ] || continue
-      [ "$all" = 1 ] || [ "$(state "$s")" = running ] || continue
+      [ "$all" = 1 ] || [ "$(state "$s")" = running ] || [ "$(state "$s")" = restarting ] || continue
       echo "cid-$s"
     done
     ;;

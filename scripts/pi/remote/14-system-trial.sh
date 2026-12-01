@@ -36,7 +36,8 @@
 # (/api/status with the Assistant GM browser stopped; FORCE=1 overrides). A trial or switch that fails after Foundry
 # stopped puts back what ran before it (the old version, strahd-kit or curse-of-strahd from the copy, options.json)
 # and starts Foundry and the Assistant GM browser as they were, but launches a world again only when the dnd5e
-# folder holds the version that world ran on. The Assistant GM browser rejoins whichever world runs.
+# folder holds the version that world ran on. The Assistant GM browser rejoins whichever world runs. When Foundry cannot be stopped
+# for that undo, nothing is moved: the warning names the by-hand steps (MODE=rollback refuses the phases installing and switching).
 # dnd5e migrates a world's data in the first GM client that joins it (here the Assistant GM browser), not when the
 # server launches it. When the new version's flags.needsMigrationVersion asks for a migration of the launched world
 # (its dnd5e.systemMigrationVersion setting, read from a copy of its settings database), trial and switch wait until
@@ -214,9 +215,9 @@ start_on() {
   # The container was stopped by this stage: docker start (no recreate, the trial changes none of its settings); the unit as before.
   if [ "$STACK" = containers ]; then
     svc_start gm-browser
-    # enable_unit's "did it start" check: a container that exits or loops right after docker start must fail the run too.
-    sleep 2
-    svc_active gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+    # enable_unit's "did it start" check: a container that exits or loops right after docker start must fail the run too
+    # (a restarting container is not up: svc_wait_healthy reads docker inspect, not docker ps).
+    svc_wait_healthy gm-browser 20 || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
   else
     svc_up_or_enable gm-browser
   fi
@@ -448,7 +449,13 @@ on_exit() {
     svc_stop gm-browser 2>/dev/null || true
     if ! svc_stop foundry 2>/dev/null; then
       # Foundry may still hold the world folders (or the daemon is silent): moving them now could corrupt a running world.
-      warn "Foundry could not be stopped, so nothing was put back and nothing was restarted. The trial folder and its state are kept ($TRIAL). By hand: stop Foundry, then run MODE=status and MODE=rollback"
+      # MODE=rollback refuses the phases installing and switching, so the advice depends on which run stopped here.
+      local how="stop Foundry, then run MODE=rollback again"
+      case "$undo" in
+        undo_trial) how="stop Foundry, put $TRIAL/$SYSTEM-$from back as $sysdir and $KIT back from $TRIAL/worlds if they were moved, or restore the dietpi-backup snapshot; MODE=rollback refuses this phase" ;;
+        undo_switch) how="stop Foundry, put $CAMPAIGN back from $TRIAL/worlds, then MODE=rollback; or restore the dietpi-backup snapshot" ;;
+      esac
+      warn "Foundry could not be stopped, so nothing was put back and nothing was restarted. The trial folder and its state are kept ($TRIAL). By hand: $how"
       return 0
     fi
   fi

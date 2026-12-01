@@ -279,7 +279,7 @@ describe('14-system-trial.sh on the Docker stack (D-153)', () => {
   const stage = readFileSync(path.join(remote, '14-system-trial.sh'), 'utf8');
 
   test('it uses use_stack and the svc_* helpers, never systemctl, journalctl or docker of its own', () => {
-    assert.match(stage, /^use_stack "stage 14/m);
+    assert.match(stage, /^\s*use_stack "stage 14/m);
     assert.doesNotMatch(stage, /refuse_when_cut_over/);
     const code = stage.replace(/^\s*#.*$/gm, '');
     assert.doesNotMatch(code, /browser_joined|stack_docker|stack_compose|docker (stop|restart|rm)/);

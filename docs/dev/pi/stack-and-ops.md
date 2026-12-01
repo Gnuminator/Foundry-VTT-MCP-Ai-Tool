@@ -15,7 +15,7 @@ systemd timer `foundry-board-status.timer` (minute 07 of every hour, and 5 minut
 disk free (the disk with Foundry's data), the last nightly backup (the result of
 `foundry-backup.service` and the time of the newest restic snapshot, read with `--no-lock`), and
 the time of the newest `dietpi-backup` snapshot (`backup.snapshotAt`, from the mtime of its stats
-file), whether `foundry.service` itself is active (`foundry.serviceActive`), the clock (`clock.ntpSynced`
+file), whether Foundry itself is running (`foundry.serviceActive`: the Foundry container on a cut-over Pi, else `foundry.service`), the clock (`clock.ntpSynced`
 and the last measured NTP `clock.offsetMs`, null when systemd-timesyncd does not run), and
 Foundry up or down with the Foundry and dnd5e versions from `localhost:30000/api/status`, and
 an `os` object (`upgradable`: packages with an update in apt's cached lists, no `apt update` is run; `rebootPending`: `/var/run/reboot-required` exists; `modulesMatchKernel`: `/lib/modules/<uname -r>` exists, false when the running kernel's folder is gone, for example after a version change or a removed kernel; a same-version rebuild is not detected, so reboot after any kernel upgrade; `upgradable` is null when apt fails; counts and flags only, no package names), and

@@ -10,7 +10,7 @@
 5-tool.sh use_stack
 7-vault.sh refuse
 11-world.sh use_stack
-12-tunnel.sh refuse
+12-tunnel.sh use_stack
 13-player-creation.sh use_stack
 14-system-trial.sh use_stack
 19-join-page-look.sh refuse

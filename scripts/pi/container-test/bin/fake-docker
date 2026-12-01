@@ -21,7 +21,7 @@
 # `docker compose [-p P] [-f F] up [-d] [--no-deps] [--no-start] SERVICE`: creates a missing container (running), recreates one whose
 #   env differs from the .env it reads, starts a stopped one (unless --no-start); other verbs do nothing; `down` and `kill` fail.
 # Switches (files; the first two live in /tmp as before, the rest under $FAKE_DOCKER_DIR):
-#   /tmp/dockerdown      the daemon does not answer (info and ps fail)
+#   /tmp/dockerdown      the daemon does not answer (info and ps fail); $FAKE_DOCKER_DIR/dockerdown does the same for one sandbox only
 #   /tmp/stopfail        "docker stop" of the foundry container fails; stopfail-<service> any other one
 #   startfail-<service>  start, restart and compose up of that service fail (the container stays as it was)
 #   upfail               every compose up fails
@@ -106,11 +106,11 @@ compose_up() {
 
 case "${1:-}" in
   info)
-    [ ! -f /tmp/dockerdown ] || exit 1
+    [ ! -f /tmp/dockerdown ] && [ ! -f "$D/dockerdown" ] || exit 1
     exit 0
     ;;
   ps)
-    [ ! -f /tmp/dockerdown ] || exit 1
+    [ ! -f /tmp/dockerdown ] && [ ! -f "$D/dockerdown" ] || exit 1
     shift
     all=0 proj="" want=""
     while [ $# -gt 0 ]; do

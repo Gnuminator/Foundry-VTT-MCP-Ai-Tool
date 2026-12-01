@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes /etc/foundry-ai-tool/dashboard-access.env (the dashboard's Cloudflare Access settings and the
-# GM token) and restarts the dashboard. docs/dev/REMOTE-ACCESS.md, Part C, step 10.
+# GM token) and restarts the dashboard (on the Docker stack: recreates the dashboard container, D-153). docs/dev/REMOTE-ACCESS.md, Part C, step 10.
 #
 # YOU run this, in your own SSH session, AFTER the `cogm` Access application exists (you need its AUD tag).
 # Stage 5 already adds the line that makes the dashboard read this file; on an older Pi the check below
@@ -8,6 +8,10 @@
 # checks), so copy both over and run it with a terminal:
 #   scp scripts\pi\remote\lib.sh scripts\pi\remote\set-dashboard-access.sh foundry-pi:/tmp/
 #   ssh -t foundry-pi bash /tmp/set-dashboard-access.sh
+# On a Pi that runs the stack as containers (use_stack in lib.sh finds out) the same file is written, the allowed hosts also go
+# into deploy/pi/.env (compose's environment: wins over an env_file, so that is the value the container gets), and the dashboard
+# container is RECREATED (a restart would keep the old values); only the dashboard is touched. The token is never printed
+# except once on the terminal, as before.
 # Restarting a running dashboard drops the GM's and the players' dashboard pages, so it refuses while players are
 # online in Foundry or a Discord recording runs (before it asks for anything). To go on anyway:
 #   ssh -t foundry-pi FORCE=1 bash /tmp/set-dashboard-access.sh
@@ -34,6 +38,7 @@ umask 077
 
 file="$TOOL_ETC/dashboard-access.env"
 unit=foundry-ai-tool-dashboard.service
+UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}" # a test sandbox sets it
 
 team="" aud="" emails="" host="" ts_name="" rotate=0
 while [ "$#" -gt 0 ]; do
@@ -49,14 +54,28 @@ while [ "$#" -gt 0 ]; do
 done
 
 require_root
-refuse_when_cut_over "set-dashboard-access (it restarts the dashboard)"
+use_stack "set-dashboard-access (it restarts or recreates the dashboard)"
 # Before anything is asked or checked: a refusal costs nothing then (a stopped dashboard needs no check).
-require_quiet_if_active "$unit" "restarting the dashboard (it drops the dashboard pages that are open)"
+if [ "$STACK" = containers ]; then
+  rc=0
+  svc_active dashboard || rc=$?
+  [ "$rc" != 2 ] || die "the Docker daemon does not answer, so whether the dashboard container runs is unknown. Look at: systemctl status docker. Nothing was changed"
+  [ "$rc" != 0 ] || require_quiet "recreating the dashboard container (it drops the dashboard pages that are open)"
+else
+  require_quiet_if_active "$unit" "restarting the dashboard (it drops the dashboard pages that are open)"
+fi
 [ -d "$TOOL_ETC" ] || die "$TOOL_ETC is missing: run stage 1 first"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
-[ -f "/etc/systemd/system/$unit" ] || die "$unit is missing: run stage 5 first"
-grep -q "^EnvironmentFile=-$file\$" "/etc/systemd/system/$unit" ||
-  die "the dashboard service does not read $file yet: run stage 5 again first (with TOOL_REF set to the build already on the Pi; see Part C, step 10 in detail, part 1)"
+if [ "$STACK" = containers ]; then
+  [ -f "$(stack_dir)/compose.yml" ] || die "$(stack_dir)/compose.yml is missing: run stage 5 first"
+  grep -q 'dashboard-access\.env' "$(stack_dir)/compose.yml" ||
+    die "deploy/pi/compose.yml does not read dashboard-access.env yet: run stage 5 again first (with TOOL_REF set to the build already on the Pi)"
+  [ -f "$(stack_dir)/.env" ] || die "$(stack_dir)/.env is missing: run stage 23 first (it writes the compose settings). Nothing was changed"
+else
+  [ -f "$UNIT_DIR/$unit" ] || die "$unit is missing: run stage 5 first"
+  grep -q "^EnvironmentFile=-$file\$" "$UNIT_DIR/$unit" ||
+    die "the dashboard service does not read $file yet: run stage 5 again first (with TOOL_REF set to the build already on the Pi; see Part C, step 10 in detail, part 1)"
+fi
 
 # True when a terminal can really be opened (the file exists even without one).
 have_tty() { { : </dev/tty >/dev/tty; } 2>/dev/null; }
@@ -146,23 +165,31 @@ trap - EXIT
 ok "$file written (root:$FOUNDRY_USER, 0640)"
 
 say "the dashboard"
-if [ ! -d /run/systemd/system ]; then
+if [ "$STACK" != containers ] && ! have_systemd; then
   warn "no systemd here: the file is written, the dashboard was not restarted"
 else
-  systemctl restart "$unit"
+  if [ "$STACK" = containers ]; then
+    # compose's environment: beats an env_file, so the hosts go into deploy/pi/.env too (the value the container gets)
+    stack_env_set DASHBOARD_ALLOWED_HOSTS "$hosts" || true
+  fi
+  svc_recreate dashboard || die "the dashboard did not come back; see: $(svc_logs_hint dashboard)"
+  svc_wait_healthy dashboard 60 || die "the dashboard is not up; see: $(svc_logs_hint dashboard)"
   up=0
   for _ in $(seq 1 30); do
-    if curl -s -o /dev/null -H "Host: $host" http://127.0.0.1:3000/; then up=1; break; fi
+    code_up="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" http://127.0.0.1:3000/api/health || true)"
+    if [ -n "$code_up" ] && [ "$code_up" != 000 ]; then up=1; break; fi
     sleep 1
   done
-  systemctl is-active --quiet "$unit" || die "$unit is not running; ask Claude to check: journalctl -u $unit -n 30"
-  [ "$up" = 1 ] || warn "the dashboard has not answered yet; ask Claude to check: journalctl -u $unit -n 30"
+  [ "$up" = 1 ] || warn "/api/health has not answered yet; see: $(svc_logs_hint dashboard)"
   code_ok="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" http://127.0.0.1:3000/ || true)"
   code_bad="$(curl -s -o /dev/null -w '%{http_code}' -H "Host: not-listed.example" http://127.0.0.1:3000/ || true)"
   if [ "$code_ok" != 421 ] && [ "$code_bad" = 421 ]; then
     ok "the dashboard answers to $host ($code_ok) and refuses other names (421)"
   else
     warn "host check unexpected: $host gave $code_ok, an unlisted name gave $code_bad (expected not 421, and 421)"
+  fi
+  if [ "$STACK" = containers ] && [ "$(svc_env_value dashboard DASHBOARD_ALLOWED_HOSTS)" != "$hosts" ]; then
+    warn "the dashboard container does not have DASHBOARD_ALLOWED_HOSTS=$hosts (see $(stack_dir)/.env)"
   fi
 fi
 

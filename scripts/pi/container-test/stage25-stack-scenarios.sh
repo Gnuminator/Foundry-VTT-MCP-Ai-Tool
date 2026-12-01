@@ -47,7 +47,7 @@ new_pi() {
   : >"$FAKE_DOCKER_CALLS"
   : >"$FAKE_DOCKER_DIR/events"
   echo '{"version":"14.368.0"}' >"$SB/app/package.json"
-  echo '{"port":30000,"world":"curse-of-strahd"}' >"$FD/Config/options.json"
+  echo '{"world":"curse-of-strahd"}' >"$FD/Config/options.json"
   for w in foundry gm-browser bridge dashboard; do
     echo running >"$FAKE_DOCKER_DIR/c/$w"
     echo "NODE_ENV=production" >"$FAKE_DOCKER_DIR/env-$w"
@@ -68,6 +68,7 @@ new_pi() {
   cp "$H/bin/fake-docker" "$BIN/docker"
   chmod +x "$BIN/docker"
   printf '%s\n' '#!/bin/sh' "exec \"$REAL_NODE\" \"\$@\"" >"$SB/node/bin/node"
+  chmod +x "$SB/node/bin/node" # the stage tests -x on it (Git Bash does not care, Linux does)
   printf '%s\n' "FOUNDRY_DATA=\"$FD\"" "FOUNDRY_APP=\"$SB/app\"" "TOOL_DATA=\"$SB/tool\"" "NODE_DIR=\"$SB/node\"" "SYSTEM_TRIAL_DIR=\"$TRIAL\"" \
     'sleep() { :; }' 'have_systemd() { return 0; }' 'require_arm64() { :; }' >"$SB/override.sh"
   sed -e "s#^IMPORT=.*#IMPORT=\"$IMPORT\"#" "$STAGE" >"$SB/stage25.sh"
@@ -120,7 +121,7 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "${a[@]}"
 EOF
-  printf '#!/usr/bin/env bash\necho "ESTAB 0 0 127.0.0.1:31415 127.0.0.1:50000"\n' >"$BIN/ss"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$BIN/ss" # no connection: this stage never looks at the bridge link
   cat >"$BIN/curl" <<EOF
 #!/usr/bin/env bash
 url="\${*: -1}"
@@ -156,7 +157,7 @@ untouched() { [ "$(alpha)" = 1.0.0 ] && [ "$(marker)" = "old 1.0.0" ] && [ ! -e 
 open_trial() { # $1 phase, $2 the world options.json launches
   mkdir -p "$TRIAL"
   printf 'phase=%s\n' "$1" >"$TRIAL/state"
-  echo "{\"port\":30000,\"world\":\"$2\"}" >"$FD/Config/options.json"
+  echo "{\"world\":\"$2\"}" >"$FD/Config/options.json"
 }
 
 # 1. dry run

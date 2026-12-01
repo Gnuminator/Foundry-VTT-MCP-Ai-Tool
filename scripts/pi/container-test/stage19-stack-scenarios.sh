@@ -40,8 +40,8 @@ new_pi() { # a cut-over Pi: four running containers, a world with an old descrip
   WORLDS="$SB/data/Data/worlds"
   WJ="$WORLDS/curse-of-strahd/world.json"
   # the fake's /tmp switches (stopfail, foundry-container-down) live in the sandbox, so a run beside other scenarios never shares them
-  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_TMP="$SB/t"
-  mkdir -p "$BIN" "$WORLDS/curse-of-strahd" "$SB/app/deploy/pi" "$FAKE_DOCKER_DIR/c" "$SB/node/bin" "$SB/tool-data" "$FAKE_DOCKER_TMP"
+  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_SWITCHES="$SB/t"
+  mkdir -p "$BIN" "$WORLDS/curse-of-strahd" "$SB/app/deploy/pi" "$FAKE_DOCKER_DIR/c" "$SB/node/bin" "$SB/tool-data" "$FAKE_DOCKER_SWITCHES"
   : >"$FAKE_DOCKER_CALLS"
   : >"$FAKE_DOCKER_DIR/events"
   cp "$H/bin/fake-docker" "$BIN/docker"
@@ -79,7 +79,7 @@ EOF
   cat >"$BIN/curl" <<'EOF'
 #!/usr/bin/env bash
 [ -z "${JOIN_DOWN:-}" ] || exit 22
-[ ! -f "${FAKE_DOCKER_TMP:-/tmp}/foundry-container-down" ] || exit 22
+[ ! -f "${FAKE_DOCKER_SWITCHES:-/tmp}/foundry-container-down" ] || exit 22
 case "$*" in
   *-w*) echo 200 ;;
   *) echo '<form id="join-game"></form>'; echo "background: url(worlds/curse-of-strahd/join-background.webp)" ;;
@@ -143,7 +143,7 @@ fi
 
 # 4. a Foundry container that does not stop
 new_pi
-touch "$FAKE_DOCKER_TMP/stopfail"
+touch "$FAKE_DOCKER_SWITCHES/stopfail"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Foundry did not stop' && [ ! -e "$(picture)" ] && [ "$(field description)" = '<p>old</p>' ] &&
   [ -z "$(field background)" ] && all_run && no_unit_calls; then

@@ -12,6 +12,7 @@
 #   3 a dry run stops nothing and writes nothing
 #   4 a Foundry container that does not stop: nothing of the world is touched, both containers run again
 #   5 a join page that never answers: world.json is put back, Foundry stopped and started again, the Assistant GM runs
+#   5b the same, and Foundry then does not stop for the put-back: the edit stays live, its undo record stays, UNDO takes it back
 #   6 a kit session (the Kit GM container runs): refused before anything is stopped
 #   7 an Assistant GM whose health check is still "starting" after its start does not fail the run
 #   8 UNDO: world.json and the picture as before the run
@@ -159,6 +160,25 @@ if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'world.json is put back' && [ "$(fie
   pass "a join page that never answers: world.json is put back with Foundry stopped, then Foundry and the Assistant GM run again"
 else
   fail "join down (exit $rc): events $ev; out: $out"
+fi
+
+# 5b. a join page that never answers and a Foundry that then does not stop: the edit stays live, so its undo record stays, and UNDO takes it back
+new_pi
+: >"$FAKE_DOCKER_DIR/stopfail-2nd-foundry"
+out="$(run_stage JOIN_DOWN=1)"; rc=$?
+before_json="$(ls "$SB"/tool-data/join-page-look/*-before.json 2>/dev/null | wc -l)"
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'could not be put back' && echo "$out" | grep -q 'UNDO=1' && [ "$(field background)" = "$bg" ] &&
+  [ "$before_json" = 1 ] && [ -z "$(ls "$SB"/tool-data/join-page-look/*-failed.json 2>/dev/null)" ] && all_run; then
+  pass "a Foundry that does not stop during the put-back leaves the edit live and keeps its undo record"
+else
+  fail "no stop on restore (exit $rc, before.json files $before_json): events $(events | tr '\n' ,); out: $out"
+fi
+rm -f "$FAKE_DOCKER_DIR/stopfail-2nd-foundry"
+out="$(run_stage UNDO=1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(field description)" = '<p>old</p>' ] && [ -z "$(field background)" ] && [ ! -e "$(picture)" ]; then
+  pass "UNDO then takes that run back"
+else
+  fail "undo after it (exit $rc): out: $out"
 fi
 
 # 6. a kit session

@@ -17,7 +17,8 @@
 #      picture already there is kept in the store and UNDO puts it back), sets "background" and "description" in world.json (other
 #      keys untouched; temp file + rename), starts Foundry and waits for the join page, starts the Assistant GM browser again, and
 #      checks that /join names the picture and the picture is served;
-#      until the join page answers, any failure stops Foundry, puts world.json back and starts both services again; after that a
+#      until the join page answers, any failure stops Foundry, puts world.json back and starts both services again (when Foundry
+#      does not stop for that, the edit stays live with its undo record and the run says to use UNDO=1); after that a
 #      failing /join or picture check only reports (the edit stays). It also refuses during a system trial or a kit session, and
 #      ignores a dropped SSH connection (HUP, PIPE) so Foundry is never left stopped halfway.
 # Join Page Theme and Next Session are not touched. The same picture and description again change nothing.
@@ -176,15 +177,22 @@ fi
 restore() {
   [ "$stopped" = 1 ] || return 0
   warn "the run did not finish: world.json is put back and the services start again"
+  put_back=1
   if can_run_services && ! svc_stop foundry; then
-    warn "Foundry could not be stopped, so world.json and the picture were left as they are (the copy of world.json before this run: $copy, if it exists)"
+    if [ -f "$copy" ]; then
+      # The edit of this run is live and stays, so its undo record stays too (UNDO=1 takes it back once Foundry stops).
+      put_back=0
+      warn "Foundry could not be stopped, so world.json and the picture could not be put back: Foundry runs with the new values. Run again with UNDO=1 once Foundry stops (the copy of world.json before this run: $copy)"
+    else
+      warn "Foundry could not be stopped; nothing of the world was touched by this run"
+    fi
   else
     # The copy exists only once Foundry had stopped; before that nothing of the world was touched.
     if [ -f "$copy" ]; then foundry_copy_file "$copy" "$world_json" || warn "could not put $copy back over $world_json"; fi
     if [ -n "$prev" ] && [ -f "$prev" ]; then foundry_copy_file "$prev" "$dest" || true; fi
   fi
-  # The next UNDO must not start from the values of a run that did not finish.
-  if [ -f "$store/$stamp-$world-before.json" ]; then mv -f "$store/$stamp-$world-before.json" "$store/$stamp-$world-failed.json" || true; fi
+  # The next UNDO must not start from the values of a run that did not finish (and was put back).
+  if [ "$put_back" = 1 ] && [ -f "$store/$stamp-$world-before.json" ]; then mv -f "$store/$stamp-$world-before.json" "$store/$stamp-$world-failed.json" || true; fi
   if can_run_services; then
     [ "$was_foundry" = 1 ] && { svc_start foundry || true; }
     [ "$was_gm" = 1 ] && { start_gm || true; }

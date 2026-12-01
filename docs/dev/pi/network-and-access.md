@@ -152,7 +152,7 @@ The stage therefore edits `world.json` with Foundry stopped (Foundry rewrites th
   foundry user copies the picture in), sets `background` and `description` in `world.json`, starts Foundry, waits
   for the join page, starts the Assistant GM browser and checks that `/join` names the picture and the picture is
   served. Until the join page answers, a failure stops Foundry, puts `world.json` back and starts both services again
-  (a Foundry that does not stop for the put-back keeps the edit live and its undo record: it says so, and `UNDO=1` takes
+  (a Foundry that does not stop for the put-back, or a put-back that fails, keeps the edit live and its undo record: it says so, and `UNDO=1` takes
   it back once Foundry stops); a failing `/join` or picture check after that only reports (the edit stays). It refuses during a dnd5e system trial
   or a kit session, ignores a dropped SSH connection, and the same picture and description again change nothing.
 - **Another description later** (Danni sends his own): change the HTML file and run it again.

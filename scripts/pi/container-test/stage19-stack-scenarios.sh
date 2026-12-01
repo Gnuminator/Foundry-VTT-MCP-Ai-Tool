@@ -63,6 +63,7 @@ new_pi() { # a cut-over Pi: four running containers, a world with an old descrip
     'sleep() { :; }' 'have_systemd() { return 0; }' 'require_quiet() { :; }' \
     'id() { case "${1:-}" in -u) echo 0 ;; foundry) return 0 ;; *) command id "$@" ;; esac; }' \
     'runuser() { shift 3; "$@"; }' \
+    'foundry_copy_file() { if [ -n "${COPYFAIL:-}" ]; then case "$1" in *world.json.bak) return 1 ;; esac; fi; local t="$2.foundry-tmp"; rm -f "$t" && cp -a "$1" "$t" && mv -f "$t" "$2"; }' \
     'install() { local a=(); while [ $# -gt 0 ]; do case "$1" in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; command install "${a[@]}"; }' \
     "date() { case \"\$1\" in +%Y%m%d-%H%M%S) local k; k=\$(cat \"$SB/n\" 2>/dev/null || echo 0); k=\$((k + 1)); echo \"\$k\" >\"$SB/n\"; printf '20261201-1200%02d\\n' \"\$k\" ;; *) command date \"\$@\" ;; esac; }" \
     >"$SB/override.sh"
@@ -180,6 +181,18 @@ if [ "$rc" -eq 0 ] && [ "$(field description)" = '<p>old</p>' ] && [ -z "$(field
 else
   fail "undo after it (exit $rc): out: $out"
 fi
+
+# 5c. a join page that never answers and a put-back of world.json that fails: same rule, the undo record stays
+new_pi
+out="$(run_stage JOIN_DOWN=1 COPYFAIL=1)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'could not put' && [ "$(field background)" = "$bg" ] &&
+  [ "$(ls "$SB"/tool-data/join-page-look/*-before.json 2>/dev/null | wc -l)" = 1 ] && [ -z "$(ls "$SB"/tool-data/join-page-look/*-failed.json 2>/dev/null)" ]; then
+  pass "a put-back that fails keeps the undo record"
+else
+  fail "copy fail (exit $rc): out: $out"
+fi
+out="$(run_stage UNDO=1)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(field description)" = '<p>old</p>' ] && [ -z "$(field background)" ]; then pass "UNDO takes that run back"; else fail "undo after copy fail (exit $rc): $out"; fi
 
 # 6. a kit session
 new_pi

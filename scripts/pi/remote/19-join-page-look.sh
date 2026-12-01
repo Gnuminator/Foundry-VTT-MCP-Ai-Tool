@@ -188,8 +188,13 @@ restore() {
     fi
   else
     # The copy exists only once Foundry had stopped; before that nothing of the world was touched.
-    if [ -f "$copy" ]; then foundry_copy_file "$copy" "$world_json" || warn "could not put $copy back over $world_json"; fi
-    if [ -n "$prev" ] && [ -f "$prev" ]; then foundry_copy_file "$prev" "$dest" || true; fi
+    # A put-back that fails leaves the edit live: the undo record stays (UNDO=1 takes the run back).
+    if [ -f "$copy" ]; then
+      foundry_copy_file "$copy" "$world_json" || { put_back=0; warn "could not put $copy back over $world_json: Foundry runs with the new values. Run again with UNDO=1"; }
+    fi
+    if [ -n "$prev" ] && [ -f "$prev" ]; then
+      foundry_copy_file "$prev" "$dest" || { put_back=0; warn "could not put the earlier picture $prev back over $dest. Run again with UNDO=1"; }
+    fi
   fi
   # The next UNDO must not start from the values of a run that did not finish (and was put back).
   if [ "$put_back" = 1 ] && [ -f "$store/$stamp-$world-before.json" ]; then mv -f "$store/$stamp-$world-before.json" "$store/$stamp-$world-failed.json" || true; fi

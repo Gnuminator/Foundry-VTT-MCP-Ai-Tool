@@ -83,6 +83,9 @@ services:
     env_file:
       - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/bridge.env
         required: false
+      # The player connector switch (stage 30): the bridge reads the table's deny list
+      - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/player-connector.env
+        required: false
     environment:
       HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
       NODE_ENV: production
@@ -112,6 +115,9 @@ services:
         required: false
       # Cloudflare Access settings: their own file, read after dashboard.env, which stage 7 rewrites whole
       - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/dashboard-access.env
+        required: false
+      # The player connector switch (stage 30: FOUNDRY_AI_PLAYER_CONNECTOR=on and the table's path), read last
+      - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/player-connector.env
         required: false
     environment:
       HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}

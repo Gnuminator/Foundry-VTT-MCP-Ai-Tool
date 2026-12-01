@@ -6,6 +6,7 @@ import {
   ReplyLimiter,
   forwardText,
   relayTime,
+  relayToOwner,
   routeDirectMessage,
 } from './dm-relay.js';
 
@@ -20,9 +21,9 @@ describe('routeDirectMessage', () => {
     expect(routeDirectMessage({ ...dm, authorId: 'owner' }, [], 'owner')).toBe('memo');
     expect(routeDirectMessage(dm, ['u1'], 'owner')).toBe('memo');
   });
-  it('relays everyone else, including the owner when memo ids name others', () => {
+  it('relays everyone else, never the owner to themselves', () => {
     expect(routeDirectMessage(dm, [], 'owner')).toBe('relay');
-    expect(routeDirectMessage({ ...dm, authorId: 'owner' }, ['other'], 'owner')).toBe('relay');
+    expect(routeDirectMessage({ ...dm, authorId: 'owner' }, ['other'], 'owner')).toBe('memo');
   });
   it('ignores when no owner is known', () => {
     expect(routeDirectMessage(dm, [], undefined)).toBe('ignore');
@@ -77,6 +78,64 @@ describe('forward text', () => {
       attachmentNames: [],
     });
     expect(t.length).toBeLessThanOrEqual(1900);
+  });
+});
+
+describe('relayToOwner', () => {
+  const base = () => {
+    const calls: string[] = [];
+    return {
+      calls,
+      deps: {
+        limiter: new ReplyLimiter(),
+        now: 0,
+        senderId: 'a',
+        message: () => ({
+          senderName: 'a',
+          senderUsername: 'a',
+          at: new Date(2026, 11, 1),
+          text: 'hej',
+          attachmentNames: [],
+        }),
+        forward: async (t: string) => {
+          calls.push(`forward:${t.includes('hej')}`);
+        },
+        reply: async () => {
+          calls.push('reply');
+        },
+        log: () => undefined,
+      },
+    };
+  };
+  it('forwards then replies once per window', async () => {
+    const { calls, deps } = base();
+    await relayToOwner(deps);
+    await relayToOwner({ ...deps, now: 1000 });
+    expect(calls).toEqual(['forward:true', 'reply', 'forward:true']);
+  });
+  it('sends no reply when the forward fails, and does not throw', async () => {
+    const { calls, deps } = base();
+    await relayToOwner({
+      ...deps,
+      forward: async () => {
+        throw new Error('dm closed');
+      },
+    });
+    expect(calls).toEqual([]);
+    // the limiter slot is still free, so the next message gets its reply
+    await relayToOwner(deps);
+    expect(calls).toEqual(['forward:true', 'reply']);
+  });
+  it('does not throw when the reply fails', async () => {
+    const { deps } = base();
+    await expect(
+      relayToOwner({
+        ...deps,
+        reply: async () => {
+          throw new Error('rate limit');
+        },
+      })
+    ).resolves.toBeUndefined();
   });
 });
 

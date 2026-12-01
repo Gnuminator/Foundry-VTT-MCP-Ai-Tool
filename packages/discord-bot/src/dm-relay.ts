@@ -19,7 +19,9 @@ export function routeDirectMessage(
   ownerId: string | undefined
 ): DmRoute {
   if (dm.authorIsBot || dm.inGuild) return 'ignore';
-  if (memoSenderAllowed(dm.authorId, memoUserIds, ownerId)) return 'memo';
+  if (dm.authorId === ownerId || memoSenderAllowed(dm.authorId, memoUserIds, ownerId)) {
+    return 'memo';
+  }
   return ownerId === undefined ? 'ignore' : 'relay';
 }
 
@@ -76,4 +78,33 @@ export function forwardText(msg: RelayMessage): string {
   }
   const out = parts.join('\n');
   return out.length <= MAX_FORWARD ? out : `${out.slice(0, MAX_FORWARD - 1)}…`;
+}
+
+interface RelayDeps {
+  limiter: ReplyLimiter;
+  now: number;
+  senderId: string;
+  message: () => RelayMessage;
+  forward: (text: string) => Promise<void>;
+  reply: (text: string) => Promise<void>;
+  log: (line: string, err?: unknown) => void;
+}
+
+/**
+ * Forward to the owner, then reply to the sender once an hour. Never throws: a failed forward sends
+ * no reply, and a failed reply is only logged (a stranger must never get the memo failure text).
+ */
+export async function relayToOwner(d: RelayDeps): Promise<void> {
+  try {
+    await d.forward(forwardText(d.message()));
+  } catch (err) {
+    d.log('DM relay: the forward to the owner failed', err);
+    return;
+  }
+  if (!d.limiter.take(d.senderId, d.now)) return;
+  try {
+    await d.reply(RELAY_REPLY);
+  } catch (err) {
+    d.log('DM relay: the reply failed', err);
+  }
 }

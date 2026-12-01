@@ -42,7 +42,7 @@ import {
   audioAttachments,
   saveMemos,
 } from './memo.js';
-import { RELAY_REPLY, ReplyLimiter, forwardText, routeDirectMessage } from './dm-relay.js';
+import { ReplyLimiter, relayToOwner, routeDirectMessage } from './dm-relay.js';
 import { dataFolder } from './sessions-dir.js';
 import { alertTarget, isMuted, statusText, voiceAction } from './bot-health.js';
 import {
@@ -634,25 +634,28 @@ export class RecorderBot {
   /** A DM from anyone but a memo sender: forward it to the owner, and reply once an hour. */
   private async relayDirectMessage(m: Message): Promise<void> {
     if (!this.ownerId) return;
-    const text = forwardText({
-      senderName: m.author.globalName ?? m.author.username,
-      senderUsername: m.author.username,
-      at: new Date(),
-      text: m.content,
-      attachmentNames: [...m.attachments.values()].map(a => a.name ?? 'fil'),
+    const ownerId = this.ownerId;
+    await relayToOwner({
+      limiter: this.dmReplyLimit,
+      now: Date.now(),
+      senderId: m.author.id,
+      message: () => ({
+        senderName: m.author.globalName ?? m.author.username,
+        senderUsername: m.author.username,
+        at: new Date(),
+        text: m.content,
+        attachmentNames: [...m.attachments.values()].map(a => a.name ?? 'fil'),
+      }),
+      forward: async text => {
+        const owner = await this.client.users.fetch(ownerId);
+        await owner.send({ content: text, allowedMentions: { parse: [] } });
+        log.info(`DM relay: forwarded a message from ${m.author.username} to the owner`);
+      },
+      reply: async text => {
+        await m.reply({ content: text, allowedMentions: { parse: [] } });
+      },
+      log: (line, err) => log.error(line, err),
     });
-    try {
-      const owner = await this.client.users.fetch(this.ownerId);
-      await owner.send({ content: text, allowedMentions: { parse: [] } });
-    } catch (err) {
-      // a stranger must not get the voice-memo failure text, and no "passed on" reply for a lost message
-      log.error('DM relay: the forward to the owner failed', err);
-      return;
-    }
-    log.info(`DM relay: forwarded a message from ${m.author.username} to the owner`);
-    if (this.dmReplyLimit.take(m.author.id, Date.now())) {
-      await m.reply({ content: RELAY_REPLY, allowedMentions: { parse: [] } });
-    }
   }
 
   private async onLookup(i: ChatInputCommandInteraction): Promise<void> {

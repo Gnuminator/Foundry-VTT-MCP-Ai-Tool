@@ -118,10 +118,10 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
   kit session's Kit GM browser is a plain container named `foundry-ai-tool-kit-gm-browser` (same image as the Assistant GM,
   not in the compose project). A release update, a module update, a world switch or a kit run no longer needs a rollback.
 - **Every other stage refuses.** A stage that would start, restart or enable `foundry.service`, the bridge, the dashboard
-  or the Assistant GM (3, 7, 11, 12, 13, 14, 19, 28, `gm-script`, `set-dashboard-access`) stops at once with "the stack runs as containers", before it changes anything, because it would
+  or the Assistant GM (3, 7, 11, 12, 13, 19, 28, `gm-script`, `set-dashboard-access`) stops at once with "the stack runs as containers", before it changes anything, because it would
   start a second copy next to the containers. `FORCE=1` does not lift it. It looks for any container of the live
   project, a stopped one too, and a Docker daemon that does not answer counts as "containers may exist". The way back is
-  `MODE=rollback`. The read-only modes of the guarded stages (14 `MODE=status`, 30 `CHECK=1`, kit-session `MODE=status`)
+  `MODE=rollback`. The read-only modes of the guarded stages (30 `CHECK=1`, kit-session `MODE=status`)
   are refused too: after the cutover look at the stack with stage 24 `MODE=status` and
   `deploy/pi/deployed-state.sh`. The cutover itself is refused while a dnd5e system trial (stage 14) or a kit session is
   open, so finish those first. The Discord bot stays its systemd unit after the cutover until `MODE=bot` moves it; from then

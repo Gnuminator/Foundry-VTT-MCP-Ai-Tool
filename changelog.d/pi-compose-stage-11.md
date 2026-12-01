@@ -1,0 +1,3 @@
+### Orange Pi
+
+- **Stage 11 (worlds) works on the Docker stack, and Plan B's way home is open again:** since the 2026-11-25 cutover stage 11 refused to run, so no world could be installed or replaced on the Pi, and the push-back after a game night on Plan B had no way home. It now uses `use_stack` and the lib.sh `svc_` helpers: Foundry and the Assistant GM browser are stopped as containers and read back as stopped before any world folder is touched (a Foundry that does not stop leaves every folder as it was), Foundry is started again, and the Assistant GM container is recreated to read its changed env file. The commands `push-world.ps1` and `push-back.ps1` print work unchanged on both stacks. The Pi run is a sitting (D-153).

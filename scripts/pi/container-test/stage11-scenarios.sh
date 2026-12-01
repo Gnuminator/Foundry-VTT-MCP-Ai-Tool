@@ -38,6 +38,8 @@ fresh_pi() {
   manifest_extra=""
   bundle_module=""
   bundle_assets=0
+  rm -rf /tmp/dk
+  rm -f /usr/local/sbin/docker /tmp/units-off /tmp/foundry-container-down /tmp/stopfail /tmp/gm-nojoin
   rm -f /tmp/stopped-* /tmp/provfail /tmp/switchfail /tmp/switches /tmp/calls /tmp/provision /tmp/out.first /tmp/out.last /tmp/victim-file
   ln -sf "$(command -v node)" /opt/node24/bin/node # the no-node fixture removes it
   mkdir -p "$data/worlds" "$data/modules/foundry-mcp-bridge" "$FOUNDRY_DATA/Config"
@@ -72,6 +74,36 @@ fresh_pi() {
   : >/tmp/out.last
   : >/tmp/provision
   chmod 666 /tmp/provision # the fake runs as the foundry user
+}
+
+# A cut-over Pi (stage 24, D-153): the stack runs as containers and every unit is off. bin/fake-docker (installed as docker only
+# here) answers by label and records stop, start, restart and compose up as events in /tmp/dk/events and as docker lines in /tmp/calls.
+DK=/tmp/dk
+cut_over_pi() {
+  install -m 755 "$H/bin/fake-docker" /usr/local/sbin/docker
+  mkdir -p "$DK/c"
+  local s
+  for s in foundry bridge dashboard gm-browser; do
+    echo running >"$DK/c/$s"
+    echo "NODE_ENV=production" >"$DK/env-$s"
+  done
+  : >"$DK/log-foundry"
+  : >"$DK/events"
+  # the compose folder the recreate runs in (deploy/pi of the tool's checkout; the fake docker reads no file of it)
+  mkdir -p "$TOOL_DIR/app/deploy/pi"
+  : >"$TOOL_DIR/app/deploy/pi/compose.yml"
+  echo "1 [assistant-gm] joined world curse-of-strahd as Assistant GM (GM: true, module active: true)" >"$DK/log-gm-browser"
+  touch /tmp/units-off
+}
+# The same, and "docker stop" of the foundry container fails (the fake docker's /tmp/stopfail).
+cut_over_stop_fails() {
+  cut_over_pi
+  touch /tmp/stopfail
+}
+# The same, and the Assistant GM container logs no "joined world" line after its start.
+cut_over_no_join() {
+  cut_over_pi
+  touch /tmp/gm-nojoin
 }
 
 # A bundle tar the way scripts/pi/push-world.ps1 builds it (tar -cf <bundle> -C <stage> . : entries start with ./):
@@ -307,6 +339,8 @@ scenario() {
   echo "--- exit $rc"
   echo "--- calls"
   cat /tmp/calls
+  echo "--- events"
+  cat "$DK/events" 2>/dev/null || true
   echo "--- provision"
   cat /tmp/provision
   echo "--- switches"
@@ -453,4 +487,11 @@ scenario assets-dirlink curse-of-strahd assets_dirlink LAUNCH=strahd-kit
 scenario assets-deeplink curse-of-strahd assets_deeplink LAUNCH=strahd-kit
 scenario kit-session-up curse-of-strahd kit_session_up LAUNCH=strahd-kit
 scenario no-node curse-of-strahd no_node LAUNCH=strahd-kit
+# The Docker stack (D-153): the same stage on a cut-over Pi. Foundry and the Assistant GM browser are stopped as containers
+# (docker stop, read back), the world swap happens only after that, Foundry starts again (docker start) and the Assistant GM
+# container is recreated to read the changed env file; no unit is touched. A Foundry that does not stop leaves every world folder as it was.
+scenario stack-install curse-of-strahd cut_over_pi KIT_WORLD=
+scenario stack-install-kit curse-of-strahd cut_over_pi LAUNCH=strahd-kit
+scenario stack-stop-fails curse-of-strahd cut_over_stop_fails KIT_WORLD=
+scenario stack-training frostmaiden-training cut_over_pi WORLD=frostmaiden-training KIT_WORLD= LAUNCH=curse-of-strahd EXTRA_GM_USER=Claude
 echo "=== ALL DONE"

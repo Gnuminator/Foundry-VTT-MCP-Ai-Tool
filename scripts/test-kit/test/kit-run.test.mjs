@@ -22,6 +22,7 @@ import {
 } from '../kit-run.mjs';
 
 const UP = { foundry: true, bridge: true, dashboard: true, world: 'ai-tool-kit-srd' };
+const MODULES_UP = { foundry: true, bridge: true, dashboard: true, world: 'ai-tool-kit-modules' };
 const DOWN = { foundry: false, bridge: false, dashboard: false, world: null };
 
 function report({ failed = [] } = {}) {
@@ -241,6 +242,7 @@ test('a passing run: lock, build, fresh environment, kit, stop, release, then th
       'sync-module.ps1 -NoBuild',
       'stop.ps1 -Server',
       'start.ps1 -World',
+      'kit.mjs init',
       'kit.mjs all',
       'stop.ps1 -Server',
       'lock.ps1 release',
@@ -252,6 +254,57 @@ test('a passing run: lock, build, fresh environment, kit, stop, release, then th
     assert.equal(doc.last.state, 'passed');
     assert.equal(doc.lastRun.text, 'passed: 2 of 2');
     assert.equal(t.vault.length, 1);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('a profile with modules runs kit init before the kit, so modules an older system left off are enabled', async () => {
+  const t = setup({}, { states: [DOWN, MODULES_UP], opts: { profile: 'modules-all' } });
+  try {
+    const { code } = await kitRun(t.o, t.deps);
+    assert.equal(code, 0);
+    const start = t.fake.calls.indexOf('start.ps1 -World');
+    assert.deepEqual(t.fake.calls.slice(start, start + 3), [
+      'start.ps1 -World',
+      'kit.mjs init',
+      'kit.mjs all',
+    ]);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('kit init gets the run profile; a real init defect is an error, not an environment problem', async () => {
+  let initArgs = [];
+  const t = setup(
+    {
+      'kit.mjs init': args => {
+        initArgs = args;
+        return { code: 1, stderr: 'module "x" is not installed on this Foundry\n' };
+      },
+    },
+    { states: [DOWN, MODULES_UP], opts: { profile: 'modules-all' } }
+  );
+  try {
+    const { result } = await kitRun(t.o, t.deps);
+    assert.deepEqual(initArgs.slice(-3), ['init', '--profile', 'modules-all']);
+    assert.equal(result.state, 'error');
+    assert.ok(!t.fake.calls.includes('kit.mjs all'));
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('a failing kit init stops the run as an environment problem, without running the kit', async () => {
+  const t = setup(
+    { 'kit.mjs init': { code: 2, stderr: 'ENV no browser\n' } },
+    { states: [DOWN, MODULES_UP], opts: { profile: 'modules-all' } }
+  );
+  try {
+    const { result } = await kitRun(t.o, t.deps);
+    assert.equal(result.state, 'env');
+    assert.ok(!t.fake.calls.includes('kit.mjs all'));
   } finally {
     t.cleanup();
   }

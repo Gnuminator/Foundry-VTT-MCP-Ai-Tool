@@ -33,6 +33,8 @@
 #   execfail             "docker exec" fails
 # A stopped foundry container sets /tmp/foundry-container-down (the curl stand-in then answers nothing on /join).
 D="${FAKE_DOCKER_DIR:-/tmp/dk}"
+# The /tmp switches above live in $FAKE_DOCKER_SWITCHES when it is set (a sandbox scenario that runs next to others sets it to its own folder).
+G="${FAKE_DOCKER_SWITCHES:-/tmp}"
 echo "docker $*" >>"${FAKE_DOCKER_CALLS:-/tmp/calls}"
 svcs="foundry bridge dashboard gm-browser discord-bot"
 state() { cat "$D/c/$1" 2>/dev/null; }
@@ -50,11 +52,11 @@ started() {
   if [ -f "$D/badhealth-$s" ]; then echo unhealthy >"$D/health-$s"; fi
   if [ -f "$D/startinghealth-$s" ]; then echo starting >"$D/health-$s"; fi # a health check still in its start period
   if [ "$s" = foundry ]; then
-    rm -f /tmp/foundry-container-down
-    if [ -x /tmp/restart-hook ]; then /tmp/restart-hook; fi
+    rm -f "$G/foundry-container-down"
+    if [ -x "$G/restart-hook" ]; then "$G/restart-hook"; fi
     if [ -f "$D/badline" ]; then echo "$now module foo failed to load" >>"$D/log-foundry"; fi
   fi
-  if [ "$s" = gm-browser ] && [ ! -f /tmp/gm-nojoin ]; then
+  if [ "$s" = gm-browser ] && [ ! -f "$G/gm-nojoin" ]; then
     echo "$now [assistant-gm] joined world curse-of-strahd as Assistant GM (GM: true, module active: true)" >>"$D/log-gm-browser"
   fi
 }
@@ -106,11 +108,11 @@ compose_up() {
 
 case "${1:-}" in
   info)
-    [ ! -f /tmp/dockerdown ] || exit 1
+    [ ! -f "$G/dockerdown" ] || exit 1
     exit 0
     ;;
   ps)
-    [ ! -f /tmp/dockerdown ] || exit 1
+    [ ! -f "$G/dockerdown" ] || exit 1
     shift
     all=0 proj="" want=""
     while [ $# -gt 0 ]; do
@@ -136,12 +138,12 @@ case "${1:-}" in
     ;;
   stop)
     s="${2#cid-}"
-    if [ "$s" = foundry ] && [ -f /tmp/stopfail ]; then exit 1; fi
+    if [ "$s" = foundry ] && [ -f "$G/stopfail" ]; then exit 1; fi
     [ ! -f "$D/stopfail-$s" ] || exit 1
     [ -f "$D/c/$s" ] || exit 1
     echo exited >"$D/c/$s"
     event "stop $s"
-    [ "$s" != foundry ] || touch /tmp/foundry-container-down
+    [ "$s" != foundry ] || touch "$G/foundry-container-down"
     ;;
   start | restart)
     s="${2#cid-}"

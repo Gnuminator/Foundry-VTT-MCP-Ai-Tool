@@ -36,10 +36,15 @@
 #   was stopped, options.json is put back (and the old module, if the install had not finished) and both are put
 #   back the same way. A build newer than the pinned one is never replaced without ALLOW_DOWNGRADE=1. Space is checked first (20%
 #   free warns, under 5% stops). Without systemd (a test container) part B is skipped with a warning.
+#   On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) both parts work the same way: Foundry and
+#   the Assistant GM browser are the two existing containers, stopped with docker stop and started with docker start or docker restart
+#   (never recreated, never removed: the module folder, the worlds and options.json are bind mounts of $FOUNDRY_DATA). The settings
+#   driver still runs on the host (its own Chromium joins the world as the GM while the Assistant GM is stopped). "Joined world" is
+#   read from the Assistant GM container's log since the start this run made.
 
 require_root
 require_recent_snapshot
-refuse_when_cut_over "stage 13 (player creation)"
+use_stack "stage 13 (player creation)"
 require_arm64
 
 # The pinned build: the fork's 2.10.5-aitool.13 release (tag on commit 10593ab0), sha256sum of its
@@ -139,13 +144,16 @@ check_space() { # $1 a path on the filesystem, $2 what to call it
   fi
 }
 
+# True when the services can be driven: the containers of the stack, or systemd (a test container has neither).
+can_run_services() { [ "$STACK" = containers ] || have_systemd; }
+
 # What part B needs. Checked before anything is stopped or changed.
 run_b=0
 # The kit copy goes first: a failure there stops the run before the real world is touched.
 worlds=()
 [ -z "$KIT_WORLD" ] || worlds+=("$KIT_WORLD")
 worlds+=("$WORLD")
-if have_systemd; then
+if can_run_services; then
   run_b=1
   for id in "${worlds[@]}"; do
     [ -f "$data/worlds/$id/world.json" ] || die "world $id is not installed ($data/worlds/$id/world.json): run stage 11 first, or leave it out (KIT_WORLD= for the kit world)"
@@ -189,20 +197,20 @@ on_exit() {
     rmdir "$prev/modules" "$prev" 2>/dev/null || true
     warn "the Actor Studio swap did not finish: the old module folder is back (if there was one)"
   fi
-  if [ "$stopped" = 1 ] && have_systemd; then
+  if [ "$stopped" = 1 ] && can_run_services; then
     if [ "$world_changed" = 1 ]; then
       set_world "$orig_world" || true
       warn "options.json restored to launch '${orig_world:-no world}'"
     fi
     if [ "$was_foundry" = 1 ] && [ "$foundry_stopped" = 1 ]; then
-      systemctl restart foundry.service || true
+      svc_restart foundry || true
     elif [ "$was_foundry" = 1 ]; then
       : # never stopped (people were online) or already back on its world: leave it running
     else
-      systemctl stop foundry.service 2>/dev/null || true
+      svc_stop foundry 2>/dev/null || true
     fi
     if [ "$was_gm_browser" = 1 ]; then
-      systemctl is-active --quiet foundry-ai-tool-gm-browser.service || systemctl start foundry-ai-tool-gm-browser.service || true
+      svc_active gm-browser || svc_start gm-browser || true
     fi
     warn "the run did not finish: Foundry and the Assistant GM browser are back as they were before it"
     if [ "$install_state" = 2 ]; then warn "Actor Studio $STUDIO_VERSION stays installed (part A had finished)"; fi
@@ -302,13 +310,21 @@ if [ "$need_install" = 1 ]; then
 fi
 
 # ---- stop, swap, settings ---------------------------------------------------------------------------------
-if have_systemd; then
+if can_run_services; then
   # Remember what ran, so a failed run starts only that again.
-  systemctl is-active --quiet foundry.service && was_foundry=1
-  systemctl is-active --quiet foundry-ai-tool-gm-browser.service && was_gm_browser=1
+  # svc_active answers 2 when the Docker daemon does not answer: unknown is not "not running" (the online check below and the undo
+  # in on_exit depend on these two), so it refuses before anything changes.
+  for s in foundry gm-browser; do
+    rc=0
+    svc_active "$s" || rc=$?
+    [ "$rc" != 2 ] || die "the Docker daemon does not answer, so whether $s runs is unknown. Nothing was changed"
+    if [ "$rc" = 0 ]; then
+      if [ "$s" = foundry ]; then was_foundry=1; else was_gm_browser=1; fi
+    fi
+  done
   say "stopping the Assistant GM browser and Foundry"
   stopped=1
-  systemctl stop foundry-ai-tool-gm-browser.service 2>/dev/null || true
+  svc_stop gm-browser 2>/dev/null || true
   # Nobody may be playing: with the Assistant GM browser gone, /api/status counts the people still online.
   # An answer that cannot be read counts as "?" (unknown), not as nobody; the setup screen has no users field
   # and counts as 0.
@@ -334,7 +350,7 @@ if have_systemd; then
     fi
   fi
   foundry_stopped=1
-  systemctl stop foundry.service
+  svc_stop foundry
 fi
 
 if [ "$need_install" = 1 ]; then
@@ -364,7 +380,7 @@ wait_for_world() { # $1 world id
     fi
     sleep 2
   done
-  [ "$up" = 1 ] || die "$1 is not running on port 30000 (see: journalctl -u foundry -n 50)"
+  [ "$up" = 1 ] || die "$1 is not running on port 30000 (see: $(svc_logs_hint foundry))"
 }
 
 world_settings() { # $1 world id: Foundry runs it, the GM's browser sets and verifies the settings
@@ -379,7 +395,7 @@ world_settings() { # $1 world id: Foundry runs it, the GM's browser sets and ver
     warn "$id has no data/settings folder to back up"
   fi
   set_world "$id"
-  systemctl start foundry.service
+  svc_start foundry
   wait_for_world "$id"
   ok "$id is running"
   (
@@ -399,7 +415,7 @@ world_settings() { # $1 world id: Foundry runs it, the GM's browser sets and ver
       node "$driver_dir/player-creation-settings.mjs"
   ) || die "the settings for $id failed or did not verify (see the lines above)"
   ok "$id: settings set and read back"
-  systemctl stop foundry.service
+  svc_stop foundry
 }
 
 if [ "$run_b" = 1 ]; then
@@ -412,7 +428,7 @@ if [ "$run_b" = 1 ]; then
   # Foundry and the Assistant GM browser end as they were before the run (the same as on_exit).
   since="$(date '+%Y-%m-%d %H:%M:%S')"
   if [ "$was_foundry" = 1 ]; then
-    systemctl restart foundry.service
+    svc_restart foundry
     if [ -n "$orig_world" ]; then
       wait_for_world "$orig_world"
       ok "$orig_world is running"
@@ -424,26 +440,31 @@ if [ "$run_b" = 1 ]; then
     ok "Foundry was not running before this run: left stopped"
   fi
   if [ "$was_gm_browser" = 1 ]; then
-    systemctl restart foundry-ai-tool-gm-browser.service
-    sleep 2
-    systemctl is-active --quiet foundry-ai-tool-gm-browser.service || die "the Assistant GM browser did not start; see: journalctl -u foundry-ai-tool-gm-browser -n 50"
+    svc_restart gm-browser
+    if [ "$STACK" = containers ]; then
+      # a container that exits or loops right after its start fails the run (its health check is the join wait below)
+      svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+    else
+      sleep 2
+      svc_active gm-browser || die "the Assistant GM browser did not start; see: $(svc_logs_hint gm-browser)"
+    fi
   else
     ok "the Assistant GM browser was not running before this run: left off"
   fi
   if [ "$was_gm_browser" = 1 ] && [ "$was_foundry" = 1 ] && [ -n "$orig_world" ]; then
     joined=0
     for _ in $(seq 1 45); do
-      if journalctl -u foundry-ai-tool-gm-browser --since "$since" --no-pager | grep -q 'joined world'; then
+      if svc_gm_joined "$since"; then
         joined=1
         break
       fi
       sleep 2
     done
-    journalctl -u foundry-ai-tool-gm-browser -n 5 --no-pager | grep 'assistant-gm' || true
+    svc_logs gm-browser | tail -n 5 | grep 'assistant-gm' || true
     if [ "$joined" = 1 ]; then
       ok "the Assistant GM browser joined the world"
     else
-      warn "no 'joined world' yet; see: journalctl -u foundry-ai-tool-gm-browser -n 30"
+      warn "no 'joined world' yet; see: $(svc_logs_hint gm-browser)"
     fi
   fi
 else

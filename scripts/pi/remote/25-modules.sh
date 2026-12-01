@@ -9,6 +9,10 @@
 #   Only "modules" in pinned.json are installed. Systems are stage 14's (dnd5e) and Foundry is stage 3's; the bridge
 #   (foundry-mcp-bridge) is stage 5's and aitool-content is stage 11's: a pin for either is skipped with a line.
 #
+# While a dnd5e system trial is open (stage 14, phase trial) the stage runs only when Foundry launches the kit world (strahd-kit):
+# the modules go into the one shared folder and Foundry restarts into that world, so the trial's rules hold. With the campaign
+# launched, or in any other trial phase, it is refused until the trial is switched or rolled back.
+#
 # Order in a Pi sitting: stages 3, 14, 5 and 13 first (Foundry 14.369 needs the installed login drivers to know its user
 # select, see the refusal below), this stage next, the Docker cutover (stages 23 and 24, which restart foundry.service
 # too) after it. The install goes into the one modules folder every world on the Pi shares, so it applies to all worlds at
@@ -68,7 +72,11 @@ case "$UNDO" in "" | 1) ;; *) die "UNDO must be 1 or left out (got '$UNDO'). Not
 command -v unzip >/dev/null || die "unzip is not installed (apt install unzip). Nothing was changed"
 [ -d "$moddir" ] || die "no $moddir: Foundry has not run here yet (stage 3). Nothing was changed"
 [ ! -e "$TOOL_DATA/kit-session.env" ] || die "a kit session is up ($TOOL_DATA/kit-session.env exists, the Kit GM browser holds strahd-kit): run kit-session.sh MODE=down first. Nothing was changed"
-refuse_during_system_trial "stage 25 (modules)"
+# Foundry restarts into the world options.json launches. While a dnd5e trial is open (phase trial) only the kit world may be
+# launched, so the stage runs on the kit world then (this is how PHB 3.0.0 gets onto strahd-kit before the switch) and is
+# refused with the campaign launched, or in any other phase. No world read from options.json: refused whenever a trial is open.
+launched_world="$(sed -n 's/.*"world": *"\([^"]*\)".*/\1/p' "$FOUNDRY_DATA/Config/options.json" 2>/dev/null | head -n1)" || launched_world=""
+refuse_during_system_trial "stage 25 (modules)" ${launched_world:+"$launched_world"}
 install -d -m 700 "$IMPORT"
 exec 9>"$IMPORT/modules-stage.lock"
 flock -n 9 || die "another stage 25 run holds $IMPORT/modules-stage.lock. Nothing was changed"
@@ -92,15 +100,7 @@ GM_UNIT=foundry-ai-tool-gm-browser.service
 can_drive() { [ "$STACK" = containers ] || have_systemd; } # the services can be driven: containers, or systemd (tests run without it)
 gm_since="" # "YYYY-MM-DD HH:MM:SS" just before the services were last started: the browser's join line must come after it (containers)
 mark_start() { gm_since="$(date '+%F %T')"; }
-foundry_log() { # $1 since: Foundry's log lines since then (the journal, or the foundry container's log)
-  local cid
-  if [ "$STACK" = containers ]; then
-    cid="$(svc_cid foundry -a)"
-    [ -z "$cid" ] || docker logs --since "$(date -d "$1" +%s 2>/dev/null || echo 0)" "$cid" 2>&1 || true
-  else
-    journalctl -u foundry --since "$1" --no-pager 2>/dev/null || true
-  fi
-}
+foundry_log() { svc_logs foundry "$1"; } # $1 since: Foundry's log lines since then (the journal, or the foundry container's log)
 # wait_back_up: after Foundry was started, wait for its world and (when it ran before) the Assistant GM browser to join it
 # in its current run (units: lib.sh browser_joined, the systemd invocation id or main PID of this boot; containers: the
 # "joined world" line in the container log since mark_start; so a line from before the restart does not count).
@@ -136,10 +136,9 @@ wait_back_up() {
 require_world_running() { # a stage that restarts Foundry needs it running with a world now: a stopped one has nothing to come back to
   can_drive || return 0
   if ! svc_active foundry; then
-    if [ "$STACK" = containers ]; then
-      die "the foundry container is not running (start it, with the world, first). Nothing was changed"
-    fi
-    die "foundry.service is not running (start it, with the world, first). Nothing was changed"
+    local what="the foundry container"
+    [ "$STACK" = containers ] || what="$(svc_unit foundry)"
+    die "$what is not running (start it, with the world, first). Nothing was changed"
   fi
   world_up || die "Foundry runs, but no world answers on port 30000 (launch the world first). Nothing was changed"
 }

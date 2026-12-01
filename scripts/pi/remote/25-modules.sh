@@ -10,7 +10,8 @@
 #   (foundry-mcp-bridge) is stage 5's and aitool-content is stage 11's: a pin for either is skipped with a line.
 #
 # While a dnd5e system trial is open (stage 14, phase trial) the stage runs only when Foundry launches the kit world (strahd-kit):
-# the modules go into the one shared folder and Foundry restarts into that world, so the trial's rules hold. With the campaign
+# Foundry restarts into that world, so no other world is launched. The modules go into the one folder every world shares, so the
+# campaign gets them too, and stage 14 MODE=rollback does not put them back: UNDO=1 here comes before it. With the campaign
 # launched, or in any other trial phase, it is refused until the trial is switched or rolled back.
 #
 # Order in a Pi sitting: stages 3, 14, 5 and 13 first (Foundry 14.369 needs the installed login drivers to know its user
@@ -85,6 +86,9 @@ if [ -n "$APPLY$UNDO" ]; then STAGE_LOG="$LOG_FILE"; else STAGE_LOG=""; fi
 if [ -n "$UNDO" ]; then run_word=UNDO; elif [ -n "$APPLY" ]; then run_word=APPLY; else run_word="dry run"; fi
 ok "$run_word started${STAGE_LOG:+ (logged in $STAGE_LOG)}"
 [ -z "$APPLY$UNDO" ] || require_recent_snapshot
+if [ -n "$APPLY" ] && [ -e "$SYSTEM_TRIAL_DIR" ]; then
+  warn "a dnd5e trial is open: these modules go into the folder every world shares, so the campaign gets them too, and stage 14 MODE=rollback does not put them back. If the kit run fails, run this stage with UNDO=1 BEFORE MODE=rollback"
+fi
 
 # ---- helpers -----------------------------------------------------------------------------------------------
 json_get() { # $1 file, $2 key: one printable string field of a JSON file (a BOM is allowed); empty when missing

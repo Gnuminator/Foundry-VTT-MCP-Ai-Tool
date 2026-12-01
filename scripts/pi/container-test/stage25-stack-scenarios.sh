@@ -199,7 +199,7 @@ fi
 new_pi
 open_trial trial strahd-kit
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && only_two; then
+if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && only_two && echo "$out" | grep -q 'run this stage with UNDO=1 BEFORE MODE=rollback'; then
   pass "a trial in phase trial with strahd-kit launched: the stage installs the modules (PHB 3.0.0 on the kit world)"
 else
   fail "trial + kit (exit $rc): $out"

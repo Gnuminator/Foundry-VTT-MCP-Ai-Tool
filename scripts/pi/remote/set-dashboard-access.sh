@@ -129,6 +129,14 @@ else
   warn "no Tailscale name: the dashboard will answer only to $host (the GM's Tailscale address would show 421)"
   hosts="$host"
 fi
+if [ "$STACK" = containers ] && [ -f "$TOOL_ETC/player-connector.env" ] && [ -f "$TOOL_ETC/player-connector.hosts" ]; then
+  # Stage 30 added the player hosts to this list and to deploy/pi/.env; replacing both whole would answer the players with 421.
+  while IFS= read -r ph; do
+    ph="$(printf '%s' "$ph" | tr 'A-Z' 'a-z' | tr -d '[:space:]')"
+    printf '%s' "$ph" | grep -Eq '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' || continue
+    case ",$hosts," in *",$ph,"*) ;; *) hosts="$hosts,$ph" ;; esac
+  done <"$TOOL_ETC/player-connector.hosts"
+fi
 ok "team $team, host $host, GM emails ${#email_list[@]}, allowed hosts $hosts"
 
 say "the GM token"
@@ -189,7 +197,7 @@ else
     warn "host check unexpected: $host gave $code_ok, an unlisted name gave $code_bad (expected not 421, and 421)"
   fi
   if [ "$STACK" = containers ] && [ "$(svc_env_value dashboard DASHBOARD_ALLOWED_HOSTS)" != "$hosts" ]; then
-    warn "the dashboard container does not have DASHBOARD_ALLOWED_HOSTS=$hosts (see $(stack_dir)/.env)"
+    die "the new dashboard container does not have DASHBOARD_ALLOWED_HOSTS=$hosts: check that deploy/pi/compose.yml passes it to that service (see $(stack_dir)/.env)"
   fi
 fi
 

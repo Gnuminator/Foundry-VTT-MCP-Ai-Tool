@@ -219,6 +219,18 @@ else
   fail "daemon down (exit $rc): $out"
 fi
 
+# 7b. stage 30 ran before: its player host stays in the access file and in deploy/pi/.env
+new_pi
+printf 'FOUNDRY_AI_PLAYER_CONNECTOR=on\n' >"$ETC/player-connector.env"
+printf 'player-ai.example.org\n' >"$ETC/player-connector.hosts"
+out="$(run_helper)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(env_hosts)" = "$ts,$host,player-ai.example.org" ] && [ "$(access DASHBOARD_ALLOWED_HOSTS)" = "$ts,$host,player-ai.example.org" ] &&
+  [ "$(cenv dashboard DASHBOARD_ALLOWED_HOSTS)" = "$ts,$host,player-ai.example.org" ]; then
+  pass "the player hosts stage 30 added stay in the access file and in deploy/pi/.env"
+else
+  fail "player hosts (exit $rc): .env '$(env_hosts)', access '$(access DASHBOARD_ALLOWED_HOSTS)'; $out"
+fi
+
 # 8. the units path
 new_pi units
 out="$(run_helper)"; rc=$?

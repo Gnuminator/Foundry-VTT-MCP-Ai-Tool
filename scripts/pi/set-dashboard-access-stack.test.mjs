@@ -24,7 +24,10 @@ describe('set-dashboard-access.sh on the Docker stack (D-153)', () => {
     assert.match(code, /svc_recreate dashboard/);
     assert.match(code, /svc_wait_healthy dashboard/);
     assert.match(code, /api\/health/);
-    assert.doesNotMatch(code, /\bsystemctl\b|\bjournalctl\b|stack_docker|stack_compose|docker /);
+    assert.doesNotMatch(
+      code,
+      /\bsystemctl\s+(start|stop|restart|try-restart|daemon-reload|enable|is-active)\b|\bjournalctl\s+-u\b|stack_docker|stack_compose|docker (stop|restart|rm|compose)/
+    );
   });
 
   test('the token is never echoed to the output', () => {

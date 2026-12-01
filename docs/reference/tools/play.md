@@ -520,6 +520,8 @@ Parameters:
 - `damageType` (string): damage: acid, bludgeoning, cold, fire, force, lightning, necrotic, piercing, poison, psychic, radiant, slashing or thunder. Omit for untyped. One of: `acid`, `bludgeoning`, `cold`, `fire`, `force`, `lightning`, `necrotic`, `piercing`, `poison`, `psychic`, `radiant`, `slashing`, `thunder`.
 - `multiplier` (number): damage: 2 for a critical, 0.5 for half.
 - `ignoreResistance` (boolean): damage: ignore the target's resistances and immunities.
+- `ignore` (array of string): damage: only on dnd5e 6.1 and newer: skip only these steps: immunity, resistance, vulnerability, modification, threshold. One of: `immunity`, `resistance`, `vulnerability`, `modification`, `threshold`.
+- `downgrade` (array of string): damage: only on dnd5e 6.1 and newer: damage types (or "all") where immunity counts as resistance and resistance as none.
 - `condition` (string): condition: the id or name (prone, poisoned, exhaustion...).
 - `active` (boolean): condition: false removes it. Default: `true`.
 - `level` (integer): condition exhaustion: the level to set.

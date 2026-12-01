@@ -34,6 +34,7 @@ import type {
 } from '@gnuminator/shared';
 
 import { planTokenChange } from './live-plan-token.js';
+import { damageDowngradeTypes } from './live-plan-damage.js';
 import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
 import { findStatusEffect, statusEffectList } from './systems/dnd5e/status-effects.js';
 import { viewedScene } from './viewed-scene.js';
@@ -298,6 +299,7 @@ async function planHp(
 ): Promise<{ ops: GuardedOp[]; previews: LiveTargetPreview[] }> {
   const amount = num(request.amount);
   if (amount === null || amount < 0) throw new Error('Give an amount of 0 or more');
+  const downgradeTypes = request.action === 'damage' ? damageDowngradeTypes(request) : [];
   const ops: GuardedOp[] = [];
   const previews: LiveTargetPreview[] = [];
   for (const { name, actor } of targets) {
@@ -331,6 +333,12 @@ async function planHp(
       const options: Rec = {};
       if (!healing && request.multiplier !== undefined) options.multiplier = request.multiplier;
       if (!healing && request.ignoreResistance) options.ignore = true;
+      else if (!healing && request.ignore?.length) {
+        options.ignore = Object.fromEntries(request.ignore.map(step => [step, true]));
+      }
+      if (!healing && downgradeTypes.length > 0) {
+        options.downgrade = new Set(downgradeTypes.map(t => (t === 'all' ? 'ALL' : t)));
+      }
       const result = await dryRunDamage(actor, [{ value: amount, type }], options);
       if (!result) {
         previews.push({
@@ -348,6 +356,10 @@ async function planHp(
         const crit = request.multiplier !== undefined && request.multiplier !== 1;
         what = `${amount}${damageTypeLabel(request.damageType)} damage${crit ? ` x${request.multiplier}` : ''}`;
         if (result.amount !== amount || crit) what += `, ${Math.max(result.amount, 0)} taken`;
+        if (request.ignoreResistance) {
+          if (request.ignore?.length) what += ' (ignores every resistance step and the threshold)';
+        } else if (request.ignore?.length) what += ` (ignores ${request.ignore.join(', ')})`;
+        if (downgradeTypes.length > 0) what += ` (downgrades ${downgradeTypes.join(', ')})`;
       }
     }
     if (Object.keys(changes).length === 0) {

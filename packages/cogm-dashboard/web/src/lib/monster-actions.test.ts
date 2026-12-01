@@ -29,6 +29,25 @@ describe('actionsOf', () => {
   });
 });
 
+describe('actionsOf feats', () => {
+  const feats = {
+    matches: [
+      { id: 'm', name: 'Multiattack', hasAttack: false },
+      { id: 'u', name: 'Unmarked' },
+      { id: 'r', name: 'Rend', hasAttack: true },
+    ],
+  };
+  it('adds only feats marked as attacks, after the weapons', () => {
+    expect(actionsOf(items(1), feats).map(a => a.id)).toEqual(['i0', 'r']);
+  });
+  it('lists a feat-only creature', () => {
+    expect(actionsOf({ matches: [] }, feats).map(a => a.name)).toEqual(['Rend']);
+  });
+  it('still caps at four', () => {
+    expect(actionsOf(items(4), feats)).toHaveLength(4);
+  });
+});
+
 describe('activityArgs', () => {
   it('runs the item on the token', () => {
     expect(activityArgs('tok', 'i1')).toEqual({ actor: 'tok', itemName: 'i1', isPublic: true });

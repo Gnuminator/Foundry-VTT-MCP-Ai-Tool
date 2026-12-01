@@ -35,7 +35,7 @@ interface SearchMatch {
   invested?: boolean;
   // For actions
   actionType?: string;
-  /** dnd5e weapon or spell with a usable attack activity (use-item rollAttack works on it). */
+  /** dnd5e weapon, spell or feat with a usable attack activity (use-item rollAttack works on it). */
   hasAttack?: boolean;
 }
 
@@ -202,8 +202,12 @@ export class CharacterDataAccess {
         if (!this.applyEquipmentFields(result, itemSystem, searchCategory)) continue;
       }
 
-      // dnd5e: a weapon or spell with a usable attack activity can be rolled as an attack.
-      if (systemId === 'dnd5e' && (item.type === 'weapon' || item.type === 'spell')) {
+      // dnd5e: a weapon, spell or feat (2025 monsters keep Rend and the like as feats) with a
+      // usable attack activity can be rolled as an attack.
+      if (
+        systemId === 'dnd5e' &&
+        (item.type === 'weapon' || item.type === 'spell' || item.type === 'feat')
+      ) {
         if (findAttackActivity(item)) result.hasAttack = true;
       }
 

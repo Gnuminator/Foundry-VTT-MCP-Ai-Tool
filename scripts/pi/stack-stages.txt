@@ -11,7 +11,7 @@
 7-vault.sh refuse
 11-world.sh use_stack
 12-tunnel.sh refuse
-13-player-creation.sh refuse
+13-player-creation.sh use_stack
 14-system-trial.sh use_stack
 19-join-page-look.sh refuse
 21-player-vault.sh use_stack

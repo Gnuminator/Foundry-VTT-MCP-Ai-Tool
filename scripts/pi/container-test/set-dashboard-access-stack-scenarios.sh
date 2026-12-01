@@ -40,7 +40,8 @@ new_pi() { # MODE: containers (default) or units
   APP="$SB/app/deploy/pi"
   UNITS="$SB/units"
   export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls"
-  mkdir -p "$BIN" "$ETC" "$APP" "$UNITS" "$FAKE_DOCKER_DIR/c" "$SB/tool"
+  export FAKE_DOCKER_SWITCHES="$SB/switches"
+  mkdir -p "$FAKE_DOCKER_SWITCHES" "$BIN" "$ETC" "$APP" "$UNITS" "$FAKE_DOCKER_DIR/c" "$SB/tool"
   : >"$FAKE_DOCKER_CALLS"
   : >"$FAKE_DOCKER_DIR/events"
   cp "$H/bin/fake-docker" "$BIN/docker"
@@ -211,7 +212,7 @@ fi
 
 # 7. a silent daemon
 new_pi
-touch "$FAKE_DOCKER_DIR/dockerdown"
+touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_helper)"; rc=$?
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'unknown' && [ ! -f "$ETC/dashboard-access.env" ]; then
   pass "a silent Docker daemon is refused as unknown, nothing written"

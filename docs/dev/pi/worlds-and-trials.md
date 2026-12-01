@@ -34,6 +34,11 @@ the same check as `gm-passwords.sh`): it warns when Foundry has no administrator
 Gamemaster or Assistant GM without one, so a world or GM user added after stage 12 is noticed. It changes
 nothing and does not fail the stage. Without the extra file the stage warns that the check was skipped.
 
+Stage 13 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are stopped
+and started as the two existing containers (no recreate), the module folder and the worlds are the same bind-mounted
+folders, and the settings driver still runs on the Pi's own Chromium. A failed run puts options.json, the old module
+and both containers back.
+
 - **A. The build.** `STUDIO_VERSION` and `STUDIO_SHA256` are pinned in the script
   (`PINNED_VERSION`, `PINNED_SHA256`). The zip comes from
   `github.com/Gnuminator/foundryvtt-actor-studio/releases/download/<version>/module.zip` and must match
@@ -166,6 +171,11 @@ is a snapshot, the user's OK and a read of the output first):**
 5. Snapshot, then stage 14 `MODE=switch` (the campaign migrates).
 
 A rollback after step 2 puts dnd5e 6.0.6 back under Foundry 14.369, which 6.0.6 supports.
+
+**Stage 25 during a trial:** stage 25 runs while a trial is open only with the kit world launched, but the modules go into the one
+folder every world shares, so the campaign gets them too. `MODE=rollback` puts back dnd5e, not modules. If the kit run fails after a
+stage 25 run, run stage 25 `UNDO=1` (allowed while the kit is launched) before `MODE=rollback`, so the campaign does not launch on
+modules built for the new dnd5e.
 
 - **`MODE=status`** is read-only: the trial's phase, the installed version, and each world's system
   version and whether it was launched since the trial began.

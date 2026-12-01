@@ -1,0 +1,3 @@
+### Pi
+
+- **Stage 25 (pinned modules) on Compose, and during a dnd5e trial:** the stage was already on `use_stack`; it now reads Foundry's log through `svc_logs` and names the foundry container or unit in its "not running" message from one place. While a dnd5e system trial is open (phase `trial`) it runs when Foundry launches the kit world, so PHB 3.0.0 can be installed on `strahd-kit` before the switch; with the campaign launched, or in any other trial phase, it is still refused. New sandbox scenarios on the shared fake docker (`stage25-stack-scenarios.sh`) run in Git Bash and in CI (pi-compose-stage-25).

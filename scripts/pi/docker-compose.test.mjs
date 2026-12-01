@@ -70,14 +70,15 @@ describe('23-docker.sh as text', () => {
     );
   });
 
-  test('keeps the .env lines it does not own and writes only the four managed names', () => {
+  test('keeps the .env lines it does not own and writes only the managed names', () => {
     assert.match(s22, /FOUNDRY_UID=\$uid/);
     assert.match(s22, /FOUNDRY_GID=\$gid/);
     assert.match(s22, /DASHBOARD_ALLOWED_HOSTS=\$hosts/);
     assert.match(s22, /FOUNDRY_AI_PLAYER_VAULTS_DIR=\$vaults/);
+    assert.match(s22, /DASHBOARD_BOT_STATUS_URL=\$bot_url/);
     assert.match(
       s22,
-      /grep -vE '\^\(#\|\[\[:space:\]\]\*\$\|FOUNDRY_UID=\|FOUNDRY_GID=\|DASHBOARD_ALLOWED_HOSTS=\|FOUNDRY_AI_PLAYER_VAULTS_DIR=\)'/
+      /grep -vE '\^\(#\|\[\[:space:\]\]\*\$\|FOUNDRY_UID=\|FOUNDRY_GID=\|DASHBOARD_ALLOWED_HOSTS=\|FOUNDRY_AI_PLAYER_VAULTS_DIR=\|DASHBOARD_BOT_STATUS_URL=\)'/
     );
   });
 

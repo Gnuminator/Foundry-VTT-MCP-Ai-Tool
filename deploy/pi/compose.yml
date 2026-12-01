@@ -133,6 +133,9 @@ services:
       FOUNDRY_AI_DATA_DIR: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/vault
       # Stage 21 sets this in a systemd drop-in; stage 23 copies it into deploy/pi/.env. Empty = player vaults off.
       FOUNDRY_AI_PLAYER_VAULTS_DIR: ${FOUNDRY_AI_PLAYER_VAULTS_DIR:-}
+      # Stage 27 (recorder status) sets this: on units a systemd drop-in, which stage 23 copies into deploy/pi/.env; on containers
+      # stage 27 writes the .env key itself. Empty = no Recorder dot on the health line.
+      DASHBOARD_BOT_STATUS_URL: ${DASHBOARD_BOT_STATUS_URL:-}
     volumes:
       - ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}:${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
     healthcheck:

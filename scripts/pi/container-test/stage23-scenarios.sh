@@ -227,8 +227,20 @@ fi
 # 5. extra .env lines are kept, the three names are rewritten
 printf 'FOUNDRY_UID=1\nFOUNDRY_HTTP_PORT=30100\n# an old comment\nDASHBOARD_ALLOWED_HOSTS=old.example\n' >"$(envf)"
 run_stage
-if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_HTTP_PORT=30100' "$(envf)" && grep -qx 'FOUNDRY_UID=996' "$(envf)" && ! grep -q 'old.example' "$(envf)" &&
-  [ "$(grep -c '^FOUNDRY_UID=' "$(envf)")" = 1 ]; then pass "other .env lines are kept, the managed names rewritten once"; else fail "keep (rc $RC): $(cat "$(envf)")"; fi
+if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_HTTP_PORT=30100' "$(envf)" && grep -qx 'FOUNDRY_UID=996' "$(envf)" && [ "$(grep -c '^FOUNDRY_UID=' "$(envf)")" = 1 ]; then pass "other .env lines are kept, the managed names rewritten once"; else fail "keep (rc $RC): $(cat "$(envf)")"; fi
+
+# 5a. the hosts already in the line (stage 30 writes the GM and player hosts there) are kept after the tailnet name, once
+printf 'FOUNDRY_UID=1
+DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gm.example,player.example
+' >"$(envf)"
+run_stage
+first="$(cat "$(envf)")"
+run_stage
+if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gm.example,player.example' "$(envf)" && [ "$(cat "$(envf)")" = "$first" ]; then
+  pass "a rerun keeps the extra hosts of stage 30 and changes nothing the second time"
+else
+  fail "hosts kept (rc $RC): $(cat "$(envf)")"
+fi
 
 # 5b. the recovery state of the 2026-11-15 Pi: docker.io installed without the command, docker-cli has a candidate
 new_pi

@@ -112,13 +112,15 @@ player_vaults_dir() {
 
 # The .env content: the four managed names first, then whatever else the file already held (comments of ours dropped).
 build_env_content() {
-  local hosts="$1" kept="" vaults
+  local hosts="$1" kept="" vaults old_hosts h
   vaults="$(player_vaults_dir)"
-  # Stage 30 (and set-dashboard-access) put more hosts (the GM host, the player hosts) into this line: say so when they are dropped.
+  # Stage 30 puts more hosts (the GM host, the player hosts) into this line: the hosts already there are kept after the tailnet name,
+  # so a stage 23 rerun never takes the player connector's hosts away. Only names (the same filter as tailnet_name).
   old_hosts="$(env_file_value "$env_file" DASHBOARD_ALLOWED_HOSTS)"
-  if [ -n "$old_hosts" ] && [ "$old_hosts" != "$hosts" ]; then
-    case "$old_hosts" in *,*) warn "DASHBOARD_ALLOWED_HOSTS in $env_file had more than one host and is reset to the tailnet name: run stage 30 again (it writes the GM and player hosts back) before the dashboard container is recreated" ;; esac
-  fi
+  case "$old_hosts" in *[!A-Za-z0-9.,_-]*) old_hosts="" ;; esac
+  for h in ${old_hosts//,/ }; do
+    case ",$hosts," in *",$h,"*) ;; *) hosts="${hosts:+$hosts,}$h" ;; esac
+  done
   if [ -f "$env_file" ]; then
     kept="$(grep -vE '^(#|[[:space:]]*$|FOUNDRY_UID=|FOUNDRY_GID=|DASHBOARD_ALLOWED_HOSTS=|FOUNDRY_AI_PLAYER_VAULTS_DIR=)' "$env_file" || true)"
   fi

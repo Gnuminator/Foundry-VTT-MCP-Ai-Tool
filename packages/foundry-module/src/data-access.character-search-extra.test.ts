@@ -258,6 +258,21 @@ describe('searchCharacterItems hasAttack', () => {
     expect(result.matches.filter(m => m.hasAttack).map(m => m.name)).toEqual(['Scimitar']);
   });
 
+  it('marks a feat with an attack activity (2025 monsters), not one without', async () => {
+    world.actors.add(
+      makeActor({
+        name: 'Dragon',
+        type: 'npc',
+        items: [
+          makeItem({ name: 'Rend', type: 'feat', system: { activities: [attack()] } }),
+          makeItem({ name: 'Multiattack', type: 'feat', system: { activities: [] } }),
+        ],
+      })
+    );
+    const result = await da.searchCharacterItems({ characterIdentifier: 'Dragon', type: 'feat' });
+    expect(result.matches.filter(m => m.hasAttack).map(m => m.name)).toEqual(['Rend']);
+  });
+
   it('marks nothing on a system other than dnd5e', async () => {
     restore();
     world = createTestWorld({ systemId: 'pf2e' });

@@ -185,6 +185,20 @@ dashboard 30 in 600 s), `RestartMode=direct` and `OnFailure=foundry-ai-tool-aler
 bot token from `discord-bot.env`) posts one fixed line to #gm-bot. A timer runs the clock check every 15 minutes: two
 bad checks in a row post once, the first good one posts "synchronized again".
 
+**On Docker Compose (after the stage 24 cutover) the containers are guarded too.** The four drop-ins above sit on units that
+are then disabled, so the stage skips them. When a container of the live project exists (or the Docker daemon does not
+answer), it installs `foundry-ai-tool-container-guard.timer` instead: every minute, as root, it reads `docker inspect`
+(read-only, never a stop or a restart) for the foundry, bridge, dashboard and gm-browser containers. A minute is bad when
+the container is restarting, its restart count went up since the last look, or its health check says unhealthy. Five bad
+minutes in a row post one line to #gm-bot ("the bridge container is not steady: ...", with the `docker ps` and `docker logs`
+lines to look at), the same alert unit and channel as the units path; the first good minute after that posts "steady
+again". A container stopped on purpose (the nightly backup stops Foundry) is exited, not restarting, so it posts nothing.
+A silent Docker daemon is not judged here (the game-night watch on the PC covers a Foundry that does not answer).
+`CHECK=1` on a cut-over Pi fails when this guard is missing, when its timer has not run, or when a container is restarting
+or unhealthy right now; on a Pi without containers it asks for nothing new. Run the stage again after the cutover so the
+guard gets installed. The backup and clock parts are the same on both. Tests: `scripts/pi/container-test/stage32-stack-scenarios.sh`
+(the shared fake docker, runs on any machine with bash) and `stage32-scenarios.sh` (the units path, ARM64 container).
+
 **A missed nightly backup is announced too** (backlog `backup-miss-alert`). When stage 6's `foundry-backup.service` exists,
 the stage adds `foundry-backup.service.d/10-backup-alert.conf` (`OnFailure=` only: the backup is a oneshot, no start limit).
 The 04:30 restic backup exits 1 both when it fails and when it skips the night (players still online after the waits,

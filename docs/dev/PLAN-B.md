@@ -135,6 +135,9 @@ night; changes made by hand in Foundry need no dashboard.
    CLAUDE.md): it takes a `dietpi-backup 1` snapshot, runs `push-back.ps1 -Upload`, and then runs
    the stage 11 command that prints (`REPLACE_WORLD=1 KIT_WORLD=`: the Pi's world is replaced, the
    kit world is left for the next normal push). Foundry on the Pi stops for a few minutes.
+   The command works on both stacks: on the Pi's units and, after the Docker cutover (D-142), on the containers (stage 11 stops the
+   Foundry and Assistant GM containers, reads them back as stopped before it replaces the world folder, then starts Foundry again and
+   then the Assistant GM container); it does not refuse on a cut-over Pi any more.
    **Rule for the push-back:** it refuses when the Pi's world changed after the backup Plan B
    restored (`snapshot.time` in `C:\FoundryPlanB\state.json`). Someone may have played or prepared
    on the Pi after it came back, and that work would be lost. Stage 11 then lists up to five of the

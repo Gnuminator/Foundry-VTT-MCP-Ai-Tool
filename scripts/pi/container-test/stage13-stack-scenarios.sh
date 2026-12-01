@@ -66,6 +66,7 @@ fi
 exec "$BIN/docker.real" "\$@"
 EOF
   printf '%s\n' '#!/bin/sh' "exec \"$REAL_NODE\" \"\$@\"" >"$SB/node/bin/node"
+  chmod +x "$SB/node/bin/node"
   echo '{}' >"$TOOLD/app/package.json"
   echo "{\"id\":\"foundryvtt-actor-studio\",\"version\":\"$PINNED_VERSION\"}" >"$DATA/modules/foundryvtt-actor-studio/module.json"
   echo '{"port":30000,"world":"curse-of-strahd"}' >"$FD/Config/options.json"

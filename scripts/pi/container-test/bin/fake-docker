@@ -15,6 +15,7 @@
 #   gen-<service>        a changing value per created container (inspect Created); startedns-<service>: its start in ns
 #   health-<service>     optional: healthy, unhealthy or starting, what `inspect` reports as State.Health.Status (default: the
 #                        container has no health check and inspect reports its State.Status)
+#   restartcount-<service>  optional: what `inspect` reports as RestartCount (default 0; a scenario raises it to fake restarts)
 #   events               one line per change: "stop S", "start S", "restart S", "recreate S", "create S", "exec S" (a scenario
 #                        counts these to prove only one service was touched)
 # Services: foundry, bridge, dashboard, gm-browser (and discord-bot once it exists); the container id of a service is cid-<service>.
@@ -203,6 +204,7 @@ case "${1:-}" in
         echo "NODE_ENV=production"
         cat "$D/env-$s" 2>/dev/null
         ;;
+      *RestartCount*) cat "$D/restartcount-$s" 2>/dev/null || echo 0 ;;
       *State.Health*)
         if [ -f "$D/health-$s" ]; then cat "$D/health-$s"; else state "$s"; fi
         ;;

@@ -194,6 +194,7 @@ stage ran before.
 | Copy of the allowed hosts before stage 30 changed them           | `/etc/foundry-ai-tool/dashboard-access.env.before-player-connector`                                                                         |
 | Crash guard (stage 32): drop-ins, alert unit, clock timer        | `/etc/systemd/system/<unit>.service.d/10-crash-guard.conf`, `foundry-ai-tool-alert@.service`, `foundry-ai-tool-clock-check.{service,timer}` |
 | Crash guard: scripts, clock state                                | `/opt/foundry-ai-tool/crash-guard`, `/var/lib/foundry-ai-tool-crash-guard`                                                                  |
+| Crash guard on Compose (stage 32): container timer, its state    | `foundry-ai-tool-container-guard.{service,timer}`, `/var/lib/foundry-ai-tool-crash-guard-containers`                                        |
 | When this PC last copied the backups (restic, snapshot)          | `/var/lib/foundry-backup-pulls/<kind>.json`                                                                                                 |
 | A dnd5e trial (the old version, world copies; stage 14)          | `/var/lib/foundry-import/system-trial`                                                                                                      |
 

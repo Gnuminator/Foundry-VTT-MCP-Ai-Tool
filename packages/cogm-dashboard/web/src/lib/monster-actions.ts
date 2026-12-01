@@ -7,9 +7,23 @@ import type { GuardedOutcome, GuardedTools } from './guarded';
 /** Most buttons shown for one creature. */
 const MAX_ACTIONS = 4;
 
-/** The NPC's attacks from search-character-items: up to four, in the actor's own order. */
-export function actionsOf(result: unknown): Weapon[] {
-  return weaponsOf(result).slice(0, MAX_ACTIONS);
+/**
+ * The NPC's attacks, up to four, in the actor's own order: weapons first, then feats. 2025-style
+ * Monster Manual creatures keep Rend and the like as feats, so a feat counts only when the module
+ * marked it `hasAttack: true` (an older module marks none, and then no feat shows).
+ */
+export function actionsOf(weapons: unknown, feats: unknown = null): Weapon[] {
+  const matches = (feats as { matches?: unknown } | null)?.matches;
+  const marked = new Set(
+    Array.isArray(matches)
+      ? matches.flatMap((m: unknown) => {
+          const r = (m ?? {}) as Record<string, unknown>;
+          return r['hasAttack'] === true && typeof r['id'] === 'string' ? [r['id']] : [];
+        })
+      : []
+  );
+  const featAttacks = weaponsOf(feats).filter(w => marked.has(w.id));
+  return [...weaponsOf(weapons), ...featAttacks].slice(0, MAX_ACTIONS);
 }
 
 /**
@@ -162,4 +176,4 @@ export const NO_TARGET_NOTE =
   'Target one creature in Foundry first (T on the map), then press the action.';
 export const MANY_TARGETS_NOTE =
   'More than one creature is targeted. Target one: the roll is checked against one AC.';
-export const NO_ACTIONS_NOTE = 'This creature has no weapon attacks on its sheet.';
+export const NO_ACTIONS_NOTE = 'This creature has no attacks on its sheet.';

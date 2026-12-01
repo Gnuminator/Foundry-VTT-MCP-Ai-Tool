@@ -60,9 +60,13 @@ export function MonsterActions({
     setActions(null);
     setError('');
     // The result line stays: it names its own creature, and a press may still be running.
-    callTool('search-character-items', { characterIdentifier: token, type: 'weapon', limit: 50 })
-      .then(r => {
-        if (live) setActions(actionsOf(r));
+    const search = (type: string): Promise<unknown> =>
+      callTool('search-character-items', { characterIdentifier: token, type, limit: 50 });
+    // Weapons and feats: a 2025-style creature keeps its attacks as feats. A failed feat read
+    // leaves the weapons.
+    Promise.all([search('weapon'), search('feat').catch((): unknown => null)])
+      .then(([w, f]) => {
+        if (live) setActions(actionsOf(w, f));
       })
       .catch((e: unknown) => {
         if (!live) return;

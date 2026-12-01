@@ -76,6 +76,7 @@ EOF
   cat >>"$BIN/systemctl" <<'EOF'
 case "$1" in
   is-active) [ "${2:-}" = --quiet ] && u="$3" || u="$2"; [ "$u" = foundry-ai-tool-cloudflared.service ]; exit $? ;; # only the tunnel is a unit
+  is-enabled) echo enabled ;; # docker.service is enabled: a silent daemon is "unknown", not "cannot come back" (docker_cannot_return)
   show) echo "" ;;
 esac
 exit 0

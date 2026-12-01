@@ -26,7 +26,7 @@ STAGE="${STAGE:-$REPO/scripts/pi/remote/25-modules.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
 
 root="$(mktemp -d)"
-trap 'rm -rf "${root:?}"' EXIT # nothing outside the sandbox: the fake docker's /tmp switch files live in $SB/t (FAKE_DOCKER_TMP)
+trap 'rm -rf "${root:?}"' EXIT # nothing outside the sandbox: the fake docker's /tmp switch files live in $SB/t (FAKE_DOCKER_SWITCHES)
 n=0
 REAL_NODE="$(command -v node || true)"
 [ -n "$REAL_NODE" ] || { echo "FAIL: node is needed (the stage reads JSON with it, the zips are made with it)"; exit 1; }
@@ -36,7 +36,7 @@ new_pi() {
   local w
   SB="$root/pi.$((++n))"
   BIN="$SB/bin"
-  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_TMP="$SB/t"
+  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_SWITCHES="$SB/t"
   FD="$SB/foundry-data"
   DATA="$FD/Data"
   MODS="$DATA/modules"
@@ -269,9 +269,9 @@ else
   fail "mixed (exit $rc): $out"
 fi
 new_pi
-touch "$FAKE_DOCKER_TMP/dockerdown"
+touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_stage APPLY=1)"; rc=$?
-rm -f "$FAKE_DOCKER_TMP/dockerdown"
+rm -f "$FAKE_DOCKER_SWITCHES/dockerdown"
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && untouched && [ -z "$(events)" ]; then
   pass "a Docker daemon that does not answer: refused, nothing changed"
 else

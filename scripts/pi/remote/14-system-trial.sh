@@ -24,6 +24,10 @@
 #                  $IMPORT/prev-<stamp>-system-trial (never deleted). A rollback that stops halfway says so; run
 #                  MODE=rollback again.
 #   MODE=status    read-only: the trial's state, the installed version and each world's system version.
+# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) every mode works the same way: Foundry and
+# the Assistant GM browser are the two existing containers, stopped with docker stop, started with docker restart (Foundry) and docker start (the Assistant GM) (never recreated,
+# never removed: the dnd5e folder and the worlds are bind mounts of $FOUNDRY_DATA, which this stage swaps while they are stopped).
+# "Joined world" is read from the Assistant GM container's log since the start this run made. MODE=status is read-only there too.
 # Stages 5-check-world, 11 and 13 refuse to run while a trial is open (refuse_during_system_trial in lib.sh), and
 # stage 5's check world never replaces an installed dnd5e.
 # Before anything stops: the request and the trial state are checked, the zip must match the pinned sha256, its
@@ -32,7 +36,8 @@
 # (/api/status with the Assistant GM browser stopped; FORCE=1 overrides). A trial or switch that fails after Foundry
 # stopped puts back what ran before it (the old version, strahd-kit or curse-of-strahd from the copy, options.json)
 # and starts Foundry and the Assistant GM browser as they were, but launches a world again only when the dnd5e
-# folder holds the version that world ran on. The Assistant GM browser rejoins whichever world runs.
+# folder holds the version that world ran on. The Assistant GM browser rejoins whichever world runs. When Foundry cannot be stopped
+# for that undo, nothing is moved: the warning names the by-hand steps (MODE=rollback refuses the phases installing and switching).
 # dnd5e migrates a world's data in the first GM client that joins it (here the Assistant GM browser), not when the
 # server launches it. When the new version's flags.needsMigrationVersion asks for a migration of the launched world
 # (its dnd5e.systemMigrationVersion setting, read from a copy of its settings database), trial and switch wait until
@@ -46,7 +51,13 @@
 #   default 1800).
 
 require_root
-refuse_when_cut_over "stage 14 (system trial)"
+# MODE=status only reads: when the stack cannot be told (a silent Docker daemon, a unit next to the containers) it still shows the
+# trial's state, which is just when a failed run needs looking at.
+if [ "${MODE:-}" = status ] && ! (use_stack "stage 14 (system trial)") >/dev/null 2>&1; then
+  STACK="unknown (the Docker daemon does not answer, or a unit runs next to the containers: stage 24 MODE=status)"
+else
+  use_stack "stage 14 (system trial)"
+fi
 require_arm64
 MODE="${MODE:-}"
 ZIP="${ZIP:-}"
@@ -146,20 +157,23 @@ world_up() { # the page is captured first, so grep cannot stop early and SIGPIPE
 }
 status_field() { curl -fs http://127.0.0.1:30000/api/status 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const v=JSON.parse(s)[process.argv[1]];process.stdout.write(v==null?"":String(v).replace(/[^\w.+-]/g,"?").slice(0,40))}catch{}})' "$1"; }
 
+# True when the four services can be driven: the containers of the stack, or systemd (a test container has neither).
+can_run_services() { [ "$STACK" = containers ] || have_systemd; }
+
 stopped=0
 was_foundry=0
 was_gm_browser=0
 # Stops the Assistant GM browser and Foundry, after checking nobody is online (the way stage 13 does it): with the
 # browser gone, /api/status counts the people still in the world. An answer that cannot be read counts as unknown.
 stop_services() {
-  have_systemd || {
+  can_run_services || {
     warn "no systemd here (a test container?): nothing to stop"
     return 0
   }
-  systemctl is-active --quiet foundry.service && was_foundry=1
-  systemctl is-active --quiet foundry-ai-tool-gm-browser.service && was_gm_browser=1
+  svc_active foundry && was_foundry=1
+  svc_active gm-browser && was_gm_browser=1
   say "stopping the Assistant GM browser and Foundry"
-  systemctl stop foundry-ai-tool-gm-browser.service 2>/dev/null || true
+  svc_stop gm-browser 2>/dev/null || true
   if [ "$was_foundry" = 1 ]; then
     local online="?"
     for _ in $(seq 1 10); do
@@ -169,7 +183,7 @@ stop_services() {
       sleep 2
     done
     if [ "$online" != 0 ] && [ "$FORCE" != 1 ]; then
-      [ "$was_gm_browser" = 0 ] || systemctl start foundry-ai-tool-gm-browser.service || true
+      [ "$was_gm_browser" = 0 ] || svc_start gm-browser || true
       if [ "$online" = "?" ]; then
         die "cannot read who is online in Foundry (/api/status on port 30000): check it runs, or FORCE=1 to stop it anyway. Nothing was changed"
       fi
@@ -177,31 +191,42 @@ stop_services() {
     fi
     [ "$online" = 0 ] || warn "$online user(s) online or unknown; FORCE=1, stopping Foundry anyway"
   fi
-  systemctl stop foundry.service
+  # From here a failed stop puts the Assistant GM browser (stopped above) and Foundry back through on_exit.
   stopped=1
+  svc_stop foundry
 }
 
 # Launches world $1: options.json, Foundry, then the Assistant GM browser and a look at the bridge link.
 start_on() {
   set_world "$1"
   ok "options.json launches ${1:-no world}"
-  have_systemd || {
+  can_run_services || {
     warn "no systemd here (a test container?): Foundry and the Assistant GM browser were not started"
     return 0
   }
-  systemctl restart foundry.service
+  svc_restart foundry
   for _ in $(seq 1 60); do
     world_up && break
     sleep 2
   done
-  world_up || die "$1 is not running on port 30000 (see: journalctl -u foundry -n 50)"
+  world_up || die "$1 is not running on port 30000 (see: $(svc_logs_hint foundry))"
   ok "$1 is running"
-  enable_unit foundry-ai-tool-gm-browser.service
+  gm_since="$(date '+%Y-%m-%d %H:%M:%S')"
+  # The container was stopped by this stage: docker start (no recreate, the trial changes none of its settings); the unit as before.
+  if [ "$STACK" = containers ]; then
+    svc_start gm-browser
+    # enable_unit's "did it start" check: a container that exits or loops right after docker start must fail the run too
+    # (a restarting container is not up: svc_stays_up reads docker inspect, not docker ps, and not the health check, which
+    # is "starting" until the world link is up: the join loop below waits for that).
+    svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+  else
+    svc_up_or_enable gm-browser
+  fi
   for _ in $(seq 1 45); do
-    browser_joined foundry-ai-tool-gm-browser.service && break # this run's joined line, not one from the last 3 minutes
+    svc_gm_joined "$gm_since" && break # the joined line of this start, not an older one
     sleep 2
   done
-  journalctl -u foundry-ai-tool-gm-browser -n 5 --no-pager | grep 'assistant-gm' || true
+  svc_logs gm-browser | tail -n 5 | grep 'assistant-gm' || true
   local linked=0
   for _ in $(seq 1 15); do
     if [ -n "$(ss -Htn state established '( sport = :31415 )' 2>/dev/null)" ]; then
@@ -213,7 +238,7 @@ start_on() {
   if [ "$linked" = 1 ]; then
     ok "a Foundry connection is established on the bridge's port 31415"
   else
-    warn "no established connection on the bridge's port 31415 yet; see: journalctl -u foundry-ai-tool-gm-browser -n 30"
+    warn "no established connection on the bridge's port 31415 yet; see: $(svc_logs_hint gm-browser)"
   fi
   local reported
   reported="$(status_field systemVersion)"
@@ -326,7 +351,7 @@ wait_for_migration() { # $1 world id, $2 yes|no|?
       return 0
       ;;
   esac
-  have_systemd || return 0
+  can_run_services || return 0
   say "waiting for the $SYSTEM data migration of $1 to $want (in the Assistant GM browser; up to $MIGRATION_WAIT s)"
   tries=$((MIGRATION_WAIT / 10))
   for _ in $(seq 1 "$tries"); do
@@ -334,7 +359,7 @@ wait_for_migration() { # $1 world id, $2 yes|no|?
     [ "$v" != "$want" ] || break
     sleep 10
   done
-  [ "$v" = "$want" ] || die "the $SYSTEM migration of $1 did not finish in $MIGRATION_WAIT s (its systemMigrationVersion is '${v:-unset}', not $want; see: journalctl -u foundry-ai-tool-gm-browser -n 50)"
+  [ "$v" = "$want" ] || die "the $SYSTEM migration of $1 did not finish in $MIGRATION_WAIT s (its systemMigrationVersion is '${v:-unset}', not $want; see: $(svc_logs_hint gm-browser))"
   ok "$1 is migrated to $SYSTEM $want (systemMigrationVersion)"
 }
 
@@ -344,6 +369,13 @@ undo=""
 # the next one: before options.json launches a world again, the dnd5e folder must hold the version that world runs
 # on. Otherwise options.json launches no world (a reboot shows the setup screen), Foundry and the Assistant GM
 # browser stay stopped, and $3 says what to put back by hand.
+by_hand_start() {
+  if [ "$STACK" = containers ]; then
+    echo "start the foundry and gm-browser containers (docker start; stage 24 MODE=status lists them)"
+  else
+    echo "start $(svc_unit foundry) and $(svc_unit gm-browser) with systemctl"
+  fi
+}
 relaunch_on() { # $1 the version world $2 runs on, $2 the world, $3 where the right version is
   local have
   have="$(sys_version "$sysdir")"
@@ -351,7 +383,7 @@ relaunch_on() { # $1 the version world $2 runs on, $2 the world, $3 where the ri
     set_world "" || true
     was_foundry=0
     was_gm_browser=0
-    warn "$sysdir holds ${have:-no readable $SYSTEM}, not $SYSTEM $1, so options.json launches no world and Foundry stays stopped. By hand: put $SYSTEM $1 back in $sysdir ($3), set options.json \"world\" to $2, then systemctl start foundry.service foundry-ai-tool-gm-browser.service"
+    warn "$sysdir holds ${have:-no readable $SYSTEM}, not $SYSTEM $1, so options.json launches no world and Foundry stays stopped. By hand: put $SYSTEM $1 back in $sysdir ($3), set options.json \"world\" to $2, then $(by_hand_start)"
     return 1
   fi
   set_world "$2"
@@ -411,18 +443,28 @@ undo_rollback() {
 }
 on_exit() {
   [ -z "$work" ] || rm -rf "${work:?}"
-  [ "$stopped" = 1 ] && have_systemd || return 0
+  [ "$stopped" = 1 ] && can_run_services || return 0
   # The undo moves world folders, so nothing may have them open. A run that failed after Foundry was restarted (the
   # wait for the world, the migration wait) has Foundry and the Assistant GM browser running on them.
   if [ -n "$undo" ]; then
-    systemctl stop foundry-ai-tool-gm-browser.service 2>/dev/null || true
-    systemctl stop foundry.service 2>/dev/null || true
+    svc_stop gm-browser 2>/dev/null || true
+    if ! svc_stop foundry 2>/dev/null; then
+      # Foundry may still hold the world folders (or the daemon is silent): moving them now could corrupt a running world.
+      # MODE=rollback refuses the phases installing and switching, so the advice depends on which run stopped here.
+      local how="stop Foundry, then run MODE=rollback again"
+      case "$undo" in
+        undo_trial) how="stop Foundry, move $sysdir aside and put $TRIAL/$SYSTEM-$from back as $sysdir, put $KIT back from $TRIAL/worlds, set the launched world in options.json back, move $TRIAL aside (a new trial refuses an open one); MODE=rollback refuses this phase. Or restore the dietpi-backup snapshot" ;;
+        undo_switch) how="stop Foundry, put $CAMPAIGN back from $TRIAL/worlds only if it was not launched during the trial (the copy would drop that play), set phase=trial in $TRIAL/state and the launched world in options.json back, then MODE=rollback; or restore the dietpi-backup snapshot" ;;
+      esac
+      warn "Foundry could not be stopped, so nothing was put back and nothing was restarted. The trial folder and its state are kept ($TRIAL). By hand: $how"
+      return 0
+    fi
   fi
   [ -z "$undo" ] || "$undo" || warn "putting things back did not finish (see above)"
   world_now="$(get_world 2>/dev/null || echo '?')"
-  if [ "$was_foundry" = 1 ]; then systemctl restart foundry.service || true; else systemctl stop foundry.service 2>/dev/null || true; fi
+  if [ "$was_foundry" = 1 ]; then svc_restart foundry || true; else svc_stop foundry 2>/dev/null || true; fi
   if [ "$was_gm_browser" = 1 ]; then
-    systemctl is-active --quiet foundry-ai-tool-gm-browser.service || systemctl start foundry-ai-tool-gm-browser.service || true
+    svc_active gm-browser || svc_start gm-browser || true
   fi
   if [ "$was_foundry" = 1 ]; then
     warn "the run did not finish: Foundry runs ${world_now:-no world} and the Assistant GM browser is back as it was"
@@ -447,7 +489,7 @@ foundry_version="$(json_get "$FOUNDRY_APP/package.json" version)"
 # ---- status ------------------------------------------------------------------------------------------------
 if [ "$MODE" = status ]; then
   say "system trial status"
-  out "    Foundry ${foundry_version:-?}, $SYSTEM ${installed:-not installed} in $sysdir; options.json launches $(get_world)"
+  out "    Foundry ${foundry_version:-?}, $SYSTEM ${installed:-not installed} in $sysdir; options.json launches $(get_world); the stack runs as $STACK"
   if [ -d "$TRIAL" ]; then
     out "    trial: phase ${phase:-unknown}, $SYSTEM ${from:-?} to ${to:-?}, began $(state_get started), Foundry ran ${launched_before:-no world} before it"
   else

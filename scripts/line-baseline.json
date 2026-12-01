@@ -27,6 +27,7 @@
     "scripts/live-write-sweep.mjs": 1863,
     "scripts/merge-runner.mjs": 1069,
     "scripts/pi/remote/kit-session.mjs": 1039,
+    "scripts/pi/remote/lib.sh": 1010,
     "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
@@ -274,6 +275,12 @@
       "file": "scripts/test-kit/lib/origins.mjs",
       "lines": 1050,
       "reason": "multiclass choice counting and the fixed feat ability increase for dnd5e 6.1 sit in checkMulticlass and checkOrigin with the other counting",
+      "pr": ""
+    },
+    {
+      "file": "scripts/pi/remote/lib.sh",
+      "lines": 1010,
+      "reason": "Compose port (D-153) adds svc_ helpers stage by stage; split tracked in Backlog pi-lib-split",
       "pr": ""
     }
   ]

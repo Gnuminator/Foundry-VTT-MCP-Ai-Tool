@@ -121,11 +121,11 @@ side, each only after a `dietpi-backup` snapshot and the user's OK; nothing here
 - **After a cutover the stages that release, update or test things work on the containers (day two, D-149):** stage 5 (a new
   release: host build, images built before anything stops, only the changed containers recreated, on a quiet Pi), stage 21
   (the player vault switch lives in `deploy/pi/.env`; only the dashboard container is recreated, and only when the value
-  changed), stage 25 (modules: stop and start of the existing containers), `switch-world` and `kit-session` (the Kit GM browser is
+  changed), stage 25 (modules: stop and start of the existing containers), stage 14 (the dnd5e system trial: Foundry and the Assistant GM stopped and started, the dnd5e folder and the worlds swapped between them), `switch-world` and `kit-session` (the Kit GM browser is
   a plain container named `foundry-ai-tool-kit-gm-browser`, not part of the compose project). They call `use_stack` in `lib.sh` and
   drive the four services through the `svc_*` helpers: the same commands on the units side, `docker stop|start|restart` on the
   existing containers on the stack side, never a recreate except where written above.
-- **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 3, 7, 11, 12, 13, 14, 19, 28, `gm-script`,
+- **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 3, 7, 11, 12, 13, 19, 28, `gm-script`,
   `set-dashboard-access`), also with `FORCE=1`, also when only a stopped container exists, and when the Docker daemon does not
   answer. The Discord bot stays a unit until stage 24 `MODE=bot` moves it into the stack (fifth service, compose profile `discord-bot`, `deploy/pi/README.md`, "The Discord bot as a container"); from then on stages 8 and 26 refuse while its container exists (stage 27 writes the status port and points to `MODE=bot-restart`), `set-discord-token` writes the token and points to `MODE=bot-restart`, and `MODE=rollback` brings the bot unit back too. Go back with
   `MODE=rollback` first. `scripts/pi/cutover-guard.test.mjs` fails for a new stage that starts a unit without `refuse_when_cut_over`

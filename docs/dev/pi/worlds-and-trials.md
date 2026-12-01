@@ -106,6 +106,10 @@ is pinned in the script (`PIN_VERSION`, `PIN_URL` and `PIN_SHA256`, the release 
 GitHub); the current pin is 6.1.1 (the Pi runs 6.0.6; the first trial was 6.0.5 to 6.0.6). A new version is a new reviewed change to those
 lines.
 
+Stage 14 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are
+stopped and started as the two existing containers (no recreate), the dnd5e folder swap and the world copies are the
+same, and `MODE=status` is read-only there as well. A failed run puts the dnd5e folder, the world and both containers back.
+
 Each mode except `status` stops Foundry for a minute or two: a `dietpi-backup 1` snapshot and your
 OK first, every time. The stage checks it: a snapshot from today, and for `MODE=switch` one taken after
 the trial began (the nightly one from before it does not count). From the clean main checkout on this PC, with the mode in front of `bash`:

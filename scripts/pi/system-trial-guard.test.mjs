@@ -84,7 +84,12 @@ describe('refuse_during_system_trial', { skip: !hasBash && 'no bash here' }, () 
     assert.match(guard('strahd-kit', 'strahd-kit').stdout, /passed/);
   });
 
-  for (const state of ['phase=installing\n', 'phase=switching\n', 'phase=rolling-back\n', undefined]) {
+  for (const state of [
+    'phase=installing\n',
+    'phase=switching\n',
+    'phase=rolling-back\n',
+    undefined,
+  ]) {
     test(`a kit-only stage is refused outside phase trial (${state?.trim() ?? 'no state file'})`, () => {
       setTrial(state);
       const res = guard('strahd-kit');
@@ -269,3 +274,30 @@ describe(
     });
   }
 );
+
+describe('14-system-trial.sh on the Docker stack (D-153)', () => {
+  const stage = readFileSync(path.join(remote, '14-system-trial.sh'), 'utf8');
+
+  test('it uses use_stack and the svc_* helpers, never systemctl, journalctl or docker of its own', () => {
+    assert.match(stage, /^\s*use_stack "stage 14/m);
+    assert.doesNotMatch(stage, /refuse_when_cut_over/);
+    const code = stage.replace(/^\s*#.*$/gm, '');
+    assert.doesNotMatch(code, /browser_joined|stack_docker|stack_compose|docker (stop|restart|rm)/);
+    assert.doesNotMatch(
+      code.replace(/echo "start \$\(svc_unit[^\n]*/, ''),
+      /\bsystemctl\b|\bjournalctl\b/
+    );
+    assert.match(stage, /svc_gm_joined "\$gm_since"/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('system-trial-stack-scenarios.sh', { skip: !hasBash && 'no bash here' }, () => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/system-trial-stack-scenarios.sh')],
+      { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 600000 }
+    );
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
+  });
+});

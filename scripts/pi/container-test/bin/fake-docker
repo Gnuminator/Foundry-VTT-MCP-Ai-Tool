@@ -48,6 +48,7 @@ started() {
   rm -f "$D/health-$s"
   if [ -f "$D/crashloop-$s" ]; then echo restarting >"$D/c/$s"; fi
   if [ -f "$D/badhealth-$s" ]; then echo unhealthy >"$D/health-$s"; fi
+  if [ -f "$D/startinghealth-$s" ]; then echo starting >"$D/health-$s"; fi # a health check still in its start period
   if [ "$s" = foundry ]; then
     rm -f /tmp/foundry-container-down
     if [ -x /tmp/restart-hook ]; then /tmp/restart-hook; fi
@@ -129,7 +130,7 @@ case "${1:-}" in
     for s in $svcs; do
       [ -f "$D/c/$s" ] || continue
       [ -z "$want" ] || [ "$want" = "$s" ] || continue
-      [ "$all" = 1 ] || [ "$(state "$s")" = running ] || continue
+      [ "$all" = 1 ] || [ "$(state "$s")" = running ] || [ "$(state "$s")" = restarting ] || continue
       echo "cid-$s"
     done
     ;;
@@ -195,6 +196,7 @@ case "${1:-}" in
       *State.Health*)
         if [ -f "$D/health-$s" ]; then cat "$D/health-$s"; else state "$s"; fi
         ;;
+      *State.Status*) state "$s" ;;
       *State.Running*) [ "$(state "$s")" = running ] && echo true || echo false ;;
       *StartedAt*) date -u -d "@$(cat "$D/started-$s" 2>/dev/null || echo 0)" +%Y-%m-%dT%H:%M:%SZ ;;
     esac

@@ -852,8 +852,8 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
   });
 
   // The Docker stack (D-153): the same stage on a cut-over Pi (fake docker, every unit off). The containers are stopped (and read
-  // back as stopped) before any world folder is touched, Foundry starts again, the Assistant GM container is recreated to read its
-  // env file, and no unit is started, stopped, restarted or enabled.
+  // back as stopped) before any world folder is touched, Foundry starts again, the Assistant GM container is started again (no recreate:
+  // stage 11 changes none of its settings), and no unit is started, stopped, restarted or enabled.
   const events = r => lines(r.events);
   const unitCalls = r =>
     lines(r.calls).filter(c => /^(start|stop|restart|enable|try-restart|daemon-reload) /.test(c));
@@ -862,7 +862,7 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
     assert.equal(lines(r.calls).filter(c => /^docker (rm|kill|compose down)/.test(c)).length, 0);
   };
 
-  test('stack-training: a world installed on containers (both stopped first, Foundry started again, the Assistant GM recreated), no unit touched', () => {
+  test('stack-training: a world installed on containers (both stopped first, Foundry started again, the Assistant GM started again), no unit touched', () => {
     const r = run('stack-training');
     assert.equal(r.exit, '0', r.output);
     assert.match(r.output, /world frostmaiden-training installed/);
@@ -871,7 +871,8 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
     assert.equal(ev[0], 'stop gm-browser');
     assert.equal(ev[1], 'stop foundry');
     assert.ok(ev.includes('start foundry'), ev.join(' / '));
-    assert.equal(ev.at(-1), 'recreate gm-browser');
+    assert.equal(ev.at(-1), 'start gm-browser');
+    assert.ok(!ev.includes('recreate gm-browser'), ev.join(' / '));
     assertContainersOnly(r);
     assert.equal(r.world, 'curse-of-strahd');
     assert.equal(r.leak, 'no');
@@ -881,17 +882,18 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
     const r = run('stack-install');
     assert.equal(r.exit, '0', r.output);
     assert.deepEqual(events(r).slice(0, 2), ['stop gm-browser', 'stop foundry']);
-    assert.equal(events(r).at(-1), 'recreate gm-browser');
+    assert.equal(events(r).at(-1), 'start gm-browser');
+    assert.ok(!events(r).includes('recreate gm-browser'), events(r).join(' / '));
     assert.ok(sentinel(r, 'curse-of-strahd'));
     assertContainersOnly(r);
   });
 
-  test('stack-install-kit: LAUNCH=strahd-kit on containers changes options.json and recreates the Assistant GM', () => {
+  test('stack-install-kit: LAUNCH=strahd-kit on containers changes options.json and starts the Assistant GM again (its health check is still "starting")', () => {
     const r = run('stack-install-kit');
     assert.equal(r.exit, '0', r.output);
     assert.equal(r.world, 'strahd-kit');
     assert.deepEqual(events(r).slice(0, 2), ['stop gm-browser', 'stop foundry']);
-    assert.equal(events(r).at(-1), 'recreate gm-browser');
+    assert.equal(events(r).at(-1), 'start gm-browser');
     assertContainersOnly(r);
   });
 

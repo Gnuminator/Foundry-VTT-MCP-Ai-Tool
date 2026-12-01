@@ -910,7 +910,15 @@ if can_run_services; then
   fi
   # The time before the start: only a join line of this start counts (the container log is its own, the journal is not).
   gm_since="$(date '+%Y-%m-%d %H:%M:%S')"
-  svc_up_or_enable gm-browser
+  # The container was stopped by this stage and none of its settings changed: a plain docker start on the stack, the unit as before.
+  if [ "$STACK" = containers ]; then
+    svc_start gm-browser
+    # Not svc_up_or_enable: its health wait (60 s) is shorter than a world join can take (the check is "starting" until the
+    # world link is up); the join loop below waits for that. A container that exits or loops right after the start still fails.
+    svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+  else
+    svc_up_or_enable gm-browser
+  fi
   for _ in $(seq 1 45); do
     svc_gm_joined "$gm_since" && break
     sleep 2

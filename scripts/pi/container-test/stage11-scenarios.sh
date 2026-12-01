@@ -87,6 +87,11 @@ cut_over_pi() {
     echo running >"$DK/c/$s"
     echo "NODE_ENV=production" >"$DK/env-$s"
   done
+  # The Assistant GM reads only assistant-gm.env, which stage 11 does not write: its environment is what compose would give it
+  # (nothing here), so its start must not recreate it.
+  : >"$DK/env-gm-browser"
+  # The real health check is "starting" until the world link is up: the start must not wait for it.
+  : >"$DK/startinghealth-gm-browser"
   : >"$DK/log-foundry"
   : >"$DK/events"
   # the compose folder the recreate runs in (deploy/pi of the tool's checkout; the fake docker reads no file of it)
@@ -489,7 +494,7 @@ scenario kit-session-up curse-of-strahd kit_session_up LAUNCH=strahd-kit
 scenario no-node curse-of-strahd no_node LAUNCH=strahd-kit
 # The Docker stack (D-153): the same stage on a cut-over Pi. Foundry and the Assistant GM browser are stopped as containers
 # (docker stop, read back), the world swap happens only after that, Foundry starts again (docker start) and the Assistant GM
-# container is recreated to read the changed env file; no unit is touched. A Foundry that does not stop leaves every world folder as it was.
+# container is started again (a plain start, no recreate); no unit is touched. A Foundry that does not stop leaves every world folder as it was.
 scenario stack-install curse-of-strahd cut_over_pi KIT_WORLD=
 scenario stack-install-kit curse-of-strahd cut_over_pi LAUNCH=strahd-kit
 scenario stack-stop-fails curse-of-strahd cut_over_stop_fails KIT_WORLD=

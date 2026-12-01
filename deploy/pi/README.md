@@ -109,7 +109,7 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
 
 ### What changes after the cutover
 
-- **Day two works on the containers (D-149).** Stage 5 (a new release), stage 11 (worlds, also Plan B's push-back), stage 21 (player vaults), stage 25 (modules),
+- **Day two works on the containers (D-149).** Stage 5 (a new release), stage 11 (worlds, also Plan B's push-back), stage 21 (player vaults), stage 25 (modules), `gm-script` (and so stages 22 and 34: the Assistant GM container is stopped and started around a run with the host's Chromium),
   `switch-world` and `kit-session` run on a cut-over Pi through `use_stack` in `lib.sh`: they stop and start the existing
   containers (`docker stop|start|restart`, never a recreate), except where a container has to change. Stage 5 builds the
   host checkout as before, copies the old `deploy/pi/.env` into it, builds the images first (the running containers stay

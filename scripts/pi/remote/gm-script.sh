@@ -32,7 +32,12 @@ dry_run="${DRY_RUN:-}"
 driver="$TOOL_DIR/gm-browser/assistant-gm.mjs"
 env_file="$TOOL_ETC/assistant-gm.env"
 
-[ -f "$driver" ] || die "no $driver: run stage 5 first"
+if [ ! -f "$driver" ]; then
+  if [ "$STACK" = containers ]; then
+    die "no $driver: the script runs with the host's copy of the driver, which a Pi on containers may not have (the image carries its own). scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/ and run stage 5 first"
+  fi
+  die "no $driver: run stage 5 first"
+fi
 [ -f "$env_file" ] || die "no $env_file: the Assistant GM is not set up"
 [ -f "$script_src" ] && [ ! -L "$script_src" ] || die "$script_src is not a regular file"
 

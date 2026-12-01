@@ -65,6 +65,9 @@ EOF
   cat >>"$BIN/systemctl" <<'EOF'
 case "$1" in
   is-active) [ "${2:-}" = --quiet ] && u="$3" || u="$2"; [ -f "$S/active-$u" ]; exit $? ;;
+  # docker.service and docker.socket are enabled, so a silent daemon is "unknown" and refuses (docker_cannot_return says no),
+  # whatever pgrep and containerd-shim do on the host this runs on
+  is-enabled) echo enabled; exit 0 ;;
 esac
 exit 0
 EOF

@@ -184,7 +184,7 @@ if [ "$dry" = 1 ]; then
   exit 0
 fi
 
-if [ "$plan_env" = "nothing to do" ] && [ "$plan_dropin" = "nothing to do" ]; then
+if [ "$plan_env" = "nothing to do" ] && [ "$plan_dropin" = "nothing to do" ] && [ "${plan_unit:-nothing to do}" = "nothing to do" ]; then
   ok "already set; nothing to write (a service that started before the files changed is still restarted below)"
 fi
 {

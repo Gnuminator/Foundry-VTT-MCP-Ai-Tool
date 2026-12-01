@@ -618,6 +618,20 @@ export async function kitRun(o, deps = {}) {
       throw new Stop('env', `Foundry runs world ${up.world || 'none'}, not ${profile.world}`);
     halt();
 
+    // A world made on an older system keeps its module switches from then: a module the old
+    // system refused (travel-pace 5.4.1 needs dnd5e 6.1.0) was saved as off and stays off after
+    // the system moves on. `kit init` enables the profile's modules and is idempotent.
+    if (profile.modules?.length) {
+      log('enabling the profile modules that are still off (kit init) ...');
+      const init = await run(
+        process.execPath,
+        [path.join(here, 'kit.mjs'), 'init', '--profile', o.profile],
+        { echo: true, signal: abort.signal }
+      );
+      halt();
+      if (init.code !== 0) throw new Stop('env', `kit init failed: ${firstLine(init.stderr)}`);
+    }
+
     const dir = newRunDir(home, o.size);
     r.reportDir = dir;
     log(`running the kit (${o.size}, ${o.profile}) ...`);
@@ -653,12 +667,7 @@ export async function kitRun(o, deps = {}) {
       await pwsh(run, 'stop.ps1', onServer);
       const reh = await run(
         process.execPath,
-        [
-          path.join(REPO_ROOT, 'scripts', 'demo', 'rehearse.mjs'),
-          '--no-lock',
-          '--server',
-          server,
-        ],
+        [path.join(REPO_ROOT, 'scripts', 'demo', 'rehearse.mjs'), '--no-lock', '--server', server],
         { echo: true, signal: abort.signal }
       );
       if (reh.code !== 0) {

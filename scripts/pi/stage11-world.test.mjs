@@ -866,7 +866,7 @@ describe('11-world.sh in an ARM64 container', { skip: containerReason }, () => {
     const r = run('stack-training');
     assert.equal(r.exit, '0', r.output);
     assert.match(r.output, /world frostmaiden-training installed/);
-    assert.match(r.worlds, /^frostmaiden-training=frostmaiden-training (bundle)$/m);
+    assert.match(r.worlds, /^frostmaiden-training=frostmaiden-training \(bundle\)$/m);
     const ev = events(r);
     assert.equal(ev[0], 'stop gm-browser');
     assert.equal(ev[1], 'stop foundry');

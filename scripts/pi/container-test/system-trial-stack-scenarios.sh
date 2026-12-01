@@ -114,6 +114,7 @@ EOF
 case "$1" in
   is-active) [ "${2:-}" = --quiet ] && u="$3" || u="$2"; [ -f "$S/active-$u" ]; exit $? ;;
   show) echo "" ;;
+  is-enabled) echo enabled ;; # docker.service is enabled: a silent daemon is "unknown", never "no containers" (docker_cannot_return)
 esac
 exit 0
 EOF

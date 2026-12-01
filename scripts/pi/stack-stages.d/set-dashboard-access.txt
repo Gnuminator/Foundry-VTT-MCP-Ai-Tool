@@ -1,0 +1,1 @@
+set-dashboard-access.sh refuse

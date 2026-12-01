@@ -164,7 +164,7 @@ stage ran before.
 - "Joined world" from `svc_gm_joined SINCE`, never a fixed "last 3 minutes" journal window.
 - A failed run puts the containers back as they were (the stage's `on_exit`), tested with a fake docker that fails.
 - A containers scenario in `scripts/pi/container-test/` next to the units one, using the one fake docker `container-test/bin/fake-docker` (its header lists the state files and the failure switches: `startfail-<service>`, `upfail`, `badhealth-<service>`, `crashloop-<service>`, `/tmp/stopfail`). Helper behaviour itself is tested once, in `stack-helpers-scenarios.sh`.
-- The stage's line in `scripts/pi/stack-stages.txt` goes from `refuse` to `use_stack`. That file is the one place the lists live: `cutover-guard.test.mjs` (who may call `stack_docker`, who must keep a guard) and `cutover-guard-scenarios.sh` (the stages that must refuse) read it, so a port edits one line and nothing else in them. `pi-stage-safety.test.mjs` pins strings a port removes: change that pin with the port.
+- The stage's own file `scripts/pi/stack-stages.d/<stage>.txt` goes from `refuse` to `use_stack`. That folder is the one place the lists live, one small file per stage: `cutover-guard.test.mjs` (who may call `stack_docker`, who must keep a guard) and `cutover-guard-scenarios.sh` (the stages that must refuse) read every file in it. A port lane adds or edits only its own stage file there, so parallel port PRs never conflict on a shared list. `pi-stage-safety.test.mjs` pins strings a port removes: change that pin with the port.
 - Messages name the right log (`svc_logs_hint`), and the docs line for the stage is updated.
 - Opus review (Pi scripts), container test green on ARM64, then the Pi run in a sitting with a snapshot and the user's OK.
 

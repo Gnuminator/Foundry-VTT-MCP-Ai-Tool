@@ -87,6 +87,7 @@ EOF
 data="$DATA"
 world="\$(sed -n 's/.*"world": *"\\([^"]*\\)".*/\\1/p' "$FD/Config/options.json")"
 ver="\$(sed -n 's/.*"version": *"\\([^"]*\\)".*/\\1/p' "\$data/systems/dnd5e/system.json" | head -n1)"
+[ ! -f "$SB/hookstop" ] || touch /tmp/stopfail
 [ -n "\$world" ] || exit 0
 mkdir -p "\$data/worlds/\$world/data"
 echo "opened on dnd5e \$ver" >"\$data/worlds/\$world/data/opened-by-foundry.txt"
@@ -274,8 +275,10 @@ new_pi
 touch "$SB/failnext-start-gm-browser"
 out="$(run_stage MODE=trial ZIP="$IMPORT/release.zip")"; rc=$?
 if [ "$rc" -ne 0 ] && [ "$(sysver)" = 6.0.6 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$DATA/worlds/strahd-kit/data/marker.txt")" = original ] && both_run && only_two &&
-  [ ! -e "$TRIAL" ] && ls "$IMPORT"/prev-*-failed-trial/trial/state >/dev/null 2>&1; then
-  pass "a trial whose Assistant GM container does not start: everything put back, both containers run"
+  [ ! -e "$TRIAL" ] && ls "$IMPORT"/prev-*-failed-trial/trial/state >/dev/null 2>&1 &&
+  events | tr '
+' ';' | grep -q 'restart foundry;stop foundry;restart foundry;'; then
+  pass "a trial whose Assistant GM container does not start: Foundry is stopped before the undo moves folders, then everything is put back, both containers run"
 else
   fail "gm start fails (exit $rc): $(echo "$out" | tail -5); events $(events | tr '\n' ';')"
 fi
@@ -285,13 +288,36 @@ new_pi
 run_stage MODE=trial ZIP="$IMPORT/release.zip" >/dev/null || fail "setup trial for the failed switch"
 kit_open_now
 echo '{"port":30000,"world":"strahd-kit"}' >"$FD/Config/options.json"
-touch "$SB/failnext-restart-foundry"
+touch "$SB/failnext-start-gm-browser"
 out="$(run_stage MODE=switch)"; rc=$?
 if [ "$rc" -ne 0 ] && [ "$(state_of phase)" = trial ] && [ "$(sysver)" = 6.1.1 ] && [ "$(opt_world)" = strahd-kit ] && both_run && only_two &&
-  [ "$(cat "$TRIAL/worlds/curse-of-strahd/data/marker.txt")" = original ]; then
-  pass "a switch whose docker restart of foundry fails: phase trial again, the kit launched again, both containers run"
+  [ "$(cat "$DATA/worlds/curse-of-strahd/data/marker.txt")" = original ] && [ ! -e "$DATA/worlds/curse-of-strahd/data/opened-by-foundry.txt" ] &&
+  [ -f "$IMPORT"/prev-*-failed-switch/worlds/curse-of-strahd/data/opened-by-foundry.txt ]; then
+  pass "a switch whose Assistant GM container does not start: the campaign the switch opened is put back from the copy (the opened one kept in prev), phase trial again, both containers run"
 else
   fail "switch fails (exit $rc): $out; phase $(state_of phase)"
+fi
+
+# 8b. the Assistant GM container crash-loops right after docker start
+new_pi
+touch "$FAKE_DOCKER_DIR/crashloop-gm-browser"
+out="$(run_stage MODE=trial ZIP="$IMPORT/release.zip")"; rc=$?
+if [ "$rc" -ne 0 ] && [ "$(sysver)" = 6.0.6 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$DATA/worlds/strahd-kit/data/marker.txt")" = original ] && [ ! -e "$TRIAL" ] &&
+  echo "$out" | grep -q 'did not stay up'; then
+  pass "an Assistant GM container that crash-loops after docker start fails the run and everything is put back (as enable_unit's check does on units)"
+else
+  fail "crashloop (exit $rc): $(echo "$out" | tail -5)"
+fi
+
+# 8c. Foundry cannot be stopped for the undo: nothing is moved under it
+new_pi
+touch "$SB/hookstop" "$SB/failnext-start-gm-browser"
+out="$(run_stage MODE=trial ZIP="$IMPORT/release.zip")"; rc=$?
+rm -f /tmp/stopfail
+if [ "$rc" -ne 0 ] && [ "$(sysver)" = 6.1.1 ] && [ -d "$TRIAL/dnd5e-6.0.6" ] && echo "$out" | grep -q 'Foundry could not be stopped, so nothing was put back'; then
+  pass "when Foundry cannot be stopped before the undo, the dnd5e folder and the worlds are not moved, the trial folder is kept and the by-hand steps are named"
+else
+  fail "undo without stop (exit $rc): $(echo "$out" | tail -5)"
 fi
 
 # 9. the rollback fails at the start, the rerun finishes it
@@ -337,8 +363,8 @@ touch /tmp/dockerdown
 out="$(run_stage MODE=trial ZIP="$IMPORT/release.zip")"; rc=$?
 out2="$(run_stage MODE=status)"; rc2=$?
 rm -f /tmp/dockerdown
-if [ "$rc" -ne 0 ] && [ "$rc2" -ne 0 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && untouched && [ -z "$(events)" ]; then
-  pass "a Docker daemon that does not answer: refused (status too), nothing changed"
+if [ "$rc" -ne 0 ] && [ "$rc2" -eq 0 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && echo "$out2" | grep -q 'the stack runs as unknown' && untouched && [ -z "$(events)" ]; then
+  pass "a Docker daemon that does not answer: the trial is refused, nothing changed; MODE=status still shows the state and says the stack is unknown"
 else
   fail "daemon down (exit $rc/$rc2): $out"
 fi

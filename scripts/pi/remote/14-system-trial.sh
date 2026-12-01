@@ -25,7 +25,7 @@
 #                  MODE=rollback again.
 #   MODE=status    read-only: the trial's state, the installed version and each world's system version.
 # On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) every mode works the same way: Foundry and
-# the Assistant GM browser are the two existing containers, stopped and started with docker stop and docker start (never recreated,
+# the Assistant GM browser are the two existing containers, stopped with docker stop, started with docker restart (Foundry) and docker start (the Assistant GM) (never recreated,
 # never removed: the dnd5e folder and the worlds are bind mounts of $FOUNDRY_DATA, which this stage swaps while they are stopped).
 # "Joined world" is read from the Assistant GM container's log since the start this run made. MODE=status is read-only there too.
 # Stages 5-check-world, 11 and 13 refuse to run while a trial is open (refuse_during_system_trial in lib.sh), and
@@ -50,7 +50,13 @@
 #   default 1800).
 
 require_root
-use_stack "stage 14 (system trial)"
+# MODE=status only reads: when the stack cannot be told (a silent Docker daemon, a unit next to the containers) it still shows the
+# trial's state, which is just when a failed run needs looking at.
+if [ "${MODE:-}" = status ] && ! (use_stack "stage 14 (system trial)") >/dev/null 2>&1; then
+  STACK="unknown (the Docker daemon does not answer, or a unit runs next to the containers: stage 24 MODE=status)"
+else
+  use_stack "stage 14 (system trial)"
+fi
 require_arm64
 MODE="${MODE:-}"
 ZIP="${ZIP:-}"
@@ -206,7 +212,14 @@ start_on() {
   ok "$1 is running"
   gm_since="$(date '+%Y-%m-%d %H:%M:%S')"
   # The container was stopped by this stage: docker start (no recreate, the trial changes none of its settings); the unit as before.
-  if [ "$STACK" = containers ]; then svc_start gm-browser; else svc_up_or_enable gm-browser; fi
+  if [ "$STACK" = containers ]; then
+    svc_start gm-browser
+    # enable_unit's "did it start" check: a container that exits or loops right after docker start must fail the run too.
+    sleep 2
+    svc_active gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+  else
+    svc_up_or_enable gm-browser
+  fi
   for _ in $(seq 1 45); do
     svc_gm_joined "$gm_since" && break # the joined line of this start, not an older one
     sleep 2
@@ -433,7 +446,11 @@ on_exit() {
   # wait for the world, the migration wait) has Foundry and the Assistant GM browser running on them.
   if [ -n "$undo" ]; then
     svc_stop gm-browser 2>/dev/null || true
-    svc_stop foundry 2>/dev/null || true
+    if ! svc_stop foundry 2>/dev/null; then
+      # Foundry may still hold the world folders (or the daemon is silent): moving them now could corrupt a running world.
+      warn "Foundry could not be stopped, so nothing was put back and nothing was restarted. The trial folder and its state are kept ($TRIAL). By hand: stop Foundry, then run MODE=status and MODE=rollback"
+      return 0
+    fi
   fi
   [ -z "$undo" ] || "$undo" || warn "putting things back did not finish (see above)"
   world_now="$(get_world 2>/dev/null || echo '?')"

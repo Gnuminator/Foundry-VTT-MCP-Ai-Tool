@@ -19,7 +19,7 @@
 27-bot-status.sh use_stack
 28-gm-watchdog.sh refuse
 30-player-connector.sh use_stack
-gm-script.sh refuse
+gm-script.sh use_stack
 kit-session.sh use_stack
 set-dashboard-access.sh refuse
 switch-world.sh use_stack

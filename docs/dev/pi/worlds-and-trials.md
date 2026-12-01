@@ -172,6 +172,11 @@ is a snapshot, the user's OK and a read of the output first):**
 
 A rollback after step 2 puts dnd5e 6.0.6 back under Foundry 14.369, which 6.0.6 supports.
 
+**Stage 25 during a trial:** stage 25 runs while a trial is open only with the kit world launched, but the modules go into the one
+folder every world shares, so the campaign gets them too. `MODE=rollback` puts back dnd5e, not modules. If the kit run fails after a
+stage 25 run, run stage 25 `UNDO=1` (allowed while the kit is launched) before `MODE=rollback`, so the campaign does not launch on
+modules built for the new dnd5e.
+
 - **`MODE=status`** is read-only: the trial's phase, the installed version, and each world's system
   version and whether it was launched since the trial began.
 - **Before anything stops** the request and the trial's state are checked (a second trial, a switch
@@ -393,6 +398,10 @@ world as the Assistant GM instead:
   during the run (the bridge has no Foundry link), and nothing the bridge sends can mix with the
   script's writes. The service starts again afterwards, also after a failure, and the link comes
   back with it.
+- **On the Docker stack (D-153)** the Assistant GM is the `gm-browser` container: `gm-script.sh` stops it with
+  `docker stop` and starts the same container again afterwards (a container that was not running stays stopped;
+  nothing is recreated). The script itself still runs with the host's Chromium in the transient systemd unit, so
+  the journal record, the dry-run marker and the sha256 check are the same. Stages 22 and 34 go through it too.
 - A run that is not a dry run changes the campaign world: a `dietpi-backup 1` snapshot and the
   user's OK come first (CLAUDE.md, the Pi rule).
 

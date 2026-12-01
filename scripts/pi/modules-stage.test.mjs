@@ -12,6 +12,7 @@
 //   browser and reads the versions back without any systemctl start/restart, a failed stop, start or read-back that puts the
 //   old folders and the containers back as they were, UNDO=1 (also after a killed run), players online and a mixed state refused.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -20,6 +21,7 @@ import { runStageContainer } from './container-test/run-stage-container.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const stage = readFileSync(path.join(repo, 'scripts/pi/remote/25-modules.sh'), 'utf8');
+const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const code = stage
   .split('\n')
   .filter(line => !line.trimStart().startsWith('#'))
@@ -80,6 +82,26 @@ describe('stage 25 as text', () => {
 
   test('the containers are never recreated', () => {
     assert.doesNotMatch(code, /docker compose|stack_compose|docker (rm|run|create)/);
+  });
+
+  test('the trial rule passes the launched world, and the log and the not-running message are stack neutral', () => {
+    assert.match(
+      code,
+      /refuse_during_system_trial "stage 25 \(modules\)" \$\{launched_world:\+"\$launched_world"\}/
+    );
+    assert.match(code, /foundry_log\(\) \{ svc_logs foundry "\$1"; \}/);
+    assert.doesNotMatch(code, /journalctl|foundry\.service/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('stage25-stack-scenarios.sh', { skip: !hasBash && 'no bash here' }, () => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/stage25-stack-scenarios.sh')],
+      { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 600000 }
+    );
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
   });
 
   test('a dry run (no APPLY) stops before the real run', () => {

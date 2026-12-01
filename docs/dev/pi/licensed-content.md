@@ -361,7 +361,11 @@ the undo are in [MODULE-REHEARSAL.md](../MODULE-REHEARSAL.md) ("Pi: install from
   that phase, so the stage never counts a half undone state as done. The zips are unpacked as the foundry user in a dot folder
   under `/var/lib/foundry/Data` (`.stage25-work-<time>`), removed at the end.
 - Old and replaced folders stay in `/var/lib/foundry-import/prev-<time>-modules` and `failed-<time>-modules` until the user removes them.
-- Tests: `scripts/pi/modules-stage.test.mjs` (the stage as text; with `PI_STAGE25_CONTAINER=1` the scenarios in a Debian 13 ARM64
+- **During a dnd5e trial (stage 14):** the stage restarts Foundry into the world `options.json` launches, so it runs while a trial is open
+  only in phase `trial` with `strahd-kit` launched (this is how PHB 3.0.0 gets onto the kit world before the switch). With the campaign
+  launched, or in phase installing, switching or rolling-back, it is refused; after the switch it runs as usual.
+- Tests: `scripts/pi/modules-stage.test.mjs` (the stage as text; the Compose scenarios in `container-test/stage25-stack-scenarios.sh`
+  on the shared fake docker, which also run in Git Bash; with `PI_STAGE25_CONTAINER=1` the scenarios in a Debian 13 ARM64
   container, run by the ARM job in CI).
 
 ## Sharper adventure maps (stage 34)

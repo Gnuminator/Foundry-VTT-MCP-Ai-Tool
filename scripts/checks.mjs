@@ -422,6 +422,7 @@ export const PI_SCENARIOS_ELSEWHERE = {
   'cutover-guard-scenarios.sh': 'the ARM job, check pi-cutover-guard-container',
   'stage5-compose-scenarios.sh': 'plain bash, no container (stage5-compose.test.mjs)',
   'stack-helpers-scenarios.sh': 'plain bash, no container (stack-helpers.test.mjs)',
+  'stage27-stack-scenarios.sh': 'plain bash, no container (bot-status-stage.test.mjs)',
 };
 
 /**

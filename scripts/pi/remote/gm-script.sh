@@ -20,7 +20,7 @@
 # container: it is stopped and started with docker stop and docker start (svc_stop, svc_start; never recreated), and the
 # script still runs with the host's Chromium and checkout in the transient systemd unit, so the journal record, the
 # dry-run marker and the sha256 check are the same on both paths. Foundry's container is left running (the script talks to
-# it on 127.0.0.1:30000). A container that was not running before is not started afterwards.
+# it on loopback). A container that was not running before is not started afterwards.
 
 require_root
 use_stack "gm-script (it stops and starts the Assistant GM)"

@@ -908,13 +908,10 @@ if can_run_services; then
     done
     world_up || die "$LAUNCH is not running on port 30000 (see: $(svc_logs_hint foundry))"
   fi
-  # The time before the start: only a join line of this start counts (the container log is its own, the journal is not).
-  gm_since="$(date '+%Y-%m-%d %H:%M:%S')"
-  # The container was stopped by this stage and none of its settings changed: a plain docker start on the stack, the unit as before.
+  gm_since="$(date '+%Y-%m-%d %H:%M:%S')" # only a join line of this start counts
+  # Containers: a plain start, not svc_up_or_enable (its 60 s health wait is shorter than a world join; the loop below waits).
   if [ "$STACK" = containers ]; then
     svc_start gm-browser
-    # Not svc_up_or_enable: its health wait (60 s) is shorter than a world join can take (the check is "starting" until the
-    # world link is up); the join loop below waits for that. A container that exits or loops right after the start still fails.
     svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
   else
     svc_up_or_enable gm-browser

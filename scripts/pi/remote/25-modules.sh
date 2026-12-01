@@ -9,6 +9,11 @@
 #   Only "modules" in pinned.json are installed. Systems are stage 14's (dnd5e) and Foundry is stage 3's; the bridge
 #   (foundry-mcp-bridge) is stage 5's and aitool-content is stage 11's: a pin for either is skipped with a line.
 #
+# While a dnd5e system trial is open (stage 14, phase trial) the stage runs only when Foundry launches the kit world (strahd-kit):
+# Foundry restarts into that world, so no other world is launched. The modules go into the one folder every world shares, so the
+# campaign gets them too, and stage 14 MODE=rollback does not put them back: UNDO=1 here comes before it. With the campaign
+# launched, or in any other trial phase, it is refused until the trial is switched or rolled back.
+#
 # Order in a Pi sitting: stages 3, 14, 5 and 13 first (Foundry 14.369 needs the installed login drivers to know its user
 # select, see the refusal below), this stage next, the Docker cutover (stages 23 and 24, which restart foundry.service
 # too) after it. The install goes into the one modules folder every world on the Pi shares, so it applies to all worlds at
@@ -28,7 +33,7 @@
 # mirror, every zip's sha256 (of a copy), its entry names (no absolute path, no "..", no link or device in what is
 # unpacked), the room on the disk (all zips unpacked at once plus the largest zip), the module.json inside (its id and
 # version must be the pin's), and (for a real run) a snapshot from today, nobody online and no recording, no kit
-# session, no open dnd5e trial, Foundry running with a world. The last run's state is in $STATE; UNDO=1 puts that run's
+# session, no open dnd5e trial (unless the kit world is launched in phase trial), Foundry running with a world. The last run's state is in $STATE; UNDO=1 puts that run's
 # old folders back (a module that had no old folder is moved aside, never deleted) and reads the versions back. A real
 # run is refused while the state says an earlier run did not finish (phase=installing): UNDO=1 first.
 # A real run that fails after Foundry stopped (an unpack, a move, the start, the read-back) undoes what it did in the
@@ -68,7 +73,11 @@ case "$UNDO" in "" | 1) ;; *) die "UNDO must be 1 or left out (got '$UNDO'). Not
 command -v unzip >/dev/null || die "unzip is not installed (apt install unzip). Nothing was changed"
 [ -d "$moddir" ] || die "no $moddir: Foundry has not run here yet (stage 3). Nothing was changed"
 [ ! -e "$TOOL_DATA/kit-session.env" ] || die "a kit session is up ($TOOL_DATA/kit-session.env exists, the Kit GM browser holds strahd-kit): run kit-session.sh MODE=down first. Nothing was changed"
-refuse_during_system_trial "stage 25 (modules)"
+# Foundry restarts into the world options.json launches. While a dnd5e trial is open (phase trial) only the kit world may be
+# launched, so the stage runs on the kit world then (this is how PHB 3.0.0 gets onto strahd-kit before the switch) and is
+# refused with the campaign launched, or in any other phase. No world read from options.json: refused whenever a trial is open.
+launched_world="$(sed -n 's/.*"world": *"\([^"]*\)".*/\1/p' "$FOUNDRY_DATA/Config/options.json" 2>/dev/null | head -n1)" || launched_world=""
+refuse_during_system_trial "stage 25 (modules)" ${launched_world:+"$launched_world"}
 install -d -m 700 "$IMPORT"
 exec 9>"$IMPORT/modules-stage.lock"
 flock -n 9 || die "another stage 25 run holds $IMPORT/modules-stage.lock. Nothing was changed"
@@ -77,6 +86,9 @@ if [ -n "$APPLY$UNDO" ]; then STAGE_LOG="$LOG_FILE"; else STAGE_LOG=""; fi
 if [ -n "$UNDO" ]; then run_word=UNDO; elif [ -n "$APPLY" ]; then run_word=APPLY; else run_word="dry run"; fi
 ok "$run_word started${STAGE_LOG:+ (logged in $STAGE_LOG)}"
 [ -z "$APPLY$UNDO" ] || require_recent_snapshot
+if [ -n "$APPLY" ] && [ "$(sed -n 's/^phase=//p' "$SYSTEM_TRIAL_DIR/state" 2>/dev/null | head -n1)" = trial ]; then # only an open trial: after a switch the folder stays, no rollback exists
+  warn "a dnd5e trial is open: these modules go into the folder every world shares, so the campaign gets them too, and stage 14 MODE=rollback does not put them back. If the kit run fails, run this stage with UNDO=1 BEFORE MODE=rollback"
+fi
 
 # ---- helpers -----------------------------------------------------------------------------------------------
 json_get() { # $1 file, $2 key: one printable string field of a JSON file (a BOM is allowed); empty when missing
@@ -92,15 +104,7 @@ GM_UNIT=foundry-ai-tool-gm-browser.service
 can_drive() { [ "$STACK" = containers ] || have_systemd; } # the services can be driven: containers, or systemd (tests run without it)
 gm_since="" # "YYYY-MM-DD HH:MM:SS" just before the services were last started: the browser's join line must come after it (containers)
 mark_start() { gm_since="$(date '+%F %T')"; }
-foundry_log() { # $1 since: Foundry's log lines since then (the journal, or the foundry container's log)
-  local cid
-  if [ "$STACK" = containers ]; then
-    cid="$(svc_cid foundry -a)"
-    [ -z "$cid" ] || docker logs --since "$(date -d "$1" +%s 2>/dev/null || echo 0)" "$cid" 2>&1 || true
-  else
-    journalctl -u foundry --since "$1" --no-pager 2>/dev/null || true
-  fi
-}
+foundry_log() { svc_logs foundry "$1"; } # $1 since: Foundry's log lines since then (the journal, or the foundry container's log)
 # wait_back_up: after Foundry was started, wait for its world and (when it ran before) the Assistant GM browser to join it
 # in its current run (units: lib.sh browser_joined, the systemd invocation id or main PID of this boot; containers: the
 # "joined world" line in the container log since mark_start; so a line from before the restart does not count).
@@ -136,10 +140,9 @@ wait_back_up() {
 require_world_running() { # a stage that restarts Foundry needs it running with a world now: a stopped one has nothing to come back to
   can_drive || return 0
   if ! svc_active foundry; then
-    if [ "$STACK" = containers ]; then
-      die "the foundry container is not running (start it, with the world, first). Nothing was changed"
-    fi
-    die "foundry.service is not running (start it, with the world, first). Nothing was changed"
+    local what="the foundry container"
+    [ "$STACK" = containers ] || what="$(svc_unit foundry)"
+    die "$what is not running (start it, with the world, first). Nothing was changed"
   fi
   world_up || die "Foundry runs, but no world answers on port 30000 (launch the world first). Nothing was changed"
 }

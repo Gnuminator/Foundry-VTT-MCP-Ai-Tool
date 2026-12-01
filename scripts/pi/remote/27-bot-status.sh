@@ -153,6 +153,17 @@ else
   fi
 fi
 say "plan: bot env: $plan_env; $dash_what: $plan_dropin"
+if [ "$STACK" = containers ]; then
+  # kept in step with .env (stage 23 and MODE=rollback read it): the plan shows that write too
+  if [ "$undo" = 1 ]; then
+    plan_unit="remove the file"
+    [ -f "$dropin" ] || plan_unit="nothing to do"
+  else
+    plan_unit="write the file ($want_url)"
+    [ ! -f "$dropin" ] || [ "$(cat "$dropin")" != "$want_dropin" ] || plan_unit="nothing to do"
+  fi
+  say "plan: units drop-in $dropin: $plan_unit"
+fi
 if [ "$STACK" = containers ] && [ -n "$bot_ctr" ]; then
   say "plan: the bot container is not restarted by this stage: afterwards run stage 24 with MODE=bot-restart"
 fi

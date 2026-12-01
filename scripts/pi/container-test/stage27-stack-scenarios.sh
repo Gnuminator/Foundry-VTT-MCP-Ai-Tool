@@ -224,6 +224,20 @@ if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'plan: bot env: set FOUNDRY_AI_BOT_S
 else
   fail "dry run (exit $rc): $out"
 fi
+if echo "$out" | grep -q 'plan: units drop-in .*: write the file' && [ ! -f "$(dropin)" ]; then
+  pass "the plan shows the drop-in write, and the dry run writes none"
+else
+  fail "dry run drop-in plan: $out"
+fi
+# a right .env with a stale drop-in is not "nothing to do" for the drop-in
+run_stage >/dev/null
+printf '[Service]\nEnvironment=DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3199/status\n' >"$(dropin)"
+out="$(run_stage DRY_RUN=1)"
+if echo "$out" | grep -q 'deploy/pi/.env setting: nothing to do' && echo "$out" | grep -q 'plan: units drop-in .*: write the file'; then
+  pass "a stale drop-in shows in the plan even when .env is right"
+else
+  fail "stale drop-in plan: $out"
+fi
 
 # 7. UNDO
 new_pi unit

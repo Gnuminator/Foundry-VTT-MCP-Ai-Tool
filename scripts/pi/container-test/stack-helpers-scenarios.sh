@@ -256,15 +256,26 @@ else fail "up stopped changed: $out $(events)"; fi
 new_pi
 : >"$SB/dep.env"
 touch -d '+1 hour' "$SB/dep.env" 2>/dev/null || touch "$SB/dep.env"
+date +%s >"$FAKE_DOCKER_DIR/started-dashboard"
 out="$(drive "$PRE; svc_up_or_enable dashboard $SB/dep.env; echo rc=\$?")"
 if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "restart dashboard" ]; then
   pass "a dependency file newer than the running container is applied on a rerun (a refused run left it)"
 else fail "up newer file: $out $(events)"; fi
 new_pi
-touch /tmp/dockerdown
-out="$(drive "$PRE; stack_env_apply dashboard SWITCH_A /srv/on; echo rc=\$?")"
+new_pi
+new_pi
+date +%s >"$FAKE_DOCKER_DIR/started-dashboard"
+touch -d '-1 hour' "$SB/dep.env" 2>/dev/null
+out="$(drive "$PRE; svc_up_or_enable dashboard $SB/dep.env; echo rc=\$?")"
+if echo "$out" | grep -qx 'rc=0' && [ -z "$(events)" ]; then pass "a dependency file older than the running container is left alone"; else fail "up older file: $out $(events)"; fi
+new_pi
+echo unhealthy >"$FAKE_DOCKER_DIR/health-gm-browser"
+out="$(drive "$PRE; svc_up_or_enable gm-browser; echo rc=\$?")"
+if echo "$out" | grep -qx 'rc=0' && [ -z "$(events)" ]; then pass "a running unchanged service that is still unhealthy passes, as enable_unit does"; else fail "up running unhealthy: $out $(events)"; fi
+new_pi
+out="$(drive "$PRE; touch /tmp/dockerdown; stack_env_apply dashboard SWITCH_A /srv/on; echo rc=$?")"
 rm -f /tmp/dockerdown
-if ! echo "$out" | grep -qx 'rc=0' && grep -qx 'SWITCH_A=' "$SB/app/deploy/pi/.env" && [ -z "$(events)" ]; then
+if echo "$out" | grep -q 'is not changed' && ! echo "$out" | grep -qx 'rc=0' && grep -qx 'SWITCH_A=' "$SB/app/deploy/pi/.env" && [ -z "$(events)" ]; then
   pass "a silent Docker daemon stops stack_env_apply before anything is written"
 else fail "env apply daemon down: $out"; fi
 new_pi

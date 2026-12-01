@@ -457,6 +457,7 @@ svc_up_or_enable() {
       fi
     done
     if [ "${RESTART_UNITS:-0}" = 1 ]; then why="RESTART_UNITS=1"; fi
+    [ -n "$why" ] || return 0 # running and nothing changed: enable_unit only checks is-active, so a health check that is still failing is not this call's business
     if [ -n "$why" ]; then
       require_quiet "recreating the $svc container ($why)"
       say "recreating the $svc container ($why)"

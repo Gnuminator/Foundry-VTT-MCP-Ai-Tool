@@ -398,6 +398,10 @@ world as the Assistant GM instead:
   during the run (the bridge has no Foundry link), and nothing the bridge sends can mix with the
   script's writes. The service starts again afterwards, also after a failure, and the link comes
   back with it.
+- **On the Docker stack (D-153)** the Assistant GM is the `gm-browser` container: `gm-script.sh` stops it with
+  `docker stop` and starts the same container again afterwards (a container that was not running stays stopped;
+  nothing is recreated). The script itself still runs with the host's Chromium in the transient systemd unit, so
+  the journal record, the dry-run marker and the sha256 check are the same. Stages 22 and 34 go through it too.
 - A run that is not a dry run changes the campaign world: a `dietpi-backup 1` snapshot and the
   user's OK come first (CLAUDE.md, the Pi rule).
 

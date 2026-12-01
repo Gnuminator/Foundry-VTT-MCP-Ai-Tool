@@ -8,6 +8,9 @@
 #   log-<service>        log lines, "<epoch> <text>"
 #   env-<service>        the container's Config.Env as created (NAME=VALUE lines): `compose up` writes it from the .env of
 #                        the current folder (deploy/pi/.env), restricted to the names in passes-<service> when that file exists
+#   files-<service>      optional: env_file paths (one per line) compose reads for that service (compose.yml: player-connector.env and
+#                        so on); their NAME=VALUE lines come first in env-<service>, the .env ones after them (compose's environment:
+#                        wins over an env_file), so a changed env file recreates the container like the real compose does
 #   passes-<service>     optional: the .env names that service reads (default: all of them), so an unrelated key recreates nothing
 #   gen-<service>        a changing value per created container (inspect Created); startedns-<service>: its start in ns
 #   health-<service>     optional: healthy, unhealthy or starting, what `inspect` reports as State.Health.Status (default: the
@@ -57,7 +60,10 @@ started() {
 
 # env_of S: the names compose would give the container, from .env in the current folder
 env_of() {
-  local s="$1" f=.env
+  local s="$1" f=.env ef
+  if [ -f "$D/files-$s" ]; then
+    while read -r ef; do [ ! -f "$ef" ] || grep -E '^[A-Za-z_][A-Za-z0-9_]*=' "$ef" || true; done <"$D/files-$s"
+  fi
   [ -f "$f" ] || return 0
   if [ -f "$D/passes-$s" ]; then
     while read -r n; do grep -E "^$n=" "$f" | tail -n 1; done <"$D/passes-$s"

@@ -2,6 +2,7 @@
 //   node --test scripts/pi/player-connector-stage.test.mjs
 // Text checks always run; the scenarios (real lib.sh in a Debian 13 ARM64 container) run with PI_STAGE30_CONTAINER=1 (needs Docker).
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -73,6 +74,39 @@ describe('stage 30 as text', () => {
     assert.match(stage, /endpoint must be https/);
     assert.match(stage, /endpoint path must be \/mcp\/player/);
     assert.match(stage, /\{32,128\}/);
+  });
+});
+
+describe('stage 30 on the Docker stack', () => {
+  test('compose.yml gives the bridge and the dashboard player-connector.env, optional', () => {
+    const compose = readFileSync(path.join(repo, 'deploy/pi/compose.yml'), 'utf8');
+    const hits = compose.match(/player-connector\.env\n\s+required: false/g) ?? [];
+    assert.equal(hits.length, 2, 'one env_file entry each for the bridge and the dashboard');
+  });
+
+  test('it uses use_stack and the svc_ helpers, never systemctl or docker directly on the containers path', () => {
+    assert.match(code, /^use_stack "stage 30/m);
+    assert.doesNotMatch(code, /refuse_when_cut_over/);
+    assert.doesNotMatch(code, /stack_docker|stack_compose|docker (stop|restart|rm)/);
+    assert.match(code, /svc_up_or_enable bridge/);
+    assert.match(code, /svc_up_or_enable dashboard/);
+    assert.match(code, /stack_env_set DASHBOARD_ALLOWED_HOSTS/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('stage30-stack-scenarios.sh', t => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/stage30-stack-scenarios.sh')],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, REPO: repo },
+        timeout: 300000,
+      }
+    );
+    if (r.error) return t.skip('no bash here');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
   });
 });
 

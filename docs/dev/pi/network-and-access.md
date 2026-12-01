@@ -181,6 +181,18 @@ exit 1 (the install stays; `CHECK=1` repeats the checks). It stops if `dashboard
 the Pi; the stage refuses if it is. Modes: `DRY_RUN=1`, `CHECK=1`, `UNDO=1` (keeps the table). The ordered sitting steps are in
 the vault note `Handoff/Pi sitting 2026-11-08 player connector.md`.
 
+**On the Docker stack (D-153).** The bridge and the dashboard are containers there, and a systemd drop-in reaches nobody
+(the connector was off from the 2026-11-25 cutover: `/mcp/player` answered 404). `deploy/pi/compose.yml` therefore gives both
+containers `/etc/foundry-ai-tool/player-connector.env` as an optional `env_file`, and stage 30 (it finds out which way the Pi runs
+with `use_stack`) does this instead of the drop-ins: it also copies the table to
+`/var/lib/foundry-ai-tool/player-connector/player-connector.json` (foundry, 0600; the containers mount the data folder, not
+`/etc`) and the env file points at that copy; it writes the allowed hosts to `deploy/pi/.env` as well, because the
+`environment:` line of the dashboard in `compose.yml` wins over `dashboard-access.env` (stage 23 writes that name again, so run
+stage 30 after it); and it recreates only the two containers, never a plain restart, which does not read an env file again. It
+refuses while the deployed `compose.yml` does not read `player-connector.env` (deploy the newest release first) and while
+`FOUNDRY_UID` in `deploy/pi/.env` is not the `foundry` user. `CHECK=1` and `UNDO=1` work the same way. After
+`24-compose.sh MODE=rollback`, run stage 30 again: the env file then points back at the `/etc` table and the drop-ins return.
+
 ### The remote part (email sign-in as a Claude custom connector)
 
 Players who add the table in Claude as a custom connector sign in with their email through the Access application

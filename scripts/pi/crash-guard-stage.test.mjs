@@ -72,9 +72,24 @@ describe('stage 32 as text', () => {
     assert.match(stage, /limit="\$\{GUARD_BAD_RUNS:-5\}"/);
     assert.match(stage, /if \[ "\$status" = restarting \]; then/);
     assert.match(stage, /elif \[ "\$restarts" -gt "\$prev" \]; then/);
-    assert.match(stage, /elif \[ "\$health" = unhealthy \]; then/);
     assert.match(stage, /OnUnitActiveSec=1min/);
     assert.match(stage, /StateDirectory=\$cg_state_name/);
+  });
+
+  test('the guard never wakes a stopped docker.service, ignores health on a stopped container, and the read-back needs the containers seen', () => {
+    assert.match(stage, /! systemctl is-active --quiet docker\.service/);
+    assert.ok(
+      stage.indexOf('! systemctl is-active --quiet docker.service') <
+        stage.indexOf('timeout 20 docker info', stage.indexOf("read -r -d '' container_script"))
+    );
+    assert.match(stage, /elif \[ "\$status" = running \] && \[ "\$health" = unhealthy \]/);
+    assert.match(stage, /docker_cannot_return \|\| want_cg=1/);
+    assert.match(stage, /containers: checked \[1-9\]/);
+    assert.equal(
+      (stage.match(/\| cg_ran_ok/g) ?? []).length,
+      2,
+      'CHECK and the real run both use cg_ran_ok'
+    );
   });
 
   test('alert.sh knows the container kinds with fixed words only', () => {

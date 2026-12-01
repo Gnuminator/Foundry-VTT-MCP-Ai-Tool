@@ -191,9 +191,11 @@ answer), it installs `foundry-ai-tool-container-guard.timer` instead: every minu
 (read-only, never a stop or a restart) for the foundry, bridge, dashboard and gm-browser containers. A minute is bad when
 the container is restarting, its restart count went up since the last look, or its health check says unhealthy. Five bad
 minutes in a row post one line to #gm-bot ("the bridge container is not steady: ...", with the `docker ps` and `docker logs`
-lines to look at), the same alert unit and channel as the units path; the first good minute after that posts "steady
-again". A container stopped on purpose (the nightly backup stops Foundry) is exited, not restarting, so it posts nothing.
-A silent Docker daemon is not judged here (the game-night watch on the PC covers a Foundry that does not answer).
+lines to look at), the same alert script and channel as the units path; the first good minute after that posts "steady
+again". A container stopped on purpose (the nightly backup stops Foundry) is exited, not restarting, and its health check is
+not read, so it posts nothing. A Docker daemon that is stopped or silent is not judged here, and the guard never asks a stopped
+`docker.service` (that would wake it through its socket and bring the stack back); the game-night watch on the PC covers a
+Foundry that does not answer. A Pi rolled back with `FORCE=1` (Docker off for good) needs no container guard.
 `CHECK=1` on a cut-over Pi fails when this guard is missing, when its timer has not run, or when a container is restarting
 or unhealthy right now; on a Pi without containers it asks for nothing new. Run the stage again after the cutover so the
 guard gets installed. The backup and clock parts are the same on both. Tests: `scripts/pi/container-test/stage32-stack-scenarios.sh`

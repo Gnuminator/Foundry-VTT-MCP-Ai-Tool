@@ -200,12 +200,22 @@ state_dir="${STATE_DIRECTORY:-/var/lib/foundry-ai-tool-crash-guard-containers}"
 limit="${GUARD_BAD_RUNS:-5}"
 [[ "$limit" =~ ^[0-9]+$ ]] && [ "$limit" -ge 1 ] || limit=5
 dry="${DRY:-0}"
+# A stopped docker.service stays stopped: any docker call would wake it through docker.socket and the restart policies would
+# bring the stack back (stage 16 and deployed-state.sh follow the same rule).
+if [ -d "${GUARD_SYSTEMD_DIR:-/run/systemd/system}" ] && command -v systemctl >/dev/null 2>&1 && ! systemctl is-active --quiet docker.service 2>/dev/null; then
+  echo "containers: docker.service is not running: nothing to judge"
+  [ "$dry" = 1 ] && exit 1
+  exit 0
+fi
 if ! timeout 20 docker info >/dev/null 2>&1; then
   echo "containers: the Docker daemon does not answer: nothing to judge"
   [ "$dry" = 1 ] && exit 1
   exit 0
 fi
-[ "$dry" = 1 ] || mkdir -p "$state_dir" 2>/dev/null || true
+if [ "$dry" != 1 ]; then
+  mkdir -p "$state_dir" 2>/dev/null || true
+  [ -w "$state_dir" ] || echo "containers: the state folder is not writable: $state_dir"
+fi
 rc=0
 seen=0
 for s in foundry bridge dashboard gm-browser; do
@@ -230,7 +240,7 @@ for s in foundry bridge dashboard gm-browser; do
     why=restarting
   elif [ "$restarts" -gt "$prev" ]; then
     why=restarts
-  elif [ "$health" = unhealthy ]; then
+  elif [ "$status" = running ] && [ "$health" = unhealthy ]; then
     why=unhealthy
   fi
   echo "containers: $s status=$status restarts=$restarts health=${health:-none} -> ${why:-ok}"
@@ -338,9 +348,25 @@ if command -v docker >/dev/null 2>&1; then
   if cg_ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a)"; then
     [ -z "$cg_ids" ] || want_cg=1
   else
-    want_cg=1
+    # Silent daemon: unknown means "wanted", except where Docker is off for good (stage 24 FORCE=1 rollback): then no container can be there.
+    docker_cannot_return || want_cg=1
   fi
 fi
+cg_ids="${cg_ids:-}"
+
+# cg_ran_ok: reads the container guard's journal text on stdin. When this shell sees containers (the daemon answers here), the
+# unit has to have seen them too ("checked" 1 to 4): a sandbox that cannot reach the Docker socket would only print "does not
+# answer" and never alert. A state folder it cannot write fails too.
+cg_ran_ok() {
+  local t
+  t="$(cat)"
+  case "$t" in *"state folder is not writable"*) return 1 ;; esac
+  if [ -n "$cg_ids" ]; then
+    printf '%s\n' "$t" | grep -Eq 'containers: checked [1-9]'
+  else
+    printf '%s\n' "$t" | grep -Eq 'containers: (checked|the Docker daemon|docker.service is not)'
+  fi
+}
 
 limits_for() { # $1 unit: "burst interval"
   case "$1" in
@@ -449,10 +475,10 @@ if [ "$check" = 1 ]; then
       if have_systemd; then
         systemctl is-active --quiet "$cg_timer" && ok "$cg_timer is active" || { warn "$cg_timer is not active"; bad=1; }
         journalctl --sync >/dev/null 2>&1 || true
-        if journalctl -u "$cg_service" -n 20 --no-pager -o cat 2>/dev/null | grep -Eq 'containers: (checked|the Docker daemon)'; then
-          ok "$cg_service has run under systemd"
+        if journalctl -u "$cg_service" -n 20 --no-pager -o cat 2>/dev/null | cg_ran_ok; then
+          ok "$cg_service has run under systemd and saw the containers"
         else
-          warn "$cg_service has not run yet (the timer fires within 3 minutes of boot or install): journalctl -u $cg_service"
+          warn "$cg_service has not run yet (the timer fires within 3 minutes of boot or install), or it saw no container or could not write its state (sandbox, Docker socket): journalctl -u $cg_service"
           bad=1
         fi
       fi
@@ -601,8 +627,8 @@ if have_systemd; then
     systemctl start "$cg_service" >/dev/null 2>&1 || true
     sleep 1
     journalctl --sync >/dev/null 2>&1 || true
-    journalctl -u "$cg_service" --since "$cg_since" --no-pager -o cat 2>/dev/null | grep -Eq 'containers: (checked|the Docker daemon)' ||
-      die "$cg_service did not run under systemd (sandbox, state folder or Docker socket problem): journalctl -u $cg_service -n 30"
+    journalctl -u "$cg_service" --since "$cg_since" --no-pager -o cat 2>/dev/null | cg_ran_ok ||
+      die "$cg_service did not run under systemd, saw no container, or could not write its state (sandbox, state folder or Docker socket problem): journalctl -u $cg_service -n 30"
     ok "$cg_service ran as root and read the containers"
   fi
   # Run both units once under systemd, as $FOUNDRY_USER, so a sandbox or permission problem shows now and not in a crash loop.

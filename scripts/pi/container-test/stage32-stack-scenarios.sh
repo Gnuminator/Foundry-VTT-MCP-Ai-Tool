@@ -12,6 +12,8 @@
 #   5 a restarting container: five bad minutes post once, further bad minutes post nothing, the first good minute posts "steady again"
 #   6 a rising restart count, and an unhealthy container, post the same way
 #   7 a container stopped on purpose (exited) and a good container post nothing, for ever
+#   7b an exited container that last reported unhealthy posts nothing; 7c a stopped docker.service means no docker call at all
+#   7d Docker off for good (FORCE=1 rollback) wants no container guard
 #   8 DRY=1 (what CHECK runs) posts nothing, keeps no state, exits 1 on a bad container
 #   9 a silent Docker daemon makes the minute run say so and post nothing
 #  10 alert.sh refuses an odd container name or reason; no unit or script holds the token
@@ -192,6 +194,45 @@ run_stage >/dev/null
 dstate exited foundry
 for _ in 1 2 3 4 5 6 7 8 9 10; do guard >/dev/null; done
 if [ "$(posts)" -eq 0 ]; then pass "an exited container (the nightly backup) and healthy ones post nothing"; else fail "posted for exited: $(cat "$SB/curl.log")"; fi
+
+# 7b. a health check on an exited container is not read (the backup stop can leave the last health status behind)
+new_pi
+run_stage >/dev/null
+dstate exited foundry
+echo unhealthy >"$FAKE_DOCKER_DIR/health-foundry"
+for _ in 1 2 3 4 5 6 7; do guard >/dev/null; done
+if [ "$(posts)" -eq 0 ]; then pass "an exited container that last reported unhealthy posts nothing"; else fail "posted for exited+unhealthy: $(cat "$SB/curl.log")"; fi
+
+# 7c. docker.service stopped: no docker call at all (a call would wake the daemon through its socket)
+new_pi
+run_stage >/dev/null
+mkdir -p "$SB/sysd"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 3' >"$BIN/systemctl"
+chmod +x "$BIN/systemctl"
+: >"$FAKE_DOCKER_CALLS"
+dstate restarting foundry
+for _ in 1 2 3 4 5 6; do out="$(guard GUARD_SYSTEMD_DIR="$SB/sysd")"; rc=$?; done
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'docker.service is not running' && [ ! -s "$FAKE_DOCKER_CALLS" ] && [ "$(posts)" -eq 0 ]; then
+  pass "docker.service stopped: the minute run makes no docker call and posts nothing"
+else
+  fail "docker stopped (exit $rc): $out; calls: $(cat "$FAKE_DOCKER_CALLS")"
+fi
+out="$(guard GUARD_SYSTEMD_DIR="$SB/sysd" DRY=1)"; rc=$?
+if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'docker.service is not running'; then pass "DRY=1 with docker.service stopped exits 1"; else fail "dry docker stopped (exit $rc): $out"; fi
+
+# 7d. Docker off for good (stage 24 FORCE=1 rollback): the units path, no container guard wanted, no CHECK failure
+new_pi nocontainers
+touch "$SB/t/dockerdown"
+printf '%s\n' '#!/usr/bin/env bash' 'case "${1:-}" in is-enabled) case "${*: -1}" in docker.*) echo disabled; exit 1 ;; *) echo enabled; exit 0 ;; esac ;; is-active) case "${*: -1}" in docker.*) exit 3 ;; *) exit 0 ;; esac ;; esac' 'exit 0' >"$BIN/systemctl"
+printf '%s\n' '#!/usr/bin/env bash' 'exit 1' >"$BIN/pgrep"
+chmod +x "$BIN/systemctl" "$BIN/pgrep"
+printf '%s\n' 'have_systemd() { return 0; }' >>"$SB/override.sh"
+out="$(run_stage DRY_RUN=1)"; rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'no container guard' && ! echo "$out" | grep -q 'would write foundry-ai-tool-container-guard'; then
+  pass "Docker off for good (rollback with FORCE=1): no container guard wanted"
+else
+  fail "forced rollback (exit $rc): $out"
+fi
 
 # 8. DRY=1
 new_pi

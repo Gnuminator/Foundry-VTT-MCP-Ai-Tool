@@ -404,6 +404,25 @@ svc_wait_healthy() {
   return 1
 }
 
+# svc_stays_up SERVICE: the service was just started and must still be running 3 seconds later, twice (a crash loop or an exit
+# fails). Containers read State.Status only, never the health check: a service with a long health start period (gm-browser: its
+# health is the world link, which the caller waits for itself) is "starting" for a minute and still fine. Units: is-active twice.
+# Returns 0 up; 1 not up (a warning names the log to read). Read-only.
+svc_stays_up() {
+  local svc="$1" cid st i
+  for i in 1 2; do
+    sleep 3
+    if [ "$STACK" = containers ]; then
+      cid="$(svc_cid "$svc" -a 2>/dev/null || true)"
+      st=""
+      [ -z "$cid" ] || st="$(timeout 20 docker inspect -f '{{.State.Status}}' "$cid" 2>/dev/null || true)"
+      [ "$st" = running ] || { warn "the $svc container is ${st:-missing} after its start; see: $(svc_logs_hint "$svc")"; return 1; }
+    else
+      systemctl is-active --quiet "$(svc_unit "$svc")" 2>/dev/null || { warn "$svc is not active after its start; see: $(svc_logs_hint "$svc")"; return 1; }
+    fi
+  done
+}
+
 # svc_exec SERVICE COMMAND [ARG...]: runs a command where the service runs. Containers: docker exec -i in the running container
 # (stdin is passed on; no tty; fails when it is not running). Units: the command runs on the host, which is where the unit's
 # program and files are. Returns the command's status.

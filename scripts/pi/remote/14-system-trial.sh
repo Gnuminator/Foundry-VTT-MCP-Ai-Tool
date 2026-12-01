@@ -216,8 +216,9 @@ start_on() {
   if [ "$STACK" = containers ]; then
     svc_start gm-browser
     # enable_unit's "did it start" check: a container that exits or loops right after docker start must fail the run too
-    # (a restarting container is not up: svc_wait_healthy reads docker inspect, not docker ps).
-    svc_wait_healthy gm-browser 20 || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+    # (a restarting container is not up: svc_stays_up reads docker inspect, not docker ps, and not the health check, which
+    # is "starting" until the world link is up: the join loop below waits for that).
+    svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
   else
     svc_up_or_enable gm-browser
   fi
@@ -452,8 +453,8 @@ on_exit() {
       # MODE=rollback refuses the phases installing and switching, so the advice depends on which run stopped here.
       local how="stop Foundry, then run MODE=rollback again"
       case "$undo" in
-        undo_trial) how="stop Foundry, put $TRIAL/$SYSTEM-$from back as $sysdir and $KIT back from $TRIAL/worlds if they were moved, or restore the dietpi-backup snapshot; MODE=rollback refuses this phase" ;;
-        undo_switch) how="stop Foundry, put $CAMPAIGN back from $TRIAL/worlds, then MODE=rollback; or restore the dietpi-backup snapshot" ;;
+        undo_trial) how="stop Foundry, move $sysdir aside and put $TRIAL/$SYSTEM-$from back as $sysdir, put $KIT back from $TRIAL/worlds, set the launched world in options.json back, move $TRIAL aside (a new trial refuses an open one); MODE=rollback refuses this phase. Or restore the dietpi-backup snapshot" ;;
+        undo_switch) how="stop Foundry, put $CAMPAIGN back from $TRIAL/worlds only if it was not launched during the trial (the copy would drop that play), set phase=trial in $TRIAL/state and the launched world in options.json back, then MODE=rollback; or restore the dietpi-backup snapshot" ;;
       esac
       warn "Foundry could not be stopped, so nothing was put back and nothing was restarted. The trial folder and its state are kept ($TRIAL). By hand: $how"
       return 0

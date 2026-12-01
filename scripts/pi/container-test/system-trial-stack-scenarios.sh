@@ -53,6 +53,7 @@ new_pi() {
   rm -f /tmp/restart-hook /tmp/stopfail /tmp/dockerdown /tmp/foundry-container-down /tmp/gm-nojoin
   mkdir -p "$BIN" "$SB/app" "$SB/state" "$SB/node/bin" "$FAKE_DOCKER_DIR/c" "$FD/Config" "$DATA/worlds" "$DATA/systems/dnd5e" "$IMPORT"
   : >"$FAKE_DOCKER_CALLS"
+  touch "$FAKE_DOCKER_DIR/startinghealth-gm-browser" # the real Assistant GM container is "starting" (health) for a minute after a start
   : >"$FAKE_DOCKER_DIR/events"
   cp "$H/bin/fake-docker" "$BIN/docker.real"
   chmod +x "$BIN/docker.real"

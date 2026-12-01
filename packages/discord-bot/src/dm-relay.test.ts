@@ -84,7 +84,7 @@ describe('reply text', () => {
   it('is short, Danish and has no em dash', () => {
     expect(RELAY_REPLY).toContain('Søren');
     expect(RELAY_REPLY).toContain('Christian');
-    expect(RELAY_REPLY).not.toContain('—');
+    expect(RELAY_REPLY).not.toContain(String.fromCharCode(0x2014));
     expect(RELAY_REPLY.length).toBeLessThan(200);
   });
 });

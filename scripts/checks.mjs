@@ -536,7 +536,7 @@ export function runGroup(name, io = {}) {
  * discord-bot), the Pi setup doc, the manifests and the whole .github/workflows folder. Pinned by scripts/pi/ci-pi-filter.test.mjs.
  */
 export const PI_GROUP_PATHS =
-  /^(scripts\/pi\/|scripts\/plan-b\/|scripts\/gamenight-watch|scripts\/who-uses-what\.mjs$|scripts\/checks\.mjs$|deploy\/|shared\/|packages\/discord-bot(\/|$)|docs\/dev\/PI-SETUP\.md$|package\.json$|package-lock\.json$|\.github\/workflows\/)/;
+  /^(scripts\/pi\/|scripts\/plan-b\/|scripts\/gamenight-watch|scripts\/who-uses-what\.mjs$|scripts\/checks\.mjs$|deploy\/|shared\/|packages\/discord-bot(\/|$)|docs\/dev\/PI-SETUP\.md$|docs\/dev\/pi\/stack-and-ops\.md$|package\.json$|package-lock\.json$|\.github\/workflows\/)/;
 
 /**
  * Whether the `pi` group has to run. Only a pull request that changed no Pi input skips it; every

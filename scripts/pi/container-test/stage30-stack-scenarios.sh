@@ -206,6 +206,18 @@ else
   fail "rerun (exit $rc): events $(events | tr '\n' ';'); calls $(cat "$FAKE_DOCKER_CALLS"); $out"
 fi
 
+# 2b. an unrelated key written to the shared .env (stage 24 MODE=bot does) makes no restart
+sleep 1
+echo 'COMPOSE_PROFILES=discord-bot' >>"$APP/.env"
+: >"$FAKE_DOCKER_DIR/events"
+table
+out="$(run_stage)"; rc=$?
+if [ "$rc" -eq 0 ] && [ -z "$(changes)" ]; then
+  pass "an unrelated change in deploy/pi/.env recreates nothing"
+else
+  fail "unrelated .env key (exit $rc): events $(events | tr '\n' ';'); $out"
+fi
+
 # 3. the live Pi of 2026-12-01: the files are in place, the containers were made before compose.yml read them
 new_pi
 run_stage >/dev/null

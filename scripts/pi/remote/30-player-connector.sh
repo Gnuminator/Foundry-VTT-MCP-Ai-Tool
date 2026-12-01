@@ -607,7 +607,7 @@ if [ "$STACK" = containers ]; then
   if live_stale bridge; then mark_changed "stale:bridge"; fi
   if live_stale dashboard "$c_hosts"; then mark_changed "stale:dashboard"; fi
   svc_up_or_enable bridge "$envf" "$cfg_run" "stale:bridge"
-  svc_up_or_enable dashboard "$envf" "$cfg_run" "$stack_env" "stale:dashboard"
+  svc_up_or_enable dashboard "$envf" "$cfg_run" "stale:dashboard"
 else
   enable_unit "$bridge_unit" "$envf" "$cfg" "$unit_dir/$bridge_unit.d/$dropin_name"
   enable_unit "$dash_unit" "$envf" "$cfg" "$access" "$unit_dir/$dash_unit.d/$dropin_name"

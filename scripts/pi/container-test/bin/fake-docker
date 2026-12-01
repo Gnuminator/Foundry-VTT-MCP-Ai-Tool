@@ -21,6 +21,7 @@
 # `docker compose [-p P] [-f F] up [-d] [--no-deps] [--no-start] SERVICE`: creates a missing container (running), recreates one whose
 #   env differs from the .env it reads, starts a stopped one (unless --no-start); other verbs do nothing; `down` and `kill` fail.
 # Switches (files; the first two live in /tmp as before, the rest under $FAKE_DOCKER_DIR):
+#   c/kit-gm-browser    the Kit GM container of a kit session (outside the compose project; `docker inspect` by its name only)
 #   /tmp/dockerdown      the daemon does not answer (info and ps fail)
 #   /tmp/stopfail        "docker stop" of the foundry container fails; stopfail-<service> any other one
 #   startfail-<service>  start, restart and compose up of that service fail (the container stays as it was)
@@ -31,8 +32,10 @@
 #   badline              a started foundry container logs a module problem
 #   /tmp/restart-hook    an executable run when the foundry container is (re)started
 #   execfail             "docker exec" fails
+# FAKE_DOCKER_TMP (default /tmp) is the folder of the /tmp switches in this list.
 # A stopped foundry container sets /tmp/foundry-container-down (the curl stand-in then answers nothing on /join).
 D="${FAKE_DOCKER_DIR:-/tmp/dk}"
+T="${FAKE_DOCKER_TMP:-/tmp}" # where the /tmp switches above live (a sandbox scenario that runs beside others sets its own)
 echo "docker $*" >>"${FAKE_DOCKER_CALLS:-/tmp/calls}"
 svcs="foundry bridge dashboard gm-browser discord-bot"
 state() { cat "$D/c/$1" 2>/dev/null; }
@@ -50,11 +53,11 @@ started() {
   if [ -f "$D/badhealth-$s" ]; then echo unhealthy >"$D/health-$s"; fi
   if [ -f "$D/startinghealth-$s" ]; then echo starting >"$D/health-$s"; fi # a health check still in its start period
   if [ "$s" = foundry ]; then
-    rm -f /tmp/foundry-container-down
-    if [ -x /tmp/restart-hook ]; then /tmp/restart-hook; fi
+    rm -f "$T/foundry-container-down"
+    if [ -x "$T/restart-hook" ]; then "$T/restart-hook"; fi
     if [ -f "$D/badline" ]; then echo "$now module foo failed to load" >>"$D/log-foundry"; fi
   fi
-  if [ "$s" = gm-browser ] && [ ! -f /tmp/gm-nojoin ]; then
+  if [ "$s" = gm-browser ] && [ ! -f "$T/gm-nojoin" ]; then
     echo "$now [assistant-gm] joined world curse-of-strahd as Assistant GM (GM: true, module active: true)" >>"$D/log-gm-browser"
   fi
 }
@@ -106,11 +109,11 @@ compose_up() {
 
 case "${1:-}" in
   info)
-    [ ! -f /tmp/dockerdown ] || exit 1
+    [ ! -f "$T/dockerdown" ] || exit 1
     exit 0
     ;;
   ps)
-    [ ! -f /tmp/dockerdown ] || exit 1
+    [ ! -f "$T/dockerdown" ] || exit 1
     shift
     all=0 proj="" want=""
     while [ $# -gt 0 ]; do
@@ -136,12 +139,12 @@ case "${1:-}" in
     ;;
   stop)
     s="${2#cid-}"
-    if [ "$s" = foundry ] && [ -f /tmp/stopfail ]; then exit 1; fi
+    if [ "$s" = foundry ] && [ -f "$T/stopfail" ]; then exit 1; fi
     [ ! -f "$D/stopfail-$s" ] || exit 1
     [ -f "$D/c/$s" ] || exit 1
     echo exited >"$D/c/$s"
     event "stop $s"
-    [ "$s" != foundry ] || touch /tmp/foundry-container-down
+    [ "$s" != foundry ] || touch "$T/foundry-container-down"
     ;;
   start | restart)
     s="${2#cid-}"
@@ -186,6 +189,8 @@ case "${1:-}" in
   inspect)
     last="${*: -1}"
     s="${last#cid-}"
+    # the Kit GM browser of a kit session is a plain container outside the compose project, asked for by its name
+    [ "$last" != foundry-ai-tool-kit-gm-browser ] || s=kit-gm-browser
     [ "$s" != "$last" ] && [ -f "$D/c/$s" ] || exit 1
     case "$*" in
       *Created*) echo "$(cat "$D/gen-$s" 2>/dev/null || echo 0) $(cat "$D/startedns-$s" 2>/dev/null || echo 0)" ;;

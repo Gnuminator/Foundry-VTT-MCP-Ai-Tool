@@ -58,6 +58,11 @@ new_pi() {
 s="\${2#cid-}"
 f="$SB/failnext-\$1-\$s"
 if [ -f "\$f" ]; then rm -f "\$f"; echo "docker \$* (failed once)" >>"$SB/calls"; exit 1; fi
+# "psquiet-after" holds N: the daemon answers the first N ps calls and not the ones after (it goes quiet once the stage has started)
+if [ "\$1" = ps ] && [ -f "$SB/psquiet-after" ]; then
+  c=\$(( \$(cat "$SB/pscount" 2>/dev/null || echo 0) + 1 )); echo "\$c" >"$SB/pscount"
+  if [ "\$c" -gt "\$(cat "$SB/psquiet-after")" ]; then echo "docker \$* (daemon quiet)" >>"$SB/calls"; exit 1; fi
+fi
 exec "$BIN/docker.real" "\$@"
 EOF
   printf '%s\n' '#!/bin/sh' "exec \"$REAL_NODE\" \"\$@\"" >"$SB/node/bin/node"
@@ -232,6 +237,26 @@ if [ "$rc" -eq 0 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$FAKE_DO
   pass "Foundry and the Assistant GM browser stopped before the run: both left stopped, options.json launches the campaign"
 else
   fail "services off (exit $rc): $out; events $(flat)"
+fi
+
+# 6b. the daemon goes quiet after use_stack: unknown is not "Foundry is not running"
+new_pi
+echo 1 >"$SB/psquiet-after"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'whether foundry runs is unknown' && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ] && both_run; then
+  pass "a daemon that goes quiet after the start check: refused before anything changed (no stop of a Foundry that may have players in it)"
+else
+  fail "quiet daemon (exit $rc): $out; events $(flat); ps calls $(cat "$SB/pscount" 2>/dev/null)"
+fi
+
+# 6c. the Assistant GM container crash-loops after its start at the end
+new_pi
+touch "$FAKE_DOCKER_DIR/crashloop-gm-browser"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'did not stay up' && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ] && only_two && no_unit_changes; then
+  pass "an Assistant GM container that restarts in a loop after its start: the run fails (svc_stays_up), options.json launches the campaign"
+else
+  fail "crash loop (exit $rc): $out; events $(flat)"
 fi
 
 # 7. a unit next to the containers, and a silent Docker daemon

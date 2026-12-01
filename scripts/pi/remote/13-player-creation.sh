@@ -312,8 +312,16 @@ fi
 # ---- stop, swap, settings ---------------------------------------------------------------------------------
 if can_run_services; then
   # Remember what ran, so a failed run starts only that again.
-  svc_active foundry && was_foundry=1
-  svc_active gm-browser && was_gm_browser=1
+  # svc_active answers 2 when the Docker daemon does not answer: unknown is not "not running" (the online check below and the undo
+  # in on_exit depend on these two), so it refuses before anything changes.
+  for s in foundry gm-browser; do
+    rc=0
+    svc_active "$s" || rc=$?
+    [ "$rc" != 2 ] || die "the Docker daemon does not answer, so whether $s runs is unknown. Nothing was changed"
+    if [ "$rc" = 0 ]; then
+      if [ "$s" = foundry ]; then was_foundry=1; else was_gm_browser=1; fi
+    fi
+  done
   say "stopping the Assistant GM browser and Foundry"
   stopped=1
   svc_stop gm-browser 2>/dev/null || true

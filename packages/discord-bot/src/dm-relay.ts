@@ -1,0 +1,79 @@
+import { memoSenderAllowed } from './memo.js';
+
+/** What the bot needs to know about a direct message to decide where it goes. */
+interface DmFacts {
+  authorId: string;
+  authorIsBot: boolean;
+  inGuild: boolean;
+}
+
+type DmRoute = 'ignore' | 'memo' | 'relay';
+
+/**
+ * Where a direct message goes: bots and server messages are ignored; the voice-memo senders keep
+ * the memo path as before; everyone else is relayed to the owner (only when an owner is known).
+ */
+export function routeDirectMessage(
+  dm: DmFacts,
+  memoUserIds: readonly string[],
+  ownerId: string | undefined
+): DmRoute {
+  if (dm.authorIsBot || dm.inGuild) return 'ignore';
+  if (memoSenderAllowed(dm.authorId, memoUserIds, ownerId)) return 'memo';
+  return ownerId === undefined ? 'ignore' : 'relay';
+}
+
+export const RELAY_WINDOW_MS = 60 * 60 * 1000;
+
+/** At most one auto-reply per sender per window. Remembers a sender only after `take` says yes. */
+export class ReplyLimiter {
+  private readonly last = new Map<string, number>();
+
+  constructor(private readonly windowMs: number = RELAY_WINDOW_MS) {}
+
+  take(senderId: string, now: number): boolean {
+    const prev = this.last.get(senderId);
+    if (prev !== undefined && now - prev < this.windowMs) return false;
+    this.last.set(senderId, now);
+    // keep the map small: drop entries older than the window
+    for (const [id, at] of this.last) if (now - at >= this.windowMs) this.last.delete(id);
+    return true;
+  }
+}
+
+/** The one short reply to the sender (Danish, no em dashes). */
+export const RELAY_REPLY =
+  'Hej! Jeg er Søren, en bot, så jeg kan ikke svare selv. Din besked er givet videre til Christian.';
+
+interface RelayMessage {
+  senderName: string;
+  senderUsername: string;
+  at: Date;
+  text: string;
+  attachmentNames: readonly string[];
+}
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** `2026-12-01 14:05` in the bot's local time. */
+export function relayTime(at: Date): string {
+  return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
+}
+
+/** Discord allows 2000 characters; stay under it. */
+const MAX_FORWARD = 1900;
+
+/** The DM to the owner: who, when, the text and attachment names. */
+export function forwardText(msg: RelayMessage): string {
+  const who =
+    msg.senderName === msg.senderUsername
+      ? msg.senderName
+      : `${msg.senderName} (${msg.senderUsername})`;
+  const head = `DM til Søren fra ${who}, ${relayTime(msg.at)}:`;
+  const parts = [head, msg.text.trim() === '' ? '(ingen tekst)' : msg.text.trim()];
+  if (msg.attachmentNames.length > 0) {
+    parts.push(`Vedhæftet: ${msg.attachmentNames.join(', ')}`);
+  }
+  const out = parts.join('\n');
+  return out.length <= MAX_FORWARD ? out : `${out.slice(0, MAX_FORWARD - 1)}…`;
+}

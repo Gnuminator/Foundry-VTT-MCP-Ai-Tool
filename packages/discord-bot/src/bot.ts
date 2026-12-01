@@ -40,9 +40,9 @@ import {
   MEMO_SAVED,
   MEMO_TOO_BIG,
   audioAttachments,
-  memoSenderAllowed,
   saveMemos,
 } from './memo.js';
+import { RELAY_REPLY, ReplyLimiter, forwardText, routeDirectMessage } from './dm-relay.js';
 import { dataFolder } from './sessions-dir.js';
 import { alertTarget, isMuted, statusText, voiceAction } from './bot-health.js';
 import {
@@ -192,6 +192,7 @@ export class RecorderBot {
   });
   /** Who the application's owner is, once known (the default memo sender). */
   private ownerId: string | undefined;
+  private readonly dmReplyLimit = new ReplyLimiter();
   private active: Active | undefined;
   private spaceTimer: NodeJS.Timeout | undefined;
   private stopRecoverRetry: (() => void) | undefined;
@@ -588,8 +589,16 @@ export class RecorderBot {
 
   /** A direct message with audio from the GM: save it in the memos inbox (memo.ts). */
   private async onDirectMessage(m: Message): Promise<void> {
-    if (m.author.bot || m.guildId !== null) return;
-    if (!memoSenderAllowed(m.author.id, this.config.memoUserIds ?? [], this.ownerId)) return;
+    const route = routeDirectMessage(
+      { authorId: m.author.id, authorIsBot: m.author.bot, inGuild: m.guildId !== null },
+      this.config.memoUserIds ?? [],
+      this.ownerId
+    );
+    if (route === 'ignore') return;
+    if (route === 'relay') {
+      await this.relayDirectMessage(m);
+      return;
+    }
     if (audioAttachments(m.attachments.values()).length === 0) {
       await m.reply(MEMO_NO_AUDIO);
       return;
@@ -620,6 +629,30 @@ export class RecorderBot {
       ...(result.tooBig > 0 ? [MEMO_TOO_BIG] : []),
     ];
     await m.reply(lines.join('\n\n'));
+  }
+
+  /** A DM from anyone but a memo sender: forward it to the owner, and reply once an hour. */
+  private async relayDirectMessage(m: Message): Promise<void> {
+    if (!this.ownerId) return;
+    const text = forwardText({
+      senderName: m.author.globalName ?? m.author.username,
+      senderUsername: m.author.username,
+      at: new Date(),
+      text: m.content,
+      attachmentNames: [...m.attachments.values()].map(a => a.name ?? 'fil'),
+    });
+    try {
+      const owner = await this.client.users.fetch(this.ownerId);
+      await owner.send({ content: text, allowedMentions: { parse: [] } });
+    } catch (err) {
+      // a stranger must not get the voice-memo failure text, and no "passed on" reply for a lost message
+      log.error('DM relay: the forward to the owner failed', err);
+      return;
+    }
+    log.info(`DM relay: forwarded a message from ${m.author.username} to the owner`);
+    if (this.dmReplyLimit.take(m.author.id, Date.now())) {
+      await m.reply({ content: RELAY_REPLY, allowedMentions: { parse: [] } });
+    }
   }
 
   private async onLookup(i: ChatInputCommandInteraction): Promise<void> {

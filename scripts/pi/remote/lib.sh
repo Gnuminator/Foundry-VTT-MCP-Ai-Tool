@@ -277,19 +277,237 @@ svc_logs_hint() {
     echo "journalctl -u $(svc_unit "$1") -n 50"
   fi
 }
-# svc_gm_log SINCE: the Assistant GM browser's log lines since SINCE (a "YYYY-MM-DD HH:MM:SS" time); nothing when unknown.
-svc_gm_log() {
+# svc_logs SERVICE [SINCE]: the service's log lines since SINCE (a "YYYY-MM-DD HH:MM:SS" time; without it the last 200 lines),
+# plain text, no timestamps; nothing when the service has no container or the daemon does not answer. Never fails: callers
+# grep the output. Containers: docker logs (stdout and stderr); units: journalctl -u.
+svc_logs() {
   local cid
   if [ "$STACK" = containers ]; then
-    cid="$(svc_cid gm-browser -a)"
-    [ -z "$cid" ] || docker logs --since "$(date -d "$1" +%s 2>/dev/null || echo 0)" "$cid" 2>&1 || true
+    cid="$(svc_cid "$1" -a)" || return 0
+    [ -n "$cid" ] || return 0
+    if [ -n "${2:-}" ]; then
+      docker logs --since "$(date -d "$2" +%s 2>/dev/null || echo 0)" "$cid" 2>&1 || true
+    else
+      docker logs --tail 200 "$cid" 2>&1 || true
+    fi
+  elif [ -n "${2:-}" ]; then
+    journalctl -u "$(svc_unit "$1")" --since "$2" --no-pager -o cat 2>/dev/null || true
   else
-    journalctl -u "$(svc_unit gm-browser)" --since "$1" --no-pager -o cat 2>/dev/null || true
+    journalctl -u "$(svc_unit "$1")" -n 200 --no-pager -o cat 2>/dev/null || true
   fi
 }
+# svc_gm_log SINCE: the Assistant GM browser's log lines since SINCE (a "YYYY-MM-DD HH:MM:SS" time); nothing when unknown.
+svc_gm_log() { svc_logs gm-browser "$1"; }
 # svc_gm_joined SINCE [WORLD]: the Assistant GM browser logged "joined world [WORLD]" since SINCE.
 svc_gm_joined() {
+  [ -n "${1:-}" ] || return 1 # no start time: an old join line must not count
   [ "$(svc_gm_log "$1" | grep -c "\[assistant-gm\] joined world${2:+ $2 }" || true)" -gt 0 ]
+}
+
+# ---- Porting a stage to the stack: the helpers every stage lane uses (backlog pi-compose-foundation, D-153) ---------------
+# A stage that still calls refuse_when_cut_over is ported by replacing that line with `use_stack "<what>"` and its systemctl
+# and journalctl calls on the four services (and the Discord bot, once it is a container) with the helpers here. Every helper
+# has a units path that runs the very systemctl commands the stage ran before, so a Pi on systemd behaves as it did, and a
+# containers path. Write NO stage-local docker code: only lib.sh calls stack_docker and stack_compose (cutover-guard.test.mjs).
+# After the port change that stage's line in scripts/pi/stack-stages.txt from `refuse` to `use_stack`; add a containers
+# scenario next to the units one (container-test/bin/fake-docker is the one stand-in for docker, see its header).
+#
+#   was (units)                                         now (units and containers)
+#   systemctl start|stop|restart|try-restart UNIT       svc_start | svc_stop | svc_restart | svc_try_restart SERVICE
+#   systemctl is-active UNIT                            svc_active SERVICE       (svc_wanted: running or set up to run)
+#   enable_unit UNIT [DEPENDENCY_FILE...]               svc_up_or_enable SERVICE [DEPENDENCY_FILE...]
+#   a changed env file, then restart the unit           stack_env_apply SERVICE NAME VALUE   (.env key + recreate; no restart)
+#   systemctl daemon-reload + restart after a change    svc_recreate SERVICE
+#   journalctl -u UNIT --since T                        svc_logs SERVICE [SINCE]
+#   `systemctl is-active` after a start                 svc_wait_healthy SERVICE [SECONDS]
+#   a command run on the host for the service           svc_exec SERVICE COMMAND [ARG...]
+#   browser_joined UNIT                                 svc_gm_joined SINCE [WORLD]   (SINCE = the time the stage started it)
+#   "see: journalctl -u UNIT" in a message              $(svc_logs_hint SERVICE)
+#   systemctl show -p ... / is-enabled (a read)         svc_wanted / svc_active; svc_unit SERVICE names the unit
+# Rules (the per-stage checklist, docs/dev/pi/stack-and-ops.md):
+# - `docker restart` does not read an env file again: after changing /etc/foundry-ai-tool/*.env or deploy/pi/.env the container
+#   is RECREATED (svc_recreate, or stack_env_apply for a deploy/pi/.env key), never svc_restart.
+# - require_quiet "<what>" BEFORE anything that stops or recreates a running service, and before the file it depends on is written
+#   (a refusal must leave the Pi as it was). svc_stop, svc_restart and svc_recreate do not ask: that is the stage's call.
+# - svc_gm_joined takes the time the stage started the Assistant GM, never a fixed "last 3 minutes".
+# - Never `docker compose config` (it prints secrets) and never --force-recreate.
+
+# svc_run_id SERVICE: names the current run of a service's container (its creation time and start time); empty when it does not
+# run. Two reads that differ mean it was recreated or restarted in between. Containers only. Read-only.
+svc_run_id() {
+  local cid
+  svc_active "$1" || return 0
+  cid="$(svc_cid "$1" 2>/dev/null || true)"
+  [ -n "$cid" ] || return 0
+  timeout 20 docker inspect -f '{{.Created}} {{.State.StartedAt}}' "$cid" 2>/dev/null || true
+}
+# svc_started_epoch SERVICE: when the running container started (epoch seconds), empty when unknown. Containers only. Read-only.
+svc_started_epoch() {
+  local cid t
+  cid="$(svc_cid "$1" 2>/dev/null || true)"
+  [ -n "$cid" ] || return 0
+  t="$(timeout 20 docker inspect -f '{{.State.StartedAt}}' "$cid" 2>/dev/null || true)"
+  [ -z "$t" ] || date -d "$t" +%s 2>/dev/null || true
+}
+
+# svc_recreate SERVICE: applies a changed setting and leaves a NEW run of the service (call it only when something changed).
+# Containers: `compose up -d --no-deps SERVICE` (compose recreates it when its image or configuration, including the .env values
+# it reads, changed; a stopped or missing one is started; the other three are untouched), and when the service ran and compose saw
+# no change (a changed file under a bind mount), a restart. Units: daemon-reload,
+# then restart (a stopped unit starts), which is what enable_unit does after a changed unit or env file. Returns 1 when the
+# service did not come back (callers add `|| die "... see: $(svc_logs_hint SERVICE)"`).
+svc_recreate() {
+  local before after
+  if [ "$STACK" = containers ]; then
+    before="$(svc_run_id "$1")"
+    stack_compose up -d --no-deps "$1" >/dev/null || {
+      warn "docker compose could not bring up the $1 container"
+      return 1
+    }
+    # Compose recreates only for a change it can see (image, config, the env values). A change in a bind-mounted file (options.json,
+    # the join page) is invisible to it: a service that ran and is still the same run is restarted, as the units path always does.
+    after="$(svc_run_id "$1")"
+    if [ -n "$before" ] && [ "$before" = "$after" ]; then svc_restart "$1" || return 1; fi
+  else
+    systemctl daemon-reload
+    systemctl restart "$(svc_unit "$1")"
+  fi
+}
+
+# svc_wait_healthy SERVICE [SECONDS]: waits (default 60) until the service is up: a container with a health check until it is
+# healthy (one without: until it runs), a unit until it is active. Returns 0 up; 1 when it is unhealthy, exited, or not up in
+# time (a warning names the log to read). A restarting container (a crash loop) is never "up". Read-only.
+svc_wait_healthy() {
+  local svc="$1" secs="${2:-60}" cid st="" waited=0
+  while :; do
+    st=""
+    if [ "$STACK" = containers ]; then
+      cid="$(svc_cid "$svc" -a 2>/dev/null || true)"
+      if [ -n "$cid" ]; then
+        st="$(timeout 20 docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || true)"
+      fi
+      case "$st" in
+        healthy | running) return 0 ;;
+        exited | dead)
+          warn "the $svc container is $st; see: $(svc_logs_hint "$svc")"
+          return 1
+          ;;
+      esac
+    elif systemctl is-active --quiet "$(svc_unit "$svc")" 2>/dev/null; then
+      return 0
+    fi
+    [ "$waited" -lt "$secs" ] || break
+    sleep 2
+    waited=$((waited + 2))
+  done
+  warn "$svc is not up after ${secs}s (${st:-no container or unit state}); see: $(svc_logs_hint "$svc")"
+  return 1
+}
+
+# svc_exec SERVICE COMMAND [ARG...]: runs a command where the service runs. Containers: docker exec -i in the running container
+# (stdin is passed on; no tty; fails when it is not running). Units: the command runs on the host, which is where the unit's
+# program and files are. Returns the command's status.
+svc_exec() {
+  local svc="$1" cid
+  shift
+  if [ "$STACK" = containers ]; then
+    cid="$(svc_cid "$svc")" || {
+      warn "the Docker daemon does not answer, so the $svc container cannot be reached"
+      return 1
+    }
+    [ -n "$cid" ] || {
+      warn "the $svc container is not running"
+      return 1
+    }
+    stack_docker exec -i "$cid" "$@"
+  else
+    "$@"
+  fi
+}
+
+# svc_up_or_enable SERVICE [DEPENDENCY_FILE...]: the stand-in for enable_unit on a stack service: make sure it runs, and apply what
+# changed. Units: exactly enable_unit "$(svc_unit SERVICE)" [DEPENDENCY_FILE...]. Containers: no container yet: compose creates
+# and starts it; a stopped one is brought up through compose (recreated first when its configuration changed); a running one is
+# left alone, unless a DEPENDENCY_FILE changed in this run (write_file or mark_changed) or is newer than the running container
+# (a refused run left it on disk), or RESTART_UNITS=1, when it is asked require_quiet and recreated (svc_recreate).
+# Waits for it to come up (svc_wait_healthy 60) and dies when it does not.
+svc_up_or_enable() {
+  local svc="$1" cid f why="" started=""
+  shift
+  if [ "$STACK" != containers ]; then
+    enable_unit "$(svc_unit "$svc")" "$@"
+    return
+  fi
+  cid="$(svc_cid "$svc" -a)" || die "the Docker daemon does not answer, so the $svc container cannot be started. Look at: systemctl status docker"
+  if [ -z "$cid" ]; then
+    say "creating the $svc container"
+    svc_recreate "$svc" || die "the $svc container did not come up; see: $(svc_logs_hint "$svc")"
+  elif ! svc_active "$svc"; then
+    # Through compose, not docker start: a start does not read a changed env file again, compose recreates when it must.
+    say "starting the $svc container"
+    svc_recreate "$svc" || die "the $svc container did not start; see: $(svc_logs_hint "$svc")"
+  else
+    started="$(svc_started_epoch "$svc")"
+    for f in "$@"; do
+      if file_changed "$f"; then
+        why="$f changed"
+      elif [ -n "$started" ] && [ -f "$f" ] && [ "$(stat -c %Y "$f")" -gt "$started" ]; then
+        # a refused recreate (require_quiet) leaves the new file on disk: the rerun must still apply it (as enable_unit does)
+        why="$f is newer than the running container"
+      fi
+    done
+    if [ "${RESTART_UNITS:-0}" = 1 ]; then why="RESTART_UNITS=1"; fi
+    [ -n "$why" ] || return 0 # running and nothing changed: enable_unit only checks is-active, so a health check that is still failing is not this call's business
+    if [ -n "$why" ]; then
+      require_quiet "recreating the $svc container ($why)"
+      say "recreating the $svc container ($why)"
+      svc_recreate "$svc" || die "the $svc container did not come up; see: $(svc_logs_hint "$svc")"
+    fi
+  fi
+  svc_wait_healthy "$svc" 60 || die "the $svc container is not up; see: $(svc_logs_hint "$svc")"
+}
+
+# svc_env_value SERVICE NAME: the value NAME had when the service's container was created ("" when there is no container or
+# NAME is not set in it). Containers only. Read-only.
+svc_env_value() {
+  local cid
+  cid="$(svc_cid "$1" -a 2>/dev/null || true)"
+  [ -n "$cid" ] || return 0
+  timeout 20 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$cid" 2>/dev/null |
+    sed -n "s/^$2=//p" | tail -n 1 || true
+}
+
+# stack_env_apply SERVICE NAME VALUE: containers only (a units stage writes its env file and uses svc_up_or_enable or svc_recreate):
+# makes the compose switch NAME=VALUE in deploy/pi/.env (an empty VALUE switches it off) and recreates SERVICE, alone, when its
+# container does not have VALUE yet or is not running; nothing is restarted when the container already has it. require_quiet
+# comes BEFORE the file is written, so a refusal leaves .env as it was (stage 21's rule). Returns 0 whether it recreated the
+# container or found nothing to do (safe bare under set -e, so a rerun is a no-op); STACK_ENV_CHANGED is 1 when it recreated or
+# started the container, else 0. Dies when the Docker daemon does not answer (nothing written), or the container did not come
+# up with VALUE: compose.yml must pass NAME to that service.
+stack_env_apply() {
+  local svc="$1" name="$2" value="$3" live running=0 need=0 why="" rc=0
+  STACK_ENV_CHANGED=0
+  [ "$STACK" = containers ] || die "stack_env_apply is for the containers path (STACK=$STACK): a units stage writes its env file and calls svc_recreate"
+  [ -f "$(stack_dir)/.env" ] || die "$(stack_dir)/.env is missing: run stage 23 first (it writes the compose settings). Nothing was changed"
+  svc_active "$svc" || rc=$?
+  [ "$rc" != 2 ] || die "the Docker daemon does not answer, so whether the $svc container runs is unknown: $name is not changed. Look at: systemctl status docker. Nothing was changed"
+  if [ "$rc" = 0 ]; then running=1; fi
+  live="$(svc_env_value "$svc" "$name")"
+  if [ "$running" = 0 ]; then
+    need=1 why="the $svc container is not running"
+  elif [ "$live" != "$value" ]; then
+    need=1 why="the running $svc container does not have $name"
+  fi
+  if [ "$running" = 1 ] && [ "$need" = 1 ]; then require_quiet "changing $name (recreates the $svc container)"; fi
+  stack_env_set "$name" "$value" || true
+  [ "$need" = 1 ] || return 0
+  STACK_ENV_CHANGED=1
+  say "recreating only the $svc container ($why)"
+  svc_recreate "$svc" || die "the $svc container did not come up; see: $(svc_logs_hint "$svc")"
+  svc_wait_healthy "$svc" 60 || die "the $svc container is not up after the recreate; see: $(svc_logs_hint "$svc")"
+  [ "$(svc_env_value "$svc" "$name")" = "$value" ] ||
+    die "the new $svc container does not have $name: check that deploy/pi/compose.yml passes it to that service"
+  ok "$svc container recreated with $name"
 }
 
 # stack_dir: the deployed checkout's deploy/pi folder (compose.yml and .env). Tests set TOOL_CHECKOUT.

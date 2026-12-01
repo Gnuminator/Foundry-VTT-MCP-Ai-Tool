@@ -421,6 +421,7 @@ export const PI_SCENARIOS_ELSEWHERE = {
   'stage24-scenarios.sh': 'pi-images.yml (docker-compose.test.mjs)',
   'cutover-guard-scenarios.sh': 'the ARM job, check pi-cutover-guard-container',
   'stage5-compose-scenarios.sh': 'plain bash, no container (stage5-compose.test.mjs)',
+  'stack-helpers-scenarios.sh': 'plain bash, no container (stack-helpers.test.mjs)',
 };
 
 /**
@@ -535,7 +536,7 @@ export function runGroup(name, io = {}) {
  * discord-bot), the Pi setup doc, the manifests and the whole .github/workflows folder. Pinned by scripts/pi/ci-pi-filter.test.mjs.
  */
 export const PI_GROUP_PATHS =
-  /^(scripts\/pi\/|scripts\/plan-b\/|scripts\/gamenight-watch|scripts\/who-uses-what\.mjs$|scripts\/checks\.mjs$|deploy\/|shared\/|packages\/discord-bot(\/|$)|docs\/dev\/PI-SETUP\.md$|package\.json$|package-lock\.json$|\.github\/workflows\/)/;
+  /^(scripts\/pi\/|scripts\/plan-b\/|scripts\/gamenight-watch|scripts\/who-uses-what\.mjs$|scripts\/checks\.mjs$|deploy\/|shared\/|packages\/discord-bot(\/|$)|docs\/dev\/PI-SETUP\.md$|docs\/dev\/pi\/stack-and-ops\.md$|package\.json$|package-lock\.json$|\.github\/workflows\/)/;
 
 /**
  * Whether the `pi` group has to run. Only a pull request that changed no Pi input skips it; every

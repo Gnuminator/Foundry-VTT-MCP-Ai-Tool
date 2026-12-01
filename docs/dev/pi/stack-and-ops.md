@@ -139,6 +139,35 @@ side, each only after a `dietpi-backup` snapshot and the user's OK; nothing here
   and, with `PI_CUTOVER_CONTAINER=1`, `cutover-guard-container.test.mjs` (`container-test/cutover-guard-scenarios.sh`: each guarded
   stage refuses next to a running or stopped container, a silent daemon and `FORCE=1`); CI runs it on ARM.
 
+## Porting a stage to the stack (D-153)
+
+Every stage that still calls `refuse_when_cut_over` is ported by its own lane, one stage per PR. The lanes share the helpers in
+`scripts/pi/remote/lib.sh` and write no docker code of their own. The table at the end of the `svc_gm_joined` helper block in
+`lib.sh` maps each old `systemctl` or `journalctl` line to its helper; the units path of every helper runs the same commands the
+stage ran before.
+
+| Need                                                       | Helper                                                                                                  |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| start, stop, restart, is it running                        | `svc_start`, `svc_stop`, `svc_restart`, `svc_try_restart`, `svc_active`, `svc_wanted`                   |
+| make sure it runs and apply a changed file (`enable_unit`) | `svc_up_or_enable SERVICE [DEPENDENCY_FILE...]`                                                         |
+| apply a changed setting                                    | `svc_recreate SERVICE`, or `stack_env_apply SERVICE NAME VALUE` for a `deploy/pi/.env` key (containers) |
+| wait until it is up                                        | `svc_wait_healthy SERVICE [SECONDS]`                                                                    |
+| read its log                                               | `svc_logs SERVICE [SINCE]`, `svc_gm_joined SINCE [WORLD]`, `svc_logs_hint SERVICE` for messages         |
+| run a command in it                                        | `svc_exec SERVICE COMMAND [ARG...]`                                                                     |
+
+**Per-stage checklist** (every port lane and the full audit use it):
+
+- `use_stack "<stage>"` right after `require_root`; no `refuse_when_cut_over`; the four services only through `svc_*`.
+- Units path byte for byte as before (the same `systemctl` commands), covered by the existing test.
+- No `docker restart` after an env-file change: recreate (`svc_recreate`, `stack_env_apply`). No `docker compose config` (it prints secrets).
+- `require_quiet` before anything that stops or recreates a service, and before the file it depends on is written; `require_recent_snapshot` unchanged.
+- "Joined world" from `svc_gm_joined SINCE`, never a fixed "last 3 minutes" journal window.
+- A failed run puts the containers back as they were (the stage's `on_exit`), tested with a fake docker that fails.
+- A containers scenario in `scripts/pi/container-test/` next to the units one, using the one fake docker `container-test/bin/fake-docker` (its header lists the state files and the failure switches: `startfail-<service>`, `upfail`, `badhealth-<service>`, `crashloop-<service>`, `/tmp/stopfail`). Helper behaviour itself is tested once, in `stack-helpers-scenarios.sh`.
+- The stage's line in `scripts/pi/stack-stages.txt` goes from `refuse` to `use_stack`. That file is the one place the lists live: `cutover-guard.test.mjs` (who may call `stack_docker`, who must keep a guard) and `cutover-guard-scenarios.sh` (the stages that must refuse) read it, so a port edits one line and nothing else in them. `pi-stage-safety.test.mjs` pins strings a port removes: change that pin with the port.
+- Messages name the right log (`svc_logs_hint`), and the docs line for the stage is updated.
+- Opus review (Pi scripts), container test green on ARM64, then the Pi run in a sitting with a snapshot and the user's OK.
+
 ## Where things live on the Pi
 
 | What                                                           | Where                                                                                                                                       |

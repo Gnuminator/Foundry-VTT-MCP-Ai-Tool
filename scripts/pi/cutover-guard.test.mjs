@@ -358,6 +358,18 @@ const NO_GUARD = {
 const stageFiles = readdirSync(remote)
   .filter(f => f.endsWith('.sh') && f !== 'lib.sh' && f !== 'lib-gm-passwords.sh')
   .sort();
+// scripts/pi/stack-stages.txt: the one data file for the pinned lists (a port lane changes one line there).
+const STACK_STAGES = Object.fromEntries(
+  readFileSync(path.join(repo, 'scripts', 'pi', 'stack-stages.txt'), 'utf8')
+    .split(/\r?\n/)
+    .filter(l => l.trim() && !l.startsWith('#'))
+    .map(l => l.trim().split(/\s+/))
+);
+const stagesWith = mode =>
+  Object.entries(STACK_STAGES)
+    .filter(([, m]) => m === mode)
+    .map(([f]) => f)
+    .sort();
 const codeLines = text =>
   text
     .split('\n')
@@ -428,9 +440,9 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
       codeLines(readFileSync(path.join(remote, f), 'utf8')).some(l => USE_STACK.test(l.line))
     );
     assert.deepEqual(
-      users,
-      ['21-player-vault.sh', '25-modules.sh', '5-tool.sh', 'kit-session.sh', 'switch-world.sh'],
-      'the day-two stages (D-149)'
+      [...users].sort(),
+      stagesWith('use_stack'),
+      'the day-two stages (D-149) must match the use_stack lines of scripts/pi/stack-stages.txt'
     );
     for (const f of users) {
       const raw = codeLines(readFileSync(path.join(remote, f), 'utf8')).filter(l =>
@@ -445,14 +457,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
   });
 
   test('only the use_stack stages and lib.sh call stack_docker or stack_compose, with the allowed verbs', () => {
-    const allowed = new Set([
-      'lib.sh',
-      '21-player-vault.sh',
-      '25-modules.sh',
-      '5-tool.sh',
-      'kit-session.sh',
-      'switch-world.sh',
-    ]);
+    const allowed = new Set(['lib.sh', ...stagesWith('use_stack')]);
     const files = readdirSync(remote).filter(f => f.endsWith('.sh'));
     const verbs = /\bstack_docker\s+(\S+)/g;
     const found = new Map();
@@ -491,7 +496,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
     }
     for (const verb of found.keys())
       assert.ok(
-        ['stop', 'start', 'restart', 'rm', 'run', 'logs', 'inspect'].includes(verb) ||
+        ['stop', 'start', 'restart', 'rm', 'run', 'logs', 'inspect', 'exec'].includes(verb) ||
           verb.startsWith('-'),
         `stack_docker ${verb}`
       );
@@ -516,28 +521,27 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
       assert.ok(stageFiles.includes(f), `${f} is gone: remove the entry`);
   });
 
-  test('the stages the item names are guarded', () => {
-    for (const f of [
-      '3-foundry',
-      '5-tool',
-      '5-check-world',
-      '7-vault',
-      '11-world',
-      '12-tunnel',
-      '13-player-creation',
-      '14-system-trial',
-      '19-join-page-look',
-      '21-player-vault',
-      '25-modules',
-      '27-bot-status',
-      '28-gm-watchdog',
-      '30-player-connector',
-      'kit-session',
-      'switch-world',
-      'set-dashboard-access',
-      'gm-script',
-    ]) {
-      assert.ok(info[`${f}.sh`].guard !== null, `${f}.sh`);
+  test('stack-stages.txt names every stage that calls refuse_when_cut_over, and only those', () => {
+    const refusing = stageFiles
+      .filter(f =>
+        codeLines(readFileSync(path.join(remote, f), 'utf8')).some(l =>
+          /^\s*refuse_when_cut_over\s+"/.test(l.line)
+        )
+      )
+      .sort();
+    assert.deepEqual(
+      refusing,
+      stagesWith('refuse'),
+      'a stage that calls refuse_when_cut_over has the line "FILE refuse" in scripts/pi/stack-stages.txt; a port changes it to use_stack'
+    );
+  });
+
+  test('every stage in stack-stages.txt exists, has a valid mode and keeps its guard', () => {
+    for (const [f, mode] of Object.entries(STACK_STAGES)) {
+      assert.ok(['refuse', 'use_stack'].includes(mode), `${f}: mode ${mode}`);
+      assert.ok(stageFiles.includes(f), `${f} is gone: remove the line`);
+      assert.ok(info[f].guard !== null, `${f} lost its guard`);
     }
+    assert.ok(Object.keys(STACK_STAGES).length >= 18, 'the file lost lines');
   });
 });

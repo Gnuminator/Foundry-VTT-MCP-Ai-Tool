@@ -74,7 +74,7 @@ recording runs, so never on a game night), and checks that `GET /status` answers
 On the Docker stack (D-153) the dashboard container reads no drop-in: the URL is the `deploy/pi/.env` key
 `DASHBOARD_BOT_STATUS_URL`, which `compose.yml` passes to the dashboard (stage 23 keeps it and copies it from the
 drop-in of a Pi that ran stage 27 on units). The stage sets the key and recreates only the dashboard container, on a
-quiet Pi, and refuses while the deployed `compose.yml` lacks the line. The bot half follows whichever the bot is: a
+quiet Pi (the units drop-in is still written, and removed by `UNDO=1`, so stage 23 and `MODE=rollback` agree with `.env`), and refuses while the deployed `compose.yml` lacks the line. The bot half follows whichever the bot is: a
 unit is restarted as before; a bot container is left alone (a restart would end a recording and the container reads
 `discord-bot.env` only when created), so the stage ends by telling you to run stage 24 with `MODE=bot-restart`, and
 the endpoint check runs once the container has the port (run stage 27 again). `UNDO=1` works the same way.

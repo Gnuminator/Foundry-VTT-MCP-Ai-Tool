@@ -69,7 +69,7 @@ new_pi() { # BOT: unit (default) or container. A cut-over Pi: four running conta
     : >"$SB/state/active-bot"
   fi
   printf '%s\n' "TOOL_ETC=\"$ETC\"" "TOOL_DIR=\"$SB/tool\"" "TOOL_DATA=\"$SB/data\"" "TOOL_CHECKOUT=\"$SB/app\"" "NODE_DIR=\"$SB/node\"" 'sleep() { :; }' \
-    'have_systemd() { return 0; }' \
+    "DROPIN_DIR_BASE=\"$SB/systemd\"" 'have_systemd() { return 0; }' \
     "if [ -f \"$SB/quiet-refuse\" ]; then require_quiet() { die \"players are online: \$1 is refused\"; }; else require_quiet() { :; }; fi" \
     >"$SB/override.sh"
   write_stubs
@@ -119,14 +119,14 @@ no_unit_starts() { ! grep -qE '^systemctl (start|stop|restart|try-restart) (foun
 env_url() { sed -n 's/^DASHBOARD_BOT_STATUS_URL=//p' "$APP/.env" | tail -n 1; }
 bot_line() { sed -n 's/^FOUNDRY_AI_BOT_STATUS_PORT=//p' "$ETC/discord-bot.env" | tail -n 1; }
 no_secret() { ! printf '%s' "$1" | grep -q "$SECRET"; }
-no_dropin() { [ ! -e "$SB/systemd" ] && ! find "$SB" -name 'bot-status.conf' | grep -q .; }
+dropin() { echo "$SB/systemd/foundry-ai-tool-dashboard.service.d/bot-status.conf"; }
 
 # 1. a real run, the bot still a unit
 new_pi unit
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(bot_line)" = 3110 ] && [ "$(env_url)" = "$url" ] && grep -qx "DISCORD_TOKEN=$SECRET" "$ETC/discord-bot.env" &&
-  grep -qx 'OTHER_SWITCH=keep' "$APP/.env" && no_secret "$out" && no_dropin; then
-  pass "the status port line and the .env key are set, the token line and the other .env lines stay, no drop-in, no secret printed"
+  grep -qx 'OTHER_SWITCH=keep' "$APP/.env" && no_secret "$out" && grep -qx "Environment=DASHBOARD_BOT_STATUS_URL=$url" "$(dropin)"; then
+  pass "the status port line and the .env key are set, the drop-in is kept in step (stage 23 and rollback read it), the token line and the other .env lines stay, no secret printed"
 else
   fail "run 1 (exit $rc): $out"
 fi
@@ -231,7 +231,7 @@ run_stage >/dev/null
 : >"$FAKE_DOCKER_DIR/events"
 : >"$SB/calls"
 out="$(run_stage UNDO=1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && grep -qx "DISCORD_TOKEN=$SECRET" "$ETC/discord-bot.env" && [ "$(count '^recreate dashboard$')" = 1 ] &&
+if [ "$rc" -eq 0 ] && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ ! -f "$(dropin)" ] && grep -qx "DISCORD_TOKEN=$SECRET" "$ETC/discord-bot.env" && [ "$(count '^recreate dashboard$')" = 1 ] &&
   [ -z "$(changes | grep -v '^recreate dashboard$')" ] && [ -z "$(cenv dashboard DASHBOARD_BOT_STATUS_URL)" ] && grep -q "^systemctl restart $bot_unit" "$SB/calls"; then
   pass "UNDO removes the line and the key, recreates only the dashboard, restarts the bot unit and keeps the token"
 else
@@ -263,6 +263,16 @@ if [ "$rc" -eq 0 ] && [ "$(env_url)" = "$url" ] && [ "$(cat "$FAKE_DOCKER_DIR/c/
   pass "a stopped dashboard container is brought up through compose with the key"
 else
   fail "stopped dashboard (exit $rc): events $(events | tr '\n' ';'); out: $out"
+fi
+
+# 8b. a changed port rewrites the drop-in too, so stage 23 cannot bring the old URL back
+new_pi unit
+run_stage >/dev/null
+run_stage PORT=3111 >/dev/null
+if [ "$(env_url)" = "http://127.0.0.1:3111/status" ] && grep -qx 'Environment=DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3111/status' "$(dropin)"; then
+  pass "a port change updates .env and the drop-in together"
+else
+  fail "port change: .env '$(env_url)', drop-in $(tr '\n' ';' <"$(dropin)" 2>/dev/null)"
 fi
 
 # 9. stage 23 keeps the key

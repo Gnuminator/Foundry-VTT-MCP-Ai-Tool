@@ -10,7 +10,8 @@
 #   2. a systemd drop-in for the dashboard, /etc/systemd/system/foundry-ai-tool-dashboard.service.d/bot-status.conf, with
 #      Environment=DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:<port>/status. A drop-in, not dashboard.env: stage 7 rewrites
 #      dashboard.env whole, and stage 5 rewrites the unit file, so neither would keep the line.
-#   3. restarts the two services when (and only when) something changed and they run: the bot first, then the dashboard.
+#   3. restarts the two services when (and only when) something changed and they run: the bot first, then the dashboard (on
+#      containers a stopped dashboard container is also started, and RESTART_UNITS=1 has no effect).
 #      A bot restart ends a Discord recording and a dashboard restart drops the open dashboard pages, so both go through
 #      require_quiet (refuses while players are online or a recording runs; never run this on a game night).
 #   4. the check: GET http://127.0.0.1:<port>/status must answer 200 with JSON; the top-level keys are shown, nothing else.
@@ -20,6 +21,7 @@
 #
 # On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) the dashboard container reads no systemd
 # drop-in, so step 2 and the dashboard half of step 3 become this instead:
+#   - the drop-in is still written (and removed by UNDO) so stage 23 and MODE=rollback agree with deploy/pi/.env;
 #   - deploy/pi/compose.yml passes DASHBOARD_BOT_STATUS_URL from deploy/pi/.env to the dashboard (the stage refuses, nothing changed,
 #     while the deployed compose.yml lacks that line: deploy the newest release first). The stage sets the key with stack_env_set and
 #     recreates only the dashboard container (svc_recreate, never a restart: a restart does not read .env again), on a quiet Pi.
@@ -31,14 +33,14 @@
 #
 # Modes (environment, before bash):
 #   DRY_RUN=1  print what a real run would do; changes nothing, needs no snapshot
-#   UNDO=1     remove the bot line and the drop-in again (same restarts and guards)
+#   UNDO=1     remove the bot line and the drop-in again (same restarts and guards; on containers also clears the .env key)
 #   PORT=3110  the status port (1024 to 65535); default 3110
 # A real run (and UNDO) needs a dietpi-backup snapshot from today and the user's OK. These lines are bash:
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'bash -s'
 # A rerun after a cut-off run finishes the job: a service that started before its file changed is restarted, and an UNDO
 # rerun restarts a dashboard whose process still carries DASHBOARD_BOT_STATUS_URL (read from /proc/<MainPID>/environ).
-# RESTART_UNITS=1 (in front of bash) forces both restarts. A dry run also reports a busy port.
+# RESTART_UNITS=1 (in front of bash) forces both unit restarts (no effect on containers). A dry run also reports a busy port.
 # Tests only: TOOL_ETC, TOOL_DIR, DROPIN_DIR_BASE and PROC_ROOT point at stand-in folders.
 
 dry="${DRY_RUN:-0}"
@@ -204,9 +206,10 @@ fi
     ok "$env_file already right"
   fi
 
-  if [ "$STACK" = containers ]; then
-    say "the dashboard setting: written to $stack_env with the recreate below"
-  elif [ "$undo" = 1 ]; then
+  # The drop-in is kept in step on containers too (the unit is disabled there): stage 23 reads it before deploy/pi/.env and
+  # stage 24 MODE=rollback brings the unit back, so a stale drop-in would undo an UNDO or a PORT change later.
+  [ "$STACK" != containers ] || say "the dashboard setting: deploy/pi/.env is written with the recreate below"
+  if [ "$undo" = 1 ]; then
     say "the dashboard drop-in"
     if [ -f "$dropin" ]; then
       rm -f "${dropin:?}"

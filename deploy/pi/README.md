@@ -29,7 +29,7 @@ Defaults are the live values. Put overrides in `deploy/pi/.env` (stage 23 writes
 | `BRIDGE_CONTROL_PORT`          | 31414                      | the bridge control port (`MCP_CONTROL_PORT`)                             |
 | `BRIDGE_LINK_PORT`             | 31415                      | the Foundry link (the bridge reads it as `FOUNDRY_PORT`)                 |
 | `DASHBOARD_PORT`               | 3000                       | the dashboard                                                            |
-| `DASHBOARD_ALLOWED_HOSTS`      | empty                      | the Pi's tailnet name                                                    |
+| `DASHBOARD_ALLOWED_HOSTS`      | empty                      | the Pi's tailnet name, then the hosts stage 30 added (kept by stage 23)  |
 | `FOUNDRY_AI_PLAYER_VAULTS_DIR` | empty                      | the player vaults folder (stage 21's drop-in, copied by stage 23)        |
 | `FOUNDRY_APP_DIR`              | `/opt/foundry`             | Foundry's program files                                                  |
 | `FOUNDRY_DATA_DIR`             | `/var/lib/foundry`         | Foundry's data                                                           |

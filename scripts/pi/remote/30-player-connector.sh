@@ -34,7 +34,7 @@
 #     0600, in a 0700 folder; the data folder is mounted at the same path in both) and the env file points there. The table in $TOOL_ETC
 #     stays the one that matters: a stage 30 run on units (after stage 24 MODE=rollback) points the env file back at it;
 #   - the environment: line of the dashboard in compose.yml wins over dashboard-access.env, so the allowed hosts go into deploy/pi/.env
-#     too (stack_env_set DASHBOARD_ALLOWED_HOSTS). Stage 23 writes that name from the tailnet name: run this stage again after it;
+#     too (stack_env_set DASHBOARD_ALLOWED_HOSTS). Stage 23 keeps the hosts already in that line;
 #   - only the bridge and the dashboard container are recreated (a restart does not read an env file again), alone, on a quiet Pi.
 #
 # Modes (environment, before bash):

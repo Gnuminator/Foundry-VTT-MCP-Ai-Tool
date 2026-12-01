@@ -34,7 +34,8 @@
 #   2. installs the missing packages and checks `docker compose version` is 2.24 or newer;
 #   3. enables docker.service (a running daemon is left alone) and waits for `docker info`;
 #   4. writes deploy/pi/.env in that checkout: FOUNDRY_UID and FOUNDRY_GID (the foundry user's ids),
-#      DASHBOARD_ALLOWED_HOSTS (the Pi's tailnet name, found the way stage 5 finds it, else from the dashboard unit) and
+#      DASHBOARD_ALLOWED_HOSTS (the Pi's tailnet name, found the way stage 5 finds it, else from the dashboard unit, then the hosts
+#      already in the line, which stage 30 wrote: they are kept) and
 #      FOUNDRY_AI_PLAYER_VAULTS_DIR (from stage 21's dashboard drop-in; empty when stage 21 has not run).
 #      Other lines already in the file (a rehearsal's ports, say) are kept; the four names are rewritten;
 #   5. builds the images: `docker compose -f deploy/pi/compose.yml build` in the checkout (log: $TOOL_DIR/docker-build.log).
@@ -150,7 +151,7 @@ version_ok() { # $1 version, true when at least $min_compose
 }
 
 hosts="$(tailnet_name)"
-[ -n "$hosts" ] || warn "no tailnet name found (Tailscale does not answer and the dashboard unit has none): DASHBOARD_ALLOWED_HOSTS stays empty, so the dashboard answers loopback names only"
+[ -n "$hosts" ] || warn "no tailnet name found (Tailscale does not answer and the dashboard unit has none): DASHBOARD_ALLOWED_HOSTS gets no tailnet name (hosts already in the line are kept), so without them the dashboard answers loopback names only"
 env_content="$(build_env_content "$hosts")"
 
 if [ "$dry" = 1 ]; then

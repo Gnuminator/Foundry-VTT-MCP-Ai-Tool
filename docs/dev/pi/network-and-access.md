@@ -187,7 +187,7 @@ containers `/etc/foundry-ai-tool/player-connector.env` as an optional `env_file`
 with `use_stack`) does this instead of the drop-ins: it also copies the table to
 `/var/lib/foundry-ai-tool/player-connector/player-connector.json` (foundry, 0600; the containers mount the data folder, not
 `/etc`) and the env file points at that copy; it writes the allowed hosts to `deploy/pi/.env` as well, because the
-`environment:` line of the dashboard in `compose.yml` wins over `dashboard-access.env` (stage 23 writes that name again, so run
+`environment:` line of the dashboard in `compose.yml` wins over `dashboard-access.env` (stage 23 keeps the hosts already in that line, so a rerun of it takes none away; if it ever does, run
 stage 30 after it); and it recreates only the two containers, never a plain restart, which does not read an env file again. It
 refuses while the deployed `compose.yml` does not read `player-connector.env` (deploy the newest release first) and while
 `FOUNDRY_UID` in `deploy/pi/.env` is not the `foundry` user. `CHECK=1` and `UNDO=1` work the same way. After

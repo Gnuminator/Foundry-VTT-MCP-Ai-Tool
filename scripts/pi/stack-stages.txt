@@ -13,7 +13,7 @@
 12-tunnel.sh use_stack
 13-player-creation.sh use_stack
 14-system-trial.sh use_stack
-19-join-page-look.sh refuse
+19-join-page-look.sh use_stack
 21-player-vault.sh use_stack
 25-modules.sh use_stack
 27-bot-status.sh use_stack

@@ -9,6 +9,7 @@
 #   env-<service>        the container's Config.Env as created (NAME=VALUE lines): `compose up` writes it from the .env of
 #                        the current folder (deploy/pi/.env), restricted to the names in passes-<service> when that file exists
 #   passes-<service>     optional: the .env names that service reads (default: all of them), so an unrelated key recreates nothing
+#   gen-<service>        a changing value per created container (inspect Created); startedns-<service>: its start in ns
 #   health-<service>     optional: healthy, unhealthy or starting, what `inspect` reports as State.Health.Status (default: the
 #                        container has no health check and inspect reports its State.Status)
 #   events               one line per change: "stop S", "start S", "restart S", "recreate S", "create S", "exec S" (a scenario
@@ -40,6 +41,7 @@ started() {
   now="$(date +%s)"
   echo running >"$D/c/$s"
   date +%s >"$D/started-$s"
+  date +%s%N >"$D/startedns-$s"
   rm -f "$D/health-$s"
   if [ -f "$D/crashloop-$s" ]; then echo restarting >"$D/c/$s"; fi
   if [ -f "$D/badhealth-$s" ]; then echo unhealthy >"$D/health-$s"; fi
@@ -81,10 +83,12 @@ compose_up() {
   if [ ! -f "$D/c/$s" ]; then
     env_of "$s" >"$D/env-$s"
     echo exited >"$D/c/$s"
+    echo "$(date +%s%N)" >"$D/gen-$s"
     event "create $s"
     [ "$nostart" = 1 ] || { started "$s"; event "start $s"; }
   elif [ "$(env_of "$s")" != "$(cat "$D/env-$s" 2>/dev/null)" ]; then
     env_of "$s" >"$D/env-$s"
+    echo "$(date +%s%N)" >"$D/gen-$s"
     event "recreate $s"
     if [ "$nostart" = 1 ]; then echo exited >"$D/c/$s"; else started "$s"; fi
   elif [ "$nostart" = 0 ] && [ "$(state "$s")" != running ]; then
@@ -177,6 +181,7 @@ case "${1:-}" in
     s="${last#cid-}"
     [ "$s" != "$last" ] && [ -f "$D/c/$s" ] || exit 1
     case "$*" in
+      *Created*) echo "$(cat "$D/gen-$s" 2>/dev/null || echo 0) $(cat "$D/startedns-$s" 2>/dev/null || echo 0)" ;;
       *Config.Env*)
         echo "NODE_ENV=production"
         cat "$D/env-$s" 2>/dev/null

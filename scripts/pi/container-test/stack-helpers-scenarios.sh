@@ -90,15 +90,17 @@ if echo "$out" | grep -qx 'STACK=containers'; then pass "use_stack finds the con
 # 2 svc_recreate
 new_pi
 out="$(drive "$PRE; svc_recreate dashboard; echo rc=\$?")"
-if echo "$out" | grep -qx 'rc=0' && [ -z "$(events)" ] && grep -qE '^docker compose -p foundry-ai-tool-pi -f compose.yml up -d --no-deps dashboard$' "$SB/calls"; then
-  pass "svc_recreate on an unchanged service goes through compose up --no-deps and touches nothing"
+if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "restart dashboard" ] && grep -qE '^docker compose -p foundry-ai-tool-pi -f compose.yml up -d --no-deps dashboard$' "$SB/calls"; then
+  pass "svc_recreate when compose sees no change (a bind-mounted file changed) restarts the running service, like the units path"
 else fail "recreate unchanged: $out $(events)"; fi
+: >"$FAKE_DOCKER_DIR/events"
 echo 'SWITCH_A=on' >>"$SB/app/deploy/pi/.env"
 out="$(drive "$PRE; svc_recreate dashboard; echo rc=\$?")"
 if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "recreate dashboard" ] && [ "$(cstate dashboard)" = running ]; then
   pass "svc_recreate recreates only the service whose setting changed"
 else fail "recreate changed: $out $(events)"; fi
 echo exited >"$FAKE_DOCKER_DIR/c/dashboard"
+: >"$SB/calls"
 out="$(drive "$PRE; svc_recreate dashboard; echo rc=\$?")"
 if echo "$out" | grep -qx 'rc=0' && [ "$(cstate dashboard)" = running ] && ! grep -q 'docker restart' "$SB/calls"; then
   pass "svc_recreate starts a stopped container (no docker restart)"
@@ -118,7 +120,7 @@ out="$(drive "$PRE; svc_wait_healthy dashboard 4; echo rc=\$?")"
 echo "$out" | grep -qx 'rc=0' && pass "a healthy container is up" || fail "wait healthy: $out"
 echo unhealthy >"$FAKE_DOCKER_DIR/health-dashboard"
 out="$(drive "$PRE; svc_wait_healthy dashboard 4; echo rc=\$?")"
-echo "$out" | grep -qx 'rc=1' && echo "$out" | grep -q 'is unhealthy' && pass "an unhealthy container fails at once and names the log" || fail "wait unhealthy: $out"
+echo "$out" | grep -qx 'rc=1' && echo "$out" | grep -q '(unhealthy)' && pass "an unhealthy container keeps being waited for (it can recover), then fails naming the log" || fail "wait unhealthy: $out"
 echo starting >"$FAKE_DOCKER_DIR/health-dashboard"
 out="$(drive "$PRE; svc_wait_healthy dashboard 4; echo rc=\$?")"
 echo "$out" | grep -qx 'rc=1' && echo "$out" | grep -q 'not up after 4s' && pass "a container that stays starting times out" || fail "wait starting: $out"
@@ -173,7 +175,7 @@ else fail "up running: $out $(events)"; fi
 echo exited >"$FAKE_DOCKER_DIR/c/dashboard"
 out="$(drive "$PRE; svc_up_or_enable dashboard; echo rc=\$?")"
 if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "start dashboard" ] && [ "$(cstate dashboard)" = running ]; then
-  pass "a stopped container is started (docker start, nothing recreated)"
+  pass "a stopped container is brought up through compose (no bare docker start)"
 else fail "up stopped: $out $(events)"; fi
 : >"$FAKE_DOCKER_DIR/events"
 rm -f "$FAKE_DOCKER_DIR/c/bridge"
@@ -182,13 +184,13 @@ if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "$(printf 'create bridge\nst
   pass "a missing container is created and started through compose"
 else fail "up missing: $out $(events)"; fi
 : >"$FAKE_DOCKER_DIR/events"
-out="$(drive "$PRE; mark_changed /etc/foundry-ai-tool/dashboard.env; echo SWITCH_A=two >>app/deploy/pi/.env; svc_up_or_enable dashboard /etc/foundry-ai-tool/dashboard.env; echo rc=\$?")"
-if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "recreate dashboard" ]; then
+out="$(drive "$PRE; mark_changed /etc/foundry-ai-tool/dashboard.env; svc_up_or_enable dashboard /etc/foundry-ai-tool/dashboard.env; echo rc=\$?")"
+if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "restart dashboard" ]; then
   pass "a running service is recreated when a dependency file changed in this run"
 else fail "up changed: $out $(events)"; fi
 : >"$FAKE_DOCKER_DIR/events"
-out="$(drive "$PRE; echo SWITCH_A=three >>app/deploy/pi/.env; RESTART_UNITS=1 svc_up_or_enable dashboard; echo rc=\$?")"
-if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "recreate dashboard" ]; then
+out="$(drive "$PRE; RESTART_UNITS=1 svc_up_or_enable dashboard; echo rc=\$?")"
+if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "restart dashboard" ]; then
   pass "RESTART_UNITS=1 recreates a running service"
 else fail "up RESTART_UNITS: $out $(events)"; fi
 : >"$FAKE_DOCKER_DIR/events"
@@ -208,7 +210,7 @@ rm -f "$FAKE_DOCKER_DIR/startfail-gm-browser"
 echo exited >"$FAKE_DOCKER_DIR/c/dashboard"
 touch "$FAKE_DOCKER_DIR/badhealth-dashboard"
 out="$(drive "$PRE; svc_up_or_enable dashboard; echo rc=\$?")"
-if echo "$out" | grep -q 'is unhealthy' && ! echo "$out" | grep -qx 'rc=0'; then
+if echo "$out" | grep -q '(unhealthy)' && ! echo "$out" | grep -qx 'rc=0'; then
   pass "a container that starts unhealthy dies"
 else fail "up unhealthy: $out"; fi
 
@@ -222,7 +224,7 @@ else fail "env apply: $out $(events)"; fi
 : >"$FAKE_DOCKER_DIR/events"
 : >"$SB/calls"
 out="$(drive "$PRE; stack_env_apply dashboard SWITCH_A /srv/on; echo rc=\$?")"
-if echo "$out" | grep -qx "rc=1" && [ -z "$(events)" ] && ! grep -q "^docker compose" "$SB/calls"; then
+if echo "$out" | grep -qx "rc=0" && [ -z "$(events)" ] && ! grep -q "^docker compose" "$SB/calls"; then
   pass "the same value again changes and recreates nothing"
 else fail "env apply again: $out $(events)"; fi
 touch "$SB/quiet-refuse"
@@ -242,6 +244,40 @@ if echo "$out" | grep -q 'does not have SWITCH_A' && echo "$out" | grep -q 'comp
 else fail "env apply unpassed: $out"; fi
 out="$(drive 'STACK=units; stack_env_apply dashboard X y; echo rc=$?')"
 echo "$out" | grep -q 'containers path' && pass "stack_env_apply refuses on the units path" || fail "env apply units: $out"
+
+# 7b the reviewed gaps (PR 1409 review): bind-mounted changes, refused reruns, a silent daemon, set -e, no start time
+new_pi
+echo exited >"$FAKE_DOCKER_DIR/c/dashboard"
+echo 'SWITCH_A=changed' >>"$SB/app/deploy/pi/.env"
+out="$(drive "$PRE; svc_up_or_enable dashboard; echo rc=\$?")"
+if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "recreate dashboard" ] && grep -qx 'SWITCH_A=changed' "$FAKE_DOCKER_DIR/env-dashboard"; then
+  pass "a stopped container whose configuration changed is recreated, not started with the old settings"
+else fail "up stopped changed: $out $(events)"; fi
+new_pi
+: >"$SB/dep.env"
+touch -d '+1 hour' "$SB/dep.env" 2>/dev/null || touch "$SB/dep.env"
+out="$(drive "$PRE; svc_up_or_enable dashboard $SB/dep.env; echo rc=\$?")"
+if echo "$out" | grep -qx 'rc=0' && [ "$(events)" = "restart dashboard" ]; then
+  pass "a dependency file newer than the running container is applied on a rerun (a refused run left it)"
+else fail "up newer file: $out $(events)"; fi
+new_pi
+touch /tmp/dockerdown
+out="$(drive "$PRE; stack_env_apply dashboard SWITCH_A /srv/on; echo rc=\$?")"
+rm -f /tmp/dockerdown
+if ! echo "$out" | grep -qx 'rc=0' && grep -qx 'SWITCH_A=' "$SB/app/deploy/pi/.env" && [ -z "$(events)" ]; then
+  pass "a silent Docker daemon stops stack_env_apply before anything is written"
+else fail "env apply daemon down: $out"; fi
+new_pi
+out="$(drive "$PRE; set -e; stack_env_apply dashboard SWITCH_A /srv/on; stack_env_apply dashboard SWITCH_A /srv/on; echo reached=\$STACK_ENV_CHANGED")"
+if echo "$out" | grep -qx 'reached=0' && [ "$(events)" = "recreate dashboard" ]; then
+  pass "stack_env_apply is safe bare under set -e, also on the no-op rerun"
+else fail "env apply set -e: $out $(events)"; fi
+out="$(drive "$PRE; set -e; svc_recreate dashboard; svc_wait_healthy dashboard 2; svc_up_or_enable dashboard; svc_logs bridge; echo reached")"
+if echo "$out" | grep -qx 'reached'; then pass "the helpers' success paths survive set -e"; else fail "set -e helpers: $out"; fi
+new_pi
+printf '%s now line\n' "$(date +%s)" >"$FAKE_DOCKER_DIR/log-gm-browser"
+out="$(drive "$PRE; svc_gm_joined '' && echo joined || echo not-joined")"
+if [ "$out" = "not-joined" ]; then pass "svc_gm_joined without a start time never counts an old line"; else fail "gm_joined empty: $out"; fi
 
 # 8 the units path
 new_pi

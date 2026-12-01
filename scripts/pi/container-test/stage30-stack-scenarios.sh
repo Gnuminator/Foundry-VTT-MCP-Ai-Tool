@@ -79,6 +79,7 @@ EOF
   table
   printf '%s\n' "TOOL_ETC=\"$ETC\"" "TOOL_DATA=\"$DATA\"" "TOOL_CHECKOUT=\"$SB/app\"" "NODE_DIR=\"$SB/node\"" 'sleep() { :; }' \
     'control_port_check() { return 0; }' \
+    'have_systemd() { return 1; }' \
     "if [ -f \"$SB/quiet-refuse\" ]; then require_quiet() { die \"players are online: \$1 is refused\"; }; else require_quiet() { :; }; fi" \
     >"$SB/override.sh"
   write_stubs

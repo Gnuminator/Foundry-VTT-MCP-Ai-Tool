@@ -192,6 +192,7 @@ $report = @(
   "Rebuild drill $(Get-Date -Format 'yyyy-MM-dd HH:mm')",
   "container $Name (stopped, not removed), size $size; snapshot $Snapshot; tool $ToolRef",
   "stages skipped: 4-tailscale (needs a login), 9-ssh-log (needs a second SSH connection); others cannot run in a container: see backups-and-storage.md",
+  "NOT PROVEN: the move to Compose. This drill builds a Pi on systemd units (stages 1 to 8 and the later ones) and never runs stage 23 or 24 (no Docker daemon here). A real rebuild continues with 23 and 24 MODE=cutover (backups-and-storage.md, step 6).",
   ''
 ) + $timings + @('', ('{0,-34} {1,6} s' -f 'total', $total), "checks: $(if ($checkOk) { 'all passed' } else { 'SOME FAILED' })")
 $report | ForEach-Object { Write-Host $_ }

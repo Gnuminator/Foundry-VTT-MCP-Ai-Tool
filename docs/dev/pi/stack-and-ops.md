@@ -125,7 +125,7 @@ side, each only after a `dietpi-backup` snapshot and the user's OK; nothing here
   a plain container named `foundry-ai-tool-kit-gm-browser`, not part of the compose project). They call `use_stack` in `lib.sh` and
   drive the four services through the `svc_*` helpers: the same commands on the units side, `docker stop|start|restart` on the
   existing containers on the stack side, never a recreate except where written above.
-- **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 3, 7, 28,
+- **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 3, 7,
   `set-dashboard-access`), also with `FORCE=1`, also when only a stopped container exists, and when the Docker daemon does not
   answer. The Discord bot stays a unit until stage 24 `MODE=bot` moves it into the stack (fifth service, compose profile `discord-bot`, `deploy/pi/README.md`, "The Discord bot as a container"); from then on stages 8 and 26 refuse while its container exists (stage 27 writes the status port and points to `MODE=bot-restart`), `set-discord-token` writes the token and points to `MODE=bot-restart`, and `MODE=rollback` brings the bot unit back too. Go back with
   `MODE=rollback` first. `scripts/pi/cutover-guard.test.mjs` fails for a new stage that starts a unit without `refuse_when_cut_over`

@@ -186,7 +186,7 @@ dashboard start with the environment a rebuilt Pi gives them.
 - 4 (Tailscale login) and 9 (a second SSH connection) need a person on a real Pi.
 - 15 (SSH keys only) and 18 (time sync) need sshd and a running systemd.
 - 23 and 24 (Docker, compose) need a Docker daemon inside the container.
-- 22, 28, 34, 36 and 37, and `5-check-world.sh`, need a running world with the Assistant GM browser
+- 22, 34, 36 and 37, and `5-check-world.sh`, need a running world with the Assistant GM browser
   (Chromium crashes under QEMU emulation), and 22 and 34 also the Pi's GM scripts.
 - 25 needs the module archive copied to the Pi first; 19 needs the join page picture and
   description (campaign art, never in the repo).

@@ -7,6 +7,7 @@
 //
 // scripts/backlog.mjs reads the vault with fs, not the Read tool, so it never meets this hook.
 
+import { createHash } from 'node:crypto';
 import { closeSync, mkdirSync, openSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,7 +40,7 @@ function firstTime(sessionId, file, tmp) {
   try {
     const dir = path.join(tmp, 'foundry-note-reader');
     mkdirSync(dir, { recursive: true });
-    const key = Buffer.from(`${sessionId}|${file}`).toString('hex').slice(0, 120);
+    const key = createHash('sha256').update(`${sessionId}|${file}`).digest('hex');
     closeSync(openSync(path.join(dir, key), 'wx'));
     return true;
   } catch {

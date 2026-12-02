@@ -65,6 +65,7 @@ EOF
 #!/usr/bin/env bash
 echo "systemctl \$*" >>"$SB/calls"
 # a unit that runs next to the containers: only when a scenario asks for it
+[ "\${1:-}" = is-active ] && case "\$*" in *docker.*) exit 0 ;; esac # Docker's own units are active, so a silent daemon is "unknown" (lib.sh docker_cannot_return), also on a CI host
 [ "\${1:-}" = is-active ] && [ -f "$SB/unit-active" ] && exit 0
 exit 3
 EOF

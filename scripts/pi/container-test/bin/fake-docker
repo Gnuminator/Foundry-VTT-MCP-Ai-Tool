@@ -15,14 +15,17 @@
 #   gen-<service>        a changing value per created container (inspect Created); startedns-<service>: its start in ns
 #   health-<service>     optional: healthy, unhealthy or starting, what `inspect` reports as State.Health.Status (default: the
 #                        container has no health check and inspect reports its State.Status)
+#   restartcount-<service>  optional: what `inspect` reports as RestartCount (default 0; a scenario raises it to fake restarts)
 #   events               one line per change: "stop S", "start S", "restart S", "recreate S", "create S", "exec S" (a scenario
 #                        counts these to prove only one service was touched)
 # Services: foundry, bridge, dashboard, gm-browser (and discord-bot once it exists); the container id of a service is cid-<service>.
 # `docker compose [-p P] [-f F] up [-d] [--no-deps] [--no-start] SERVICE`: creates a missing container (running), recreates one whose
 #   env differs from the .env it reads, starts a stopped one (unless --no-start); other verbs do nothing; `down` and `kill` fail.
 # Switches (files; the first two live in /tmp as before, the rest under $FAKE_DOCKER_DIR):
+#   c/kit-gm-browser    the Kit GM container of a kit session (outside the compose project; `docker inspect` by its name only)
 #   /tmp/dockerdown      the daemon does not answer (info and ps fail)
-#   /tmp/stopfail        "docker stop" of the foundry container fails; stopfail-<service> any other one
+#   /tmp/stopfail        "docker stop" of the foundry container fails; stopfail-<service> any other one;
+#                        $FAKE_DOCKER_DIR/stopfail-2nd-<service>: its first stop works, every later one fails
 #   startfail-<service>  start, restart and compose up of that service fail (the container stays as it was)
 #   upfail               every compose up fails
 #   badhealth-<service>  a started service reports unhealthy (health-<service> is written when it starts)
@@ -140,6 +143,10 @@ case "${1:-}" in
     s="${2#cid-}"
     if [ "$s" = foundry ] && [ -f "$G/stopfail" ]; then exit 1; fi
     [ ! -f "$D/stopfail-$s" ] || exit 1
+    if [ -f "$D/stopfail-2nd-$s" ]; then # the second and later stops fail (the first one works)
+      echo x >>"$D/stops-$s"
+      [ "$(wc -l <"$D/stops-$s")" -lt 2 ] || exit 1
+    fi
     [ -f "$D/c/$s" ] || exit 1
     echo exited >"$D/c/$s"
     event "stop $s"
@@ -188,6 +195,8 @@ case "${1:-}" in
   inspect)
     last="${*: -1}"
     s="${last#cid-}"
+    # the Kit GM browser of a kit session is a plain container outside the compose project, asked for by its name
+    [ "$last" != foundry-ai-tool-kit-gm-browser ] || s=kit-gm-browser
     [ "$s" != "$last" ] && [ -f "$D/c/$s" ] || exit 1
     case "$*" in
       *Created*) echo "$(cat "$D/gen-$s" 2>/dev/null || echo 0) $(cat "$D/startedns-$s" 2>/dev/null || echo 0)" ;;
@@ -195,6 +204,7 @@ case "${1:-}" in
         echo "NODE_ENV=production"
         cat "$D/env-$s" 2>/dev/null
         ;;
+      *RestartCount*) cat "$D/restartcount-$s" 2>/dev/null || echo 0 ;;
       *State.Health*)
         if [ -f "$D/health-$s" ]; then cat "$D/health-$s"; else state "$s"; fi
         ;;

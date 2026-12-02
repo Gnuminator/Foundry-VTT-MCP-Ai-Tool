@@ -15,7 +15,7 @@ systemd timer `foundry-board-status.timer` (minute 07 of every hour, and 5 minut
 disk free (the disk with Foundry's data), the last nightly backup (the result of
 `foundry-backup.service` and the time of the newest restic snapshot, read with `--no-lock`), and
 the time of the newest `dietpi-backup` snapshot (`backup.snapshotAt`, from the mtime of its stats
-file), whether `foundry.service` itself is active (`foundry.serviceActive`), the clock (`clock.ntpSynced`
+file), whether Foundry itself is running (`foundry.serviceActive`: the Foundry container on a cut-over Pi, else `foundry.service`), the clock (`clock.ntpSynced`
 and the last measured NTP `clock.offsetMs`, null when systemd-timesyncd does not run), and
 Foundry up or down with the Foundry and dnd5e versions from `localhost:30000/api/status`, and
 an `os` object (`upgradable`: packages with an update in apt's cached lists, no `apt update` is run; `rebootPending`: `/var/run/reboot-required` exists; `modulesMatchKernel`: `/lib/modules/<uname -r>` exists, false when the running kernel's folder is gone, for example after a version change or a removed kernel; a same-version rebuild is not detected, so reboot after any kernel upgrade; `upgradable` is null when apt fails; counts and flags only, no package names), and
@@ -121,11 +121,11 @@ side, each only after a `dietpi-backup` snapshot and the user's OK; nothing here
 - **After a cutover the stages that release, update or test things work on the containers (day two, D-149):** stage 5 (a new
   release: host build, images built before anything stops, only the changed containers recreated, on a quiet Pi), stage 21
   (the player vault switch lives in `deploy/pi/.env`; only the dashboard container is recreated, and only when the value
-  changed), stage 25 (modules: stop and start of the existing containers), stage 14 (the dnd5e system trial: Foundry and the Assistant GM stopped and started, the dnd5e folder and the worlds swapped between them), stage 11 (worlds: Foundry and the Assistant GM stopped and read back as stopped before any world folder is touched, Foundry started again, the Assistant GM container started again; also Plan B's push-back, `docs/dev/PLAN-B.md`), stage 13 (player creation: Foundry and the Assistant GM stopped and started, the settings driver on the host's Chromium), `switch-world` and `kit-session` (the Kit GM browser is
+  changed), stage 25 (modules: stop and start of the existing containers), `gm-script` and so stages 22 and 34 (the Assistant GM container is stopped and started around the script, which still runs with the host Chromium), stage 12 (the tunnel: the cloudflared host unit as before, and Foundry stopped and started as its container when the public hostname changes), stage 14 (the dnd5e system trial: Foundry and the Assistant GM stopped and started, the dnd5e folder and the worlds swapped between them), stage 11 (worlds: Foundry and the Assistant GM stopped and read back as stopped before any world folder is touched, Foundry started again, the Assistant GM container started again; also Plan B's push-back, `docs/dev/PLAN-B.md`), stage 13 (player creation: Foundry and the Assistant GM stopped and started, the settings driver on the host's Chromium), stage 19 (the join page look: Foundry and the Assistant GM stopped and read back as stopped before world.json or the picture is touched, then started again; a kit session is the Kit GM container), `switch-world` and `kit-session` (the Kit GM browser is
   a plain container named `foundry-ai-tool-kit-gm-browser`, not part of the compose project). They call `use_stack` in `lib.sh` and
   drive the four services through the `svc_*` helpers: the same commands on the units side, `docker stop|start|restart` on the
   existing containers on the stack side, never a recreate except where written above.
-- **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 3, 7, 12, 19, 28, `gm-script`,
+- **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 3, 7, 28,
   `set-dashboard-access`), also with `FORCE=1`, also when only a stopped container exists, and when the Docker daemon does not
   answer. The Discord bot stays a unit until stage 24 `MODE=bot` moves it into the stack (fifth service, compose profile `discord-bot`, `deploy/pi/README.md`, "The Discord bot as a container"); from then on stages 8 and 26 refuse while its container exists (stage 27 writes the status port and points to `MODE=bot-restart`), `set-discord-token` writes the token and points to `MODE=bot-restart`, and `MODE=rollback` brings the bot unit back too. Go back with
   `MODE=rollback` first. `scripts/pi/cutover-guard.test.mjs` fails for a new stage that starts a unit without `refuse_when_cut_over`
@@ -194,6 +194,7 @@ stage ran before.
 | Copy of the allowed hosts before stage 30 changed them           | `/etc/foundry-ai-tool/dashboard-access.env.before-player-connector`                                                                         |
 | Crash guard (stage 32): drop-ins, alert unit, clock timer        | `/etc/systemd/system/<unit>.service.d/10-crash-guard.conf`, `foundry-ai-tool-alert@.service`, `foundry-ai-tool-clock-check.{service,timer}` |
 | Crash guard: scripts, clock state                                | `/opt/foundry-ai-tool/crash-guard`, `/var/lib/foundry-ai-tool-crash-guard`                                                                  |
+| Crash guard on Compose (stage 32): container timer, its state    | `foundry-ai-tool-container-guard.{service,timer}`, `/var/lib/foundry-ai-tool-crash-guard-containers`                                        |
 | When this PC last copied the backups (restic, snapshot)          | `/var/lib/foundry-backup-pulls/<kind>.json`                                                                                                 |
 | A dnd5e trial (the old version, world copies; stage 14)          | `/var/lib/foundry-import/system-trial`                                                                                                      |
 

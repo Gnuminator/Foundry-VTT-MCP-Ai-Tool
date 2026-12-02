@@ -17,7 +17,8 @@
 #      picture already there is kept in the store and UNDO puts it back), sets "background" and "description" in world.json (other
 #      keys untouched; temp file + rename), starts Foundry and waits for the join page, starts the Assistant GM browser again, and
 #      checks that /join names the picture and the picture is served;
-#      until the join page answers, any failure stops Foundry, puts world.json back and starts both services again; after that a
+#      until the join page answers, any failure stops Foundry, puts world.json back and starts both services again (when Foundry
+#      does not stop for that, the edit stays live with its undo record and the run says to use UNDO=1); after that a
 #      failing /join or picture check only reports (the edit stays). It also refuses during a system trial or a kit session, and
 #      ignores a dropped SSH connection (HUP, PIPE) so Foundry is never left stopped halfway.
 # Join Page Theme and Next Session are not touched. The same picture and description again change nothing.
@@ -45,11 +46,20 @@ max_bytes="${MAX_BYTES:-5242880}"
 worlds_dir="${WORLDS_DIR:-$FOUNDRY_DATA/Data/worlds}"
 base_url="${JOIN_URL:-http://127.0.0.1:30000}"
 store="$TOOL_DATA/join-page-look"
-gm_unit=foundry-ai-tool-gm-browser.service
 node="$NODE_DIR/bin/node"
 
 require_root
-refuse_when_cut_over "stage 19 (join page look)"
+use_stack "stage 19 (join page look)"
+# True when the services can be driven: the containers of the stack, or systemd (a test container has neither).
+can_run_services() { [ "$STACK" = containers ] || have_systemd; }
+# start_gm: the Assistant GM browser again. On containers a plain start (its health check is "starting" until the world link is
+# up, so only State.Status is read); a failure only warns, as on units.
+start_gm() {
+  svc_start gm-browser || { warn "the Assistant GM browser did not start: $(svc_logs_hint gm-browser)"; return 1; }
+  if [ "$STACK" = containers ]; then
+    svc_stays_up gm-browser || return 1
+  fi
+}
 [[ "$world" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "odd world id: $world"
 [[ "$dest_name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.webp$ ]] || die "DEST_NAME must be a plain .webp file name: $dest_name"
 [[ "$want_sha" =~ ^[0-9a-f]{64}$ ]] || die "set EXPECT_SHA256 to the picture's sha256 (64 lower-case hex characters)"
@@ -91,21 +101,30 @@ if [ "$undo" != 1 ]; then
   if [ "$(field background)" = "\"$bg_new\"" ] && [ "$(field description)" = "$("$node" -e 'process.stdout.write(JSON.stringify(process.argv[1]))' -- "$desc_new")" ] \
     && [ -f "$dest" ] && [ "$(sha_of "$dest")" = "$want_sha" ]; then
     ok "the world already has this picture and description: nothing to change"
-    if have_systemd && ! systemctl is-active --quiet foundry.service; then
-      warn "Foundry is not running (a run that was cut off?): systemctl start foundry.service"
+    if can_run_services && ! svc_active foundry; then
+      if [ "$STACK" = containers ]; then
+        warn "Foundry is not running (a run that was cut off?): docker start the foundry container of $COMPOSE_LIVE_PROJECT (deploy/pi/deployed-state.sh shows it)"
+      else
+        warn "Foundry is not running (a run that was cut off?): start foundry.service (see deploy/pi/deployed-state.sh)"
+      fi
     fi
     exit 0
   fi
 fi
 
-if have_systemd; then
+if can_run_services; then
   refuse_during_system_trial "stage 19"
-  ! systemctl is-active --quiet foundry-ai-tool-kit-gm-browser.service || die "a kit session is running (the kit GM browser): stage 19 would stop its Foundry. Nothing was changed"
+  # The Kit GM browser is a unit on units and a plain container (outside the compose project) on a cut-over Pi.
+  if [ "$STACK" = containers ]; then
+    ! kit_container_running || die "a kit session is running (the Kit GM browser container): stage 19 would stop its Foundry. Nothing was changed"
+  else
+    ! systemctl is-active --quiet foundry-ai-tool-kit-gm-browser.service || die "a kit session is running (the kit GM browser): stage 19 would stop its Foundry. Nothing was changed"
+  fi
 fi
 foundry_can_write "$dir" || die "the foundry user cannot write in $dir: nothing was changed"
 
 if [ "$dry" = 1 ]; then
-  if have_systemd && [ "$(curl -fs --max-time 5 "$base_url/join" 2>/dev/null | grep -c 'id="join-game"' || true)" -eq 0 ]; then
+  if can_run_services && [ "$(curl -fs --max-time 5 "$base_url/join" 2>/dev/null | grep -c 'id="join-game"' || true)" -eq 0 ]; then
     warn "$base_url/join shows no id=\"join-game\" marker: a real run could not tell that Foundry is up"
   fi
   if [ "$undo" = 1 ]; then
@@ -149,30 +168,49 @@ fi
 
 copy="$store/$stamp-$world-world.json.bak"
 was_foundry=0 was_gm=0 stopped=0
-if have_systemd; then
-  systemctl is-active --quiet foundry.service && was_foundry=1
-  systemctl is-active --quiet "$gm_unit" && was_gm=1
+if can_run_services; then
+  svc_active foundry && was_foundry=1
+  svc_active gm-browser && was_gm=1
 fi
-# Foundry writes world.json itself on exit (play time): the copy is taken, and the restore done, only while Foundry is stopped.
+# Foundry writes world.json itself on exit (play time): the copy is taken, and the restore done, only while Foundry is stopped
+# (read back as stopped on containers). A Foundry that does not stop leaves world.json and the picture as they are.
 restore() {
   [ "$stopped" = 1 ] || return 0
   warn "the run did not finish: world.json is put back and the services start again"
-  systemctl stop foundry.service || true
-  foundry_copy_file "$copy" "$world_json" || warn "could not put $copy back over $world_json"
-  if [ -n "$prev" ] && [ -f "$prev" ]; then foundry_copy_file "$prev" "$dest" || true; fi
-  # The next UNDO must not start from the values of a run that did not finish.
-  if [ -f "$store/$stamp-$world-before.json" ]; then mv -f "$store/$stamp-$world-before.json" "$store/$stamp-$world-failed.json" || true; fi
-  [ "$was_foundry" = 1 ] && { systemctl start foundry.service || true; }
-  [ "$was_gm" = 1 ] && { systemctl start "$gm_unit" || true; }
+  put_back=1
+  if can_run_services && ! svc_stop foundry; then
+    if [ -f "$copy" ]; then
+      # The edit of this run is live and stays, so its undo record stays too (UNDO=1 takes it back once Foundry stops).
+      put_back=0
+      warn "Foundry could not be stopped, so world.json and the picture could not be put back: Foundry runs with the new values. Run again with UNDO=1 once Foundry stops (the copy of world.json before this run: $copy)"
+    else
+      warn "Foundry could not be stopped; nothing of the world was touched by this run"
+    fi
+  else
+    # The copy exists only once Foundry had stopped; before that nothing of the world was touched.
+    # A put-back that fails leaves the edit live: the undo record stays (UNDO=1 takes the run back).
+    if [ -f "$copy" ]; then
+      foundry_copy_file "$copy" "$world_json" || { put_back=0; warn "could not put $copy back over $world_json: Foundry runs with the new values. Run again with UNDO=1"; }
+    fi
+    if [ -n "$prev" ] && [ -f "$prev" ]; then
+      foundry_copy_file "$prev" "$dest" || { put_back=0; warn "could not put the earlier picture $prev back over $dest. Run again with UNDO=1"; }
+    fi
+  fi
+  # The next UNDO must not start from the values of a run that did not finish (and was put back).
+  if [ "$put_back" = 1 ] && [ -f "$store/$stamp-$world-before.json" ]; then mv -f "$store/$stamp-$world-before.json" "$store/$stamp-$world-failed.json" || true; fi
+  if can_run_services; then
+    [ "$was_foundry" = 1 ] && { svc_start foundry || true; }
+    [ "$was_gm" = 1 ] && { start_gm || true; }
+  fi
   return 0
 }
 trap restore EXIT
 
-if have_systemd; then
+if can_run_services; then
   say "stopping the Assistant GM browser and Foundry"
   stopped=1
-  systemctl stop "$gm_unit" 2>/dev/null || true
-  systemctl stop foundry.service
+  svc_stop gm-browser 2>/dev/null || true
+  svc_stop foundry || die "Foundry did not stop, so nothing of the world was touched; the services are started again"
 fi
 cp -a "$world_json" "$copy"
 
@@ -186,26 +224,26 @@ else
 fi
 ok "world.json: background $(field background)"
 
-if have_systemd && [ "$was_foundry" = 1 ]; then
+if can_run_services && [ "$was_foundry" = 1 ]; then
   say "starting Foundry"
-  systemctl start foundry.service
+  svc_start foundry
   up=0
   for _ in $(seq 1 60); do
     if [ "$(curl -fs --max-time 5 "$base_url/join" 2>/dev/null | grep -c 'id="join-game"' || true)" -gt 0 ]; then up=1; break; fi
     sleep 2
   done
-  [ "$up" = 1 ] || die "the join page does not answer on $base_url (journalctl -u foundry -n 50); world.json is put back"
+  [ "$up" = 1 ] || die "the join page does not answer on $base_url ($(svc_logs_hint foundry)); world.json is put back"
   stopped=0
-  [ "$was_gm" = 1 ] && { systemctl start "$gm_unit" || warn "the Assistant GM browser did not start: journalctl -u $gm_unit -n 50"; }
+  [ "$was_gm" = 1 ] && { start_gm || true; } # start_gm warns with the log to read
   ok "Foundry is up again"
   if [ "$undo" != 1 ]; then
-    [ "$(curl -fs --max-time 10 "$base_url/join" 2>/dev/null | grep -c "$bg_new" || true)" -gt 0 ] || die "/join does not name $bg_new (world.json is written and stays; check the page and journalctl -u foundry)"
+    [ "$(curl -fs --max-time 10 "$base_url/join" 2>/dev/null | grep -c "$bg_new" || true)" -gt 0 ] || die "/join does not name $bg_new (world.json is written and stays; check the page and: $(svc_logs_hint foundry))"
     [ "$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' "$base_url/$bg_new")" = 200 ] || die "$bg_new is not served with HTTP 200 (world.json is written and stays)"
     ok "/join names $bg_new and the picture is served"
   fi
-elif have_systemd; then
+elif can_run_services; then
   stopped=0
-  [ "$was_gm" = 1 ] && { systemctl start "$gm_unit" || true; }
+  [ "$was_gm" = 1 ] && { start_gm || true; }
   ok "Foundry was not running before this run: left stopped"
 fi
 trap - EXIT

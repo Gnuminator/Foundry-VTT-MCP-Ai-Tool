@@ -1,0 +1,3 @@
+### Orange Pi
+
+- **Stage 19 (the join page look) works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the picture and description players see on the join page could not be changed. It now uses `use_stack` and the lib.sh `svc_` helpers: the Assistant GM browser and Foundry are stopped as containers and read back as stopped before world.json or the picture is touched (a Foundry that does not stop leaves the world as it was), then started again, and the Assistant GM start does not wait for its slow health check. A running kit session is recognised by the Kit GM container. The Pi run is a sitting (D-153).

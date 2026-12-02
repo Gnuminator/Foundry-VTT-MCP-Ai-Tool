@@ -1,1 +1,1 @@
-gm-script.sh refuse
+gm-script.sh use_stack

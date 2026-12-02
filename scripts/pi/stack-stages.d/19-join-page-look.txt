@@ -1,1 +1,1 @@
-19-join-page-look.sh refuse
+19-join-page-look.sh use_stack

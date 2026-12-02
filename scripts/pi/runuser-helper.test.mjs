@@ -280,6 +280,8 @@ describe('stage 12, Foundry proxy options (backup, edit, put back)', () => {
       'say() { :; }; ok() { :; }; warn() { :; }',
       'die() { echo "ERROR: $*" >&2; exit 1; }',
       'have_systemd() { return 0; }',
+      'STACK=units; can_run_services() { [ "$STACK" = containers ] || have_systemd; }',
+      'svc_stop() { systemctl stop "$1.service"; }; svc_start() { systemctl start "$1.service"; }', // the units path of lib.sh's helpers; stage12-stack-scenarios.sh is the containers one
       'require_quiet() { :; }', // lib.sh's game-night guard has its own tests
       `systemctl() { echo "$*" >>"${posix(calls)}"; }`,
       override,

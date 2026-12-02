@@ -242,6 +242,28 @@ else
   fail "hosts kept (rc $RC): $(cat "$(envf)")"
 fi
 
+# 5a2. a fresh .env (a rebuild or a first cutover) takes the hosts from dashboard-access.env, in order and once, and the player vaults
+# folder from the .env when there is no drop-in
+new_pi
+printf 'GM_DASHBOARD_TOKEN=abc\nDASHBOARD_ALLOWED_HOSTS=gm.example,player.example,pi.tail1234.ts.net\n' >"$SB/etc/dashboard-access.env"
+run_stage
+if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gm.example,player.example' "$(envf)"; then
+  pass "a fresh .env takes the Cloudflare hosts from dashboard-access.env after the tailnet name, each once"
+else
+  fail "access hosts (rc $RC): $(cat "$(envf)")"
+fi
+first="$(cat "$(envf)")"
+run_stage
+if [ "$RC" -eq 0 ] && [ "$(cat "$(envf)")" = "$first" ]; then pass "a rerun with the access file changes nothing"; else fail "access rerun: $(cat "$(envf)")"; fi
+new_pi
+printf 'FOUNDRY_UID=1\nFOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults\n' >"$(envf)"
+run_stage
+if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults' "$(envf)" && [ "$(grep -c '^FOUNDRY_AI_PLAYER_VAULTS_DIR=' "$(envf)")" = 1 ]; then
+  pass "without a drop-in the .env player vaults folder is kept, as the bot URL is"
+else
+  fail "vaults fallback (rc $RC): $(cat "$(envf)")"
+fi
+
 # 5b. the recovery state of the 2026-11-15 Pi: docker.io installed without the command, docker-cli has a candidate
 new_pi
 touch "$FAKE/pkgs/docker.io"

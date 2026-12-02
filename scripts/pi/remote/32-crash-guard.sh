@@ -111,7 +111,14 @@ case "$kind" in
       text="Pi: the crash guard is installed; alerts reach this channel."
     elif [ "$name" = foundry-backup.service ]; then
       # A failed or skipped night of the restic backup: a oneshot, so its Result is exit-code, never start-limit-hit.
-      text="Pi: last night's backup failed, was skipped, or left Foundry down afterwards (the nightly restic backup, foundry-backup.service). Look at journalctl -u foundry-backup -n 50 first; if Foundry is down, systemctl start foundry.service; when it is quiet, rerun the backup: systemctl start foundry-backup.service"
+      # On the Compose stack the foundry unit is disabled but its file stays: systemctl start foundry.service would start a second
+      # Foundry on the same data folder, so the fix line names docker start. The stack is told by a foundry container existing.
+      start_foundry="systemctl start foundry.service"
+      if command -v docker >/dev/null 2>&1 &&
+        [ -n "$(timeout 10 docker ps -aq --filter label=com.docker.compose.project=foundry-ai-tool-pi --filter label=com.docker.compose.service=foundry 2>/dev/null | head -n 1)" ]; then
+        start_foundry="docker start foundry-ai-tool-pi-foundry-1"
+      fi
+      text="Pi: last night's backup failed, was skipped, or left Foundry down afterwards (the nightly restic backup, foundry-backup.service). Look at journalctl -u foundry-backup -n 50 first; if Foundry is down, $start_foundry; when it is quiet, rerun the backup: systemctl start foundry-backup.service"
     else
       # RestartMode=direct keeps the automatic restarts from firing OnFailure; still post only for a real start-limit trip
       # (not for a stop that timed out, say).

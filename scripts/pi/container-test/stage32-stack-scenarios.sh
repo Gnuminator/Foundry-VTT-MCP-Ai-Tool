@@ -264,6 +264,21 @@ out="$( (export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL
 if [ "$(posts)" -eq 0 ] && [ "$(echo "$out" | grep -c refusing)" -eq 3 ]; then pass "alert.sh refuses an odd container name or reason"; else fail "alert limits: $out"; fi
 if ! grep -rq "$token" "$unit_dir" "$dest"; then pass "no unit or script holds the token"; else fail "token in files"; fi
 
+# 10b. the backup alert names the way back that fits the stack: docker start on Compose (the disabled foundry.service file would start a
+# second Foundry on the same data), systemctl start on units
+: >"$SB/curl.log"
+(export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL_ID="$channel"; "$dest/alert.sh" unit foundry-backup.service) >/dev/null 2>&1
+if [ "$(posts)" -eq 1 ] && grep -q 'if Foundry is down, docker start foundry-ai-tool-pi-foundry-1;' "$SB/curl.log" && ! grep -q 'systemctl start foundry.service' "$SB/curl.log"; then
+  pass "the backup alert on Compose names docker start of the foundry container, not foundry.service"
+else fail "backup alert on Compose: $(cat "$SB/curl.log")"; fi
+: >"$SB/curl.log"
+mv "$FAKE_DOCKER_DIR/c/foundry" "$FAKE_DOCKER_DIR/c/foundry.off"
+(export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL_ID="$channel"; "$dest/alert.sh" unit foundry-backup.service) >/dev/null 2>&1
+mv "$FAKE_DOCKER_DIR/c/foundry.off" "$FAKE_DOCKER_DIR/c/foundry"
+if [ "$(posts)" -eq 1 ] && grep -q 'if Foundry is down, systemctl start foundry.service;' "$SB/curl.log"; then
+  pass "the backup alert without a foundry container keeps the systemctl line"
+else fail "backup alert on units: $(cat "$SB/curl.log")"; fi
+
 # 11. UNDO
 : >"$FAKE_DOCKER_DIR/events"
 : >"$FAKE_DOCKER_CALLS"

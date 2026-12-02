@@ -64,6 +64,9 @@ env_file="$compose_dir/.env"
 dash_unit="${DASHBOARD_UNIT:-/etc/systemd/system/foundry-ai-tool-dashboard.service}"
 player_dropin="${PLAYER_VAULT_DROPIN:-/etc/systemd/system/foundry-ai-tool-dashboard.service.d/player-vault.conf}"
 botstatus_dropin="${BOT_STATUS_DROPIN:-/etc/systemd/system/foundry-ai-tool-dashboard.service.d/bot-status.conf}"
+# The dashboard's access file (set-dashboard-access.sh, stage 30): the compose dashboard reads it after the .env, and its
+# DASHBOARD_ALLOWED_HOSTS wins there, so a rewritten .env must not hold fewer hosts than this file.
+access_env="${DASHBOARD_ACCESS_ENV:-$TOOL_ETC/dashboard-access.env}"
 build_log="$TOOL_DIR/docker-build.log"
 daemon_json="${DOCKER_DAEMON_JSON:-/etc/docker/daemon.json}"
 min_compose=2.24.0
@@ -109,6 +112,8 @@ player_vaults_dir() {
   if [ -f "$player_dropin" ]; then
     v="$(sed -n 's/^Environment=FOUNDRY_AI_PLAYER_VAULTS_DIR=//p' "$player_dropin" | head -n 1)"
   fi
+  # Without a drop-in, the value the .env already has (stage 21 on containers writes only that key), as for the bot URL.
+  [ -n "$v" ] || v="$(env_file_value "$env_file" FOUNDRY_AI_PLAYER_VAULTS_DIR)"
   # A path; anything else would end up in an env file.
   case "$v" in *[!A-Za-z0-9/._-]*) v="" ;; esac
   printf '%s' "$v"
@@ -134,7 +139,12 @@ build_env_content() {
   bot_url="$(bot_status_url)"
   # Stage 30 puts more hosts (the GM host, the player hosts) into this line: the hosts already there are kept after the tailnet name,
   # so a stage 23 rerun never takes the player connector's hosts away. Only names (the same filter as tailnet_name).
+  # The access file (dashboard-access.env) holds the Cloudflare hosts set-dashboard-access.sh wrote: a fresh or rebuilt .env takes them too.
   old_hosts="$(env_file_value "$env_file" DASHBOARD_ALLOWED_HOSTS)"
+  if [ -f "$access_env" ]; then
+    h="$(env_file_value "$access_env" DASHBOARD_ALLOWED_HOSTS)"
+    [ -z "$h" ] || old_hosts="${old_hosts:+$old_hosts,}$h"
+  fi
   case "$old_hosts" in *[!A-Za-z0-9.,_-]*) old_hosts="" ;; esac
   for h in ${old_hosts//,/ }; do
     case ",$hosts," in *",$h,"*) ;; *) hosts="${hosts:+$hosts,}$h" ;; esac

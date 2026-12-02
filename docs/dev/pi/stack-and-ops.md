@@ -92,7 +92,7 @@ release and sha256) on the Pi: `vault` for `Gnuminator/obsidian-vault` (workflow
 ## The stack in containers (stages 23 and 24)
 
 Backlog `pi-docker-compose`. `deploy/pi/compose.yml` runs Foundry, the bridge, the dashboard and the Assistant GM browser
-as containers on the same loopback ports; the systemd units stay installed until the cutover is trusted. Everything about
+as containers on the same loopback ports; the systemd units stay installed (disabled since the cutover) until the cutover is trusted. Everything about
 the images, settings, rehearsal and the checks is in [`deploy/pi/README.md`](../../../deploy/pi/README.md). Two stages do the Pi
 side, each only after a `dietpi-backup` snapshot and the user's OK. Since 2026-11-25 (D-142) the Pi runs on the containers and the four stack units (Foundry, bridge, dashboard, Assistant GM) are disabled; `24-compose.sh MODE=rollback` is the way back. Host units (Syncthing, cloudflared, the Discord bot, timers) stay.
 

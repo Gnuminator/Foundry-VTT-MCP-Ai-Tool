@@ -97,7 +97,7 @@ stage 14's dnd5e migration; the 120 s and the cap of three restarts bound a slow
   watch `journalctl -u foundry-ai-tool-gm-browser -f` (units only; on the Docker stack `docker logs -f foundry-ai-tool-pi-gm-browser-1`) for `the page has not answered a ping for 120 s; restarting the browser`
   and the rejoin, expected about 2.5 minutes after the freeze (the watchdog restarts the browser; the unit restart kills the frozen
   processes, nothing needs `kill -CONT`). If it does not come back, recover by hand first with
-  `systemctl restart foundry-ai-tool-gm-browser` (ask for the user's OK: the guard hook does not ask for this command); (5) `UNDO=1`
+  `systemctl restart foundry-ai-tool-gm-browser` (on the Docker stack `docker restart foundry-ai-tool-pi-gm-browser-1`; this whole freeze drill is units only, the cgroup and `systemctl show` lines do not apply to the container) (ask for the user's OK: the guard hook does not ask for this command); (5) `UNDO=1`
   only if the browser still does not come back with the new driver.
 - **Test environment:** the container scenarios run Debian 13's packaged `nodejs` (20.x) as a stand-in for the Pi's Node 24
   (`$NODE_DIR/bin/node` is a link to it), so they prove the stage and the driver's logic, not Node 24 behaviour; the frozen-page
@@ -216,6 +216,8 @@ Foundry stays failed until someone runs this over ssh (the alert text says so):
 ```bash
 systemctl reset-failed foundry.service && systemctl start foundry.service
 ```
+
+On the Docker stack there is no `reset-failed`: `docker start foundry-ai-tool-pi-foundry-1`.
 
 Manual `systemctl restart foundry.service` chains (stages 11, 13, 14 and `kit-session.sh`) count toward Foundry's start
 limit (10 in 300 s): a stage that restarts Foundry several times in a row can trip it, and the unit then stays failed

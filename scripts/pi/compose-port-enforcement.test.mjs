@@ -66,20 +66,36 @@ export function unitVariables(lines) {
   return names;
 }
 
-// `for u in foundry-ai-tool-bridge ...; do ... done`: the variable holds a stack unit only inside the loop body.
-export function loopVariables(lines) {
-  const loop = new RegExp(`^\\s*for\\s+(\\w+)\\s+in\\s+[^;]*${stackUnit}`);
-  const out = [];
-  lines.forEach(({ line, n }, i) => {
-    const m = loop.exec(line);
-    if (!m) return;
-    const indent = line.search(/\S/);
-    const end = lines
-      .slice(i + 1)
-      .find(l => /^\s*done\b/.test(l.line) && l.line.search(/\S/) === indent);
-    out.push({ name: m[1], from: n, to: end ? end.n : Infinity });
-  });
-  return out;
+const refersTo = (text, names) => [...names].some(v => new RegExp(`\\$\\{?${v}\\b`).test(text));
+
+// `for u in foundry-ai-tool-bridge ...; do ... done`, or `for u in $guarded` / "$dash_unit": the loop variable holds a
+// stack unit only inside the loop body. A list built up inside such a loop (`present="$present $u"`) is a unit variable too,
+// so the result is the loops plus the unit variables, taken to a fixed point.
+export function trackedUnits(lines) {
+  const names = unitVariables(lines);
+  const loop = /^\s*for\s+(\w+)\s+in\s+([^;]*)/;
+  let loops = [];
+  for (let round = 0; round < 4; round++) {
+    loops = [];
+    lines.forEach(({ line, n }, i) => {
+      const m = loop.exec(line);
+      if (!m || !(new RegExp(stackUnit).test(m[2]) || refersTo(m[2], names))) return;
+      const indent = line.search(/\S/);
+      const end = lines
+        .slice(i + 1)
+        .find(l => /^\s*done\b/.test(l.line) && l.line.search(/\S/) === indent);
+      loops.push({ name: m[1], from: n, to: end ? end.n : Infinity });
+    });
+    const before = names.size;
+    for (const { line, n } of lines)
+      for (const l of loops) {
+        if (n <= l.from || n > l.to) continue;
+        const d = /^\s*(\w+)=["']?\$\{?\1\}?[^"']*\$\{?(\w+)\}?/.exec(line);
+        if (d && d[2] === l.name) names.add(d[1]);
+      }
+    if (names.size === before) break;
+  }
+  return { names, loops };
 }
 
 // The ifs of a file, by indentation (the repo's shell is formatted that way): which lines sit in a units branch.
@@ -88,6 +104,10 @@ export function unitsBranchLines(lines) {
   const stack = []; // { indent, kind: 'units' | 'containers' | 'other', branch: 'then' | 'else' }
   const classify = cond => {
     if (!/\$\{?STACK\}?/i.test(cond)) return 'other';
+    // only a plain `[ "$STACK" = word ]` or `! [ ... ]` names a path: a second test, `-o`, `-a` or a `!` inside the
+    // brackets can make the branch run on the other path too
+    const test = cond.split(/;\s*then\b/)[0];
+    if (/\|\||&&|\s-[oa]\s|\[\s+!|!\s+\$/.test(test.replace(/^\s*!\s*/, ''))) return 'other';
     const eq = word => new RegExp(`(?<![!=])==?\\s*["']?${word}\\b`).test(cond);
     const ne = word => new RegExp(`!==?\\s*["']?${word}\\b`).test(cond);
     let kind = 'other';
@@ -143,24 +163,57 @@ const MARKER = /#\s*units-path:\s*\S.{10,}/;
 const UNIT_ONLY = new RegExp(`^(?:${stackUnit}|foundry)$`);
 // The argument of echo, warn, die, say, ok and printf is text, whatever is in it; other quoted text without a command
 // substitution is blanked the same way.
+// Except that a command substitution inside it ($(systemctl ...)) is a call and stays.
 const MESSAGE_ARG = /\b(?:echo|warn|die|say|ok|printf)\s+(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
+const SUBSTITUTION = /\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|`[^`]*`/g;
 const withoutMessages = line =>
   line
-    .replace(MESSAGE_ARG, 'echo ""')
-    .replace(/"([^"$`]*)"/g, (m, s) => (UNIT_ONLY.test(s) ? ` ${s} ` : '""'))
+    .replace(MESSAGE_ARG, m => `echo "${(m.match(SUBSTITUTION) ?? []).join(' ; ')}"`)
+    // paired left to right, so a span is never read from one span's closing quote to the next one's opening quote
+    .replace(/"((?:[^"\\]|\\.)*)"/g, (m, s) =>
+      /[$`]/.test(s) ? m : UNIT_ONLY.test(s) ? ` ${s} ` : '""'
+    )
     .replace(/'([^']*)'/g, (m, s) => (UNIT_ONLY.test(s) ? ` ${s} ` : "''"));
 // A one-line test that puts the call on the units side: `[ "$STACK" = containers ] || call`, `[ "$STACK" != containers ] && call`.
 const UNITS_SIDE_ONE_LINER = new RegExp(
   '\\$\\{?STACK\\}?"?\\s*(?:(?<![!=])==?\\s*"?containers"?\\s*\\]\\s*\\|\\||!==?\\s*"?containers"?\\s*\\]\\s*&&|(?<![!=])==?\\s*"?units"?\\s*\\]\\s*&&|!==?\\s*"?units"?\\s*\\]\\s*\\|\\|)'
 );
+// The call is guarded only when it is the one command right after the guard: nothing before the test, nothing after the
+// next `;`, `&&` or `||` (`[ "$STACK" != containers ] && a || b` runs b on the containers path).
+function unitsSideOneLiner(line) {
+  // `if [ "$STACK" = containers ]; then A; else B; fi` on one line: B is the units side (A for a units test)
+  const oneLine =
+    /^\s*if\s+\[\s+"?\$\{?STACK\}?"?\s+(=|==|!=)\s+"?(containers|units)"?\s+\]\s*;\s*then\s+(.*?)\s*;\s*else\s+(.*?)\s*;\s*fi\s*$/.exec(
+      line
+    );
+  if (oneLine) {
+    const [, op, word, thenPart, elsePart] = oneLine;
+    const thenIsContainers = (op === '!=') === (word === 'units');
+    const containersSide = thenIsContainers ? thenPart : elsePart;
+    return !UNIT_CALL.test(containersSide);
+  }
+  const m = UNITS_SIDE_ONE_LINER.exec(line);
+  if (!m) return false;
+  const head = line.slice(0, m.index);
+  const after = line.slice(m.index + m[0].length);
+  const cut = after.search(/;|&&|\|\|/);
+  const rest = cut < 0 ? '' : after.slice(cut);
+  return !UNIT_CALL.test(head) && !UNIT_CALL.test(rest);
+}
+
+// The marker is on the call's own line, or alone on the comment line right above it.
+function markerFor(all, n) {
+  return (
+    MARKER.test(all[n - 1] ?? '') || (/^\s*#/.test(all[n - 2] ?? '') && MARKER.test(all[n - 2]))
+  );
+}
 
 export function rawUnitCalls(text) {
   const all = text.split('\n');
   const lines = code(text);
   const bare = line => BARE_FOUNDRY.some(re => re.test(line));
-  const vars = [...unitVariables(lines)];
-  const varRef = vars.length ? new RegExp(`\\$\\{?(?:${vars.join('|')})\\}?`) : null;
-  const loops = loopVariables(lines);
+  const { names: vars, loops } = trackedUnits(lines);
+  const varRef = vars.size ? new RegExp(`\\$\\{?(?:${[...vars].join('|')})\\b`) : null;
   const units = unitsBranchLines(lines);
   const found = [];
   for (const { line: raw, n } of lines) {
@@ -175,8 +228,8 @@ export function rawUnitCalls(text) {
       /\bsvc_unit\b/.test(line);
     if (!names) continue;
     if (units.has(n)) continue;
-    if (MARKER.test(raw) || MARKER.test(all[n - 2] ?? '')) continue;
-    if (UNITS_SIDE_ONE_LINER.test(line)) continue;
+    if (markerFor(all, n)) continue;
+    if (unitsSideOneLiner(line)) continue;
     found.push({ n, text: line.trim() });
   }
   return found;
@@ -221,7 +274,20 @@ const callsRefuse = text => code(text).some(l => /^\s*refuse_when_cut_over\s+"/.
 // two pins in plain view of the review. A port lane deletes its own exception file and does not need to touch the pins;
 // delete an entry here when its stage is ported (all of them, with the exception mechanism, when the folder is empty).
 const ALLOWED_EXCEPTIONS = new Set(['3-foundry.sh', '5-check-world.sh', '28-gm-watchdog.sh']);
-const ALLOWED_MARKERS = { '16-board-status.sh': 1, '21-player-vault.sh': 2, '6-backup.sh': 1 };
+// One phrase per marker: moving a marker to another call, or adding one, changes the text and fails.
+const ALLOWED_MARKERS = {
+  '16-board-status.sh': ['a read of the unit state for the board card'],
+  '21-player-vault.sh': [
+    'the containers branch above has returned',
+    'the containers path recreates the dashboard container earlier',
+  ],
+  '32-crash-guard.sh': [
+    'the enabled check is the guard: a cut-over stack has all four units disabled',
+    'the drop-in check reads only units that are enabled',
+    'the start read-back covers only units that are enabled',
+  ],
+  '6-backup.sh': ['the Docker daemon does not answer, so only a units Foundry'],
+};
 
 describe('the list can only shrink', () => {
   test('no exception for a stage outside the pinned set', () => {
@@ -233,13 +299,34 @@ describe('the list can only shrink', () => {
   });
   test('no new # units-path: marker', () => {
     for (const f of stages) {
-      const n = readFileSync(path.join(remote, f), 'utf8')
+      const markers = readFileSync(path.join(remote, f), 'utf8')
         .split('\n')
-        .filter(l => MARKER.test(l)).length;
-      assert.ok(
-        n <= (ALLOWED_MARKERS[f] ?? 0),
-        `${f} has ${n} # units-path: markers, ${ALLOWED_MARKERS[f] ?? 0} allowed: a call that is not on a units branch goes through use_stack and svc_*; a marker is for a read or a daemon-down fallback and needs the planner's OK (ALLOWED_MARKERS)`
-      );
+        .filter(l => MARKER.test(l));
+      const allowed = [...(ALLOWED_MARKERS[f] ?? [])];
+      for (const l of markers) {
+        const i = allowed.findIndex(p => l.includes(p));
+        assert.ok(
+          i >= 0,
+          `${f}: "${l.trim()}" is not a pinned # units-path: marker: a call that is not on a units branch goes through use_stack and svc_*; a marker is for a read or a daemon-down fallback and needs the planner's OK (ALLOWED_MARKERS)`
+        );
+        allowed.splice(i, 1);
+      }
+    }
+  });
+  test('a marker still exempts a call: a stale one is deleted', () => {
+    for (const f of stages) {
+      const text = readFileSync(path.join(remote, f), 'utf8');
+      const lines = text.split('\n');
+      lines.forEach((l, i) => {
+        if (!MARKER.test(l)) return;
+        const without = lines
+          .map((x, j) => (j === i ? x.replace('units-path:', 'x:') : x))
+          .join('\n');
+        assert.ok(
+          rawUnitCalls(without).length > rawUnitCalls(text).length,
+          `${f}:${i + 1}: the marker exempts no unit call any more: delete it (and its pin in ALLOWED_MARKERS)`
+        );
+      });
     }
   });
 });
@@ -344,6 +431,17 @@ describe('the scanner itself', () => {
     assert.deepEqual(rawUnitCalls(ok), []);
     // shapes that ran on the containers path or hid the name (Opus review M2, M3)
     for (const bad of [
+      'a=foundry.service\nfor u in "$a"; do\n  systemctl stop "$u"\ndone',
+      'g="foundry.service foundry-ai-tool-bridge.service"\nfor u in $g; do\n  p="$p $u"\ndone\nfor x in $p; do\n  systemctl show "$x"\ndone',
+      '[ "$STACK" != containers ] && systemctl is-active --quiet foundry.service || systemctl start foundry.service',
+      '[ "$STACK" = containers ] || svc_x; systemctl stop foundry.service',
+      'if [ "$STACK" != containers ] || [ "$force" = 1 ]; then\n  systemctl stop foundry.service\nfi',
+      'if [ "$STACK" = containers ] && [ "$x" = 1 ]; then\n  :\nelse\n  systemctl stop foundry.service\nfi',
+      'if [ ! "$STACK" = containers ]; then\n  :\nelse\n  systemctl stop foundry.service\nfi',
+      'if [ "$STACK" = containers ]; then systemctl stop foundry.service; else :; fi',
+      'if [ "$STACK" = containers ]; then svc_stop foundry; else systemctl stop foundry.service; fi && systemctl start foundry.service',
+      'echo "foundry: $(systemctl is-active foundry.service)"',
+      'ok "$(journalctl -u foundry-ai-tool-bridge -n 1)"',
       '[ "$STACK" = containers ] && systemctl stop foundry.service',
       'if [ "$STACK" = containers ]; then systemctl restart foundry-ai-tool-bridge.service; fi',
       'systemctl restart foundry-ai-tool-bridge.service || die "see $(svc_logs_hint bridge)"',

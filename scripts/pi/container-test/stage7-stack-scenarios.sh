@@ -174,6 +174,16 @@ if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'bridge container did not come up' &
 else
   fail "failing recreate (exit $rc): events $(events | tr '\n' ';'); out: $out"
 fi
+# the operator fixes the bridge or reboots the Pi: the start times move forward, the dashboard still has the old settings
+rm -f "$FAKE_DOCKER_DIR/startfail-bridge"
+echo "$(( $(date +%s) + 100 ))" >"$FAKE_DOCKER_DIR/started-dashboard"
+out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
+if [ "$rc" -eq 0 ] && [ "$(count '^recreate dashboard$')" = 1 ] && [ "$(count '^recreate bridge$')" = 1 ] &&
+  grep -qx "DASHBOARD_FOUNDRY_URL=$URL" "$FAKE_DOCKER_DIR/env-dashboard"; then
+  pass "after a failed run and a restart the rerun still gives the dashboard its settings"
+else
+  fail "rerun after a failed recreate (exit $rc): events $(events | tr '\n' ';'); out: $out"
+fi
 
 # 4c. an address compose would mangle is refused before anything is written
 new_pi

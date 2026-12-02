@@ -115,12 +115,29 @@ write_file "$TOOL_ETC/dashboard.env" 0640 "$dashboard_env" || true
 chown "root:$FOUNDRY_USER" "$TOOL_ETC/bridge.env" "$TOOL_ETC/dashboard.env"
 if [ "$STACK" = containers ]; then
   # Cut-over Pi (D-153): compose.yml reads both files (env_file), so a changed file recreates ONLY that container (svc_up_or_enable:
-  # require_quiet first, and again on a later run when this one was refused); Foundry and the Assistant GM are not touched. The
-  # containers only exist once stage 5 has run (stage 24 makes them), as the units do on the other path.
+  # require_quiet first); Foundry and the Assistant GM are not touched. The containers only exist once stage 5 has run (stage 24
+  # makes them), as the units do on the other path.
+  # env_stale SVC CONTENT: 0 when the SVC container does not carry a value of CONTENT (a run that died after the file was written, then
+  # a container restart: its start time is newer than the file but the file was never read). A container reads its env file only
+  # when it is created, so what the container has is compared with what the file says.
+  env_stale() {
+    local line name val live
+    while IFS= read -r line; do
+      case "$line" in '#'* | '') continue ;; esac
+      name="${line%%=*}" val="${line#*=}"
+      val="${val#\"}" val="${val%\"}"
+      live="$(svc_env_value "$1" "$name")"
+      live="${live#\"}" live="${live%\"}"
+      [ "$live" = "$val" ] || return 0
+    done <<<"$2"
+    return 1
+  }
   for svc in bridge dashboard; do
     cid="$(svc_cid "$svc" -a)" || die "the Docker daemon does not answer, so the $svc container cannot be checked. Look at: systemctl status docker"
     if [ -n "$cid" ]; then
-      svc_up_or_enable "$svc" "$TOOL_ETC/$svc.env"
+      case "$svc" in bridge) want_env="$bridge_env" ;; *) want_env="$dashboard_env" ;; esac
+      if env_stale "$svc" "$want_env"; then mark_changed "stale:$svc"; fi
+      svc_up_or_enable "$svc" "$TOOL_ETC/$svc.env" "stale:$svc"
     else
       warn "no $svc container yet: its settings file is written, the container reads it when stage 24 or 5 creates it"
     fi

@@ -121,7 +121,6 @@ fi
 snapshot_epoch="$(stat -c %Y "$snapshot_stats" 2>/dev/null || true)"
 # Is the Foundry service itself running? (/api/status below can answer on the setup screen with no world; this says the
 # unit is up.)
-# units-path: a read of the unit state for the board card; the report takes the container's state in its own branch
 foundry_unit_state="$(systemctl is-active "$foundry_unit" 2>/dev/null || true)"
 # The clock: Cloudflare Access tokens fail on a Pi whose clock has drifted (stage 18). timedatectl says whether NTP has the
 # clock; timesync-status gives the last measured offset (empty when systemd-timesyncd is not running).

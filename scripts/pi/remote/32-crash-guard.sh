@@ -394,7 +394,6 @@ dropin_text() { # $1 unit
 present=""
 absent=""
 for u in $guarded; do
-  # units-path: the enabled check is the guard: a cut-over stack has all four units disabled, so none is read as present
   if [ -f "$unit_dir/$u" ] && { ! have_systemd || systemctl is-enabled --quiet "$u" 2>/dev/null; }; then
     present="$present $u"
   else
@@ -423,7 +422,6 @@ if [ "$check" = 1 ]; then
       ok "$u: drop-in in place"
       if have_systemd; then
         lim="$(limits_for "$u")"
-        # units-path: the drop-in check reads only units that are enabled (the present list)
         got="$(systemctl show -p Restart -p RestartMode -p StartLimitBurst -p OnFailure "$u" 2>/dev/null | tr '\n' ' ' || true)"
         echo "    $got" | sed 's/  */ /g'
         case "$got" in *"StartLimitBurst=${lim% *} "*) ;; *) warn "$u: StartLimitBurst is not ${lim% *} (the drop-in is not loaded: systemctl daemon-reload)"; bad=1 ;; esac
@@ -605,7 +603,6 @@ if have_systemd; then
   systemctl enable --now "$clock_timer" >/dev/null 2>&1 || die "could not enable $clock_timer"
   systemctl is-active --quiet "$clock_timer" || die "$clock_timer is not active: systemctl status $clock_timer"
   for u in $present; do
-    # units-path: the start read-back covers only units that are enabled (the present list)
     got="$(systemctl show -p OnFailure --value "$u" 2>/dev/null || true)"
     case "$got" in
       *foundry-ai-tool-alert@*) ok "$u: OnFailure is $got" ;;

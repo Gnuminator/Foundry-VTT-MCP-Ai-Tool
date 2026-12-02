@@ -168,7 +168,6 @@ dashboard_live() {
     if [ -n "$(dashboard_container_value)" ]; then echo yes; else echo no; fi
     return 0
   fi
-  # units-path: the containers branch above has returned; this reads the unit's process on a units Pi
   pid="$(systemctl show -p MainPID --value "$dashboard_unit" 2>/dev/null || true)"
   if [ -z "$pid" ] || [ "$pid" = 0 ]; then
     echo stopped
@@ -262,7 +261,6 @@ ensure_dashboard_switch() {
 [Service]
 Environment=FOUNDRY_AI_PLAYER_VAULTS_DIR=$players_dir" || true
   if [ -f "/etc/systemd/system/$dashboard_unit" ]; then
-    # units-path: the containers path recreates the dashboard container earlier in this stage and never gets here
     enable_unit "$dashboard_unit" "$dropin"
   else
     warn "the dashboard unit is missing (stage 5 has not run): the drop-in waits for it"

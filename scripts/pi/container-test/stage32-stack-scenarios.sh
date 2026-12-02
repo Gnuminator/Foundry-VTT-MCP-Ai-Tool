@@ -267,19 +267,19 @@ if ! grep -rq "$token" "$unit_dir" "$dest"; then pass "no unit or script holds t
 # 10b. the backup alert names the way back that fits the stack: docker start on Compose (the disabled foundry.service file would start a
 # second Foundry on the same data), systemctl start on units
 # The alert runs as the foundry user, which cannot use the Docker socket: the stand-in docker refuses everything and the stack is
-# told by systemctl is-enabled alone (disabled = cut over).
+# told by the unit's wants symlink alone (no symlink = foundry.service disabled = cut over).
 printf '%s\n' '#!/usr/bin/env bash' 'echo permission denied >&2' 'exit 1' >"$BIN/docker"
-printf '%s\n' '#!/usr/bin/env bash' "[ \"\$1\" = is-enabled ] && [ ! -f \"$SB/t/foundry-enabled\" ] && exit 1" 'exit 0' >"$BIN/systemctl"
-chmod +x "$BIN/docker" "$BIN/systemctl"
+chmod +x "$BIN/docker"
+mkdir -p "$SB/wants"
 : >"$SB/curl.log"
-(export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL_ID="$channel"; "$dest/alert.sh" unit foundry-backup.service) >/dev/null 2>&1
+(export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL_ID="$channel" FOUNDRY_WANTS_DIR="$SB/wants"; "$dest/alert.sh" unit foundry-backup.service) >/dev/null 2>&1
 if [ "$(posts)" -eq 1 ] && grep -q 'if Foundry is down, docker start foundry-ai-tool-pi-foundry-1;' "$SB/curl.log" && ! grep -q 'systemctl start foundry.service' "$SB/curl.log"; then
   pass "the backup alert on Compose (docker unreachable, foundry.service disabled) names docker start, not foundry.service"
 else fail "backup alert on Compose: $(cat "$SB/curl.log")"; fi
 : >"$SB/curl.log"
-touch "$SB/t/foundry-enabled"
-(export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL_ID="$channel"; "$dest/alert.sh" unit foundry-backup.service) >/dev/null 2>&1
-rm -f "$SB/t/foundry-enabled"
+touch "$SB/wants/foundry.service"
+(export PATH="$BIN:$PATH" DISCORD_TOKEN="$token" GAMENIGHT_WATCH_CHANNEL_ID="$channel" FOUNDRY_WANTS_DIR="$SB/wants"; "$dest/alert.sh" unit foundry-backup.service) >/dev/null 2>&1
+rm -f "$SB/wants/foundry.service"
 if [ "$(posts)" -eq 1 ] && grep -q 'if Foundry is down, systemctl start foundry.service;' "$SB/curl.log"; then
   pass "the backup alert with foundry.service enabled keeps the systemctl line"
 else fail "backup alert on units: $(cat "$SB/curl.log")"; fi

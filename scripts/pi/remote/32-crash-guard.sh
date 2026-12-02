@@ -115,7 +115,8 @@ case "$kind" in
       # Foundry on the same data folder, so the fix line names docker start. This runs as the foundry user, which cannot read the
       # Docker socket, so the stack is told without docker: the cut-over leaves foundry.service disabled (stage 24 rollback enables it).
       foundry_text="systemctl start foundry.service"
-      if command -v systemctl >/dev/null 2>&1 && ! systemctl is-enabled --quiet foundry.service 2>/dev/null; then
+      # "Enabled" is the wants symlink (stage 3 installs the unit WantedBy=multi-user.target), readable without systemctl.
+      if [ ! -e "${FOUNDRY_WANTS_DIR:-/etc/systemd/system/multi-user.target.wants}/foundry.service" ]; then
         foundry_text="docker start foundry-ai-tool-pi-foundry-1"
       fi
       text="Pi: last night's backup failed, was skipped, or left Foundry down afterwards (the nightly restic backup, foundry-backup.service). Look at journalctl -u foundry-backup -n 50 first; if Foundry is down, $foundry_text; when it is quiet, rerun the backup: systemctl start foundry-backup.service"

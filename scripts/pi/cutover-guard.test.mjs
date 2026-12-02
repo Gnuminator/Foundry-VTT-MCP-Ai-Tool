@@ -359,7 +359,9 @@ const NO_GUARD = {
 };
 
 const stageFiles = readdirSync(remote)
-  .filter(f => f.endsWith('.sh') && f !== 'lib.sh' && f !== 'lib-gm-passwords.sh')
+  .filter(
+    f => f.endsWith('.sh') && f !== 'lib.sh' && f !== 'lib-stack.sh' && f !== 'lib-gm-passwords.sh'
+  )
   .sort();
 // scripts/pi/stack-stages.d/: one file per stage for the pinned lists (a port lane edits only its own file).
 const STAGES_DIR = path.join(repo, 'scripts', 'pi', 'stack-stages.d');
@@ -466,7 +468,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
   });
 
   test('only the use_stack stages and lib.sh call stack_docker or stack_compose, with the allowed verbs', () => {
-    const allowed = new Set(['lib.sh', ...stagesWith('use_stack')]);
+    const allowed = new Set(['lib.sh', 'lib-stack.sh', ...stagesWith('use_stack')]);
     const files = readdirSync(remote).filter(f => f.endsWith('.sh'));
     const verbs = /\bstack_docker\s+(\S+)/g;
     const found = new Map();
@@ -487,7 +489,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
       );
       // Outside lib.sh the stage files may only start or recreate what changed (up, never --force-recreate) and read the
       // config (config); anything else goes through stage 24 or a lib.sh helper with its own checks.
-      if (f !== 'lib.sh') {
+      if (f !== 'lib.sh' && f !== 'lib-stack.sh') {
         for (const line of text.split('\n')) {
           const m = /\bstack_compose\s+(\S+)(.*)$/.exec(line);
           if (!m || line.trimStart().startsWith('#')) continue;

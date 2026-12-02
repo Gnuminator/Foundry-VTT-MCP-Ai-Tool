@@ -92,7 +92,12 @@ test('lib.sh stack_docker and stack_compose are not a way around the container r
     assert.equal(kind(command), 'ask', command);
   }
   // Read-only and start verbs stay free, and a reviewed stage script that uses them still passes.
-  assert.equal(kind("cat scripts/pi/remote/lib.sh - | ssh foundry-pi 'bash -s; stack_compose ps; stack_docker start cid1'"), 'allow');
+  assert.equal(
+    kind(
+      "cat scripts/pi/remote/lib.sh - | ssh foundry-pi 'bash -s; stack_compose ps; stack_docker start cid1'"
+    ),
+    'allow'
+  );
 });
 
 test('switch-world.sh (the world switch) passes the guard as documented, dry run and real', () => {
@@ -116,6 +121,7 @@ test('every script in scripts/pi/remote is one of the kinds checked above', () =
     /^set-.*\.sh$/.test(n) ||
     [
       'lib.sh',
+      'lib-stack.sh',
       'lib-gm-passwords.sh',
       'gm-script.sh',
       'gm-passwords.sh',
@@ -551,7 +557,8 @@ test('the player connector Cloudflare script asks with --apply (it runs ssh itse
 });
 
 test('Cloudflare --apply on another line of the command is not this script (only a line continuation joins them)', () => {
-  const crlf = 'node scripts/pi/player-connector-cloudflare.mjs \\\r\n  --apply --send-to foundry-pi';
+  const crlf =
+    'node scripts/pi/player-connector-cloudflare.mjs \\\r\n  --apply --send-to foundry-pi';
   assert.equal(kind(crlf), 'ask', JSON.stringify(decide(crlf, repo)));
   for (const c of [
     'node scripts/pi/player-connector-cloudflare.mjs --users u.json `\n  --apply --send-to foundry-pi',
@@ -573,15 +580,16 @@ test('a Cloudflare --apply chained with a denied remote command still denies; a 
   const chained =
     'node scripts/pi/player-connector-cloudflare.mjs --apply --send-to foundry-pi && ssh foundry-pi wipefs -a /dev/sda';
   assert.equal(kind(chained), 'deny', JSON.stringify(decide(chained, repo)));
-  const continued = 'node scripts/pi/player-connector-cloudflare.mjs \\\n  --apply --send-to foundry-pi';
+  const continued =
+    'node scripts/pi/player-connector-cloudflare.mjs \\\n  --apply --send-to foundry-pi';
   assert.equal(kind(continued), 'ask', JSON.stringify(decide(continued, repo)));
   const mixed = decide(
     'node scripts/pi/player-connector-cloudflare.mjs --apply && ssh foundry-pi systemctl restart foo',
-    repo,
+    repo
   );
   assert.equal(mixed?.decision, 'ask');
   assert.ok(
     mixed.reasons.some(r => r.includes('Cloudflare')),
-    JSON.stringify(mixed),
+    JSON.stringify(mixed)
   );
 });

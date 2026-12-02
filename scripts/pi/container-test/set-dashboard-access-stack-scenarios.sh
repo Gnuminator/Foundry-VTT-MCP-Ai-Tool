@@ -67,6 +67,8 @@ new_pi() { # MODE: containers (default) or units
       "if [ -f \"$SB/quiet-refuse\" ]; then require_quiet() { die \"players are online: \$1 is refused\"; }; else require_quiet() { :; }; fi" \
       "require_quiet_if_active() { [ -f \"$SB/unit-active\" ] || return 0; require_quiet \"\$2\"; }"
   } >"$SB/lib.sh"
+  # The helper wants lib-stack.sh beside it; its functions are already in the combined lib.sh above, so this one is empty.
+  echo '# stand-in: the Compose helpers are in lib.sh above' >"$SB/lib-stack.sh"
   write_stubs
 }
 

@@ -19,7 +19,13 @@ const stagesDir = path.join(repo, 'scripts', 'pi', 'stack-stages.d');
 
 // The stages that are the cutover itself or build the images: they start and stop the units on purpose, with their own
 // guards (cutover-guard.test.mjs NO_GUARD). lib.sh holds the helpers.
-const OUT_OF_SCOPE = new Set(['lib.sh', 'lib-gm-passwords.sh', '23-docker.sh', '24-compose.sh']);
+const OUT_OF_SCOPE = new Set([
+  'lib.sh',
+  'lib-stack.sh',
+  'lib-gm-passwords.sh',
+  '23-docker.sh',
+  '24-compose.sh',
+]);
 
 const stackUnit =
   '(?:foundry\\.service|foundry-ai-tool-(?:bridge|dashboard|gm-browser)(?:\\.service)?)';

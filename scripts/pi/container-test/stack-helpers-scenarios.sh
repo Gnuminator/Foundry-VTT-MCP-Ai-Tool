@@ -9,7 +9,7 @@
 #   2 svc_recreate: only the named service, only when its configuration changed; a stopped one starts
 #   3 svc_wait_healthy: running, healthy, unhealthy, still starting, exited, crash loop, nothing there
 #   4 svc_logs: since a time, the tail, no container; svc_gm_log is the same lines
-#   5 svc_exec: runs in a running container, passes stdin on, fails for a stopped or missing one or a failing command
+#   5 svc_exec: runs in a running container, never reads the stage's stdin (svc_exec_stdin does), fails for a stopped or missing one or a failing command
 #   6 svc_up_or_enable: missing, stopped, running and untouched, a changed dependency file, RESTART_UNITS, a refusal, a failed start
 #   7 stack_env_apply: one recreate, the others untouched, nothing the second time, a refusal leaves .env, no passing compose.yml dies
 #   8 the units path: the same systemctl commands as before, journalctl, exec on the host
@@ -153,10 +153,22 @@ if [ "$out" = "new line" ]; then pass "svc_gm_log is svc_logs gm-browser"; else 
 
 # 5 svc_exec
 new_pi
-out="$(drive "$PRE; echo from-stdin | svc_exec bridge cat; echo rc=\$?")"
+out="$(drive "$PRE; echo from-stdin | svc_exec_stdin bridge cat; echo rc=\$?")"
 if echo "$out" | grep -qx 'from-stdin' && echo "$out" | grep -qx 'rc=0' && grep -qE '^docker exec -i cid-bridge cat$' "$SB/calls" && [ "$(events)" = "exec bridge" ]; then
-  pass "svc_exec runs the command in the container, with stdin"
+  pass "svc_exec_stdin runs the command in the container, with its stdin"
 else fail "exec: $out"; fi
+# The stage itself arrives on stdin (ssh host bash -s): svc_exec must leave the lines after it alone, also for a command that
+# reads stdin (cat); a stage that lost its closing lines stopped silently with exit 0 (2026-12-02 sitting).
+out="$(drive "$PRE
+svc_exec bridge cat
+echo after-cat
+svc_exec bridge sh -c 'cat >/dev/null'
+echo after-sh
+svc_exec bridge sh -c 'exit 3' || echo failed-ok
+echo last-line")"
+if [ "$(echo "$out" | grep -cx 'after-cat\|after-sh\|failed-ok\|last-line')" = 4 ]; then
+  pass "svc_exec leaves the stage script on stdin alone (every line after it runs)"
+else fail "exec keeps stdin: $out"; fi
 out="$(drive "$PRE; svc_exec bridge sh -c 'exit 7'; echo rc=\$?")"
 echo "$out" | grep -qx 'rc=7' && pass "svc_exec returns the command's status" || fail "exec status: $out"
 echo exited >"$FAKE_DOCKER_DIR/c/bridge"
@@ -304,8 +316,12 @@ if echo "$out" | grep -q 'unit log line' && grep -qx 'journalctl -u foundry-ai-t
   grep -qx 'journalctl -u foundry-ai-tool-bridge.service -n 200 --no-pager -o cat' "$SB/calls"; then
   pass "units: svc_logs is journalctl -u (since a time, or the last 200 lines)"
 else fail "units logs: $out $(cat "$SB/calls")"; fi
-out="$(drive "use_stack test; echo viahost | svc_exec bridge cat; echo rc=\$?")"
-echo "$out" | grep -qx 'viahost' && pass "units: svc_exec runs the command on the host" || fail "units exec: $out"
+out="$(drive "use_stack test; echo viahost | svc_exec_stdin bridge cat; echo rc=\$?")"
+echo "$out" | grep -qx 'viahost' && pass "units: svc_exec_stdin runs the command on the host" || fail "units exec: $out"
+out="$(drive "use_stack test
+svc_exec bridge cat
+echo after-unit-cat")"
+echo "$out" | grep -qx 'after-unit-cat' && pass "units: svc_exec leaves the stage script on stdin alone" || fail "units exec keeps stdin: $out"
 : >"$SB/calls"
 touch "$SB/active-foundry-ai-tool-dashboard.service"
 out="$(drive "use_stack test; svc_wait_healthy dashboard 2; echo rc=\$?; svc_wait_healthy bridge 2; echo rc=\$?")"

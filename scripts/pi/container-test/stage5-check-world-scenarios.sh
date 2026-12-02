@@ -53,11 +53,13 @@ new_pi() { # new_pi [units]: a Pi with four running containers (or, with "units"
   echo '{"id":"dnd5e","version":"6.0.5"}' >"$DATA/Data/systems/dnd5e/system.json"
   echo '{"version":"14.368.0"}' >"$SB/app/package.json"
   echo '{"world":null}' >"$DATA/Config/options.json"
-  # the Assistant GM driver: records that it provisioned, never the passwords
+  # the Assistant GM driver: records that it provisioned, never the passwords (a Windows node needs a Windows path in Git Bash)
+  local sbn
+  sbn="$(cygpath -m "$SB" 2>/dev/null || echo "$SB")"
   cat >"$TOOL/gm-browser/assistant-gm.mjs" <<EOF
 import { appendFileSync, existsSync } from 'node:fs';
-appendFileSync('$SB/provision.log', process.argv[2] + ' ' + process.env.PROVISION_GM_USER + ' ' + (process.env.ASSISTANT_GM_PASSWORD ? 'has-password' : 'no-password') + '\n');
-process.exit(existsSync('$SB/provision-fail') ? 1 : 0);
+appendFileSync('$sbn/provision.log', process.argv[2] + ' ' + process.env.PROVISION_GM_USER + ' ' + (process.env.ASSISTANT_GM_PASSWORD ? 'has-password' : 'no-password') + '\n');
+process.exit(existsSync('$sbn/provision-fail') ? 1 : 0);
 EOF
   if [ "${1:-}" = units ]; then
     for s in foundry bridge dashboard; do echo active >"$SB/state/$s"; done

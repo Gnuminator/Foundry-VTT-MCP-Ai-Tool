@@ -97,7 +97,7 @@ if [ "$STACK" = containers ]; then
   # such values, so the address is checked whole-string here too (the refusal does not echo it).
   if [ -n "$open_base" ]; then
     [[ "$open_base" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
-      die "OPEN_BASE must be a plain address such as http://pi.example.ts.net:3000 (no path, no trailing slash, no login, no spaces or quotes, one line). Nothing was changed"
+      die "OPEN_BASE must be a plain address such as http://pi.example.ts.net, with the port after a colon if it has one (no path, no trailing slash, no login, no spaces or quotes, one line). Nothing was changed"
   fi
   # A container applies its env file only when it is created, so a file left on disk by a refused run cannot be told from a
   # restart later: ask first, before either file is written, and a refusal leaves the Pi as it was.

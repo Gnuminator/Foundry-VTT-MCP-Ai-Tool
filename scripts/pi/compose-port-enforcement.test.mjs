@@ -90,8 +90,9 @@ export function trackedUnits(lines) {
     for (const { line, n } of lines)
       for (const l of loops) {
         if (n <= l.from || n > l.to) continue;
-        const d = /^\s*(\w+)=["']?\$\{?\1\}?[^"']*\$\{?(\w+)\}?/.exec(line);
-        if (d && d[2] === l.name) names.add(d[1]);
+        // a list built from the loop variable: p="$p $u", p+=" $u", arr+=("$u"), p="$u $p"
+        const d = /^\s*(\w+)\+?=(.*)$/.exec(line);
+        if (d && refersTo(d[2], [l.name])) names.add(d[1]);
       }
     if (names.size === before) break;
   }
@@ -169,11 +170,13 @@ const SUBSTITUTION = /\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|`[^`]*`/g;
 const withoutMessages = line =>
   line
     .replace(MESSAGE_ARG, m => `echo "${(m.match(SUBSTITUTION) ?? []).join(' ; ')}"`)
-    // paired left to right, so a span is never read from one span's closing quote to the next one's opening quote
-    .replace(/"((?:[^"\\]|\\.)*)"/g, (m, s) =>
-      /[$`]/.test(s) ? m : UNIT_ONLY.test(s) ? ` ${s} ` : '""'
-    )
-    .replace(/'([^']*)'/g, (m, s) => (UNIT_ONLY.test(s) ? ` ${s} ` : "''"));
+    // both quote kinds in one pass, left to right, so a span never runs from one span's closing quote to the next one's opening
+    .replace(/"((?:[^"\\]|\\.)*)"|'([^']*)'/g, (m, d, s) => {
+      const inner = d ?? s;
+      if (d !== undefined && /[$`]/.test(inner)) return m;
+      if (UNIT_ONLY.test(inner)) return ` ${inner} `;
+      return d !== undefined ? '""' : "''";
+    });
 // A one-line test that puts the call on the units side: `[ "$STACK" = containers ] || call`, `[ "$STACK" != containers ] && call`.
 const UNITS_SIDE_ONE_LINER = new RegExp(
   '\\$\\{?STACK\\}?"?\\s*(?:(?<![!=])==?\\s*"?containers"?\\s*\\]\\s*\\|\\||!==?\\s*"?containers"?\\s*\\]\\s*&&|(?<![!=])==?\\s*"?units"?\\s*\\]\\s*&&|!==?\\s*"?units"?\\s*\\]\\s*\\|\\|)'
@@ -195,6 +198,8 @@ function unitsSideOneLiner(line) {
   const m = UNITS_SIDE_ONE_LINER.exec(line);
   if (!m) return false;
   const head = line.slice(0, m.index);
+  // the bracket opens right on the STACK test: no other test, `-a`, `-o` or `!` in front of it
+  if (!/(?:^|;|\bthen|\bdo|\belse|\{)\s*\[\[?\s+"?$/.test(head)) return false;
   const after = line.slice(m.index + m[0].length);
   const cut = after.search(/;|&&|\|\|/);
   const rest = cut < 0 ? '' : after.slice(cut);
@@ -273,7 +278,7 @@ const callsRefuse = text => code(text).some(l => /^\s*refuse_when_cut_over\s+"/.
 // there were then. A new exception file or marker for anything else fails here, so growing either takes an edit of these
 // two pins in plain view of the review. A port lane deletes its own exception file and does not need to touch the pins;
 // delete an entry here when its stage is ported (all of them, with the exception mechanism, when the folder is empty).
-const ALLOWED_EXCEPTIONS = new Set(['3-foundry.sh', '5-check-world.sh', '28-gm-watchdog.sh']);
+const ALLOWED_EXCEPTIONS = new Set(['3-foundry.sh', '28-gm-watchdog.sh']);
 // One phrase per marker: moving a marker to another call, or adding one, changes the text and fails.
 const ALLOWED_MARKERS = {
   '16-board-status.sh': ['a read of the unit state for the board card'],
@@ -438,6 +443,12 @@ describe('the scanner itself', () => {
       'if [ "$STACK" != containers ] || [ "$force" = 1 ]; then\n  systemctl stop foundry.service\nfi',
       'if [ "$STACK" = containers ] && [ "$x" = 1 ]; then\n  :\nelse\n  systemctl stop foundry.service\nfi',
       'if [ ! "$STACK" = containers ]; then\n  :\nelse\n  systemctl stop foundry.service\nfi',
+      '[ "$x" = 1 ] && [ "$STACK" = containers ] || systemctl stop foundry.service',
+      '[ "$x" = 1 -a "$STACK" = containers ] || systemctl stop foundry.service',
+      '! [ "$STACK" = containers ] || systemctl stop foundry.service',
+      'sed \'s/"//\' f; systemctl stop foundry.service; echo "x"',
+      'p=""\nfor u in foundry.service; do\n  p+=" $u"\ndone\nfor x in $p; do\n  systemctl stop "$x"\ndone',
+      'p=""\nfor u in foundry.service; do\n  p="$u $p"\ndone\nfor x in $p; do\n  systemctl stop "$x"\ndone',
       'if [ "$STACK" = containers ]; then systemctl stop foundry.service; else :; fi',
       'if [ "$STACK" = containers ]; then svc_stop foundry; else systemctl stop foundry.service; fi && systemctl start foundry.service',
       'echo "foundry: $(systemctl is-active foundry.service)"',

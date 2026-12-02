@@ -4,7 +4,7 @@
 
 ## v0.34.0 (released 2026-12-02): the Pi on Docker Compose, an NPC on the table TV, combat mood and a safer pace for AI deletes
 
-**Wire contracts:** additive only. One new bridge query, `foundry-mcp-bridge.setNpcOnStage`, and one new Play tool, `set-npc-on-stage`; new optional fields in the shared types (room setup, scene mood, token rings, prep digest, play queries) and new world settings. No tool removed or renamed; module id, socket channel and settings namespace are unchanged.
+**Wire contracts:** additive only. One new bridge query, `foundry-mcp-bridge.setNpcOnStage`; three new tools (`set-npc-on-stage` and `get-secret-ledger` in Play, `draft-player-text` in Prep); new bridge control methods `drafts`, `ledger` and `whisper` (the dashboard needs a 0.34 bridge for the draft tray, the ledger and the whisper desk); new optional fields in the shared types (room setup, scene mood, token rings, prep digest, play queries) and new world settings. No tool removed or renamed; module id, socket channel and settings namespace are unchanged.
 
 ### Docs
 

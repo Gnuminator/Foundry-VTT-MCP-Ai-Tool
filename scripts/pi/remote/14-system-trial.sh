@@ -14,6 +14,8 @@
 #                  launches only strahd-kit. Run the test kit on strahd-kit, then pick switch or rollback. Until then
 #                  launch no other world (not the training world either): it would migrate, and the roll back puts
 #                  such a world back only with RESTORE_MIGRATED=1, from the trial's copy, losing its changes since.
+#                  It also keeps the module set (Data/modules, hard links on one filesystem) in $TRIAL/modules: a module
+#                  that stage 25 installed or changed during the trial is put back by the rollback (see MODE=rollback).
 #   MODE=switch    (its own snapshot and OK) launches curse-of-strahd on the new version, which migrates the
 #                  campaign. frostmaiden-training and pi-check migrate when they are next launched. The old version
 #                  and the world copies stay in $TRIAL; removing them needs the user's OK. After a switch this stage
@@ -21,7 +23,11 @@
 #   MODE=rollback  puts the old version back, resets strahd-kit from the trial's copy (its run on the new version is
 #                  dropped) and launches the world Foundry ran before the trial (curse-of-strahd when it ran none).
 #                  The new version, the trial's strahd-kit and the trial folder go to
-#                  $IMPORT/prev-<stamp>-system-trial (never deleted). A rollback that stops halfway says so; run
+#                  $IMPORT/prev-<stamp>-system-trial (never deleted). It puts the modules back too: a module
+#                  folder at another version than the trial's copy (or gone) comes back from the copy, one added
+#                  during the trial moves to <archive>/modules, the replaced ones are kept there; the bridge and
+#                  aitool-content (stages 5 and 11) stay as they are. A trial opened before the copy existed warns
+#                  and puts nothing back. A rollback that stops halfway says so; run
 #                  MODE=rollback again.
 #   MODE=status    read-only: the trial's state, the installed version and each world's system version.
 # On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) every mode works the same way: Foundry and
@@ -76,6 +82,7 @@ IMPORT=/var/lib/foundry-import
 TRIAL="$IMPORT/system-trial"
 data="$FOUNDRY_DATA/Data"
 sysdir="$data/systems/$SYSTEM"
+moddir="$data/modules"
 options="$FOUNDRY_DATA/Config/options.json"
 stamp="$(date +%Y%m%d-%H%M%S)"
 export PATH="$NODE_DIR/bin:$PATH"
@@ -264,6 +271,65 @@ restore_world() { # $1 world id, $2 the folder that takes the current copy, $3 t
   install -d -m 700 "$2"
   [ ! -d "$data/worlds/$1" ] || mv "$data/worlds/$1" "$(free_path "$2/$1")"
   cp -a "$3/$1" "$data/worlds/$1"
+}
+# The module set the world had before the trial (stage 25 installs into the one folder every world shares). The trial keeps a
+# copy of Data/modules in $TRIAL/modules (hard links on one filesystem: stage 25 replaces whole folders, it never edits a
+# file in place, so the links keep the old files). The bridge and the content module are stage 5's and 11's, matched to the
+# tool release rather than to dnd5e: the rollback leaves them as they are.
+mod_ver() { json_get "$1/module.json" version; }
+module_kept_alone() { case "$1" in foundry-mcp-bridge | aitool-content) return 0 ;; esac; return 1; }
+# The versions the trial recorded ($TRIAL/modules.list, "id<TAB>version" per folder, written next to the copy): the rerun and
+# the "was it changed" check go by this list, not by the copy's own module.json, which a write in place would change too.
+kept_ver() { awk -F'\t' -v i="$1" '$1==i{print $2}' "$TRIAL/modules.list"; }
+write_module_list() { # one line per module folder, "-" for a version that cannot be read
+  local d v
+  for d in "$moddir"/*/; do
+    [ -d "$d" ] || continue
+    v="$(mod_ver "$d")"
+    printf '%s\t%s\n' "$(basename "$d")" "${v:--}"
+  done
+}
+# The ids restore_modules will put back from the copy (a different version than recorded, or gone), one per line.
+modules_to_restore() {
+  local id v
+  while IFS=$'\t' read -r id v; do
+    [ -n "$id" ] || continue
+    module_kept_alone "$id" && continue
+    [ -d "$TRIAL/modules/$id" ] || continue
+    [ ! -d "$moddir/$id" ] || [ "$(mod_ver "$moddir/$id")" != "${v#-}" ] || continue
+    echo "$id"
+  done <"$TRIAL/modules.list"
+}
+# Puts the module folders back as the trial had them: a folder at another version than recorded, or gone, is replaced from
+# the copy (the one it replaces goes to $1/modules), a folder the list does not have is moved to $1/modules. A folder is
+# built next to Data/modules under a temporary name and moved in whole, so a copy that stops halfway never sits under a
+# module's real name. Safe to run again. Prints one line per change.
+restore_modules() { # $1 the rollback's archive folder
+  local snap="$TRIAL/modules" d id n=0 tmp
+  if [ ! -d "$snap" ] || [ ! -f "$TRIAL/modules.list" ]; then
+    warn "the trial has no copy of the module set (it began before the stage kept one, or the Pi had no module folder), so the modules are not put back: check them with stage 25 or the Admin set (get-modules). Modules that stage 25 installed during the trial stay: stage 25 UNDO=1 puts them back"
+    return 0
+  fi
+  install -d -m 700 "$1/modules"
+  for tmp in "$data"/.module-restore-*; do [ ! -e "$tmp" ] || rm -rf "${tmp:?}"; done
+  for id in $(modules_to_restore); do
+    tmp="$data/.module-restore-$id"
+    if same_fs "$IMPORT" "$data"; then cp -al "$snap/$id" "$tmp"; else cp -a "$snap/$id" "$tmp"; fi
+    [ ! -d "$moddir/$id" ] || mv "$moddir/$id" "$(free_path "$1/modules/$id")"
+    mv "$tmp" "$moddir/$id"
+    ok "module $id back at version $(kept_ver "$id")"
+    n=$((n + 1))
+  done
+  for d in "$moddir"/*/; do
+    [ -d "$d" ] || continue
+    id="$(basename "$d")"
+    module_kept_alone "$id" && continue
+    [ -z "$(awk -F'\t' -v i="$id" '$1==i{print "x"}' "$TRIAL/modules.list")" ] || continue
+    mv "$moddir/$id" "$(free_path "$1/modules/$id")"
+    ok "module $id was added during the trial: moved to $1/modules"
+    n=$((n + 1))
+  done
+  [ "$n" -gt 0 ] || ok "the module set is the one from before the trial"
 }
 
 # dnd5e's data migration (see the header). Its own rule (dnd5e.mjs, _handleMigration): with the world's
@@ -585,7 +651,7 @@ if [ "$MODE" = trial ]; then
     check_room "$IMPORT" "$IMPORT (and $data, the same filesystem)" "$(bytes_of "${paths[@]}")"
   else
     warn "$IMPORT and $data are on different filesystems: the swaps copy instead of renaming"
-    check_room "$IMPORT" "$IMPORT" "$(bytes_of "${paths[@]}" "$sysdir")"
+    check_room "$IMPORT" "$IMPORT" "$(bytes_of "${paths[@]}" "$sysdir" "$moddir")"
     check_room "$data" "$data" "$(bytes_of "$src")"
   fi
 
@@ -601,6 +667,11 @@ if [ "$MODE" = trial ]; then
   printf 'phase=installing\nsystem=%s\nfrom=%s\nto=%s\nlaunched_before=%s\nstarted=%s\n' \
     "$SYSTEM" "$from" "$PIN_VERSION" "$launched_before" "$stamp" >"$TRIAL/state"
   for id in $(world_ids); do cp -a "$data/worlds/$id" "$TRIAL/worlds/$id"; done
+  if [ -d "$moddir" ]; then
+    if same_fs "$IMPORT" "$data"; then cp -al "$moddir" "$TRIAL/modules"; else cp -a "$moddir" "$TRIAL/modules"; fi
+    write_module_list >"$TRIAL/modules.list"
+    ok "the module set is kept in $TRIAL/modules ($(find "$moddir" -mindepth 1 -maxdepth 1 -type d | wc -l) folders)"
+  fi
   : >"$TRIAL/started"
   ok "copied: $(world_ids | paste -sd' ' -)"
   mv "$sysdir" "$TRIAL/$SYSTEM-$from"
@@ -738,8 +809,16 @@ done
 if same_fs "$IMPORT" "$data"; then
   check_room "$data" "$data" "$(bytes_of "${copies[@]}")"
 else
-  check_room "$data" "$data" "$(bytes_of "${copies[@]}" "$old")"
-  check_room "$IMPORT" "$IMPORT" "$(bytes_of "${current[@]}" "$sysdir")"
+  modcopies=()
+  modcurrent=()
+  if [ -f "$TRIAL/modules.list" ]; then
+    for id in $(modules_to_restore); do
+      modcopies+=("$TRIAL/modules/$id")
+      modcurrent+=("$moddir/$id")
+    done
+  fi
+  check_room "$data" "$data" "$(bytes_of "${copies[@]}" "$old" "${modcopies[@]}")"
+  check_room "$IMPORT" "$IMPORT" "$(bytes_of "${current[@]}" "$sysdir" "${modcurrent[@]}")"
 fi
 stop_services
 undo=undo_rollback
@@ -766,6 +845,7 @@ for id in "${restore[@]}"; do
   : >"$TRIAL/restored-$id"
   ok "$id reset from the trial's copy (the one that ran on $to is in $archive/worlds/$id)"
 done
+restore_modules "$archive"
 say "Foundry launches $launched_before on $SYSTEM $from"
 start_on "$launched_before"
 mv "$TRIAL" "$archive/trial"

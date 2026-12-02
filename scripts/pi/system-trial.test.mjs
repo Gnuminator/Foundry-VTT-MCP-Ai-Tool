@@ -135,6 +135,8 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       stopped: '',
       zips: '',
       work: '',
+      /** "id=version" per module folder; '' when the Pi has no module folder */
+      modules: '',
       trial: /** @type {Record<string, string>|null} */ (null),
       trialDir: /** @type {string[]} */ ([]),
       worlds: /** @type {Record<string, World>} */ ({}),
@@ -153,6 +155,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       else if (kind === 'stopped') st.stopped = value;
       else if (kind === 'zips') st.zips = value;
       else if (kind === 'work') st.work = value;
+      else if (kind === 'modules') st.modules = value;
       else if (kind === 'trial-dir') st.trialDir = value.split(' ');
       else if (kind === 'prev') st.prev.push(value);
       else if (kind === 'trial-state')
@@ -292,7 +295,10 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       '    ok: MODE=trial started (this run is logged in /var/lib/foundry-import/system-trial.log)'
     );
     const log = r.log('trial');
-    assert.match(log, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d {5}ok: MODE=trial started \(this run is logged in /m);
+    assert.match(
+      log,
+      /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d {5}ok: MODE=trial started \(this run is logged in /m
+    );
     assert.match(log, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ==> checking the request \(MODE=trial\)$/m);
     assert.match(log, / {4}ok: sha256 matches the pin$/m);
     assert.match(log, / {4}ok: strahd-kit is running$/m);
@@ -636,6 +642,77 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assert.doesNotMatch(r.output('rerun'), /6\.0\.6 to 6\.0\.6/);
   });
 
+  test('rollback-modules: the module set from before the trial comes back, the bridge stays, the rest is kept in the archive', () => {
+    const r = run('rollback-modules');
+    // After the trial: the copy holds the set as it was, and a stage 25 run changed the live folder.
+    const trialSt = r.state('trial');
+    assert.equal(trialSt.modules, 'alpha=1.0.0 beta=1.0.0 foundry-mcp-bridge=1.0.0');
+    assert.ok(trialSt.trialDir.includes('modules'), trialSt.trialDir.join(' '));
+    assert.match(
+      r.output('trial'),
+      /the module set is kept in .*system-trial\/modules \(3 folders\)/
+    );
+    assert.equal(r.state('during').modules, 'alpha=1.1.0 foundry-mcp-bridge=2.0.0 gamma=1.0.0');
+    assert.equal(r.exit('rollback'), '0', r.output('rollback'));
+    const out = r.output('rollback');
+    assert.match(out, /module alpha back at version 1\.0\.0/);
+    assert.match(out, /module beta back at version 1\.0\.0/);
+    assert.match(out, /module gamma was added during the trial: moved to .*-system-trial\/modules/);
+    assert.doesNotMatch(out, /module foundry-mcp-bridge/);
+    assert.doesNotMatch(out, /did not finish|halfway|no copy of the module set/);
+    const st = r.state('rollback');
+    assertRolledBack(st);
+    assert.equal(
+      st.modules,
+      'alpha=1.0.0 beta=1.0.0 foundry-mcp-bridge=2.0.0',
+      'alpha and beta back, gamma gone, the bridge left at 2.0.0'
+    );
+    // What it replaced is kept: alpha 1.1.0 and gamma, and the trial's copy goes to the archive with the trial.
+    for (const p of [
+      `${ARCHIVE}/modules/alpha`,
+      `${ARCHIVE}/modules/gamma`,
+      `${ARCHIVE}/trial/modules`,
+    ])
+      assert.ok(st.prev.includes(p), `${p} in\n${st.prev.join('\n')}`);
+    assert.ok(!st.prev.includes(`${ARCHIVE}/modules/beta`), 'beta was gone: nothing to keep');
+  });
+
+  test('rollback-modules-halfway: the modules are back after a stopped rollback and the rerun leaves them alone', () => {
+    const r = run('rollback-modules-halfway');
+    assert.equal(r.exit('rollback'), '1', r.output('rollback'));
+    assert.match(r.output('rollback'), /module alpha back at version 1\.0\.0/);
+    assert.equal(r.state('rollback').modules, 'alpha=1.0.0 beta=1.0.0 foundry-mcp-bridge=2.0.0');
+    assert.equal(r.exit('rerun'), '0', r.output('rerun'));
+    assert.match(r.output('rerun'), /the module set is the one from before the trial/);
+    assert.doesNotMatch(r.output('rerun'), /module \w+ back at|was added during/);
+    assert.equal(r.state('rerun').modules, 'alpha=1.0.0 beta=1.0.0 foundry-mcp-bridge=2.0.0');
+    assertRolledBack(r.state('rerun'));
+  });
+
+  test('rollback-modules-copy-fails: a module copy that dies midway never sits under the real name and the rerun redoes it', () => {
+    const r = run('rollback-modules-copy-fails');
+    assert.equal(r.exit('rollback'), '1', r.output('rollback'));
+    assert.match(r.output('rollback'), /fake failure/);
+    assert.doesNotMatch(r.state('rollback').modules, /\.module-restore/);
+    assert.equal(r.exit('rerun'), '0', r.output('rerun'));
+    assert.match(r.output('rerun'), /module alpha back at version 1\.0\.0/);
+    assert.equal(r.state('rerun').modules, 'alpha=1.0.0 beta=1.0.0 foundry-mcp-bridge=2.0.0');
+    assertRolledBack(r.state('rerun'));
+  });
+
+  test('rollback-modules-no-copy,rollback-modules-none: no copy of the module set means a warning and no module is touched', () => {
+    const a = run('rollback-modules-no-copy');
+    assert.equal(a.exit('rollback'), '0', a.output('rollback'));
+    assert.match(a.output('rollback'), /WARNING: the trial has no copy of the module set/);
+    assert.equal(a.state('rollback').modules, 'alpha=1.1.0 foundry-mcp-bridge=2.0.0 gamma=1.0.0');
+    assertRolledBack(a.state('rollback'));
+    const b = run('rollback-modules-none');
+    assert.equal(b.exit('rollback'), '0', b.output('rollback'));
+    assert.match(b.output('rollback'), /WARNING: the trial has no copy of the module set/);
+    assert.equal(b.state('rollback').modules, '');
+    assertRolledBack(b.state('rollback'));
+  });
+
   test('rollback-no-trial: nothing to roll back is refused', () => {
     const r = run('rollback-no-trial');
     assertRefused(r, 'rollback', /no trial is open: nothing to roll back/);
@@ -852,7 +929,10 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
   test('switch-migration-hangs: the same for a switch; the campaign is back from the trial copy', () => {
     const r = run('switch-migration-hangs');
     assert.equal(r.exit('switch'), '1', r.output('switch'));
-    assert.match(r.output('switch'), /the dnd5e migration of curse-of-strahd did not finish in 20 s/);
+    assert.match(
+      r.output('switch'),
+      /the dnd5e migration of curse-of-strahd did not finish in 20 s/
+    );
     assert.match(r.output('switch'), /curse-of-strahd is back from the trial's copy/);
     assertStoppedBeforeUndo(r.calls('switch'));
     assertNoMoveWhileRunning(r.order('switch'));
@@ -873,7 +953,11 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
   test('trial-copy-fails, rollback-restore-fails, rollback-swap-fails: a failed copy or move is undone or finished by a rerun', () => {
     const c = run('trial-copy-fails');
     assert.equal(c.exit('trial'), '1', c.output('trial'));
-    assert.equal(c.state('trial').system, `6.0.6 (${INSTALLED})`, 'the old version is still in place');
+    assert.equal(
+      c.state('trial').system,
+      `6.0.6 (${INSTALLED})`,
+      'the old version is still in place'
+    );
     assert.equal(c.state('trial').options, 'curse-of-strahd');
     assert.equal(c.state('trial').stopped, 'none', 'Foundry runs again');
     const a = run('rollback-restore-fails');
@@ -893,7 +977,8 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
 
   test('kit-session-up: with a kit session up, trial, switch and rollback (even FORCE=1) are refused; status works', () => {
     const r = run('kit-session-up');
-    const reason = /a kit session is up .*kit-session\.env exists.*run kit-session\.sh MODE=down first\. Nothing was changed/;
+    const reason =
+      /a kit session is up .*kit-session\.env exists.*run kit-session\.sh MODE=down first\. Nothing was changed/;
     for (const label of ['trial_refused', 'switch_refused', 'rollback_refused']) {
       assert.equal(r.exit(label), '1', r.output(label));
       assert.match(r.output(label), reason);

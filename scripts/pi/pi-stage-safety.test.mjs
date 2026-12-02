@@ -628,7 +628,7 @@ describe('the stages', () => {
       '5-tool': 'require_quiet',
       '5-check-world': 'require_quiet',
       '6-backup': 'require_quiet',
-      '7-vault': 'enable_unit foundry-ai-tool-bridge.service', // enable_unit calls require_quiet before a restart
+      '7-vault': 'svc_up_or_enable', // containers path; the units path (enable_unit foundry-ai-tool-bridge.service) calls require_quiet before a restart
       '8-recorder': 'require_no_recording',
       '27-bot-status': 'require_quiet',
       '28-gm-watchdog': 'require_quiet_if_active',

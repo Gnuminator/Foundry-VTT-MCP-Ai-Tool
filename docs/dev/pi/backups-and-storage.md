@@ -185,7 +185,10 @@ dashboard start with the environment a rebuilt Pi gives them.
 
 - 4 (Tailscale login) and 9 (a second SSH connection) need a person on a real Pi.
 - 15 (SSH keys only) and 18 (time sync) need sshd and a running systemd.
-- 23 and 24 (Docker, compose) need a Docker daemon inside the container.
+- 23 and 24 (Docker, compose) need a Docker daemon inside the container. So the drill ends on a
+  Pi that runs on units, and the move to Compose (stage 23, then stage 24 `MODE=cutover`) is not
+  rehearsed by it; the stage 23 and 24 container tests cover those stages on their own, and the real
+  rebuild does them as step 6 below. The drill's own report says the same.
 - 22, 28, 34, 36 and 37, and `5-check-world.sh`, need a running world with the Assistant GM browser
   (Chromium crashes under QEMU emulation), and 22 and 34 also the Pi's GM scripts.
 - 25 needs the module archive copied to the Pi first; 19 needs the join page picture and
@@ -204,7 +207,8 @@ world by itself; the bridge answers on 31414 and 31415; the dashboard answers on
 file passes `systemd-analyze verify`. Debian's restic 0.18 reads the repository that this PC's
 restic 0.19 wrote.
 
-**What it does not prove:** flashing and DietPi's first boot; the Tailscale login (stage 4) and
+**What it does not prove:** that the rebuilt Pi can move to Compose (stages 23 and 24, see above; a
+green drill proves a Pi on units, which is where every rebuild starts); flashing and DietPi's first boot; the Tailscale login (stage 4) and
 the SSH command log (stage 9); real systemd (the container has none, so a helper starts each unit's
 command as the unit says); the Assistant GM browser and so a bridge-to-world round trip (Chromium
 crashes under QEMU emulation; it runs natively on the Pi); players or Claude Desktop reaching it.
@@ -245,7 +249,22 @@ foundry`; the restore refuses to run while Foundry runs. Stage 4 (Tailscale) can
    new connection described in its header), then stage 15 if it had run on the old Pi (SSH keys only,
    same kind of OK and confirmation), then `systemctl start foundry`. The worlds (with their
    users), `assistant-gm.env` and, if the snapshot is newer than its stage, the Discord bot's token
-   come back from the snapshot.
+   come back from the snapshot. The Pi now runs on units, as a fresh build does.
+6. Put it back on Compose, the way the old Pi ran (the Pi has run on Compose since 2026-11-25,
+   D-142). Each step needs a snapshot from today, a quiet table and your OK:
+   - Stage 23 (Docker, the images, `deploy/pi/.env`; it starts nothing).
+   - A first look with `MODE=up` on the rehearsal ports (`deploy/pi/README.md`, "Cutover and
+     rollback"), then stage 24 with `MODE=cutover`. It stops the units, starts the live stack, waits
+     for healthy and rolls back by itself when the stack is not. Stage 6 must have run before it: the
+     nightly backup stops and starts the Foundry container after the cutover.
+   - If the old Pi ran the Discord bot as a container, `MODE=bot` in stage 24 (after the cutover).
+   - Then the stages the old Pi had run, which now work on the containers: 10, 16, 20, 21, 25, 27, 29
+     to 33 and 35. Stages 3, 7 and 8 are done by now and refuse on a cut-over Pi by design; 5 and 6
+     still work on the containers.
+     Stage 14 (a dnd5e trial) and the world scripts (11, 13, 22, 34, 36, 37) are only needed
+     when the snapshot is older than their change.
+   - `deploy/pi/deployed-state.ps1` reads the result: four healthy containers and no unit running next
+     to one.
 
 **Order matters, and four things the drill found:**
 

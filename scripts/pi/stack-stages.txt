@@ -21,5 +21,5 @@
 30-player-connector.sh use_stack
 gm-script.sh use_stack
 kit-session.sh use_stack
-set-dashboard-access.sh refuse
+set-dashboard-access.sh use_stack
 switch-world.sh use_stack

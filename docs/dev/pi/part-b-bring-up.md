@@ -68,7 +68,7 @@ internet. The GM reaches the dashboard through Part C (Cloudflare Access), not T
 Foundry module's "AI Tool: Which GM connects" setting names the Assistant GM user, so the GM's own browser never
 tries to run the bridge.
 
-The Assistant GM browser (`assistant-gm.mjs`, service `foundry-ai-tool-gm-browser`) runs as the
+The Assistant GM browser (`assistant-gm.mjs`, unit `foundry-ai-tool-gm-browser`, or the `gm-browser` container on the Docker stack) runs as the
 `foundry` user with Foundry's "no canvas" setting, which saves the Pi's CPU (the bridge reads
 documents; only panning and measuring fall back) and at low priority (`Nice=10`, `CPUWeight=20`), so
 it never competes with Foundry's main thread. It reads its user name and password from
@@ -76,7 +76,7 @@ it never competes with Foundry's main thread. It reads its user name and passwor
 `5-check-world.sh` generates that password and creates the user, so nobody types it; Foundry
 launches that world by itself (`options.json`), so no admin password is needed. For the Strahd
 world the GM creates the user (role Assistant) and you paste its password into that file. Logs:
-the bridge writes `/var/lib/foundry-ai-tool/logs/mcp-server.log` (info level, 5 files of 5 MB: `mcp-server1.log` to `mcp-server4.log` are the older ones); `journalctl -u foundry-ai-tool-bridge` shows only start and stop lines and start failures (and `-dashboard`, `-gm-browser` log there). A new build keeps the
+the bridge writes `/var/lib/foundry-ai-tool/logs/mcp-server.log` (info level, 5 files of 5 MB: `mcp-server1.log` to `mcp-server4.log` are the older ones); on units `journalctl -u foundry-ai-tool-bridge` shows only start and stop lines and start failures (and `-dashboard`, `-gm-browser` log there); on the Docker stack use `docker logs --tail 50 foundry-ai-tool-pi-bridge-1` (and `-dashboard-1`, `-gm-browser-1`, `-foundry-1`). A new build keeps the
 previous one in `/opt/foundry-ai-tool/app.prev` for a quick rollback.
 
 No firewall is set up on the Pi: nothing on it is reachable from the internet (no router ports are

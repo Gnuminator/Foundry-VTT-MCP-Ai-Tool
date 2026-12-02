@@ -391,7 +391,7 @@ world as the Assistant GM instead:
 - Every run is logged to the journal: the file, its sha256, dry run or not, the script's log lines
   and its result. A copy of each script stays in `/var/lib/foundry-ai-tool/gm-scripts`, named by
   time and sha256 (`<time>-<sha12>.js`, `<time>-<sha12>-dry-run.js` and, after a passed dry run,
-  `<time>-<sha12>-dry-run.ok`). `journalctl -t foundry-ai-tool-gm-script` lists the runs.
+  `<time>-<sha12>-dry-run.ok`). `journalctl -t foundry-ai-tool-gm-script` lists the runs (the host journal, also on the Docker stack).
 - While the script runs, the Assistant GM service is stopped (one Chromium on the Pi) and **the
   bridge link is down**: the script's browser closes every WebSocket that does not go to Foundry,
   so the foundry-mcp-bridge module cannot open its link there. No AI tool call reaches the world

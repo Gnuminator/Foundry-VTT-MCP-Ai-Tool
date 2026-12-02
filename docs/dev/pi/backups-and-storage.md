@@ -220,8 +220,8 @@ first if there is anything left to keep):
    first clear the old one on this PC (`ssh-keygen -R foundry-pi`, and the same for the Tailscale
    name and the address you use), or SSH refuses with "host key changed".
 2. Stages 1, 2 and 3 (stage 3 needs the Linux/Node.js zip again: keep `FoundryVTT-Node-14.370.zip`
-   from your Downloads folder or fetch it from your foundryvtt.com account). Then `systemctl stop
-foundry`; the restore refuses to run while Foundry runs. Stage 4 (Tailscale) can go here too: a
+   from your Downloads folder or fetch it from your foundryvtt.com account). Then stop Foundry (`docker stop foundry-ai-tool-pi-foundry-1` on the Docker stack, `systemctl stop
+foundry` on units); the restore refuses to run while Foundry runs. Stage 4 (Tailscale) can go here too: a
    new login makes a new machine, so remove the old `foundry-pi` in the Tailscale admin console
    first, or the new one may be named `foundry-pi-1`.
 3. Copy the repository and its password to the Pi, into `/var/lib/foundry-restore` (one of our own
@@ -243,7 +243,7 @@ foundry`; the restore refuses to run while Foundry runs. Stage 4 (Tailscale) can
 5. Stages 5, 6, 7 and 8 in that order, then stage 9 (the SSH command log; it changes the SSH login
    key line, so it needs its own OK, a `dietpi-backup 1` first, and the 5-minute confirmation from a
    new connection described in its header), then stage 15 if it had run on the old Pi (SSH keys only,
-   same kind of OK and confirmation), then `systemctl start foundry`. The worlds (with their
+   same kind of OK and confirmation), then start Foundry again (`docker start foundry-ai-tool-pi-foundry-1`, or `systemctl start foundry` on units). The worlds (with their
    users), `assistant-gm.env` and, if the snapshot is newer than its stage, the Discord bot's token
    come back from the snapshot.
 
@@ -363,7 +363,7 @@ Pi's SPI flash has caused boot problems for others, so the move is done by hand.
 formatting a disk, so step 2 you run yourself):
 
 1. `dietpi-backup 1`, power off, fit the SSD, power on (`lsblk` shows `nvme0n1`). The services start
-   again at boot, so stop them now: Foundry, every `foundry-ai-tool-*` service (Syncthing and
+   again at boot, so stop them now: the four containers (Compose project `foundry-ai-tool-pi`), every `foundry-ai-tool-*` service (Syncthing and
    cloudflared included) and `foundry-backup.timer`, so nothing writes to the card during the copy.
    Stay clear of the nightly `dietpi-backup` (01:25) and the restic job (04:30); after step 3 run
    `rsync` once more with `--delete` right before the reboot of step 4.

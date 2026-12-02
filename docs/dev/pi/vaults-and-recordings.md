@@ -64,7 +64,7 @@ after stage 24 `MODE=bot` (same settings file, same recordings folder, `deploy/p
 
 Stage 27 (`scripts/pi/remote/27-bot-status.sh`) switches on the health line's Recorder dot on the Pi: it sets
 `FOUNDRY_AI_BOT_STATUS_PORT=3110` in `/etc/foundry-ai-tool/discord-bot.env` (one line; the rest of the file, with
-the Discord token, is never printed) and writes a systemd drop-in for the dashboard,
+the Discord token, is never printed) and writes (on units; stage 27 is not ported to the Docker stack yet) a systemd drop-in for the dashboard,
 `foundry-ai-tool-dashboard.service.d/bot-status.conf`, with `DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3110/status`
 (a drop-in because stage 7 rewrites `dashboard.env` whole and stage 5 rewrites the unit). It refuses unless the
 deployed bot and dashboard builds know the settings (stage 5, then 8, with a release that has them), restarts the
@@ -223,7 +223,7 @@ is `docs/player/obsidian.md`.
 - **Opt-in, one way:** a Syncthing folder `foundry-player-<slug>` per player, **Send Only** on the Pi, shared only with that
   player's devices (no introducer, no auto-accept). A player's change or deletion is ignored on the Pi. A player who never sends a
   device ID is never touched. One device belongs to one player and never to `foundry-gm-vault`; the stage refuses otherwise.
-- **The dashboard switch** is a systemd drop-in, `foundry-ai-tool-dashboard.service.d/player-vault.conf`, not a line in
+- **The dashboard switch** (on the Docker stack stage 23 carried it into the dashboard container as a `deploy/pi/.env` key) is a systemd drop-in, `foundry-ai-tool-dashboard.service.d/player-vault.conf`, not a line in
   `dashboard.env` (stage 7 rewrites that file whole). The dashboard restarts only when the drop-in is new or changed (and is started if it was
   stopped), through the usual quiet check (no players online, no recording). `OFF=1` asks for quiet first, restarts a running
   dashboard once, and leaves a stopped one stopped; the report compares the running process with the drop-in.

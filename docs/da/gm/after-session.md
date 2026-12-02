@@ -78,9 +78,11 @@ vilje ikke et AI-værktøj: Claude kan ikke slette nogens data.
 Du kører den ikke selv: giv anmodningen videre til den, der satte værktøjet op. Der skal bruges en
 terminal på den maskine, der kører bridgen (Orange Pi, når spillet er hostet dér). Til dem:
 
-1. Stop bridgen (bridgen skriver de her logs, så længe den kører; kommandoen afviser, indtil den er
-   stoppet). På en PC: afslut Claude Desktop. På Pi'en: stop servicen foundry-ai-tool-bridge og
-   start den igen efter trin 4.
+1. Stop bridgen (bridgen skriver de her logs, så længe den kører). På en PC: afslut Claude Desktop;
+   kommandoen afviser, indtil bridgen er stoppet. På Pi'en er bridgen en container: stop den med
+   `docker stop foundry-ai-tool-pi-bridge-1` og start den igen efter trin 4 med
+   `docker start foundry-ai-tool-pi-bridge-1`. Kommandoen kan ikke se en container og afviser derfor
+   ikke selv der: stop bridgen først.
 2. Åbn en terminal i værktøjets mappe. Find world id med `npm run vault -- worlds`.
 3. Se, hvad der ville blive fjernet, uden at ændre noget:
    `npm run vault -- forget-user <world id> <user name> --dry-run`

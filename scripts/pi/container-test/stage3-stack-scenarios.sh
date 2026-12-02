@@ -206,7 +206,8 @@ exec "$BIN/docker-real" "\$@"
 EOF
 chmod +x "$BIN/docker"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'unknown' && [ "$(app)" = old ] && [ ! -e "$SB/foundry.prev" ] && [ -e "$SB/foundryvtt.zip" ]; then
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'whether the foundry container runs is unknown. Nothing was changed' && ! echo "$out" | grep -q 'putting the old program back' &&
+  [ "$(app)" = old ] && [ ! -e "$SB/foundry.prev" ] && [ -e "$SB/foundryvtt.zip" ]; then
   pass "a daemon that goes silent before the stop leaves the program alone"
 else
   fail "daemon silent mid-run (exit $rc): out: $out"

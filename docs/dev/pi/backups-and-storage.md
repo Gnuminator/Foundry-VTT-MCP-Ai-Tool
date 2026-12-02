@@ -189,7 +189,7 @@ dashboard start with the environment a rebuilt Pi gives them.
   Pi that runs on units, and the move to Compose (stage 23, then stage 24 `MODE=cutover`) is not
   rehearsed by it; the stage 23 and 24 container tests cover those stages on their own, and the real
   rebuild does them as step 6 below. The drill's own report says the same.
-- 22, 28, 34, 36 and 37, and `5-check-world.sh`, need a running world with the Assistant GM browser
+- 22, 34, 36 and 37, and `5-check-world.sh`, need a running world with the Assistant GM browser
   (Chromium crashes under QEMU emulation), and 22 and 34 also the Pi's GM scripts.
 - 25 needs the module archive copied to the Pi first; 19 needs the join page picture and
   description (campaign art, never in the repo).

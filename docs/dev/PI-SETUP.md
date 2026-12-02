@@ -222,9 +222,9 @@ Moved to [Licensed content and the training world](pi/licensed-content.md#seven-
 
 Moved to [Licensed content and the training world](pi/licensed-content.md#pinned-modules-stage-25).
 
-### Assistant GM hang watchdog (stage 28)
+### Assistant GM hang watchdog (stage 28 retired)
 
-Moved to [Game-night watch and guards](pi/game-night-watch.md#assistant-gm-hang-watchdog-stage-28).
+Moved to [Game-night watch and guards](pi/game-night-watch.md#assistant-gm-hang-watchdog-in-the-driver-stage-28-retired).
 
 ### Game-night watch on the Pi (stage 29)
 

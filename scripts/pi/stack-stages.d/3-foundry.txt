@@ -1,1 +1,1 @@
-3-foundry.sh refuse
+3-foundry.sh use_stack

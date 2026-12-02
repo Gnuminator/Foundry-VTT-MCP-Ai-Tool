@@ -655,8 +655,7 @@ describe('the stages', () => {
     assert.match(text, /mv "\$new" "\$FOUNDRY_APP"/);
     // The stop in the install flow comes after the check (the rollback in stage3_exit stops it too, and sits above).
     assert.ok(
-      text.indexOf('require_quiet') <
-        text.indexOf('systemctl stop foundry.service\n    foundry_stopped=1')
+      text.indexOf('require_quiet') < text.indexOf('foundry_stopped=1\n    svc_stop foundry')
     );
   });
 
@@ -1015,6 +1014,16 @@ ${failMv}
       assert.equal(r.status, 0, r.out);
       assert.match(r.out, /the zip is kept until it answers/);
       assert.ok(existsSync(join(root, 'foundryvtt.zip')));
+    });
+
+    test('stage3-stack-scenarios.sh (a cut-over Pi: the foundry container, the shared fake docker)', () => {
+      const r = spawnSync(
+        'bash',
+        [join(repo, 'scripts/pi/container-test/stage3-stack-scenarios.sh')],
+        { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 600000 }
+      );
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
     });
 
     test('a failure before Foundry was stopped changes nothing (no rollback, no stop)', () => {

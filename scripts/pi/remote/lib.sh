@@ -483,7 +483,7 @@ svc_up_or_enable() {
       svc_recreate "$svc" || die "the $svc container did not come up; see: $(svc_logs_hint "$svc")"
     fi
   fi
-  svc_wait_healthy "$svc" 60 || die "the $svc container is not up; see: $(svc_logs_hint "$svc")"
+  svc_wait_healthy "$svc" "${SVC_UP_WAIT:-60}" || die "the $svc container is not up; see: $(svc_logs_hint "$svc")"
 }
 
 # svc_env_value SERVICE NAME: the value NAME had when the service's container was created ("" when there is no container or

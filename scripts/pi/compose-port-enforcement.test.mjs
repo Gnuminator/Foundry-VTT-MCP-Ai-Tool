@@ -30,8 +30,18 @@ const STACK_UNIT_LITERAL = new RegExp(`(?<![\\w-])${stackUnit}(?![\\w-])`);
 const JOURNAL_FOUNDRY = /\bjournalctl\b[^\n]*\s-u\s+"?foundry"?(?=\s|$)/;
 const UNIT_CALL = /\b(?:systemctl|journalctl|enable_unit)\b/;
 // systemctl takes a bare `foundry` for foundry.service; journalctl --unit=foundry too.
+// (Read as words, not one regex: option words and the verb overlap, which a regex backtracks on.)
 const BARE_FOUNDRY = [
-  /\bsystemctl\s+(?:--?\S+\s+)*[\w-]+\s+(?:--?\S+\s+)*"?foundry(?:\.service)?"?(?![\w.-])/,
+  line => {
+    const at = line.search(/\bsystemctl\b/);
+    if (at < 0) return false;
+    const words = line
+      .slice(at)
+      .split(/[\s;|&)]+/)
+      .slice(1)
+      .filter(w => !w.startsWith('-'));
+    return /^"?foundry(?:\.service)?"?$/.test(words[1] ?? '');
+  },
   /\bjournalctl\b[^\n]*(?:\s-u|\s--unit[=\s])\s*"?foundry(?:\.service)?"?(?![\w.-])/,
 ];
 const ASSIGN_PREFIX = '(?:local\\s+|readonly\\s+|export\\s+|declare(?:\\s+-\\w+)*\\s+)?';
@@ -216,7 +226,7 @@ function markerFor(all, n) {
 export function rawUnitCalls(text) {
   const all = text.split('\n');
   const lines = code(text);
-  const bare = line => BARE_FOUNDRY.some(re => re.test(line));
+  const bare = line => BARE_FOUNDRY.some(m => (typeof m === 'function' ? m(line) : m.test(line)));
   const { names: vars, loops } = trackedUnits(lines);
   const varRef = vars.size ? new RegExp(`\\$\\{?(?:${[...vars].join('|')})\\b`) : null;
   const units = unitsBranchLines(lines);

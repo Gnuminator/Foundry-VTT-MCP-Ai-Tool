@@ -220,7 +220,7 @@ scripts, and the two that touch secrets are run by you.
    It asks for your Cloudflare team name, the AUD tag from part 1, the GM's and your emails, and
    the `cogm.<domain>` name, and reads the Pi's Tailscale name by itself. It checks every answer,
    makes the GM token, writes `/etc/foundry-ai-tool/dashboard-access.env` (root, group `foundry`,
-   0640), restarts the dashboard and prints the GM's one-time link on your screen only. Why a file
+   0640), restarts the dashboard (on the Docker stack it also puts the hosts into `deploy/pi/.env` and recreates the dashboard container, nothing else) and prints the GM's one-time link on your screen only. Why a file
    of its own: stage 7 rewrites `dashboard.env` whole, which would drop these settings. The file's
    `DASHBOARD_ALLOWED_HOSTS` replaces the service's own, so it lists both `<tailscale name>` and
    `cogm.<domain>`; the script does that. Over Tailscale the GM has no Cloudflare login, so with

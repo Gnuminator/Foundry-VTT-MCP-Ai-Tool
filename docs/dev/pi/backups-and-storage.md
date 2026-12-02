@@ -250,7 +250,7 @@ foundry` on units); the restore refuses to run while Foundry runs. Stage 4 (Tail
    same kind of OK and confirmation), then start Foundry again (`docker start foundry-ai-tool-pi-foundry-1`, or `systemctl start foundry` on units). The worlds (with their
    users), `assistant-gm.env` and, if the snapshot is newer than its stage, the Discord bot's token
    come back from the snapshot. The Pi now runs on units, as a fresh build does. Run
-   `5-check-world.sh` (a throwaway world) now, before step 6: it refuses on a cut-over Pi.
+   `5-check-world.sh` (a throwaway world) now, before step 6 (it works on both stacks).
 6. Put it back on Compose, the way the old Pi ran (the Pi has run on Compose since 2026-11-25,
    D-142). Each step needs a snapshot from today, a quiet table and your OK:
    - Stage 23 (Docker, the images, `deploy/pi/.env`; it starts nothing).
@@ -263,9 +263,9 @@ foundry` on units); the restore refuses to run while Foundry runs. Stage 4 (Tail
      finish on a quiet table before calling it done.
    - If the old Pi ran the Discord bot as a container, `MODE=bot` in stage 24 (after the cutover).
    - Then the stages the old Pi had run, which work on the containers: 10, 16, 20, 21, 25, 27, 29
-     to 33 and 35, and stage 5 for a new release. Stages 3, 28, `5-check-world.sh` and
-     `set-dashboard-access.sh` refuse on a cut-over Pi by design; 7 does too. Stages 8 and 26 work
-     until `MODE=bot`, then refuse. Stage 14 (a dnd5e trial) and the world scripts (11, 13, 22,
+     to 33 and 35, and stage 5 for a new release; 3, 7, 8, 26, `5-check-world.sh` and
+     `set-dashboard-access.sh` work on the containers too (no stage refuses on a cut-over Pi;
+     stage 28 is retired). Stage 14 (a dnd5e trial) and the world scripts (11, 13, 22,
      34, 36, 37) are only needed when the snapshot is older than their change.
    - `deploy/pi/deployed-state.ps1` reads the result: foundry, bridge and dashboard healthy
      (gm-browser once the world runs, the bot as a fifth container after `MODE=bot`) and no unit

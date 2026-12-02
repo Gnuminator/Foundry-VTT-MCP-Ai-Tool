@@ -1,0 +1,2 @@
+# Stage 28 (GM watchdog) still refuses on a cut-over Pi. Delete this file when it is retired.
+28-gm-watchdog.sh | pi-compose-stage-28 | still refuses on Compose and restarts the gm-browser unit; the item retires the stage (stage 5 rebuilds the gm-browser image)

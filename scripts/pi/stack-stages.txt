@@ -5,7 +5,7 @@
 # only a use_stack stage and lib.sh may call stack_docker or stack_compose, and every listed stage must keep its guard.
 # A port lane changes ONE line here (refuse -> use_stack) and nothing else in the lists. Order does not matter; keep it
 # sorted by file name so two lanes never edit the same line. Stages with neither guard are in NO_GUARD in the test.
-3-foundry.sh refuse
+3-foundry.sh use_stack
 5-check-world.sh refuse
 5-tool.sh use_stack
 7-vault.sh refuse

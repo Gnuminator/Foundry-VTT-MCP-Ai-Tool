@@ -83,7 +83,8 @@ function nodeDir() {
 function run(body, opts = {}, env = {}) {
   const nd = nodeDir();
   // The node folder goes in through the environment, never into the shell text (CodeQL: shell command built from environment values).
-  const script = stubs(opts).replace(/NODE_DIR=.*\nmkdir.*\n/, 'NODE_DIR="$PI_TEST_NODE_DIR"\n') + body;
+  const script =
+    stubs(opts).replace(/NODE_DIR=.*\nmkdir.*\n/, 'NODE_DIR="$PI_TEST_NODE_DIR"\n') + body;
   // The script runs from a file, not from a `bash -c` string, so no command text is built from the node path (CodeQL).
   const file = join(tmp(), 'run.sh');
   writeFileSync(file, script);
@@ -227,12 +228,18 @@ ${body}`,
   });
 
   test('gm_browsers_pending counts an Assistant GM container that runs but has not joined', () => {
-    const waiting = run('live_container() { echo cid-gm; }; gm_container_joined() { return 1; }; gm_browsers_pending');
+    const waiting = run(
+      'live_container() { echo cid-gm; }; gm_container_joined() { return 1; }; gm_browsers_pending'
+    );
     assert.equal(waiting.status, 0, waiting.out);
     assert.equal(waiting.out.trim(), '1');
-    const joined = run('live_container() { echo cid-gm; }; gm_container_joined() { return 0; }; gm_browsers_pending');
+    const joined = run(
+      'live_container() { echo cid-gm; }; gm_container_joined() { return 0; }; gm_browsers_pending'
+    );
     assert.equal(joined.out.trim(), '0');
-    const none = run('live_container() { :; }; gm_container_joined() { return 1; }; gm_browsers_pending');
+    const none = run(
+      'live_container() { :; }; gm_container_joined() { return 1; }; gm_browsers_pending'
+    );
     assert.equal(none.out.trim(), '0');
   });
 
@@ -383,7 +390,10 @@ ${body}`,
     const empty = run(silent + 'require_quiet "the test"; echo PASSED', { active: '', users: 0 });
     assert.equal(empty.status, 0, empty.out);
     // nothing answers on port 30000 and the daemon is silent: nobody to drop
-    const none = run(silent + 'require_quiet "the test"; echo PASSED', { active: '', readable: false });
+    const none = run(silent + 'require_quiet "the test"; echo PASSED', {
+      active: '',
+      readable: false,
+    });
     assert.equal(none.status, 0, none.out);
   });
 
@@ -646,8 +656,7 @@ describe('the stages', () => {
     assert.match(text, /mv "\$new" "\$FOUNDRY_APP"/);
     // The stop in the install flow comes after the check (the rollback in stage3_exit stops it too, and sits above).
     assert.ok(
-      text.indexOf('require_quiet') <
-        text.indexOf('systemctl stop foundry.service\n    foundry_stopped=1')
+      text.indexOf('require_quiet') < text.indexOf('svc_stop foundry\n    foundry_stopped=1')
     );
   });
 
@@ -666,7 +675,11 @@ describe('the stages', () => {
     assert.match(text, /CHECK=1 timeout 60 bash -s/);
     assert.match(text, /warn "stage 33 check: /);
     assert.ok(text.indexOf('stage 33 check') < text.indexOf('say "stage 5 done'));
-    assert.doesNotMatch(text, /\/tmp\/stage33-check/, 'the check output stays in a variable, not a fixed /tmp file');
+    assert.doesNotMatch(
+      text,
+      /\/tmp\/stage33-check/,
+      'the check output stays in a variable, not a fixed /tmp file'
+    );
   });
 
   // The block itself, run in bash against a stand-in stage 33 (and a lib.sh that only has to exist).
@@ -690,11 +703,17 @@ describe('the stages', () => {
     };
 
     test('a matching plugin is an ok line', () => {
-      assert.match(run('exit 0\n'), /^OK: stage 33 check: the GM vault's Obsidian plugin matches this build/m);
+      assert.match(
+        run('exit 0\n'),
+        /^OK: stage 33 check: the GM vault's Obsidian plugin matches this build/m
+      );
     });
     test('the check saying "not in step" tells the operator to run stage 33', () => {
       const out = run('echo "stage 33 check: not in step (run this stage)"; exit 1\n');
-      assert.match(out, /WARN: stage 33 check: the GM vault's Obsidian plugin is not in step with this build: run stage 33 next/);
+      assert.match(
+        out,
+        /WARN: stage 33 check: the GM vault's Obsidian plugin is not in step with this build: run stage 33 next/
+      );
     });
     test('a check that could not run is not reported as "not in step"', () => {
       const out = run('echo "die: the GM vault is missing"; exit 1\n');
@@ -996,6 +1015,16 @@ ${failMv}
       assert.equal(r.status, 0, r.out);
       assert.match(r.out, /the zip is kept until it answers/);
       assert.ok(existsSync(join(root, 'foundryvtt.zip')));
+    });
+
+    test('stage3-stack-scenarios.sh (a cut-over Pi: the foundry container, the shared fake docker)', () => {
+      const r = spawnSync(
+        'bash',
+        [join(repo, 'scripts/pi/container-test/stage3-stack-scenarios.sh')],
+        { encoding: 'utf8', env: { ...process.env, REPO: repo }, timeout: 600000 }
+      );
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
     });
 
     test('a failure before Foundry was stopped changes nothing (no rollback, no stop)', () => {
@@ -1321,8 +1350,14 @@ exit 0`
       assert.equal(r.status, 0, r.out);
       assert.match(r.out, /stopping the foundry container for the backup/);
       assert.ok(at(r.calls, /docker stop/) >= 0);
-      assert.ok(at(r.calls, /docker stop/) < at(r.calls, /restic backup/), 'stopped before the copy');
-      assert.ok(at(r.calls, /restic backup/) < at(r.calls, /docker start/), 'started after the copy');
+      assert.ok(
+        at(r.calls, /docker stop/) < at(r.calls, /restic backup/),
+        'stopped before the copy'
+      );
+      assert.ok(
+        at(r.calls, /restic backup/) < at(r.calls, /docker start/),
+        'started after the copy'
+      );
       assert.doesNotMatch(r.calls, /systemctl (stop|start) foundry\.service/);
       assert.match(r.calls, /restic forget/);
     });
@@ -1436,7 +1471,7 @@ exit 0`
       assert.match(r.calls, /restic forget/);
     });
 
-    test('restic\'s summary line reaches the journal (PR 1013 L5)', () => {
+    test("restic's summary line reaches the journal (PR 1013 L5)", () => {
       const r = cut({ users: [0] });
       assert.match(r.out, /"message_type":"summary"/);
     });

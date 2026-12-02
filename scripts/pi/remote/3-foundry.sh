@@ -7,9 +7,12 @@
 
 require_root
 require_recent_snapshot
-refuse_when_cut_over "stage 3 (Foundry)"
+use_stack "stage 3 (Foundry)"
 require_arm64
-[ -x "$NODE_DIR/bin/node" ] || die "Node is missing: run stage 2 first"
+# The units run the program with the host Node; the container brings its own, so only the units path needs stage 2.
+[ "$STACK" = containers ] || [ -x "$NODE_DIR/bin/node" ] || die "Node is missing: run stage 2 first"
+# The service can be driven: containers, or systemd (the tests run without it).
+can_drive() { [ "$STACK" = containers ] || have_systemd; }
 
 zip="${FOUNDRY_ZIP:-/root/foundryvtt.zip}"
 
@@ -28,7 +31,7 @@ stage3_exit() {
   set +e
   if [ "$rc" -ne 0 ] && { [ "$foundry_stopped" = 1 ] || [ "$prev_moved" = 1 ]; }; then
     warn "stage 3 failed after Foundry was stopped: putting the old program back and starting Foundry again"
-    if have_systemd; then systemctl stop foundry.service; fi
+    if can_drive; then svc_stop foundry; fi
     if [ "$prev_moved" = 1 ] && [ -d "$FOUNDRY_APP.prev" ]; then
       rm -rf "${FOUNDRY_APP:?}.failed"
       if [ ! -d "$FOUNDRY_APP" ] || mv "$FOUNDRY_APP" "$FOUNDRY_APP.failed"; then
@@ -41,8 +44,8 @@ stage3_exit() {
         warn "could not move the new program away from $FOUNDRY_APP; the old one is in $FOUNDRY_APP.prev"
       fi
     fi
-    if [ "$foundry_stopped" = 1 ] && have_systemd; then
-      systemctl start foundry.service || warn "could not start foundry.service; see: journalctl -u foundry -n 50"
+    if [ "$foundry_stopped" = 1 ] && can_drive; then
+      svc_start foundry || warn "could not start Foundry; see: $(svc_logs_hint foundry)"
     fi
     rm -rf "${FOUNDRY_APP:?}.failed" "${FOUNDRY_APP:?}.new"
   fi
@@ -78,8 +81,8 @@ if [ -f "$zip" ]; then
   # out of its own program folder on the real Pi (2026-10-04).
   chmod 755 "$new"
   [ -f "$new/main.js" ] || die "the staged Foundry in $new has no main.js; $FOUNDRY_APP was not touched"
-  if have_systemd && systemctl is-active --quiet foundry.service; then
-    systemctl stop foundry.service
+  if can_drive && svc_active foundry; then
+    svc_stop foundry
     foundry_stopped=1
   fi
   rm -rf "${FOUNDRY_APP:?}.prev"
@@ -88,7 +91,7 @@ if [ -f "$zip" ]; then
     prev_moved=1
   fi
   mv "$new" "$FOUNDRY_APP"
-  mark_changed /etc/systemd/system/foundry.service
+  if [ "$STACK" != containers ]; then mark_changed /etc/systemd/system/foundry.service; fi
   ok "installed Foundry ${version:-?} in $FOUNDRY_APP (data stays in $FOUNDRY_DATA)"
   zip_installed=1
 elif [ -f "$FOUNDRY_APP/main.js" ]; then
@@ -106,6 +109,12 @@ else
 fi
 
 say "the foundry service"
+if [ "$STACK" = containers ]; then
+  # No unit on a cut-over Pi (foundry.service stays off): the container reads the program from $FOUNDRY_APP, so starting it
+  # again, through compose, runs the new one. It waits for the container to be healthy and dies when it is not (the trap
+  # then puts the old program back).
+  svc_up_or_enable foundry
+else
 unit="[Unit]
 Description=Foundry VTT
 After=network-online.target
@@ -126,11 +135,12 @@ ReadWritePaths=$FOUNDRY_DATA
 WantedBy=multi-user.target"
 write_file /etc/systemd/system/foundry.service 0644 "$unit" || true
 enable_unit foundry.service
+fi
 # The new program runs: nothing to put back any more.
 foundry_stopped=0
 prev_moved=0
 
-if have_systemd; then
+if can_drive; then
   for _ in $(seq 1 30); do
     curl -fs -o /dev/null http://127.0.0.1:30000/ && break
     sleep 2
@@ -138,7 +148,7 @@ if have_systemd; then
   if curl -fs -o /dev/null http://127.0.0.1:30000/; then
     ok "Foundry answers on port 30000: open http://$(hostname).local:30000 on the PC"
   else
-    warn "Foundry did not answer on port 30000 yet; see: journalctl -u foundry -n 50 (the zip is kept until it answers)"
+    warn "Foundry did not answer on port 30000 yet; see: $(svc_logs_hint foundry) (the zip is kept until it answers)"
     zip_installed=0
   fi
 fi

@@ -16,9 +16,14 @@
 # `assistant-gm.mjs script` as the foundry user in a transient systemd unit, so the file, its
 # sha256, the mode and the result land in the journal, prints that log, and starts the service
 # again, also when the script fails.
+# On a Pi that runs the stack as containers (D-153; use_stack in lib.sh finds out) the Assistant GM is the gm-browser
+# container: it is stopped and started with docker stop and docker start (svc_stop, svc_start; never recreated), and the
+# script still runs with the host's Chromium and checkout in the transient systemd unit, so the journal record, the
+# dry-run marker and the sha256 check are the same on both paths. Foundry's container is left running (the script talks to
+# it on loopback). A container that was not running before is not started afterwards.
 
 require_root
-refuse_when_cut_over "gm-script (it stops and starts Foundry and the Assistant GM)"
+use_stack "gm-script (it stops and starts the Assistant GM)"
 require_arm64
 have_systemd || die "needs systemd (the Pi, not a test container)"
 
@@ -26,9 +31,13 @@ script_src="${GM_SCRIPT:?set GM_SCRIPT to the script file on the Pi}"
 dry_run="${DRY_RUN:-}"
 driver="$TOOL_DIR/gm-browser/assistant-gm.mjs"
 env_file="$TOOL_ETC/assistant-gm.env"
-service=foundry-ai-tool-gm-browser.service
 
-[ -f "$driver" ] || die "no $driver: run stage 5 first"
+if [ ! -f "$driver" ]; then
+  if [ "$STACK" = containers ]; then
+    die "no $driver: the script runs with the host's copy of the driver, which a Pi on containers may not have (the image carries its own). scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/ and run stage 5 first"
+  fi
+  die "no $driver: run stage 5 first"
+fi
 [ -f "$env_file" ] || die "no $env_file: the Assistant GM is not set up"
 [ -f "$script_src" ] && [ ! -L "$script_src" ] || die "$script_src is not a regular file"
 
@@ -78,22 +87,29 @@ args=(script "$copy" "${flags[@]}" "${modules[@]}")
 say "GM script $script_src (sha256 $sha, $mode), kept as $copy"
 logger -t "$tag" "start $script_src sha256 $sha ($mode)"
 
-was_active=0
-if systemctl is-active --quiet "$service"; then
-  was_active=1
-  systemctl stop "$service"
-  ok "stopped $service for the run"
-fi
 unit="foundry-ai-tool-gm-script-$stamp"
+was_active=0
 # Also when SSH drops during the run: stop the script's unit first, so the service's browser never
-# runs beside a script that is still going.
+# runs beside a script that is still going. The trap is set before the stop: a stop that fails halfway
+# still puts the browser back (starting one that runs is harmless).
 restore() {
   systemctl stop "$unit" 2>/dev/null || true
   if [ "$was_active" = 1 ]; then
-    systemctl start "$service" && ok "started $service again" || warn "$service did not start: journalctl -u $service -n 50"
+    svc_start gm-browser && ok "started the Assistant GM again" || warn "the Assistant GM did not start: $(svc_logs_hint gm-browser)"
   fi
 }
 trap restore EXIT
+active_rc=0
+svc_active gm-browser || active_rc=$?
+case "$active_rc" in
+  0) was_active=1 ;;
+  1) ;;
+  *) die "the Docker daemon does not answer, so whether the Assistant GM container runs is unknown: the script is not run beside it. Look at: systemctl status docker. Nothing was changed" ;;
+esac
+if [ "$was_active" = 1 ]; then
+  svc_stop gm-browser || die "the Assistant GM did not stop ($(svc_logs_hint gm-browser)): the script is not run beside a second browser"
+  ok "stopped the Assistant GM for the run"
+fi
 
 status=0
 systemd-run --quiet --wait --collect --unit="$unit" \

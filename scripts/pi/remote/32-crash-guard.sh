@@ -24,6 +24,16 @@
 #      critical disk space), so a failed or skipped night posts one line to #gm-bot the same morning (the last wait ends about 07:30)
 #      (backlog backup-miss-alert). The line says to look at the journal and to run `systemctl start foundry-backup.service` when quiet.
 #      The backup unit is a oneshot with no restart, so this drop-in has no start limit and no Restart line.
+#   5. the containers (a Pi cut over to Docker Compose, stage 24; D-153): the four drop-ins above sit on units that are then disabled,
+#      so a container that restarts in a loop or stays unhealthy would post nothing. When a container of the live compose project
+#      exists (or the Docker daemon does not answer), the stage also installs foundry-ai-tool-container-guard.service and .timer: every
+#      minute, as root (it reads the Docker socket; read-only: docker inspect, never a stop or a restart), it looks at the foundry,
+#      bridge, dashboard and gm-browser containers. A minute is bad when the container is restarting, its restart count went up since
+#      the last look, or its health check says unhealthy. Five bad minutes in a row post one line to #gm-bot (the same alert.sh,
+#      "container <name> <why>"); the first good minute after that posts "steady again". A container that was stopped on purpose
+#      (the nightly backup stops Foundry) is exited, not restarting, so it posts nothing. No new daemon, no change to a container.
+#      CHECK=1 on a cut-over Pi fails when this guard is missing; on a Pi without containers it asks for nothing new. Run the stage
+#      again after stage 24 (the cutover): the units path above is unchanged.
 # It restarts nothing: the daemon is reloaded (the new limits apply to running units at once), no service stops, so it needs
 # no quiet check and drops no player. It does not touch a world or a Foundry setting. A snapshot first.
 # RestartMode=direct in every drop-in keeps automatic restarts from firing OnFailure (systemd 254 and newer); the alert also
@@ -56,6 +66,9 @@ clock_timer=foundry-ai-tool-clock-check.timer
 state_name=foundry-ai-tool-crash-guard
 guarded="foundry.service foundry-ai-tool-bridge.service foundry-ai-tool-dashboard.service foundry-ai-tool-gm-browser.service"
 backup_unit=foundry-backup.service
+cg_service=foundry-ai-tool-container-guard.service
+cg_timer=foundry-ai-tool-container-guard.timer
+cg_state_name=foundry-ai-tool-crash-guard-containers
 
 require_root
 # Over a non-login ssh the sbin folders may not be on PATH.
@@ -75,7 +88,23 @@ read -r -d '' alert_script <<'EOF' || true
 set -u
 kind="${1:-}"
 name="${2:-}"
+why="${3:-}"
 case "$kind" in
+  container)
+    # A container of the compose stack that keeps restarting or stays unhealthy (container-guard.sh): fixed words only.
+    [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
+    case "$why" in
+      restarting) reason="it keeps restarting" ;;
+      restarts) reason="it keeps being restarted after a crash" ;;
+      unhealthy) reason="its health check keeps failing" ;;
+      *) echo "alert: refusing odd reason"; exit 0 ;;
+    esac
+    text="Pi: the $name container is not steady: $reason, for several minutes. Look at: docker ps -a --filter label=com.docker.compose.service=$name and docker logs --tail 50 on the id it shows; on game night with Foundry down, Plan B is the fallback."
+    ;;
+  container-ok)
+    [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
+    text="Pi: the $name container is steady again."
+    ;;
   unit)
     [[ "$name" =~ ^[A-Za-z0-9@:._-]{1,100}$ ]] || { echo "alert: refusing odd unit name"; exit 0; }
     if [ "$name" = crash-guard-test ]; then
@@ -157,6 +186,90 @@ fi
 exit 1
 EOF
 
+read -r -d '' container_script <<'EOF' || true
+#!/usr/bin/env bash
+# Foundry AI Tool crash guard, containers: is a container of the compose stack in a crash loop or unhealthy? Read-only (docker
+# inspect). One run per minute. A bad minute: the container is restarting, its RestartCount went up since the last run, or its
+# health check says unhealthy. GUARD_BAD_RUNS bad minutes in a row (default 5) post once; the first good minute after that posts
+# the recovery. A container that is exited (stopped on purpose, like Foundry during the nightly backup) is not bad.
+# DRY=1 (the stage's CHECK) prints, posts nothing, keeps no state, and exits 1 when a container is bad now.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+project="${GUARD_PROJECT:-foundry-ai-tool-pi}"
+state_dir="${STATE_DIRECTORY:-/var/lib/foundry-ai-tool-crash-guard-containers}"
+limit="${GUARD_BAD_RUNS:-5}"
+[[ "$limit" =~ ^[0-9]+$ ]] && [ "$limit" -ge 1 ] || limit=5
+dry="${DRY:-0}"
+# A stopped docker.service stays stopped: any docker call would wake it through docker.socket and the restart policies would
+# bring the stack back (stage 16 and deployed-state.sh follow the same rule).
+if [ -d "${GUARD_SYSTEMD_DIR:-/run/systemd/system}" ] && command -v systemctl >/dev/null 2>&1 && ! systemctl is-active --quiet docker.service 2>/dev/null; then
+  echo "containers: docker.service is not running: nothing to judge"
+  [ "$dry" = 1 ] && exit 1
+  exit 0
+fi
+if ! timeout 20 docker info >/dev/null 2>&1; then
+  echo "containers: the Docker daemon does not answer: nothing to judge"
+  [ "$dry" = 1 ] && exit 1
+  exit 0
+fi
+if [ "$dry" != 1 ]; then
+  mkdir -p "$state_dir" 2>/dev/null || true
+  [ -w "$state_dir" ] || echo "containers: the state folder is not writable: $state_dir"
+fi
+rc=0
+seen=0
+for s in foundry bridge dashboard gm-browser; do
+  cid="$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$s" 2>/dev/null | head -n 1)"
+  count="$state_dir/$s.bad"
+  last="$state_dir/$s.restarts"
+  posted="$state_dir/$s.posted"
+  if [ -z "$cid" ]; then
+    [ "$dry" = 1 ] || rm -f "${count:?}" "${last:?}" "${posted:?}" 2>/dev/null || true
+    continue
+  fi
+  status="$(docker inspect --format '{{.State.Status}}' "$cid" 2>/dev/null)" || continue
+  restarts="$(docker inspect --format '{{.RestartCount}}' "$cid" 2>/dev/null || true)"
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$cid" 2>/dev/null || true)"
+  [[ "$restarts" =~ ^[0-9]+$ ]] || restarts=0
+  seen=$((seen + 1))
+  prev=""
+  [ -f "$last" ] && prev="$(cat "$last" 2>/dev/null || true)"
+  [[ "$prev" =~ ^[0-9]+$ ]] || prev="$restarts"
+  why=""
+  if [ "$status" = restarting ]; then
+    why=restarting
+  elif [ "$restarts" -gt "$prev" ]; then
+    why=restarts
+  elif [ "$status" = running ] && [ "$health" = unhealthy ]; then
+    why=unhealthy
+  fi
+  echo "containers: $s status=$status restarts=$restarts health=${health:-none} -> ${why:-ok}"
+  if [ "$dry" = 1 ]; then
+    [ -z "$why" ] || rc=1
+    continue
+  fi
+  echo "$restarts" >"$last" 2>/dev/null || true
+  n=0
+  [ -f "$count" ] && n="$(cat "$count" 2>/dev/null || echo 0)"
+  [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  if [ -n "$why" ]; then
+    n=$((n + 1))
+    echo "$n" >"$count" 2>/dev/null || true
+    # "posted" is set only on success, so a lost post is retried at every further bad minute until it goes out.
+    if [ "$n" -ge "$limit" ] && [ ! -f "$posted" ]; then
+      if "$here/alert.sh" container "$s" "$why"; then : >"$posted" 2>/dev/null || true; fi
+    fi
+  else
+    echo 0 >"$count" 2>/dev/null || true
+    if [ -f "$posted" ]; then
+      if "$here/alert.sh" container-ok "$s"; then rm -f "${posted:?}" 2>/dev/null || true; fi
+    fi
+  fi
+done
+echo "containers: checked $seen"
+exit "$rc"
+EOF
+
 # ---- the unit texts --------------------------------------------------------------------------------------------
 common_service="User=$FOUNDRY_USER
 Group=$FOUNDRY_USER
@@ -199,6 +312,61 @@ AccuracySec=1min
 
 [Install]
 WantedBy=timers.target"
+
+# The container guard runs as root: it reads the Docker socket (docker inspect only), which the foundry user may not.
+want_cg_service="[Unit]
+Description=Foundry AI Tool: is a container of the stack crash-looping or unhealthy?
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=$cg_state_name
+EnvironmentFile=-$bot_env
+ExecStart=$dest/container-guard.sh
+TimeoutStartSec=90"
+
+want_cg_timer="[Unit]
+Description=Foundry AI Tool: container guard every minute
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target"
+
+# Does the stack run as containers (or might it: the daemon is silent)? Then the container guard is wanted. No docker, or docker
+# with no container of the live project: the units path only, as before.
+want_cg=0
+if command -v docker >/dev/null 2>&1; then
+  if cg_ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a)"; then
+    [ -z "$cg_ids" ] || want_cg=1
+  else
+    # Silent daemon: unknown means "wanted", except where Docker is off for good (stage 24 FORCE=1 rollback): then no container can be there.
+    docker_cannot_return || want_cg=1
+  fi
+fi
+cg_ids="${cg_ids:-}"
+
+# cg_ran_ok: reads the container guard's journal text on stdin. When this shell sees containers (the daemon answers here), the
+# unit has to have seen them too ("checked" 1 to 4): a sandbox that cannot reach the Docker socket would only print "does not
+# answer" and never alert. A state folder it cannot write fails too.
+cg_ran_ok() {
+  local t
+  t="$(cat)"
+  case "$t" in *"state folder is not writable"*) return 1 ;; esac
+  if [ -n "$cg_ids" ]; then
+    printf '%s\n' "$t" | grep -Eq 'containers: checked [1-9]'
+  else
+    printf '%s\n' "$t" | grep -Eq 'containers: (checked|the Docker daemon|docker.service is not)'
+  fi
+}
 
 limits_for() { # $1 unit: "burst interval"
   case "$1" in
@@ -299,6 +467,29 @@ if [ "$check" = 1 ]; then
   if [ -x "$dest/clock-check.sh" ]; then
     DRY=1 "$dest/clock-check.sh" | sed 's/^/    /' || bad=1
   fi
+  if [ "$want_cg" = 1 ]; then
+    # The stack runs as containers: the four drop-ins above are skipped (their units are disabled), so this is the only guard.
+    if [ -x "$dest/container-guard.sh" ] && [ -f "$unit_dir/$cg_service" ] && [ -f "$unit_dir/$cg_timer" ] &&
+      [ "$(cat "$unit_dir/$cg_service")" = "$want_cg_service" ] && [ "$(cat "$unit_dir/$cg_timer")" = "$want_cg_timer" ]; then
+      ok "the container guard is installed ($cg_timer)"
+      if have_systemd; then
+        systemctl is-active --quiet "$cg_timer" && ok "$cg_timer is active" || { warn "$cg_timer is not active"; bad=1; }
+        journalctl --sync >/dev/null 2>&1 || true
+        if journalctl -u "$cg_service" -n 20 --no-pager -o cat 2>/dev/null | cg_ran_ok; then
+          ok "$cg_service has run under systemd and saw the containers"
+        else
+          warn "$cg_service has not run yet (the timer fires within 3 minutes of boot or install), or it saw no container or could not write its state (sandbox, Docker socket): journalctl -u $cg_service"
+          bad=1
+        fi
+      fi
+      DRY=1 "$dest/container-guard.sh" | sed 's/^/    /' || { warn "a container is restarting or unhealthy now, or the Docker daemon does not answer (see above)"; bad=1; }
+    else
+      warn "the stack runs as containers but the container guard is missing or changed: run this stage again (a crash loop would post nothing)"
+      bad=1
+    fi
+  else
+    ok "no container of $COMPOSE_LIVE_PROJECT: the container guard is not needed"
+  fi
   [ "$bad" = 0 ] || die "the crash guard is incomplete or the clock is not synchronized (see above)"
   say "stage 32 check: ok"
   exit 0
@@ -310,6 +501,8 @@ if [ "$undo" = 1 ]; then
   if have_systemd; then
     systemctl stop "$clock_timer" 2>/dev/null || true
     systemctl disable "$clock_timer" >/dev/null 2>&1 || true
+    systemctl stop "$cg_timer" 2>/dev/null || true
+    systemctl disable "$cg_timer" >/dev/null 2>&1 || true
   fi
   for u in $guarded; do
     rm -f "${unit_dir:?}/$u.d/10-crash-guard.conf"
@@ -318,7 +511,8 @@ if [ "$undo" = 1 ]; then
   rm -f "${backup_dropin_file:?}"
   rmdir "${unit_dir:?}/$backup_unit.d" 2>/dev/null || true
   rm -f "${unit_dir:?}/$alert_unit" "${unit_dir:?}/$clock_service" "${unit_dir:?}/$clock_timer"
-  rm -rf "${dest:?}" "/var/lib/${state_name:?}"
+  rm -f "${unit_dir:?}/$cg_service" "${unit_dir:?}/$cg_timer"
+  rm -rf "${dest:?}" "/var/lib/${state_name:?}" "/var/lib/${cg_state_name:?}"
   have_systemd && systemctl daemon-reload
   ok "removed the drop-ins, the units, $dest and the state folder"
   say "stage 32 done: removed"
@@ -329,7 +523,7 @@ fi
 say "checking before anything is written"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
 command -v curl >/dev/null 2>&1 || die "curl not found"
-[ -n "$present" ] || die "none of the guarded units exists in $unit_dir ($guarded): nothing to guard"
+[ -n "$present" ] || [ "$want_cg" = 1 ] || die "none of the guarded units exists in $unit_dir ($guarded): nothing to guard"
 if [ -f "$bot_env" ] && has_key "$bot_env" DISCORD_TOKEN && has_key "$bot_env" GAMENIGHT_WATCH_CHANNEL_ID; then
   ok "the bot token and #gm-bot are in $bot_env: alerts will be posted"
 else
@@ -349,6 +543,15 @@ if [ "$backup_present" = 1 ]; then
 else
   ok "$backup_unit: not here (stage 6 has not run): no backup alert yet; run this stage again after stage 6"
 fi
+if [ "$want_cg" = 1 ]; then
+  if [ -f "$unit_dir/$cg_service" ] && [ "$(cat "$unit_dir/$cg_service")" = "$want_cg_service" ] && [ "$(cat "$unit_dir/$cg_timer" 2>/dev/null)" = "$want_cg_timer" ]; then
+    ok "the stack runs as containers: the container guard is already in place"
+  else
+    ok "the stack runs as containers: would write $cg_service and $cg_timer (a read-only check of the containers every minute)"
+  fi
+else
+  ok "no container of $COMPOSE_LIVE_PROJECT: no container guard (run this stage again after the Docker cutover, stage 24)"
+fi
 ok "would write $alert_unit, $clock_service, $clock_timer and the scripts in $dest; nothing is restarted"
 if [ "$dry" = 1 ]; then
   say "DRY_RUN=1: nothing changed"
@@ -360,18 +563,27 @@ say "the scripts"
 install -d -m 0755 -o root -g root "$dest"
 printf '%s\n' "$alert_script" >"$dest/alert.sh.new"
 printf '%s\n' "$clock_script" >"$dest/clock-check.sh.new"
-for f in alert.sh clock-check.sh; do
+scripts="alert.sh clock-check.sh"
+if [ "$want_cg" = 1 ]; then
+  printf '%s\n' "$container_script" >"$dest/container-guard.sh.new"
+  scripts="$scripts container-guard.sh"
+fi
+for f in $scripts; do
   bash -n "$dest/$f.new" || { rm -f "${dest:?}/$f.new"; die "$f does not parse: nothing was installed"; }
   install -m 0755 -o root -g root "$dest/$f.new" "$dest/$f"
   rm -f "${dest:?}/$f.new"
 done
-(cd "$dest" && sha256sum alert.sh clock-check.sh) | sed 's/^/    /' || true
-ok "installed alert.sh and clock-check.sh in $dest"
+(cd "$dest" && sha256sum $scripts) | sed 's/^/    /' || true
+ok "installed $scripts in $dest"
 
 say "the units"
 write_file "$unit_dir/$alert_unit" 0644 "$want_alert" || true
 write_file "$unit_dir/$clock_service" 0644 "$want_clock" || true
 write_file "$unit_dir/$clock_timer" 0644 "$want_timer" || true
+if [ "$want_cg" = 1 ]; then
+  write_file "$unit_dir/$cg_service" 0644 "$want_cg_service" || true
+  write_file "$unit_dir/$cg_timer" 0644 "$want_cg_timer" || true
+fi
 
 say "the drop-ins"
 for u in $present; do
@@ -406,6 +618,19 @@ if have_systemd; then
   fi
   systemd-analyze verify "$unit_dir/$alert_unit" "$unit_dir/$clock_service" "$unit_dir/$clock_timer" 2>&1 | sed 's/^/    /' || true
   ok "$clock_timer active"
+  if [ "$want_cg" = 1 ]; then
+    systemd-analyze verify "$unit_dir/$cg_service" "$unit_dir/$cg_timer" 2>&1 | sed 's/^/    /' || true
+    systemctl enable --now "$cg_timer" >/dev/null 2>&1 || die "could not enable $cg_timer"
+    systemctl is-active --quiet "$cg_timer" || die "$cg_timer is not active: systemctl status $cg_timer"
+    ok "$cg_timer active"
+    cg_since="$(date '+%Y-%m-%d %H:%M:%S')"
+    systemctl start "$cg_service" >/dev/null 2>&1 || true
+    sleep 1
+    journalctl --sync >/dev/null 2>&1 || true
+    journalctl -u "$cg_service" --since "$cg_since" --no-pager -o cat 2>/dev/null | cg_ran_ok ||
+      die "$cg_service did not run under systemd, saw no container, or could not write its state (sandbox, state folder or Docker socket problem): journalctl -u $cg_service -n 30"
+    ok "$cg_service ran as root and read the containers"
+  fi
   # Run both units once under systemd, as $FOUNDRY_USER, so a sandbox or permission problem shows now and not in a crash loop.
   # The clock service exits 1 on an unsynchronized clock, which is a finding and not a failure of the unit: its journal line decides.
   since="$(date '+%Y-%m-%d %H:%M:%S')"

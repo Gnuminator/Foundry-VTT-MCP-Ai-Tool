@@ -27,7 +27,12 @@ const lib = readFileSync(path.join(remote, 'lib.sh'), 'utf8');
 const posix = p => p.replace(/\\/g, '/');
 const sha = buf => createHash('sha256').update(buf).digest('hex');
 const webp = body =>
-  Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 2, 3, 4]), Buffer.from('WEBPVP8 '), Buffer.from(body)]);
+  Buffer.concat([
+    Buffer.from('RIFF'),
+    Buffer.from([1, 2, 3, 4]),
+    Buffer.from('WEBPVP8 '),
+    Buffer.from(body),
+  ]);
 const DESC = '<h2>Session 0</h2><p>Bring a character.</p>';
 
 const roots = [];
@@ -41,7 +46,17 @@ function fakePi({ snapshot = true, world = {} } = {}) {
   mkdirSync(path.join(worlds, 'curse-of-strahd'), { recursive: true });
   writeFileSync(
     path.join(worlds, 'curse-of-strahd', 'world.json'),
-    JSON.stringify({ id: 'curse-of-strahd', title: 'Curse of Strahd', playtime: 5, description: '<p>old</p>', ...world }, null, 2),
+    JSON.stringify(
+      {
+        id: 'curse-of-strahd',
+        title: 'Curse of Strahd',
+        playtime: 5,
+        description: '<p>old</p>',
+        ...world,
+      },
+      null,
+      2
+    )
   );
   const dietpiDir = path.join(d, 'dietpi');
   mkdirSync(dietpiDir);
@@ -50,7 +65,10 @@ function fakePi({ snapshot = true, world = {} } = {}) {
   writeFileSync(stats, `${snapshot ? today : '2020-01-01'}_01:25:00  Backup completed\n`);
   const bin = path.join(d, 'node', 'bin');
   mkdirSync(bin, { recursive: true });
-  writeFileSync(path.join(bin, 'node'), `#!/usr/bin/env bash\nexec "${posix(process.execPath)}" "$@"\n`);
+  writeFileSync(
+    path.join(bin, 'node'),
+    `#!/usr/bin/env bash\nexec "${posix(process.execPath)}" "$@"\n`
+  );
   chmodSync(path.join(bin, 'node'), 0o755);
   writeFileSync(path.join(d, 'desc.html'), DESC);
   return {
@@ -61,8 +79,10 @@ function fakePi({ snapshot = true, world = {} } = {}) {
     nodeDir: path.join(d, 'node'),
     store: path.join(d, 'tool', 'join-page-look'),
     dest: path.join(worlds, 'curse-of-strahd', 'join-background.webp'),
-    json: () => JSON.parse(readFileSync(path.join(worlds, 'curse-of-strahd', 'world.json'), 'utf8')),
-    calls: () => (existsSync(path.join(d, 'calls')) ? readFileSync(path.join(d, 'calls'), 'utf8') : ''),
+    json: () =>
+      JSON.parse(readFileSync(path.join(worlds, 'curse-of-strahd', 'world.json'), 'utf8')),
+    calls: () =>
+      existsSync(path.join(d, 'calls')) ? readFileSync(path.join(d, 'calls'), 'utf8') : '',
   };
 }
 
@@ -73,6 +93,7 @@ TOOL_DATA="${posix(path.join(pi.d, 'tool'))}"
 id() { echo 0; }
 sleep() { :; }
 have_systemd() { return 0; }
+use_stack() { STACK=units; }
 require_quiet() { echo "quiet-check: $*" >>"${posix(pi.d)}/calls"; }
 systemctl() { echo "systemctl $*" >>"${posix(pi.d)}/calls"; case "$*" in *kit-gm*) return 1;; esac; return 0; }
 runuser() { echo "runuser $*" >>"${posix(pi.d)}/runuser-calls"; [ -z "\${RUNUSER_FAIL:-}" ] || case "$*" in *" -- $RUNUSER_FAIL "*) return 1;; esac; shift 3; "$@"; }
@@ -109,14 +130,54 @@ ${stage}`;
 function source(pi, content = webp('abc')) {
   const src = path.join(pi.d, 'join-bg.webp');
   writeFileSync(src, content);
-  return { IMAGE_SRC: posix(src), EXPECT_SHA256: sha(content), DESC_FILE: posix(path.join(pi.d, 'desc.html')) };
+  return {
+    IMAGE_SRC: posix(src),
+    EXPECT_SHA256: sha(content),
+    DESC_FILE: posix(path.join(pi.d, 'desc.html')),
+  };
 }
 
 describe('19-join-page-look.sh', () => {
   test('is valid bash', t => {
-    const res = spawnSync('bash', ['-n', path.join(remote, '19-join-page-look.sh')], { encoding: 'utf8' });
+    const res = spawnSync('bash', ['-n', path.join(remote, '19-join-page-look.sh')], {
+      encoding: 'utf8',
+    });
     if (res.error) return t.skip('no bash here');
     assert.equal(res.status, 0, res.stderr);
+  });
+
+  test('works on units and containers: use_stack, and the four services only through svc_*', () => {
+    assert.match(stage, /^use_stack "stage 19 \(join page look\)"$/m);
+    assert.doesNotMatch(stage, /refuse_when_cut_over/);
+    // the only systemctl left is the kit session's unit (its container is read with kit_container_running)
+    const direct = stage
+      .split('\n')
+      .filter(l => /systemctl|journalctl/.test(l) && !l.trim().startsWith('#'));
+    assert.deepEqual(
+      direct.map(l => l.trim()).filter(l => !/foundry-ai-tool-kit-gm-browser\.service/.test(l)),
+      []
+    );
+    assert.match(stage, /svc_stop gm-browser[^\n]*\n\s*svc_stop foundry/);
+    assert.match(stage, /svc_start foundry/);
+    assert.match(stage, /kit_container_running/);
+    assert.match(stage, /svc_stays_up gm-browser/);
+    assert.doesNotMatch(stage, /docker compose|stack_compose|docker (rm|run|create)/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('stage19-stack-scenarios.sh: the same stage on a cut-over Pi (containers)', t => {
+    const r = spawnSync(
+      'bash',
+      [path.join(repo, 'scripts/pi/container-test/stage19-stack-scenarios.sh')],
+      {
+        encoding: 'utf8',
+        env: { ...process.env, REPO: posix(repo) },
+        timeout: 300000,
+      }
+    );
+    if (r.error) return t.skip('no bash here');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
   });
 
   test('a dry run changes nothing, stops nothing and needs no snapshot', () => {
@@ -141,7 +202,10 @@ describe('19-join-page-look.sh', () => {
     assert.equal(j.title, 'Curse of Strahd');
     assert.equal(j.playtime, 5);
     const calls = pi.calls();
-    assert.ok(calls.indexOf('stop foundry.service') < calls.indexOf('start foundry.service'), calls);
+    assert.ok(
+      calls.indexOf('stop foundry.service') < calls.indexOf('start foundry.service'),
+      calls
+    );
     assert.match(calls, /quiet-check: setting the join page look/);
     assert.match(calls, /start foundry-ai-tool-gm-browser.service/);
     const before = readdirSync(pi.store).find(f => f.endsWith('-before.json'));
@@ -167,7 +231,10 @@ describe('19-join-page-look.sh', () => {
     assert.notEqual(r.status, 0);
     assert.match(r.out, /not a webp/);
     assert.match(run(pi, { ...source(pi), WORLD: 'no-such-world' }).out, /no world folder/);
-    assert.match(run(pi, { ...source(pi), DESC_FILE: posix(path.join(pi.d, 'missing.html')) }).out, /not a regular file/);
+    assert.match(
+      run(pi, { ...source(pi), DESC_FILE: posix(path.join(pi.d, 'missing.html')) }).out,
+      /not a regular file/
+    );
     assert.equal(existsSync(pi.dest), false);
     assert.doesNotMatch(pi.calls(), /systemctl (stop|start|restart)/);
   });
@@ -227,14 +294,20 @@ describe('19-join-page-look.sh', () => {
     assert.equal(sha(readFileSync(pi.dest)), second.EXPECT_SHA256);
     assert.equal(run(pi, { EXPECT_SHA256: second.EXPECT_SHA256, UNDO: '1' }).status, 0);
     assert.equal(sha(readFileSync(pi.dest)), first.EXPECT_SHA256);
-    assert.match(readFileSync(path.join(pi.d, 'runuser-calls'), 'utf8'), /^runuser -u foundry -- cat -- .+join-background\.webp$/m);
+    assert.match(
+      readFileSync(path.join(pi.d, 'runuser-calls'), 'utf8'),
+      /^runuser -u foundry -- cat -- .+join-background\.webp$/m
+    );
   });
 
   test('a failed read of the picture now in the world changes nothing and stops nothing', () => {
     const pi = fakePi();
     const first = source(pi, webp('first'));
     assert.equal(run(pi, first).status, 0);
-    const files = () => readdirSync(pi.store).filter(f => !f.endsWith('-run.log')).sort();
+    const files = () =>
+      readdirSync(pi.store)
+        .filter(f => !f.endsWith('-run.log'))
+        .sort();
     const storeBefore = files();
     const callsBefore = pi.calls();
     const destBefore = readFileSync(pi.dest);
@@ -243,7 +316,11 @@ describe('19-join-page-look.sh', () => {
     assert.notEqual(r.status, 0, r.out);
     assert.match(r.out, /could not keep the picture now in the world\. Nothing was changed/);
     assert.deepEqual(files(), storeBefore, 'no .prev, .new or before.json from the failed run');
-    assert.equal(pi.calls().slice(callsBefore.length).includes('systemctl stop'), false, 'nothing was stopped');
+    assert.equal(
+      pi.calls().slice(callsBefore.length).includes('systemctl stop'),
+      false,
+      'nothing was stopped'
+    );
     assert.deepEqual(readFileSync(pi.dest), destBefore, 'the picture in the world is unchanged');
   });
 

@@ -498,6 +498,37 @@ describe('12-tunnel.sh', { skip: noBash }, () => {
     assert.match(r.stdout, /every world's Gamemaster and Assistant GM users have a password/);
     assert.match(r.stdout, /APT-CALLED/);
   });
+
+  test('works on the Docker stack: use_stack, Foundry only through the svc_ helpers', () => {
+    const text = readFileSync(stage12, 'utf8');
+    const code = text
+      .split('\n')
+      .filter(l => !/^\s*#/.test(l))
+      .join('\n');
+    assert.match(code, /^use_stack "stage 12 \(tunnel\)"$/m);
+    assert.doesNotMatch(
+      code,
+      /refuse_when_cut_over|stack_docker|stack_compose|docker (stop|restart|rm)/
+    );
+    assert.doesNotMatch(code, /systemctl \w+ foundry\.service|journalctl -u foundry/);
+    assert.match(code, /svc_stop foundry/);
+    assert.match(code, /svc_start foundry/);
+    assert.match(code, /svc_logs_hint bridge/);
+    // the tunnel itself stays a host unit
+    assert.match(code, /enable_unit "\$unit" "\$token_file"/);
+  });
+
+  // The sandbox scenarios (the real stage and lib.sh against the one fake docker) also run without a container, in Git Bash.
+  test('stage12-stack-scenarios.sh', t => {
+    const r = spawnSync('bash', [path.join(here, 'container-test/stage12-stack-scenarios.sh')], {
+      encoding: 'utf8',
+      env: { ...process.env, REPO: path.resolve(here, '../..') },
+      timeout: 300000,
+    });
+    if (r.error) return t.skip('no bash here');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
+  });
 });
 
 describe('gm_passwords_notice (the closing step of stages 11 and 13)', { skip: noBash }, () => {

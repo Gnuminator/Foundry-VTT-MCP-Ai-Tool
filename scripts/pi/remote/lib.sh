@@ -814,9 +814,9 @@ bot_run_since() {
   [ -z "$t" ] || date -d "$t" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || true
 }
 
-# bot_env_stale ENVFILE: 0 when the bot container was created before ENVFILE was last written, so it still has older settings
-# (a container reads discord-bot.env only when it is created; a restart does not read it again); 1 when it is newer or there is
-# no container. By time, not by value: compose parses the file (quotes, comments, its own environment: block), so a line-by-line
+# bot_env_stale ENVFILE: 0 when the bot container was created before ENVFILE was last written, so it still has older settings,
+# or when its creation time cannot be read (unknown is never "fresh"); 1 when it is newer or there is no container
+# (a container reads discord-bot.env only when it is created; a restart does not read it again). By time, not by value: compose parses the file (quotes, comments, its own environment: block), so a line-by-line
 # compare can say "stale" forever. Prints nothing: the file holds the token.
 bot_env_stale() {
   local cid created mtime
@@ -825,19 +825,21 @@ bot_env_stale() {
   created="$(timeout 20 docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | awk '{print $1}' || true)"
   # The shared fake docker prints nanoseconds since the epoch; a real one an RFC 3339 time.
   case "$created" in
-    '') return 1 ;;
+    '') return 0 ;;
     *[!0-9]*) created="$(date -d "$created" +%s 2>/dev/null || true)" ;;
     *) created=$((created / 1000000000)) ;;
   esac
-  [ -n "$created" ] || return 1
+  [ -n "$created" ] || return 0
   mtime="$(stat -c %Y "$1" 2>/dev/null || true)"
-  [ -n "$mtime" ] && [ "$mtime" -gt "$created" ]
+  [ -n "$mtime" ] || return 0
+  [ "$mtime" -gt "$created" ]
 }
 
 # bot_recreate WHAT ENVFILE: applies a changed discord-bot.env to the bot container (container mode only): refuses while a recording
 # runs (recreating ends it), brings the container up again through compose (svc_recreate: a changed environment recreates it),
 # and waits for the bot's own "Logged in as" line since then (BOT_LOGIN_WAIT seconds, default 60). Dies when the container does
-# not come up or does not log in; warns when it is up with older settings than the file (MODE=bot-restart of stage 24 forces a recreate).
+# not come up or does not log in, and when it still has older settings than the file after a forced recreate (compose sees no
+# change when the new values equal the old ones; --force-recreate then makes the container read the file again).
 bot_recreate() {
   local what="$1" envf="$2" since i line=""
   [ "$BOT_MODE" = container ] || die "bot_recreate is for the bot container (BOT_MODE=$BOT_MODE)"
@@ -846,6 +848,10 @@ bot_recreate() {
   say "recreating the bot container (it reads discord-bot.env when it is created)"
   STACK=containers
   svc_recreate discord-bot || die "the bot container did not come up; see: $(svc_logs_hint discord-bot)"
+  if bot_env_stale "$envf"; then
+    say "compose saw no change; recreating the bot container by force so it reads $envf"
+    stack_compose up -d --no-deps --force-recreate discord-bot >/dev/null || die "the bot container did not come up; see: $(svc_logs_hint discord-bot)"
+  fi
   for i in $(seq 1 "${BOT_LOGIN_WAIT:-60}"); do
     line="$(bot_logs "$since" | grep -m 1 -o 'Logged in as .*' || true)"
     [ -z "$line" ] || break
@@ -854,7 +860,7 @@ bot_recreate() {
   [ -n "$line" ] || die "the bot container did not log in to Discord in ${BOT_LOGIN_WAIT:-60}s; see: $(svc_logs_hint discord-bot). Stage 24 with MODE=bot-restart tries again; MODE=bot-back puts only the bot back on its unit"
   ok "the bot container runs and logged in to Discord: $line"
   # Compose saw no change it could act on (a restart does not read the file again): never report success over old settings.
-  ! bot_env_stale "$envf" || die "the bot container still has older settings than $envf: stage 24 with MODE=bot-restart recreates it by force"
+  ! bot_env_stale "$envf" || die "the bot container still has older settings than $envf (or its creation time cannot be read): stage 24 with MODE=bot-restart recreates it by force"
 }
 
 # recording_active [DIR]: 0 when a Discord recording seems to run: a session folder under DIR (default

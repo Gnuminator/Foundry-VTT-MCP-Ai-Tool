@@ -57,7 +57,7 @@ describe('the unit is never started next to the container', () => {
     const fn = lib.slice(lib.indexOf('bot_recreate() {'));
     assert.ok(fn.indexOf('require_no_recording') < fn.indexOf('svc_recreate discord-bot'));
     assert.match(fn, /grep -m 1 -o 'Logged in as \.\*'/);
-    assert.doesNotMatch(fn, /--force-recreate/);
+    assert.match(fn, /--force-recreate discord-bot/);
   });
 });
 

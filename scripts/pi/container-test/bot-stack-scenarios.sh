@@ -253,10 +253,30 @@ bot_login_seeded
 rm -f "$FAKE_DOCKER_DIR/files-discord-bot"
 cat "$TOOL/app/deploy/pi/.env" >"$FAKE_DOCKER_DIR/env-discord-bot" # compose now sees no difference
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'still has older settings' && ! echo "$out" | grep -q 'runs on the new token' && no_unit_change && no_token_in "$out"; then
-  pass "a recreate that compose does not do: the stage dies instead of reporting the new token"
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'recreating the bot container by force' && grep -q '^recreate discord-bot' "$FAKE_DOCKER_DIR/events" && no_unit_change && no_token_in "$out"; then
+  pass "a recreate that compose does not do (same values): the stage forces one and succeeds"
 else
   fail "no recreate (exit $rc): $out"
+fi
+
+# 6d. the creation time is an RFC 3339 string (what a real docker prints) and still reads right
+: >"$FAKE_DOCKER_DIR/events"
+: >"$FAKE_DOCKER_DIR/rfc3339"
+out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
+if [ "$rc" -eq 0 ] && no_unit_change && no_token_in "$out"; then
+  pass "an RFC 3339 creation time is read"
+else
+  fail "rfc3339 (exit $rc): $out"
+fi
+
+# 6e. a creation time that cannot be read is never "fresh": the stage dies instead of reporting the new token
+: >"$FAKE_DOCKER_DIR/rfc3339-bad"
+out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
+rm -f "$FAKE_DOCKER_DIR/rfc3339" "$FAKE_DOCKER_DIR/rfc3339-bad"
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'creation time cannot be read' && ! echo "$out" | grep -q 'runs on the new token' && no_unit_change && no_token_in "$out"; then
+  pass "an unreadable creation time: the stage dies"
+else
+  fail "unreadable created (exit $rc): $out"
 fi
 
 # 6c. a unit next to the container is refused by all three stages

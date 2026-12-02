@@ -428,6 +428,7 @@ export const PI_SCENARIOS_ELSEWHERE = {
   'set-dashboard-access-stack-scenarios.sh':
     'plain bash, no container (set-dashboard-access-stack.test.mjs)',
   'stage12-stack-scenarios.sh': 'plain bash, no container (gm-passwords.test.mjs)',
+  'stage5-check-world-scenarios.sh': 'plain bash, no container (stage5-check-world.test.mjs)',
   'system-trial-stack-scenarios.sh': 'plain bash, no container (system-trial-guard.test.mjs)',
   'gm-script-stack-scenarios.sh': 'plain bash, no container (assistant-gm.test.mjs)',
 };

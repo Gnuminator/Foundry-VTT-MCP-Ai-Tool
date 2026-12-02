@@ -36,6 +36,15 @@ test('the hint shows once per file per session', () => {
   assert.notEqual(run(read(long, {}, 's2'), { env, tmp }), '');
 });
 
+test('a full-length session id and two long notes each get a hint', () => {
+  const sid = '123e4567-e89b-12d3-a456-426614174000';
+  const second = path.join(vault, 'Second long note with a longer name.md');
+  writeFileSync(second, 'line\n'.repeat(400));
+  assert.notEqual(run(read(long, {}, sid), { env, tmp }), '');
+  assert.notEqual(run(read(second, {}, sid), { env, tmp }), '');
+  assert.equal(run(read(second, {}, sid), { env, tmp }), '');
+});
+
 test('short notes, files outside the vault, partial reads and other tools stay quiet', () => {
   assert.equal(run(read(short, {}, 's3'), { env, tmp }), '');
   assert.equal(run(read(outside, {}, 's3'), { env, tmp }), '');

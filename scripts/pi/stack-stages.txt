@@ -17,7 +17,6 @@
 21-player-vault.sh use_stack
 25-modules.sh use_stack
 27-bot-status.sh use_stack
-28-gm-watchdog.sh refuse
 30-player-connector.sh use_stack
 gm-script.sh use_stack
 kit-session.sh use_stack

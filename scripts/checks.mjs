@@ -439,7 +439,6 @@ export const PI_CONTAINER_MATRIX = [
   { name: 'stage 13', env: 'PI_STAGE13_CONTAINER', test: 'player-creation.test.mjs' },
   { name: 'stage 22', env: 'PI_STAGE22_CONTAINER', test: 'seven-books.test.mjs' },
   { name: 'stage 25 modules', env: 'PI_STAGE25_CONTAINER', test: 'modules-stage.test.mjs' },
-  { name: 'stage 28 GM watchdog', env: 'PI_GM_WATCHDOG_CONTAINER', test: 'gm-watchdog.test.mjs' },
   { name: 'kit session', env: 'PI_KIT_SESSION_CONTAINER', test: 'kit-session.test.mjs' },
   { name: 'stage 11', env: 'PI_STAGE11_CONTAINER', test: 'stage11-world.test.mjs' },
   { name: 'stage 15', env: 'PI_SSH_KEYS_ONLY_CONTAINER', test: 'ssh-keys-only.test.mjs' },

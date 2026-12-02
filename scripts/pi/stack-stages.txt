@@ -6,7 +6,7 @@
 # A port lane changes ONE line here (refuse -> use_stack) and nothing else in the lists. Order does not matter; keep it
 # sorted by file name so two lanes never edit the same line. Stages with neither guard are in NO_GUARD in the test.
 3-foundry.sh refuse
-5-check-world.sh refuse
+5-check-world.sh use_stack
 5-tool.sh use_stack
 7-vault.sh refuse
 11-world.sh use_stack

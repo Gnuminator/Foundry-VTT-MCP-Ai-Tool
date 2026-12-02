@@ -2,9 +2,13 @@
 # Stage 5 check: a throwaway world "pi-check" (dnd5e) that proves the whole chain on the Pi
 # (Foundry, the module, the Assistant GM browser, the bridge, the dashboard). Never the campaign
 # world. Run after 5-tool.sh:  cat scripts/pi/remote/lib.sh scripts/pi/remote/5-check-world.sh | ssh foundry-pi 'bash -s'
+# On the Docker stack (a Pi cut over by stage 24, D-153) Foundry and the Assistant GM browser are containers and are driven through
+# the lib.sh svc_* helpers (use_stack); on systemd they are the units, as before. Nothing is recreated or removed except what
+# svc_up_or_enable recreates when assistant-gm.env changed.
 # Foundry launches the world by itself (options.json "world"), so no admin password is needed.
 # Passwords are generated here and kept only in root-only files under /etc/foundry-ai-tool:
-#   assistant-gm.env  the Assistant GM user (read by the foundry-ai-tool-gm-browser service)
+#   assistant-gm.env  the Assistant GM user (read by the foundry-ai-tool-gm-browser service, or on the Docker stack by the
+#                     gm-browser container)
 #   check-world.env   the world's Gamemaster user (to join the check world by hand:
 #                     ssh foundry-pi cat /etc/foundry-ai-tool/check-world.env)
 # Nothing is printed. CHECK_WORLD overrides the world below. dnd5e is installed only when none is: every world on
@@ -14,7 +18,7 @@
 
 require_root
 require_recent_snapshot
-refuse_when_cut_over "stage 5's check world"
+use_stack "stage 5's check world"
 require_arm64
 [ -x "$NODE_DIR/bin/node" ] || die "Node is missing: run stage 2 first"
 [ -f "$TOOL_DIR/gm-browser/assistant-gm.mjs" ] || die "run 5-tool.sh first"
@@ -23,6 +27,8 @@ world="${CHECK_WORLD:-pi-check}"
 data="$FOUNDRY_DATA/Data"
 options="$FOUNDRY_DATA/Config/options.json"
 export PATH="$NODE_DIR/bin:$PATH"
+# True when the services can be driven: the containers of the stack, or systemd (a test container has neither).
+can_run_services() { [ "$STACK" = containers ] || have_systemd; }
 
 json_get() { node -e 'const o=require(process.argv[1]);process.stdout.write(String(o[process.argv[2]]??""))' "$1" "$2"; }
 new_password() { head -c 24 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n'; }
@@ -110,16 +116,18 @@ else
   foundry_can_write "${options%/*}" || die "the $FOUNDRY_USER user cannot write in ${options%/*}, where options.json is changed. Foundry was not stopped"
   runuser -u "$FOUNDRY_USER" -- test -r "$options" || die "the $FOUNDRY_USER user cannot read $options. Foundry was not stopped"
   require_quiet "switching the launched world (it stops Foundry)"
-  if have_systemd; then systemctl stop foundry.service; fi
+  if can_run_services; then
+    svc_stop foundry || die "Foundry did not stop, so options.json was not changed; see: $(svc_logs_hint foundry)"
+  fi
   if ! foundry_edit_json "$options" 'o.world = a[0]' "$world"; then
-    if have_systemd; then systemctl start foundry.service || true; fi
+    if can_run_services; then svc_start foundry || true; fi
     die "options.json could not be changed; Foundry was started again on '$current'"
   fi
   ok "options.json launches $world"
-  if have_systemd; then systemctl start foundry.service; fi
+  if can_run_services; then svc_start foundry; fi
 fi
-if have_systemd; then
-  systemctl is-active --quiet foundry.service || systemctl start foundry.service
+if can_run_services; then
+  svc_active foundry || svc_start foundry
 fi
 # /join answers 200 even when no world runs (an error page), so look for the join form's template.
 world_up() { curl -fs http://127.0.0.1:30000/join 2>/dev/null | grep -q 'id="join-game"'; }
@@ -128,12 +136,12 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 # Without systemd (a test container) Foundry is started by hand; run this script again then.
-world_up || die "$world is not running on port 30000: Foundry shows no active game session (is the licence signed? see: journalctl -u foundry -n 50)"
+world_up || die "$world is not running on port 30000: Foundry shows no active game session (is the licence signed? see: $(svc_logs_hint foundry))"
 ok "$world is running"
 
 say "provision: the module, the Assistant GM user, the bridge user"
 require_quiet "stopping the Assistant GM browser to provision it"
-if have_systemd; then systemctl stop foundry-ai-tool-gm-browser.service 2>/dev/null || true; fi
+if can_run_services; then svc_stop gm-browser 2>/dev/null || true; fi
 (
   set -a
   # shellcheck disable=SC1090
@@ -149,17 +157,18 @@ if have_systemd; then systemctl stop foundry-ai-tool-gm-browser.service 2>/dev/n
     node "$TOOL_DIR/gm-browser/assistant-gm.mjs" provision
 ) || die "provisioning failed (see the lines above)"
 
-if have_systemd; then
-  enable_unit foundry-ai-tool-gm-browser.service "$assistant_env"
+if can_run_services; then
+  gm_since="$(date '+%Y-%m-%d %H:%M:%S')" # only a join line of this start counts
+  svc_up_or_enable gm-browser "$assistant_env"
   for _ in $(seq 1 45); do
-    journalctl -u foundry-ai-tool-gm-browser --since '-3 min' | grep -q 'joined world' && break
+    svc_gm_joined "$gm_since" && break
     sleep 2
   done
-  journalctl -u foundry-ai-tool-gm-browser -n 5 --no-pager | grep 'assistant-gm' || true
-  if journalctl -u foundry-ai-tool-bridge --since '-3 min' --no-pager | grep -qi 'foundry.*connect'; then
+  svc_logs gm-browser | tail -n 5 | grep 'assistant-gm' || true
+  if svc_logs bridge "$(date -d '-3 min' '+%Y-%m-%d %H:%M:%S')" | grep -qi 'foundry.*connect'; then
     ok "the bridge reports a Foundry connection"
   else
-    warn "no Foundry connection in the bridge log yet; see: journalctl -u foundry-ai-tool-bridge -n 50"
+    warn "no Foundry connection in the bridge log yet; see: $(svc_logs_hint bridge)"
   fi
 fi
 

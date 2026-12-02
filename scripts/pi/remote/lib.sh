@@ -820,7 +820,9 @@ bot_run_since() {
 # compare can say "stale" forever. Prints nothing: the file holds the token.
 bot_env_stale() {
   local cid created mtime
-  cid="$(bot_container -a)"
+  # containers_of directly: bot_container hides a daemon error as "no container", which would read as fresh.
+  cid="$(containers_of "$COMPOSE_LIVE_PROJECT" discord-bot -a 2>/dev/null)" || return 0
+  cid="${cid%%$'\n'*}"
   [ -n "$cid" ] || return 1
   created="$(timeout 20 docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | awk '{print $1}' || true)"
   # The shared fake docker prints nanoseconds since the epoch; a real one an RFC 3339 time.

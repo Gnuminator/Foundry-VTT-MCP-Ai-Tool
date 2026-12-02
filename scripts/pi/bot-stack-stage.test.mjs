@@ -65,6 +65,10 @@ describe('the token is never printed', () => {
   test('bot_env_stale compares without printing and the stages never echo the token', () => {
     const lib = code('lib.sh');
     const fn = lib.slice(lib.indexOf('bot_env_stale() {'), lib.indexOf('bot_recreate() {'));
+    assert.match(
+      fn,
+      /containers_of "\$COMPOSE_LIVE_PROJECT" discord-bot -a 2>\/dev\/null\)" \|\| return 0/
+    );
     assert.doesNotMatch(fn, /\becho\b|\bout\b|\bprintf '%s\\n' "\$line"/);
     for (const f of ['8-recorder.sh', '26-discord-game-server.sh', 'set-discord-token.sh'])
       assert.doesNotMatch(code(f), /echo[^\n]*(DISCORD_TOKEN|TOKEN_IN)="?\$/);

@@ -16,11 +16,11 @@ REMOTE="$REPO/scripts/pi/remote"
 LIB="$REMOTE/lib.sh"
 
 # stage file => the WHAT text its guard call carries (a fragment is enough)
-# The refusing stages are the "refuse" lines of scripts/pi/stack-stages.txt (a port changes its line to use_stack); the grep of the
+# The refusing stages are the "refuse" lines of the files in scripts/pi/stack-stages.d/ (a port changes its own file to use_stack); the grep of the
 # code must find exactly those, so a stage nobody listed cannot slip past this run.
-STAGES="$(awk '$1 !~ /^#/ && $2 == "refuse" { sub(/\.sh$/, "", $1); print $1 }' "$REPO/scripts/pi/stack-stages.txt" | sort | tr '\n' ' ')"
+STAGES="$(cat "$REPO"/scripts/pi/stack-stages.d/*.txt | awk '$1 !~ /^#/ && $2 == "refuse" { sub(/\.sh$/, "", $1); print $1 }' | sort | tr '\n' ' ')"
 FOUND="$(cd "$REMOTE" && grep -l '^refuse_when_cut_over "' ./*.sh | sed 's|^\./||; s|\.sh$||' | grep -v '^lib$' | sort | tr '\n' ' ')"
-[ -n "$STAGES" ] && [ "$STAGES" = "$FOUND" ] || { echo "FAIL: stack-stages.txt says: $STAGES; the code has: $FOUND"; exit 1; }
+[ -n "$STAGES" ] && [ "$STAGES" = "$FOUND" ] || { echo "FAIL: stack-stages.d says: $STAGES; the code has: $FOUND"; exit 1; }
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT

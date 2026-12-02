@@ -108,12 +108,14 @@ else
     ok "no containers in project $COMPOSE_PROJECT (the stack runs on systemd)"
   else
     mode=containers
+    dash_name=""
     while IFS='|' read -r name service; do
       [ -n "$name" ] || continue
       line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}|{{.Created}}' "$name" 2>/dev/null)" || line=""
       IFS='|' read -r state restarts health started created <<<"$line"
       [[ "$restarts" =~ ^[0-9]+$ ]] || restarts=0
       [ "$state" = running ] && running_services="$running_services$service "
+      if [ "$state" = running ] && [ "$service" = dashboard ]; then dash_name="$name"; fi
       # RestartCount only grows. The Assistant GM container exits once a night when the backup stops Foundry and its
       # restart policy brings it back (audit 2026-12-02), so a running gm-browser whose last start fell in the backup
       # window is that routine, whatever the count. A start at any other time, or state restarting, fails as before
@@ -142,6 +144,23 @@ else
         ok "container $service is running and healthy, no restarts"
       fi
     done <<<"$rows"
+    # The Cloudflare hosts live in dashboard-access.env (set-dashboard-access.sh, stage 30). A stage 23 rerun or a rebuild that
+    # drops one leaves the dashboard answering 421 for that host: every host listed there must be in the container's value.
+    if [ -n "$dash_name" ] && [ -f "$TOOL_ETC/dashboard-access.env" ]; then
+      want_hosts="$(sed -n 's/^DASHBOARD_ALLOWED_HOSTS=//p' "$TOOL_ETC/dashboard-access.env" | tail -n 1 | tr -d "\"' ")"
+      have_hosts="$("$DOCKER" inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$dash_name" 2>/dev/null | sed -n 's/^DASHBOARD_ALLOWED_HOSTS=//p' | tail -n 1)"
+      missing_hosts=""
+      for h in ${want_hosts//,/ }; do
+        case ",$have_hosts," in *",$h,"*) ;; *) missing_hosts="$missing_hosts $h" ;; esac
+      done
+      if [ -z "$want_hosts" ]; then
+        ok "dashboard-access.env lists no dashboard hosts to compare"
+      elif [ -n "$missing_hosts" ]; then
+        fail "the dashboard container refuses these hosts from dashboard-access.env (421):$missing_hosts; run stage 23, then stage 30 or set-dashboard-access.sh"
+      else
+        ok "the dashboard container allows every host in dashboard-access.env"
+      fi
+    fi
   fi
   # A rehearsal (stage 24 on other ports) is its own project and restarts with the daemon: never leave one behind.
   if [ "$ps_failed" = no ] && [ -n "$("$DOCKER" ps -aq --filter "label=com.docker.compose.project=$COMPOSE_PROJECT-rehearsal" 2>/dev/null)" ]; then

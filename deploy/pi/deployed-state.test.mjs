@@ -103,7 +103,7 @@ function run(opts = {}) {
     const cases = Object.entries(opts.containers)
       .map(
         ([s, c]) =>
-          `p-${s}-1) echo '${c.state}|${c.restarts}|${c.health}|${c.started ?? '2026-11-20T12:00:00.5Z'}|${c.created ?? '2026-11-01T12:00:00.5Z'}';;`
+          `p-${s}-1) case "$3" in *Config.Env*) printf '${c.env ?? ''}';; *) echo '${c.state}|${c.restarts}|${c.health}|${c.started ?? '2026-11-20T12:00:00.5Z'}|${c.created ?? '2026-11-01T12:00:00.5Z'}';; esac;;`
       )
       .join('\n');
     dockerPath = stub(
@@ -564,6 +564,45 @@ describe('deployed-state.sh', { skip: noBash }, () => {
       diff.out,
       /WARNING: Assistant GM helper differs from the v0\.25\.0 copy of assistant-gm\.mjs/
     );
+  });
+
+  describe('dashboard hosts from dashboard-access.env', () => {
+    const access = hosts => ({
+      'dashboard.env': 'OBSIDIAN_VAULT_NAME="v"\nDASHBOARD_FOUNDRY_URL=https://play.example.com\n',
+      'bridge.env': 'FOUNDRY_AI_OBSIDIAN_DIR=/x\nFOUNDRY_AI_OPEN_BASE=http://pi:3000\n',
+      'dashboard-access.env': `GM_DASHBOARD_TOKEN=abc\nDASHBOARD_ALLOWED_HOSTS=${hosts}\n`,
+      'assistant-gm.env': 'ASSISTANT_GM_PASSWORD="pw"\n',
+    });
+    const dash = env => ({
+      foundry: { state: 'running', restarts: 0, health: 'healthy' },
+      dashboard: { state: 'running', restarts: 0, health: 'healthy', env },
+    });
+    const opts = (hosts, env) => ({
+      containers: dash(env),
+      env: access(hosts),
+      units: { 'foundry.service': OFF },
+    });
+
+    test('a host missing from the dashboard container fails', () => {
+      const r = run(opts('pi.ts.net,gm.example.com', 'DASHBOARD_ALLOWED_HOSTS=pi.ts.net\\n'));
+      assert.match(r.out, /FAIL: the dashboard container refuses these hosts.*gm\.example\.com/);
+    });
+
+    test('every host present passes', () => {
+      const r = run(
+        opts(
+          'gm.example.com,pi.ts.net',
+          'PATH=/x\\nDASHBOARD_ALLOWED_HOSTS=pi.ts.net,gm.example.com\\n'
+        )
+      );
+      assert.match(r.out, /the dashboard container allows every host in dashboard-access\.env/);
+      assert.doesNotMatch(r.out, /refuses these hosts/);
+    });
+
+    test('a container with no value at all fails too', () => {
+      const r = run(opts('gm.example.com', 'PATH=/x\\n'));
+      assert.match(r.out, /FAIL: the dashboard container refuses these hosts.*gm\.example\.com/);
+    });
   });
 
   test('read-only: the stand-ins only ever see show, is-active, ps or inspect', () => {

@@ -71,7 +71,9 @@ access_env="${DASHBOARD_ACCESS_ENV:-$TOOL_ETC/dashboard-access.env}"
 # True when containers of the compose project exist (this stage builds but starts none, so a first run says units). Read-only.
 stack_is_containers() {
   local ids
-  ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a 2>/dev/null || true)"
+  # A daemon that does not answer (docker.io just upgraded, a reboot) means containers may exist (the containers_of contract): the
+  # values already in the .env are kept then, never emptied.
+  ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a 2>/dev/null)" || return 0
   [ -n "$ids" ]
 }
 build_log="$TOOL_DIR/docker-build.log"

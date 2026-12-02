@@ -245,6 +245,33 @@ else
   fail "hosts kept (rc $RC): $(cat "$(envf)") $(echo "$OUT" | tail -n 6)"
 fi
 
+# 5a1. a daemon that does not answer counts as "containers may exist": the .env content keeps the vaults folder and the hosts
+new_pi
+run_stage
+touch "$FAKE/daemon-down"
+printf 'FOUNDRY_UID=1\nFOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults\nDASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,only-env.example\n' >"$(envf)"
+fns="$(sed -n '/^stack_is_containers()/,/^}/p;/^bot_status_url()/,/^}/p;/^player_vaults_dir()/,/^}/p;/^build_env_content()/,/^}/p' "$STAGE")"
+out="$(
+  export PATH="$BIN:$PATH"
+  cat "$LIB" - <<EOF | bash -s 2>&1
+COMPOSE_LIVE_PROJECT=foundry-ai-tool-pi
+env_file="$(envf)"
+access_env="$SB/none-access.env"
+player_dropin="$SB/none-player.conf"
+botstatus_dropin="$SB/none-bot.conf"
+uid=996
+gid=996
+$fns
+build_env_content "pi.tail1234.ts.net"
+EOF
+)"
+if echo "$out" | grep -qx 'FOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults' && echo "$out" | grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,only-env.example'; then
+  pass "with a silent Docker daemon the .env content keeps the vaults folder and the hosts"
+else
+  fail "daemon down content: $out"
+fi
+rm -f "$FAKE/daemon-down"
+
 # 5a2. a fresh .env (a rebuild or a first cutover) takes the hosts from dashboard-access.env, in order and once, and the player vaults
 # folder from the .env when there is no drop-in
 new_pi

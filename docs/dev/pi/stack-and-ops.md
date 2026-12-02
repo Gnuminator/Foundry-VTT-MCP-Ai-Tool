@@ -92,9 +92,9 @@ release and sha256) on the Pi: `vault` for `Gnuminator/obsidian-vault` (workflow
 ## The stack in containers (stages 23 and 24)
 
 Backlog `pi-docker-compose`. `deploy/pi/compose.yml` runs Foundry, the bridge, the dashboard and the Assistant GM browser
-as containers on the same loopback ports; the systemd units stay installed until the cutover is trusted. Everything about
+as containers on the same loopback ports; the systemd units stay installed (disabled since the cutover) until the cutover is trusted. Everything about
 the images, settings, rehearsal and the checks is in [`deploy/pi/README.md`](../../../deploy/pi/README.md). Two stages do the Pi
-side, each only after a `dietpi-backup` snapshot and the user's OK; nothing here is retired yet.
+side, each only after a `dietpi-backup` snapshot and the user's OK. Since 2026-11-25 (D-142) the Pi runs on the containers and the four stack units (Foundry, bridge, dashboard, Assistant GM) are disabled; `24-compose.sh MODE=rollback` is the way back. Host units (Syncthing, cloudflared, the Discord bot, timers) stay.
 
 - **Stage 23** (`scripts/pi/remote/23-docker.sh`): Debian 13's own `docker.io`, `docker-cli` (the `docker` command; docker.io
   only Recommends it and the stage installs without recommends), the compose plugin (`docker-compose`, or
@@ -129,7 +129,7 @@ side, each only after a `dietpi-backup` snapshot and the user's OK; nothing here
   program stays as `.prev`), starts the container through compose and waits for it to be healthy, and puts the old program back
   when Foundry does not come up. It never writes or enables `foundry.service` there, and needs no host Node.
 - **The other stages still refuse after a cutover** (`refuse_when_cut_over`: 5-check-world), also with `FORCE=1`, also when only a stopped container exists, and when the Docker daemon does not
-  answer. The Discord bot stays a unit until stage 24 `MODE=bot` moves it into the stack (fifth service, compose profile `discord-bot`, `deploy/pi/README.md`, "The Discord bot as a container"); from then on stages 8 and 26 refuse while its container exists (stage 27 writes the status port and points to `MODE=bot-restart`), `set-discord-token` writes the token and points to `MODE=bot-restart`, and `MODE=rollback` brings the bot unit back too. Go back with
+  answer. The Discord bot stays a unit until stage 24 `MODE=bot` moves it into the stack (fifth service, compose profile `discord-bot`, `deploy/pi/README.md`, "The Discord bot as a container"); from then on stages 8, 26 and `set-discord-token` work on the container (stage 26 and the token script write the settings file, recreate the bot container and show the bot's own login line; stage 8 keeps the folders and the host copy current and leaves the unit off; none starts the unit next to it); stage 27 writes the status port and points to `MODE=bot-restart`, and `MODE=rollback` brings the bot unit back too. Go back with
   `MODE=rollback` first. `scripts/pi/cutover-guard.test.mjs` fails for a new stage that starts a unit without `refuse_when_cut_over`
   or `use_stack`, and for a `use_stack` stage that still calls `systemctl` on a stack unit directly.
 - The nightly backup (stage 6) stops and starts the Foundry **container** when the stack runs as containers, verifies it is stopped

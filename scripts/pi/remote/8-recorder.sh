@@ -11,7 +11,9 @@
 
 require_root
 require_recent_snapshot
-refuse_when_bot_container "stage 8 (the recorder unit)"
+# With the bot as a container (stage 24 MODE=bot) the unit stays off: this stage still keeps the host copy, the unit file, the
+# folders and the settings file current (MODE=bot-back runs them) but never starts or enables the unit.
+bot_mode "stage 8 (the recorder unit)"
 require_arm64
 [ -x "$NODE_DIR/bin/node" ] || die "Node is missing: run stage 2 first"
 app="$TOOL_DIR/app"
@@ -134,6 +136,9 @@ unit_changed=0
 if write_file "/etc/systemd/system/$unit" 0644 "$(cat "$src/deploy/$unit")"; then unit_changed=1; fi
 if ! have_systemd; then
   warn "no systemd here (a test container?): $unit written, not started"
+elif [ "$BOT_MODE" = container ]; then
+  # Never enable_unit here: the unit would start next to the container, two bots on one token.
+  ok "the bot runs as a container: the unit is left off ($unit written for MODE=bot-back); the container image comes from stage 5"
 elif [ "$has_token" = 0 ]; then
   systemctl daemon-reload
   systemctl disable "$unit" >/dev/null 2>&1 || true
@@ -143,7 +148,18 @@ else
   # whose restart a guard refused).
   enable_unit "$unit" "$env_file"
 fi
-if have_systemd && systemctl is-active --quiet "$unit"; then
+if [ "$BOT_MODE" = container ]; then
+  # Only the bot's own login line from the container's current run; never the whole log (a library could print the token).
+  if [ "$has_token" = 0 ]; then
+    warn "no token in $env_file yet: the container cannot log in. Run scripts/pi/set-discord-token.ps1 on the PC; it recreates the bot container."
+  elif [ -z "$(bot_container)" ]; then
+    warn "the bot container is not running: stage 24 with MODE=bot-restart, or look at: $(bot_logs_hint)"
+  elif bot_logs "$(bot_run_since)" | grep -q "Logged in as"; then
+    ok "the bot container is logged in to Discord"
+  else
+    warn "the bot container runs but has not logged in yet; check: $(bot_logs_hint)"
+  fi
+elif have_systemd && systemctl is-active --quiet "$unit"; then
   # Only the bot's own login line; never the whole journal (a library could print the token).
   for _ in $(seq 1 20); do
     journalctl -u "$unit" --since "-2 min" --no-pager -o cat 2>/dev/null | grep -q 'Logged in as' && break

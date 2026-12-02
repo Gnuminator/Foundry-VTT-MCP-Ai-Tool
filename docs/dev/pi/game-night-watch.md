@@ -188,15 +188,17 @@ The 04:30 restic backup exits 1 both when it fails and when it skips the night (
 critical disk space), and also when it ends with Foundry still down (the backup stops Foundry and could not start it
 again), so any of the three posts "last night's backup failed, was skipped, or left Foundry down afterwards" to #gm-bot the
 same morning (the last wait ends about 07:30). The line names the first look (`journalctl -u foundry-backup -n 50`), the
-fix when Foundry is down (`systemctl start foundry.service`) and the rerun when it is quiet. Run stage 32 again after stage 6 if the backup unit was not there the first time. The
+fix when Foundry is down (`systemctl start foundry.service` on units; on the Docker stack `docker start foundry-ai-tool-pi-foundry-1`) and the rerun when it is quiet. Run stage 32 again after stage 6 if the backup unit was not there the first time. The
 dietpi-backup snapshot at 01:25 is not covered, and a night where the timer never fires (the Pi was off at 04:30; the timer has `Persistent=false`) posts nothing; the PC's pull record (PB-06) and the bot watch the copies.
 
-**A tripped unit stays down.** Before this stage a Foundry fault of a few minutes cleared by itself; now, after the limit,
+**A tripped unit stays down (units only; stage 32 is not ported to the Docker stack yet, so a container in a crash loop posts no alert, and `docker ps` is the check).** Before this stage a Foundry fault of a few minutes cleared by itself; now, after the limit,
 Foundry stays failed until someone runs this over ssh (the alert text says so):
 
 ```bash
 systemctl reset-failed foundry.service && systemctl start foundry.service
 ```
+
+On the Docker stack there is no `reset-failed`: `docker start foundry-ai-tool-pi-foundry-1`.
 
 Manual `systemctl restart foundry.service` chains (stages 11, 13, 14 and `kit-session.sh`) count toward Foundry's start
 limit (10 in 300 s): a stage that restarts Foundry several times in a row can trip it, and the unit then stays failed

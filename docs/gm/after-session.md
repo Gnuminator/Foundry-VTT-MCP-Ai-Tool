@@ -77,9 +77,11 @@ Claude cannot delete anyone's data.
 You do not run this yourself: pass the request on to whoever set up the tool. It needs a terminal
 on the machine that runs the bridge (the Orange Pi, when the game is hosted there). For them:
 
-1. Stop the bridge (the bridge keeps writing these logs while it runs; the command refuses until it
-   has stopped). On a PC, quit Claude Desktop. On the Pi, stop the foundry-ai-tool-bridge
-   service and start it again after step 4.
+1. Stop the bridge (the bridge keeps writing these logs while it runs). On a PC, quit Claude
+   Desktop; the command refuses until the bridge has stopped. On the Pi the bridge is a container:
+   stop it with `docker stop foundry-ai-tool-pi-bridge-1` and start it again after step 4 with
+   `docker start foundry-ai-tool-pi-bridge-1`. The command cannot see a container, so it does not
+   refuse for you there: stop the bridge first.
 2. Open a terminal in the tool's folder. Find the world id with `npm run vault -- worlds`.
 3. See what would go, without changing anything:
    `npm run vault -- forget-user <world id> <user name> --dry-run`

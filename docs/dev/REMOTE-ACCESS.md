@@ -362,7 +362,8 @@ that GM's token; the next connection is refused. A lost laptop is the same step.
   in the Cloudflare dashboard.
 - **Change the token** (after Refresh token on the tunnel page): run step 8 again.
 - **A Cloudflare 502** on a name: the tunnel is up but the thing behind it is not. Foundry:
-  `systemctl status foundry`; dashboard: `systemctl status foundry-ai-tool-dashboard`.
+  `docker logs --tail 50 foundry-ai-tool-pi-foundry-1`; dashboard: `docker logs --tail 50 foundry-ai-tool-pi-dashboard-1`
+  (`deploy/pi/deployed-state.ps1` shows whether they run).
 - Stage 12 prints each check (service active, a connection to Cloudflare, nothing listening except
   the tunnel's own status port on loopback) and can be run again at any time.
 

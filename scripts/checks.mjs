@@ -426,6 +426,7 @@ export const PI_SCENARIOS_ELSEWHERE = {
   'stage19-stack-scenarios.sh': 'plain bash, no container (join-page-look.test.mjs)',
   'stage3-stack-scenarios.sh': 'plain bash, no container (pi-stage-safety.test.mjs)',
   'stage27-stack-scenarios.sh': 'plain bash, no container (bot-status-stage.test.mjs)',
+  'bot-stack-scenarios.sh': 'plain bash, no container (bot-stack-stage.test.mjs)',
   'set-dashboard-access-stack-scenarios.sh':
     'plain bash, no container (set-dashboard-access-stack.test.mjs)',
   'stage12-stack-scenarios.sh': 'plain bash, no container (gm-passwords.test.mjs)',

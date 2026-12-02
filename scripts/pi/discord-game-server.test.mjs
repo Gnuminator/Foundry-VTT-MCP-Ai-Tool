@@ -22,9 +22,24 @@ describe('stage 26 as text', () => {
 
   test('the snapshot and quiet checks come before the file is written', () => {
     const snap = stage.indexOf('\nrequire_recent_snapshot');
-    const quiet = stage.indexOf('\nrequire_quiet_if_active');
+    const quiet = stage.indexOf('  require_quiet_if_active "$unit"');
+    const noRecording = stage.indexOf(
+      '  require_no_recording "recreating the Discord bot container'
+    );
     const write = stage.indexOf('mv "$tmp" "$env_file"');
     assert.ok(snap > 0 && quiet > snap && write > quiet);
+    assert.ok(
+      noRecording > snap && write > noRecording,
+      'the container path asks before the write too'
+    );
+  });
+
+  test('the bot as a container is recreated, never restarted as a unit', () => {
+    assert.match(stage, /^bot_mode "stage 26/m);
+    assert.doesNotMatch(stage, /refuse_when_bot_container/);
+    assert.match(stage, /bot_recreate "recreating the Discord bot container" "\$env_file"/);
+    // the one enable_unit call sits in the unit branch
+    assert.match(stage, /else\n {2}enable_unit "\$unit" "\$env_file"\nfi/);
   });
 
   test('the token is never echoed', () => {
@@ -37,10 +52,14 @@ describe('stage 26 as text', () => {
   });
 });
 
-describe('stage 26 in the ARM64 container', { skip: process.env.PI_STAGE26_CONTAINER !== '1' }, () => {
-  test('scenarios', () => {
-    const r = runStageContainer('stage26-scenarios.sh', { timeout: 600000 });
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
-  });
-});
+describe(
+  'stage 26 in the ARM64 container',
+  { skip: process.env.PI_STAGE26_CONTAINER !== '1' },
+  () => {
+    test('scenarios', () => {
+      const r = runStageContainer('stage26-scenarios.sh', { timeout: 600000 });
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
+    });
+  }
+);

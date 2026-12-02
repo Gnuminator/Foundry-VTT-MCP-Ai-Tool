@@ -11,7 +11,7 @@ Plan B (game night on the PC): `docs/dev/PLAN-B.md`.
 
 ## The rule (the user, 2026-10-04)
 
-- **Read-only commands freely** (status, logs, `df`, `systemctl status`, `cat` of our files).
+- **Read-only commands freely** (status, logs, `df`, `docker ps`, `docker logs`, `systemctl status`, `cat` of our files).
 - **Every change only from a reviewed stage script** in `scripts/pi/remote/` (Opus review: Pi
   scripts are a risky category), tested in the ARM64 container first (`scripts/pi/container-test/`),
   each run after the user's explicit OK. Any other change is shown to the user first and runs only
@@ -44,6 +44,11 @@ Plan B (game night on the PC): `docs/dev/PLAN-B.md`.
 - Pi deploys go after a green merge-train `live:roundtrip` on main (see the `planner` skill).
 
 ## Current state and holds
+
+- **Docker Compose since 2026-11-25 (D-142, D-153):** Foundry, bridge, dashboard and Assistant GM are containers
+  `foundry-ai-tool-pi-{foundry,bridge,dashboard,gm-browser}-1`; their units are disabled. Logs: `docker logs`, not
+  `journalctl`. Stages use `use_stack`/`svc_*` in `lib.sh`; a stage that refuses on Compose is not ported yet.
+  Host units stay (Syncthing, cloudflared, bot, timers). Audit: vault `Design/Compose port audit 2026-12-01.md`.
 
 - Holds in CLAUDE.md "Holds now" apply. The Pi moves to the newest Foundry, dnd5e and tool release
   (D-128, the user, 2026-10-24), in the order written in `docs/dev/pi/worlds-and-trials.md`,

@@ -1,0 +1,2 @@
+# Stage 3 (Foundry program) still refuses on a cut-over Pi and names foundry.service. Delete this file when its port merges.
+3-foundry.sh | pi-compose-stage-3 | still refuses on Compose and writes, enables and stops foundry.service; the port moves it to use_stack and svc_*

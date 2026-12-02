@@ -138,6 +138,7 @@ if command -v docker >/dev/null 2>&1; then
       exit 1
     fi
     [ -z "$ids" ] || stack=containers
+  # units-path: the Docker daemon does not answer, so only a units Foundry can be told apart here (a read, never a start)
   elif [ -d "$systemd_dir" ] && systemctl is-active --quiet foundry.service; then
     echo "WARNING: the Docker daemon does not answer, but foundry.service runs: backing up the unit's Foundry" >&2
   elif ! docker_off; then

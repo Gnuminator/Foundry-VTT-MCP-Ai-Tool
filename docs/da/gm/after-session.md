@@ -1,6 +1,6 @@
 ---
 source: gm/after-session.md
-sourceHash: bfb68c6fe3df
+sourceHash: a0662564ba08
 title: Efter hver session
 description: En kort tjekliste til GM'en, når en spilsession er slut.
 ---

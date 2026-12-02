@@ -548,7 +548,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
       assert.ok(stageFiles.includes(f), `${f} is gone: remove the line`);
       assert.ok(info[f].guard !== null, `${f} lost its guard`);
     }
-    assert.ok(Object.keys(STACK_STAGES).length >= 18, 'the folder lost stage files');
+    assert.ok(Object.keys(STACK_STAGES).length >= 17, 'the folder lost stage files');
   });
 
   test('stack-stages.d holds one file per stage: one "FILE MODE" line, named after the stage', () => {

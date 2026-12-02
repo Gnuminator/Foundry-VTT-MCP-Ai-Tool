@@ -101,6 +101,7 @@ case "$1" in
       if [ "$c" -ge "$(cat "$F/live-restore-after")" ]; then echo true; else echo false; fi
     fi ;;
   image) [ "$2" = inspect ] && [ -f "$F/images/$3" ] ;;
+  ps) [ ! -f "$F/containers-up" ] || echo c0ffee123456 ;;
   compose)
     shift
     [ "$1" = version ] && { cat "$F/compose_version"; exit 0; }
@@ -233,13 +234,15 @@ if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_HTTP_PORT=30100' "$(envf)" && grep -qx '
 printf 'FOUNDRY_UID=1
 DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gm.example,player.example
 ' >"$(envf)"
-run_stage
+touch "$FAKE/containers-up"
+# FORCE=1: with containers present the stage asks Foundry who is online before building, and the stand-in cannot answer
+run_stage FORCE=1
 first="$(cat "$(envf)")"
-run_stage
+run_stage FORCE=1
 if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gm.example,player.example' "$(envf)" && [ "$(cat "$(envf)")" = "$first" ]; then
-  pass "a rerun keeps the extra hosts of stage 30 and changes nothing the second time"
+  pass "on containers a rerun keeps the extra hosts of stage 30 and changes nothing the second time"
 else
-  fail "hosts kept (rc $RC): $(cat "$(envf)")"
+  fail "hosts kept (rc $RC): $(cat "$(envf)") $(echo "$OUT" | tail -n 6)"
 fi
 
 # 5a2. a fresh .env (a rebuild or a first cutover) takes the hosts from dashboard-access.env, in order and once, and the player vaults
@@ -256,12 +259,36 @@ first="$(cat "$(envf)")"
 run_stage
 if [ "$RC" -eq 0 ] && [ "$(cat "$(envf)")" = "$first" ]; then pass "a rerun with the access file changes nothing"; else fail "access rerun: $(cat "$(envf)")"; fi
 new_pi
+run_stage # a first run installs Docker; the Pi under test already has it, with containers
+touch "$FAKE/containers-up"
 printf 'FOUNDRY_UID=1\nFOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults\n' >"$(envf)"
-run_stage
+run_stage FORCE=1
 if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults' "$(envf)" && [ "$(grep -c '^FOUNDRY_AI_PLAYER_VAULTS_DIR=' "$(envf)")" = 1 ]; then
-  pass "without a drop-in the .env player vaults folder is kept, as the bot URL is"
+  pass "on containers without a drop-in the .env player vaults folder is kept, as the bot URL is"
 else
   fail "vaults fallback (rc $RC): $(cat "$(envf)")"
+fi
+# on units the drop-in decides: no drop-in (stage 21 OFF=1) and an old .env value means empty; hosts the access file no longer lists go
+new_pi
+printf 'FOUNDRY_UID=1\nFOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults\nDASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gone.example,gm.example\n' >"$(envf)"
+printf 'DASHBOARD_ALLOWED_HOSTS=gm.example\n' >"$SB/etc/dashboard-access.env"
+run_stage
+if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_AI_PLAYER_VAULTS_DIR=' "$(envf)" && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,gm.example' "$(envf)"; then
+  pass "on units the drop-in decides the vaults folder and the access file the hosts (an UNDO there is not undone by the .env)"
+else
+  fail "units fallback (rc $RC): $(cat "$(envf)")"
+fi
+# one bad character in the access file loses only that source
+new_pi
+run_stage
+touch "$FAKE/containers-up"
+printf 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,keep.example\n' >"$(envf)"
+printf 'DASHBOARD_ALLOWED_HOSTS=bad host;x\n' >"$SB/etc/dashboard-access.env"
+run_stage FORCE=1
+if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,keep.example' "$(envf)"; then
+  pass "an odd character in the access file drops that source only"
+else
+  fail "bad access file (rc $RC): $(cat "$(envf)")"
 fi
 
 # 5b. the recovery state of the 2026-11-15 Pi: docker.io installed without the command, docker-cli has a candidate

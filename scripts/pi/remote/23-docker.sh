@@ -34,9 +34,10 @@
 #   2. installs the missing packages and checks `docker compose version` is 2.24 or newer;
 #   3. enables docker.service (a running daemon is left alone) and waits for `docker info`;
 #   4. writes deploy/pi/.env in that checkout: FOUNDRY_UID and FOUNDRY_GID (the foundry user's ids),
-#      DASHBOARD_ALLOWED_HOSTS (the Pi's tailnet name, found the way stage 5 finds it, else from the dashboard unit, then the hosts
-#      already in the line, which stage 30 wrote: they are kept) and
-#      FOUNDRY_AI_PLAYER_VAULTS_DIR (from stage 21's dashboard drop-in; empty when stage 21 has not run) and
+#      DASHBOARD_ALLOWED_HOSTS (the Pi's tailnet name, found the way stage 5 finds it, else from the dashboard unit, then the hosts in
+#      dashboard-access.env, then, once containers exist, the hosts already in the line, which stage 30 wrote: they are kept) and
+#      FOUNDRY_AI_PLAYER_VAULTS_DIR (from stage 21's dashboard drop-in, else, once containers exist, the value already in the file;
+#      empty when stage 21 has not run) and
 #      DASHBOARD_BOT_STATUS_URL (from stage 27's dashboard drop-in, else the value already in the file, which stage 27 wrote on
 #      containers; the line is left out when there is none).
 #      Other lines already in the file (a rehearsal's ports, say) are kept; the managed names are rewritten;
@@ -64,9 +65,15 @@ env_file="$compose_dir/.env"
 dash_unit="${DASHBOARD_UNIT:-/etc/systemd/system/foundry-ai-tool-dashboard.service}"
 player_dropin="${PLAYER_VAULT_DROPIN:-/etc/systemd/system/foundry-ai-tool-dashboard.service.d/player-vault.conf}"
 botstatus_dropin="${BOT_STATUS_DROPIN:-/etc/systemd/system/foundry-ai-tool-dashboard.service.d/bot-status.conf}"
-# The dashboard's access file (set-dashboard-access.sh, stage 30): the compose dashboard reads it after the .env, and its
-# DASHBOARD_ALLOWED_HOSTS wins there, so a rewritten .env must not hold fewer hosts than this file.
+# The dashboard's access file (set-dashboard-access.sh, stage 30). In the compose dashboard the .env value (compose.yml environment:)
+# beats the file's (env_file:), so a rewritten .env must hold every host this file lists.
 access_env="${DASHBOARD_ACCESS_ENV:-$TOOL_ETC/dashboard-access.env}"
+# True when containers of the compose project exist (this stage builds but starts none, so a first run says units). Read-only.
+stack_is_containers() {
+  local ids
+  ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a 2>/dev/null || true)"
+  [ -n "$ids" ]
+}
 build_log="$TOOL_DIR/docker-build.log"
 daemon_json="${DOCKER_DAEMON_JSON:-/etc/docker/daemon.json}"
 min_compose=2.24.0
@@ -112,8 +119,9 @@ player_vaults_dir() {
   if [ -f "$player_dropin" ]; then
     v="$(sed -n 's/^Environment=FOUNDRY_AI_PLAYER_VAULTS_DIR=//p' "$player_dropin" | head -n 1)"
   fi
-  # Without a drop-in, the value the .env already has (stage 21 on containers writes only that key), as for the bot URL.
-  [ -n "$v" ] || v="$(env_file_value "$env_file" FOUNDRY_AI_PLAYER_VAULTS_DIR)"
+  # Without a drop-in, the value the .env already has (stage 21 on containers writes only that key), as for the bot URL; only while
+  # the stack runs as containers: on units the drop-in decides (stage 21 OFF=1 removes it and leaves the .env alone).
+  [ -n "$v" ] || ! stack_is_containers || v="$(env_file_value "$env_file" FOUNDRY_AI_PLAYER_VAULTS_DIR)"
   # A path; anything else would end up in an env file.
   case "$v" in *[!A-Za-z0-9/._-]*) v="" ;; esac
   printf '%s' "$v"
@@ -140,12 +148,16 @@ build_env_content() {
   # Stage 30 puts more hosts (the GM host, the player hosts) into this line: the hosts already there are kept after the tailnet name,
   # so a stage 23 rerun never takes the player connector's hosts away. Only names (the same filter as tailnet_name).
   # The access file (dashboard-access.env) holds the Cloudflare hosts set-dashboard-access.sh wrote: a fresh or rebuilt .env takes them too.
-  old_hosts="$(env_file_value "$env_file" DASHBOARD_ALLOWED_HOSTS)"
-  if [ -f "$access_env" ]; then
-    h="$(env_file_value "$access_env" DASHBOARD_ALLOWED_HOSTS)"
-    [ -z "$h" ] || old_hosts="${old_hosts:+$old_hosts,}$h"
+  # The hosts already in the .env count only while the stack runs as containers (stage 30 and set-dashboard-access.sh keep that line in
+  # step there); on units they would only keep hosts that an UNDO took out of the access file. Each source is filtered on its own.
+  old_hosts=""
+  if stack_is_containers; then
+    old_hosts="$(env_file_value "$env_file" DASHBOARD_ALLOWED_HOSTS)"
+    case "$old_hosts" in *[!A-Za-z0-9.,_-]*) old_hosts="" ;; esac
   fi
-  case "$old_hosts" in *[!A-Za-z0-9.,_-]*) old_hosts="" ;; esac
+  h="$(env_file_value "$access_env" DASHBOARD_ALLOWED_HOSTS)"
+  case "$h" in *[!A-Za-z0-9.,_-]*) h="" ;; esac
+  [ -z "$h" ] || old_hosts="${old_hosts:+$old_hosts,}$h"
   for h in ${old_hosts//,/ }; do
     case ",$hosts," in *",$h,"*) ;; *) hosts="${hosts:+$hosts,}$h" ;; esac
   done

@@ -293,12 +293,13 @@ fi
 new_pi unit
 run_stage >/dev/null
 s23="$REPO/scripts/pi/remote/23-docker.sh"
-build="$(sed -n '/^bot_status_url()/,/^}/p;/^player_vaults_dir()/,/^}/p;/^build_env_content()/,/^}/p' "$s23")"
+build="$(sed -n '/^bot_status_url()/,/^}/p;/^player_vaults_dir()/,/^}/p;/^build_env_content()/,/^}/p;/^stack_is_containers()/,/^}/p' "$s23")"
 out="$(
   cd "$SB" && export PATH="$BIN:$PATH" && cat "$LIB" - <<EOF | bash -s 2>&1
 env_file="$APP/.env"
 botstatus_dropin="$SB/none.conf"
 player_dropin="$SB/none2.conf"
+access_env="$SB/none-access.env"
 uid=996
 gid=996
 $build
@@ -317,6 +318,7 @@ out="$(
 env_file="$SB/none.env"
 botstatus_dropin="$SB/dropin/bot-status.conf"
 player_dropin="$SB/none2.conf"
+access_env="$SB/none-access.env"
 uid=996
 gid=996
 $build

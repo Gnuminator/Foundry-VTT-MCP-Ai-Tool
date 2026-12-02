@@ -72,9 +72,9 @@ describe('the helpers as text', () => {
     assert.doesNotMatch(code, /stack_compose\s+(config|down|kill)/);
   });
 
-  test('the pinned stage lists are one data file, and the doc names it', () => {
+  test('the pinned stage lists are one file per stage, and the doc names the folder', () => {
     const doc = readFileSync(join(repo, 'docs', 'dev', 'pi', 'stack-and-ops.md'), 'utf8');
-    assert.match(doc, /stack-stages\.txt/);
+    assert.match(doc, /stack-stages\.d/);
     assert.match(doc, /svc_recreate/);
     assert.match(doc, /per-stage checklist/i);
   });

@@ -358,12 +358,18 @@ const NO_GUARD = {
 const stageFiles = readdirSync(remote)
   .filter(f => f.endsWith('.sh') && f !== 'lib.sh' && f !== 'lib-gm-passwords.sh')
   .sort();
-// scripts/pi/stack-stages.txt: the one data file for the pinned lists (a port lane changes one line there).
+// scripts/pi/stack-stages.d/: one file per stage for the pinned lists (a port lane edits only its own file).
+const STAGES_DIR = path.join(repo, 'scripts', 'pi', 'stack-stages.d');
+const STAGE_LIST_FILES = readdirSync(STAGES_DIR)
+  .filter(f => f.endsWith('.txt'))
+  .sort();
 const STACK_STAGES = Object.fromEntries(
-  readFileSync(path.join(repo, 'scripts', 'pi', 'stack-stages.txt'), 'utf8')
-    .split(/\r?\n/)
-    .filter(l => l.trim() && !l.startsWith('#'))
-    .map(l => l.trim().split(/\s+/))
+  STAGE_LIST_FILES.flatMap(f =>
+    readFileSync(path.join(STAGES_DIR, f), 'utf8')
+      .split(/\r?\n/)
+      .filter(l => l.trim() && !l.startsWith('#'))
+      .map(l => l.trim().split(/\s+/))
+  )
 );
 const stagesWith = mode =>
   Object.entries(STACK_STAGES)
@@ -442,7 +448,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
     assert.deepEqual(
       [...users].sort(),
       stagesWith('use_stack'),
-      'the day-two stages (D-149) must match the use_stack lines of scripts/pi/stack-stages.txt'
+      'the day-two stages (D-149) must match the use_stack files of scripts/pi/stack-stages.d/'
     );
     for (const f of users) {
       const raw = codeLines(readFileSync(path.join(remote, f), 'utf8')).filter(l =>
@@ -521,7 +527,7 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
       assert.ok(stageFiles.includes(f), `${f} is gone: remove the entry`);
   });
 
-  test('stack-stages.txt names every stage that calls refuse_when_cut_over, and only those', () => {
+  test('stack-stages.d names every stage that calls refuse_when_cut_over, and only those', () => {
     const refusing = stageFiles
       .filter(f =>
         codeLines(readFileSync(path.join(remote, f), 'utf8')).some(l =>
@@ -532,16 +538,27 @@ describe('every stage that starts, restarts or enables a unit calls the guard', 
     assert.deepEqual(
       refusing,
       stagesWith('refuse'),
-      'a stage that calls refuse_when_cut_over has the line "FILE refuse" in scripts/pi/stack-stages.txt; a port changes it to use_stack'
+      'a stage that calls refuse_when_cut_over has its own file "FILE refuse" in scripts/pi/stack-stages.d/; a port changes it to use_stack'
     );
   });
 
-  test('every stage in stack-stages.txt exists, has a valid mode and keeps its guard', () => {
+  test('every stage in stack-stages.d exists, has a valid mode and keeps its guard', () => {
     for (const [f, mode] of Object.entries(STACK_STAGES)) {
       assert.ok(['refuse', 'use_stack'].includes(mode), `${f}: mode ${mode}`);
       assert.ok(stageFiles.includes(f), `${f} is gone: remove the line`);
       assert.ok(info[f].guard !== null, `${f} lost its guard`);
     }
-    assert.ok(Object.keys(STACK_STAGES).length >= 18, 'the file lost lines');
+    assert.ok(Object.keys(STACK_STAGES).length >= 18, 'the folder lost stage files');
+  });
+
+  test('stack-stages.d holds one file per stage: one "FILE MODE" line, named after the stage', () => {
+    for (const f of STAGE_LIST_FILES) {
+      const lines = readFileSync(path.join(STAGES_DIR, f), 'utf8')
+        .split(/\r?\n/)
+        .filter(l => l.trim() && !l.startsWith('#'));
+      assert.equal(lines.length, 1, `${f}: exactly one data line`);
+      const [stage] = lines[0].trim().split(/\s+/);
+      assert.equal(`${stage.replace(/\.sh$/, '')}.txt`, f, `${f}: file name must match its stage`);
+    }
   });
 });

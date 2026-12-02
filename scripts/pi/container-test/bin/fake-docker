@@ -79,10 +79,11 @@ env_of() {
 }
 
 compose_up() {
-  local nostart=0 a s=""
+  local nostart=0 force=0 a s=""
   for a in "$@"; do
     case "$a" in
       --no-start) nostart=1 ;;
+      --force-recreate) force=1 ;;
       -*) ;;
       up) ;;
       *) s="$a" ;;
@@ -98,7 +99,7 @@ compose_up() {
     echo "$(date +%s%N)" >"$D/gen-$s"
     event "create $s"
     [ "$nostart" = 1 ] || { started "$s"; event "start $s"; }
-  elif [ "$(env_of "$s")" != "$(cat "$D/env-$s" 2>/dev/null)" ]; then
+  elif [ "$force" = 1 ] || [ "$(env_of "$s")" != "$(cat "$D/env-$s" 2>/dev/null)" ]; then
     env_of "$s" >"$D/env-$s"
     echo "$(date +%s%N)" >"$D/gen-$s"
     event "recreate $s"
@@ -199,7 +200,15 @@ case "${1:-}" in
     [ "$last" != foundry-ai-tool-kit-gm-browser ] || s=kit-gm-browser
     [ "$s" != "$last" ] && [ -f "$D/c/$s" ] || exit 1
     case "$*" in
-      *Created*) echo "$(cat "$D/gen-$s" 2>/dev/null || echo 0) $(cat "$D/startedns-$s" 2>/dev/null || echo 0)" ;;
+      *Created*)
+        if [ -f "$D/rfc3339" ]; then
+          # a real docker prints an RFC 3339 time (a file rfc3339-bad makes it unreadable)
+          if [ -f "$D/rfc3339-bad" ]; then echo "garbled"; else
+            date -u -d "@$(($(cat "$D/gen-$s" 2>/dev/null || echo 0) / 1000000000))" '+%Y-%m-%dT%H:%M:%S.123456789Z'
+          fi
+        else
+          echo "$(cat "$D/gen-$s" 2>/dev/null || echo 0) $(cat "$D/startedns-$s" 2>/dev/null || echo 0)"
+        fi ;;
       *Config.Env*)
         echo "NODE_ENV=production"
         cat "$D/env-$s" 2>/dev/null

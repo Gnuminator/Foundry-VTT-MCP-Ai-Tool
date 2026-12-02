@@ -23,7 +23,8 @@
 #      run cut off before its restart) is restarted (and its /record registration checked), so a rerun finishes the job;
 #      otherwise:
 #      a snapshot from today is required, and a bot restart is refused while players are online in Foundry or a
-#      recording runs (restarting the bot ends a recording; FORCE=1 overrides, with a warning);
+#      recording runs (restarting the bot ends a recording; FORCE=1 overrides, with a warning); a bot container is recreated
+#      instead and refused only while a recording runs;
 #   4. copies the env file once to discord-bot.env.before-game-server (through a temp file and mv; same owner and mode; it
 #      holds the token, so it stays in /etc/foundry-ai-tool and is never copied elsewhere), writes the new file whole in
 #      one step and restarts the bot and, after it, the game-night watch (it reads the same file; no player or recording
@@ -31,6 +32,9 @@
 #   5. the check: waits up to 30 s for "Logged in as" and "Registered /record in server <the game server id>" in the
 #      bot's own journal lines (only those two lines are read, never the whole journal).
 # Safe to run again. Nothing else on the Pi is touched.
+# With the bot as a container (stage 24 MODE=bot) the file is written the same way, then the bot container is recreated (it reads
+# the file only when it is created) instead of the unit restarted, and the check reads the container's log; a container older than
+# the file is recreated on a rerun. A recording in progress refuses the recreate (FORCE=1 overrides, as for the unit).
 #
 # Modes (environment, before bash):
 #   DRY_RUN=1  print the state and what a real run would do; changes nothing, needs no snapshot
@@ -77,9 +81,11 @@ fi
 [ "$((dry + check_only + undo))" -le 1 ] || die "DRY_RUN, CHECK and UNDO are separate modes: set one"
 
 require_root
-refuse_when_bot_container "stage 26 (it restarts the Discord bot unit)"
+bot_mode "stage 26 (it restarts the Discord bot)"
 [ -f "$env_file" ] || die "$env_file is missing: run stage 8 (8-recorder.sh) first"
-if [ -z "${DISCORD_ENV_FILE:-}" ]; then
+# The bot as a container (stage 24 MODE=bot) reads the file when it is created: the stage recreates it instead of restarting the
+# unit, which would start a second bot on the same token.
+if [ -z "${DISCORD_ENV_FILE:-}" ] && [ "$BOT_MODE" = unit ]; then
   [ -f "/etc/systemd/system/$unit" ] || die "$unit is missing: run stage 8 (8-recorder.sh) first"
 fi
 
@@ -121,18 +127,20 @@ STAGE_KEYS="DISCORD_GUILD_ID DISCORD_SESSION_POST_CHANNEL_ID GAMENIGHT_WATCH_CHA
 # The check: the bot's own login and /record lines since SINCE (a journal timestamp); the token is never in these lines.
 check_bot() { # check_bot SINCE
   local since="$1" want="$2" i=0 line=""
-  have_systemd || {
-    warn "no systemd here (a test container?): the bot is not checked"
-    return 0
-  }
+  if [ "$BOT_MODE" = unit ]; then
+    have_systemd || {
+      warn "no systemd here (a test container?): the bot is not checked"
+      return 0
+    }
+  fi
   while [ "$i" -lt "$wait_seconds" ]; do
-    line="$(journalctl -u "$unit" --since "$since" --no-pager -o cat 2>/dev/null | grep -m 1 -o "Registered /record in server $want" || true)"
+    line="$(bot_logs "$since" | grep -m 1 -o "Registered /record in server $want" || true)"
     [ -z "$line" ] || break
     i=$((i + 1))
     sleep 1
   done
   [ -n "$line" ] || return 1
-  journalctl -u "$unit" --since "$since" --no-pager -o cat 2>/dev/null | grep -m 1 -o 'Logged in as .*' || true
+  bot_logs "$since" | grep -m 1 -o 'Logged in as .*' || true
   out "    $line"
 }
 
@@ -144,7 +152,13 @@ if [ "$check_only" = 1 ]; then
   lines_right || die "the four lines are not the game server's (see above); run the stage"
   ok "the lines point at the game server"
   post_note
-  if have_systemd; then
+  if [ "$BOT_MODE" = container ]; then
+    [ -n "$(bot_container)" ] || die "the bot container is not running: $(bot_logs_hint)"
+    ok "the bot container running"
+    since="$(bot_run_since)"
+    ! bot_env_stale "$env_file" || die "the bot container was created with older settings than $env_file: run the stage (it recreates the container)"
+    check_bot "${since:-$(date -d '-1 hour' '+%Y-%m-%d %H:%M:%S')}" "$guild_id" || die "the bot has not registered /record in the game server since it started; ask Claude to check: $(bot_logs_hint)"
+  elif have_systemd; then
     systemctl is-active --quiet "$unit" || die "$unit is not running"
     ok "$unit running"
     since="$(date -d "@$(unit_started_epoch "$unit")" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || date -d '-1 hour' '+%Y-%m-%d %H:%M:%S')"
@@ -170,7 +184,7 @@ fi
 
 if [ "$dry" = 1 ]; then
   if [ "$undo" = 1 ]; then
-    say "dry run: would set the stage's six keys in $env_file back to their values in $saved (a key the saved file lacks is removed; every other line, the token included, stays as it is now) and restart $unit; nothing changed"
+    say "dry run: would set the stage's six keys in $env_file back to their values in $saved (a key the saved file lacks is removed; every other line, the token included, stays as it is now) and $([ "$BOT_MODE" = container ] && echo "recreate the bot container" || echo "restart $unit"); nothing changed"
   elif lines_right; then
     say "dry run: the lines are already right; a real run changes no setting (it still restarts a bot older than the file, and the game-night watch when it is older than the file)"
   else
@@ -178,7 +192,7 @@ if [ "$dry" = 1 ]; then
     while IFS= read -r pair; do
       case "${pair%%=*}" in FOUNDRY_AI_PLAYER_PAGE_URL) out "    FOUNDRY_AI_PLAYER_PAGE_URL (the given address)" ;; *) out "    $pair" ;; esac
     done <<<"$wanted"
-    out "    save $saved (if there is none yet), restart $unit; nothing changed"
+    out "    save $saved (if there is none yet), $([ "$BOT_MODE" = container ] && echo "recreate the bot container" || echo "restart $unit"); nothing changed"
   fi
   [ "$undo" = 1 ] || post_note
   exit 0
@@ -189,7 +203,15 @@ if [ "$undo" != 1 ] && lines_right; then
   ok "the settings file needs no change"
   # A run that wrote the file but was cut off before the restart (a refusal, a dropped connection) must still restart the
   # bot: enable_unit restarts a running unit only when the file is newer than the service, so a clean rerun is a no-op.
-  if have_systemd; then
+  if [ "$BOT_MODE" = container ]; then
+    # The container's settings are the ones it was created with: a file written by a cut-off run needs a recreate.
+    if bot_env_stale "$env_file"; then
+      since="$(date '+%Y-%m-%d %H:%M:%S')"
+      bot_recreate "recreating the bot container for the settings file" "$env_file"
+      check_bot "$since" "$guild_id" ||
+        warn "the bot was recreated but has not registered /record in server $guild_id after ${wait_seconds} s; ask Claude to check: $(bot_logs_hint)"
+    fi
+  elif have_systemd; then
     # enable_unit asks require_quiet itself when (and only when) it restarts, so a clean rerun is never refused.
     since="$(date '+%Y-%m-%d %H:%M:%S')"
     started_before="$(unit_started_epoch "$unit")"
@@ -207,7 +229,11 @@ fi
 
 # Everything below changes the Pi: snapshot first, then the quiet check, both before a file is written.
 require_recent_snapshot
-require_quiet_if_active "$unit" "restarting the Discord bot (it would end a recording)"
+if [ "$BOT_MODE" = container ]; then
+  require_no_recording "recreating the Discord bot container (it would end a recording)"
+else
+  require_quiet_if_active "$unit" "restarting the Discord bot (it would end a recording)"
+fi
 
 since="$(date '+%Y-%m-%d %H:%M:%S')"
 tmp="$(mktemp "$(dirname "$env_file")/.discord-bot.env.XXXXXX")"
@@ -280,10 +306,14 @@ ok "$env_file written (the token line is untouched, not shown)"
 show_state "$env_file"
 
 say "the bot"
-enable_unit "$unit" "$env_file"
+if [ "$BOT_MODE" = container ]; then
+  bot_recreate "recreating the Discord bot container" "$env_file"
+else
+  enable_unit "$unit" "$env_file"
+fi
 if [ -n "$want_guild" ]; then
   check_bot "$since" "$want_guild" ||
-    warn "the bot runs but has not registered /record in server $want_guild after ${wait_seconds} s; ask Claude to check: journalctl -u $unit -n 20"
+    warn "the bot runs but has not registered /record in server $want_guild after ${wait_seconds} s; ask Claude to check: $(bot_logs_hint)"
 else
   warn "the file has no DISCORD_GUILD_ID: /record registers globally (can take up to an hour)"
 fi

@@ -764,12 +764,105 @@ bot_daemon_check() {
   die "the Docker daemon does not answer, so whether the Discord bot runs as a container is unknown: $1 is refused (it would start the bot unit, and the container comes back with the daemon: two bots on one token). Look at: systemctl status docker. Nothing was changed"
 }
 
-# refuse_when_bot_container WHAT: for the stages that restart or enable the bot UNIT (8, 26, 27, set-discord-token): once the
-# bot runs as a container (stage 24 MODE=bot) the unit must stay off, or two bots log in with one token. The settings file is
-# the same for both; a container reads it again with  stage 24 MODE=bot-restart.
-refuse_when_bot_container() {
-  bot_daemon_check "$1"
-  [ -z "$(bot_container -a)" ] || die "the Discord bot runs as a container (compose project $COMPOSE_LIVE_PROJECT): $1 would start the systemd unit next to it, two bots on one token. Stage 5 updates the container; after a settings change run stage 24 with MODE=bot-restart; to go back to the unit run stage 24 with MODE=bot-back (MODE=rollback takes the whole stack back). Nothing was changed"
+# bot_mode WHAT: for the stages that used to restart or enable the bot UNIT (8, 26, set-discord-token): sets BOT_MODE to
+# "container" once the bot runs as a container (stage 24 MODE=bot) and to "unit" otherwise. In container mode the unit must stay
+# off (two bots log in with one token): the stage writes the settings file as before, then bot_recreate applies it. A silent
+# Docker daemon refuses (bot_daemon_check): unknown is not "unit".
+BOT_MODE=unit
+bot_mode() {
+  local ids
+  BOT_MODE=unit
+  command -v docker >/dev/null 2>&1 || return 0
+  # One read, fail closed: a daemon that answers a probe and then stalls must not read as "no container" (two bots on one token).
+  if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" discord-bot -a)"; then
+    docker_cannot_return && return 0
+    die "the Docker daemon does not answer, so whether the Discord bot runs as a container is unknown: $1 is refused (it would start the bot unit, and the container comes back with the daemon: two bots on one token). Look at: systemctl status docker. Nothing was changed"
+  fi
+  [ -n "$ids" ] || return 0
+  BOT_MODE=container
+  # A unit running or enabled next to the container is two bots on one token (or one after the next reboot): the stage never
+  # makes it worse, and never reports success over it.
+  if have_systemd && { systemctl is-active --quiet "$BOT_UNIT" 2>/dev/null || [ "$(systemctl is-enabled "$BOT_UNIT" 2>/dev/null || true)" = enabled ]; }; then
+    die "$BOT_UNIT is active or enabled next to the bot container (two bots on one token): $1 is refused. Look: stage 24 with MODE=status; MODE=bot-back puts only the bot back on its unit, MODE=rollback the whole stack. Nothing was changed"
+  fi
+}
+
+# bot_logs SINCE: the bot's own log lines since SINCE (a "YYYY-MM-DD HH:MM:SS" time), from the container or the unit by BOT_MODE;
+# nothing when it cannot be read. Never fails: callers grep the output for the one line they want, never print it whole.
+bot_logs() {
+  local cid
+  if [ "$BOT_MODE" = container ]; then
+    cid="$(bot_container -a)"
+    [ -n "$cid" ] || return 0
+    docker logs --since "$(date -d "$1" +%s 2>/dev/null || echo 0)" "$cid" 2>&1 || true
+  else
+    journalctl -u "$BOT_UNIT" --since "$1" --no-pager -o cat 2>/dev/null || true
+  fi
+}
+
+# bot_logs_hint: the command to read the bot's log, for messages (by BOT_MODE).
+bot_logs_hint() {
+  if [ "$BOT_MODE" = container ]; then STACK=containers svc_logs_hint discord-bot; else echo "journalctl -u $BOT_UNIT -n 20"; fi
+}
+
+# bot_run_since: the time the container's current run started, as a "YYYY-MM-DD HH:MM:SS" time bot_logs reads (empty when unknown).
+bot_run_since() {
+  local cid t
+  cid="$(bot_container)"
+  [ -n "$cid" ] || return 0
+  t="$(timeout 20 docker inspect -f '{{.State.StartedAt}}' "$cid" 2>/dev/null || true)"
+  [ -z "$t" ] || date -d "$t" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || true
+}
+
+# bot_env_stale ENVFILE: 0 when the bot container was created before ENVFILE was last written, so it still has older settings,
+# or when its creation time cannot be read (unknown is never "fresh"); 1 when it is newer or there is no container
+# (a container reads discord-bot.env only when it is created; a restart does not read it again). By time, not by value: compose parses the file (quotes, comments, its own environment: block), so a line-by-line
+# compare can say "stale" forever. Prints nothing: the file holds the token.
+bot_env_stale() {
+  local cid created mtime
+  # containers_of directly: bot_container hides a daemon error as "no container", which would read as fresh.
+  cid="$(containers_of "$COMPOSE_LIVE_PROJECT" discord-bot -a 2>/dev/null)" || return 0
+  cid="${cid%%$'\n'*}"
+  [ -n "$cid" ] || return 1
+  created="$(timeout 20 docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | awk '{print $1}' || true)"
+  # The shared fake docker prints nanoseconds since the epoch; a real one an RFC 3339 time.
+  case "$created" in
+    '') return 0 ;;
+    *[!0-9]*) created="$(date -d "$created" +%s 2>/dev/null || true)" ;;
+    *) created=$((created / 1000000000)) ;;
+  esac
+  [ -n "$created" ] || return 0
+  mtime="$(stat -c %Y "$1" 2>/dev/null || true)"
+  [ -n "$mtime" ] || return 0
+  [ "$mtime" -gt "$created" ]
+}
+
+# bot_recreate WHAT ENVFILE: applies a changed discord-bot.env to the bot container (container mode only): refuses while a recording
+# runs (recreating ends it), brings the container up again through compose (svc_recreate: a changed environment recreates it),
+# and waits for the bot's own "Logged in as" line since then (BOT_LOGIN_WAIT seconds, default 60). Dies when the container does
+# not come up or does not log in, and when it still has older settings than the file after a forced recreate (compose sees no
+# change when the new values equal the old ones; --force-recreate then makes the container read the file again).
+bot_recreate() {
+  local what="$1" envf="$2" since i line=""
+  [ "$BOT_MODE" = container ] || die "bot_recreate is for the bot container (BOT_MODE=$BOT_MODE)"
+  require_no_recording "$what"
+  since="$(date '+%Y-%m-%d %H:%M:%S')"
+  say "recreating the bot container (it reads discord-bot.env when it is created)"
+  STACK=containers
+  svc_recreate discord-bot || die "the bot container did not come up; see: $(svc_logs_hint discord-bot)"
+  if bot_env_stale "$envf"; then
+    say "compose saw no change; recreating the bot container by force so it reads $envf"
+    stack_compose up -d --no-deps --force-recreate discord-bot >/dev/null || die "the bot container did not come up; see: $(svc_logs_hint discord-bot)"
+  fi
+  for i in $(seq 1 "${BOT_LOGIN_WAIT:-60}"); do
+    line="$(bot_logs "$since" | grep -m 1 -o 'Logged in as .*' || true)"
+    [ -z "$line" ] || break
+    sleep 1
+  done
+  [ -n "$line" ] || die "the bot container did not log in to Discord in ${BOT_LOGIN_WAIT:-60}s; see: $(svc_logs_hint discord-bot). Stage 24 with MODE=bot-restart tries again; MODE=bot-back puts only the bot back on its unit"
+  ok "the bot container runs and logged in to Discord: $line"
+  # Compose saw no change it could act on (a restart does not read the file again): never report success over old settings.
+  ! bot_env_stale "$envf" || die "the bot container still has older settings than $envf (or its creation time cannot be read): stage 24 with MODE=bot-restart recreates it by force"
 }
 
 # recording_active [DIR]: 0 when a Discord recording seems to run: a session folder under DIR (default

@@ -696,7 +696,7 @@ bot_pi
 guard_run() {
   {
     cat "$LIB"
-    printf '%s\n' "have_systemd() { return 0; }" 'refuse_when_bot_container "stage 8 (the recorder unit)"' 'echo PASSED'
+    printf '%s\n' "have_systemd() { return 0; }" 'bot_mode "stage 8 (the recorder unit)"' 'echo PASSED $BOT_MODE'
   } >"$SB/guard.sh"
   OUT="$(PATH="$BIN:$PATH" bash "$SB/guard.sh" 2>&1)"
   RC=$?
@@ -706,12 +706,13 @@ guard_run
 if [ "$RC" -ne 0 ] && echo "$OUT" | grep -q 'daemon does not answer'; then pass "a silent Docker daemon refuses the bot-unit stages"; else fail "guard silent (rc $RC): $OUT"; fi
 rm -f "$FAKE/active-docker.service"
 guard_run
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q PASSED; then pass "no docker.service that can come back: the bot-unit stages go on"; else fail "guard cannot return (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'PASSED unit'; then pass "no docker.service that can come back: the bot stages go on as the unit"; else fail "guard cannot return (rc $RC): $OUT"; fi
 rm -f "$FAKE/daemon-down"
 running_stack
 echo "running healthy 0" >"$FAKE/c/discord-bot"
+rm -f "$FAKE/active-$botu" "$FAKE/enabled-$botu"
 guard_run
-if [ "$RC" -ne 0 ] && echo "$OUT" | grep -q 'runs as a container'; then pass "a bot container refuses the bot-unit stages"; else fail "guard container (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'PASSED container'; then pass "a bot container puts the bot stages in container mode, no refusal"; else fail "guard container (rc $RC): $OUT"; fi
 # a unit and the container at the same time is flagged
 bot_pi
 echo "running healthy 0" >"$FAKE/c/discord-bot"

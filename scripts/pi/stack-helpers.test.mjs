@@ -68,7 +68,14 @@ describe('the helpers as text', () => {
       .split('\n')
       .filter(l => !/^\s*#/.test(l))
       .join('\n');
-    assert.doesNotMatch(code, /--force-recreate/);
+    // The one exception: bot_recreate forces a recreate once when compose saw no change and the bot container is still older
+    // than discord-bot.env (the same values written again); bot-stack-stage.test.mjs pins it there.
+    const forced = code.match(/--force-recreate/g) ?? [];
+    assert.equal(forced.length, 1);
+    assert.match(
+      code.slice(code.indexOf('bot_recreate() {')),
+      /stack_compose up -d --no-deps --force-recreate discord-bot/
+    );
     assert.doesNotMatch(code, /stack_compose\s+(config|down|kill)/);
   });
 

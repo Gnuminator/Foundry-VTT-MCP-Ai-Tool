@@ -1,2 +1,0 @@
-# Stage 5 check world still refuses on a cut-over Pi. Delete this file when its port merges.
-5-check-world.sh | pi-compose-stage-5-check-world | still refuses on Compose and drives foundry.service and the gm-browser and bridge units directly; the port moves it to use_stack and svc_*

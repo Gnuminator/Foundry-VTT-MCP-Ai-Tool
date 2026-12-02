@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **`set-dashboard-access.sh` works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the Cloudflare Access settings and the GM token could not be changed. It now uses `use_stack`: it writes `dashboard-access.env` as before, puts the allowed hosts into `deploy/pi/.env` too (compose's `environment:` wins over an env file), then recreates only the dashboard container (a restart would keep the old values) and waits for it to be healthy and for `/api/health`. The units path is unchanged. The token is still never printed except once on the terminal. The Pi run is a sitting (D-153).

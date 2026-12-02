@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Stage 27 (recorder status) works on the Docker stack:** since the 2026-11-25 cutover the dashboard's Recorder dot was off because its URL lived in a systemd drop-in the dashboard container never reads. `compose.yml` now passes `DASHBOARD_BOT_STATUS_URL` from `deploy/pi/.env` (stage 23 keeps it); stage 27 (`use_stack`) sets it and recreates only the dashboard container on a quiet Pi. The bot half follows whichever the bot is: a unit is restarted, a bot container gets the setting and the stage points to stage 24 `MODE=bot-restart`. `UNDO=1` and `DRY_RUN=1` work on both paths, with a new Compose test scenario (D-153). The Pi run is a sitting.

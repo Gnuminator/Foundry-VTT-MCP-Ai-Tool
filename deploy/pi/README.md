@@ -109,7 +109,7 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
 
 ### What changes after the cutover
 
-- **Day two works on the containers (D-149).** Stage 5 (a new release), stage 11 (worlds, also Plan B's push-back), stage 19 (join page look), stage 21 (player vaults), stage 25 (modules), `gm-script` (and so stages 22 and 34: the Assistant GM container is stopped and started around a run with the host's Chromium),
+- **Day two works on the containers (D-149).** Stage 5 (a new release), stage 7 (the vault: a changed bridge.env or dashboard.env recreates only that container; Syncthing stays a host unit), stage 11 (worlds, also Plan B's push-back), stage 19 (join page look), stage 21 (player vaults), stage 25 (modules), `gm-script` (and so stages 22 and 34: the Assistant GM container is stopped and started around a run with the host's Chromium),
   `switch-world` and `kit-session` run on a cut-over Pi through `use_stack` in `lib.sh`: they stop and start the existing
   containers (`docker stop|start|restart`, never a recreate), except where a container has to change. Stage 5 builds the
   host checkout as before, copies the old `deploy/pi/.env` into it, builds the images first (the running containers stay
@@ -118,7 +118,7 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
   kit session's Kit GM browser is a plain container named `foundry-ai-tool-kit-gm-browser` (same image as the Assistant GM,
   not in the compose project). A release update, a module update, a world switch or a kit run no longer needs a rollback.
 - **Every other stage refuses.** A stage that would start, restart or enable `foundry.service`, the bridge, the dashboard
-  or the Assistant GM (3, 5-check-world, 7, 28) stops at once with "the stack runs as containers", before it changes anything, because it would
+  or the Assistant GM (3, 5-check-world, 28) stops at once with "the stack runs as containers", before it changes anything, because it would
   start a second copy next to the containers. `FORCE=1` does not lift it. It looks for any container of the live
   project, a stopped one too, and a Docker daemon that does not answer counts as "containers may exist". The way back is
   `MODE=rollback`. The read-only modes of the guarded stages (30 `CHECK=1`, kit-session `MODE=status`)

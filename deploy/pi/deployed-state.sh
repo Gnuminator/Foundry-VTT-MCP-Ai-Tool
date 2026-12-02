@@ -49,6 +49,11 @@ started_in_backup_window() { # $1 "Tue 2026-11-24 04:31:16 CET" (ActiveEnterTime
   [ "$t" -ge "$BACKUP_WINDOW_FROM" ] && [ "$t" -le "$BACKUP_WINDOW_TO" ]
 }
 
+# Docker prints StartedAt in UTC ("2026-12-02T03:30:12.5Z"); the window is in the Pi's local time.
+docker_local_time() { # $1 StartedAt; prints "Tue 2026-12-02 04:31:12 CET" (the ActiveEnterTimestamp shape), or nothing when it cannot be read
+  date -d "$1" '+%a %Y-%m-%d %H:%M:%S %Z' 2>/dev/null || true
+}
+
 n_ok=0
 n_warn=0
 n_fail=0
@@ -95,11 +100,19 @@ else
     mode=containers
     while IFS='|' read -r name service; do
       [ -n "$name" ] || continue
-      line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$name" 2>/dev/null)" || line=""
-      IFS='|' read -r state restarts health <<<"$line"
+      line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}' "$name" 2>/dev/null)" || line=""
+      IFS='|' read -r state restarts health started <<<"$line"
       [[ "$restarts" =~ ^[0-9]+$ ]] || restarts=0
       [ "$state" = running ] && running_services="$running_services$service "
-      if [ "$state" = restarting ] || [ "$restarts" -ge "$LOOP_RESTARTS" ]; then
+      # RestartCount only grows. The Assistant GM container exits once a night when the backup stops Foundry and its
+      # restart policy brings it back (audit 2026-12-02), so a running gm-browser whose last start fell in the backup
+      # window is that routine, whatever the count. A start at any other time, or state restarting, fails as before
+      # (docker keeps no history of earlier starts, so only the latest start can be judged).
+      routine=no
+      if [ "$service" = gm-browser ] && [ "$state" = running ] && [ "$restarts" -gt 0 ] && started_in_backup_window "$(docker_local_time "$started")"; then
+        routine=yes
+      fi
+      if [ "$state" = restarting ] || { [ "$restarts" -ge "$LOOP_RESTARTS" ] && [ "$routine" = no ]; }; then
         fail "container $service is in a crash loop ($state, $restarts restarts)"
       elif [ "$state" != running ]; then
         fail "container $service is $state"
@@ -109,6 +122,8 @@ else
         warn "container $service has no health check"
       elif [ "$health" != healthy ]; then
         warn "container $service health is $health"
+      elif [ "$routine" = yes ]; then
+        ok "container $service is running and healthy; $restarts restart(s), the last at the nightly backup (routine)"
       elif [ "$restarts" -gt 0 ]; then
         warn "container $service is healthy but restarted $restarts time(s)"
       else

@@ -101,7 +101,10 @@ function run(opts = {}) {
       .map(s => `p-${s}-1|${s}`)
       .join('\\n');
     const cases = Object.entries(opts.containers)
-      .map(([s, c]) => `p-${s}-1) echo '${c.state}|${c.restarts}|${c.health}';;`)
+      .map(
+        ([s, c]) =>
+          `p-${s}-1) echo '${c.state}|${c.restarts}|${c.health}|${c.started ?? '2026-11-20T12:00:00.5Z'}';;`
+      )
       .join('\n');
     dockerPath = stub(
       path.join(root, 'bin'),
@@ -123,6 +126,7 @@ function run(opts = {}) {
   writeFileSync(callLog, '');
   const env = {
     ...process.env,
+    TZ: 'UTC',
     CALL_LOG: posix(callLog),
     TOOL_DIR: posix(tool),
     TOOL_ETC: posix(etc),
@@ -345,6 +349,45 @@ describe('deployed-state.sh', { skip: noBash }, () => {
     assert.match(r.out, /FAIL: container dashboard is in a crash loop \(restarting, 1 restarts\)/);
     assert.match(r.out, /FAIL: container gmbrowser is in a crash loop \(running, 7 restarts\)/);
     assert.match(r.out, /WARNING: container cloudflared has no health check/);
+  });
+
+  test('containers: gm-browser restarts at the backup window are routine; elsewhere or restarting they fail', () => {
+    const ALL_OFF = {
+      'foundry.service': OFF,
+      'foundry-ai-tool-bridge.service': OFF,
+      'foundry-ai-tool-dashboard.service': OFF,
+      'foundry-ai-tool-gm-browser.service': OFF,
+    };
+    const gm = (restarts, started, state = 'running') => ({
+      state,
+      restarts,
+      health: 'healthy',
+      started,
+    });
+    const night = run({
+      containers: { 'gm-browser': gm(7, '2026-12-02T04:31:12.5Z') },
+      units: ALL_OFF,
+    });
+    assert.equal(night.code, 0, night.out);
+    assert.match(
+      night.out,
+      /ok: container gm-browser is running and healthy; 7 restart\(s\), the last at the nightly backup/
+    );
+    const day = run({
+      containers: { 'gm-browser': gm(7, '2026-12-02T14:10:00.5Z') },
+      units: ALL_OFF,
+    });
+    assert.match(day.out, /FAIL: container gm-browser is in a crash loop \(running, 7 restarts\)/);
+    const looping = run({
+      containers: { 'gm-browser': gm(7, '2026-12-02T04:31:12.5Z', 'restarting') },
+      units: ALL_OFF,
+    });
+    assert.match(
+      looping.out,
+      /FAIL: container gm-browser is in a crash loop \(restarting, 7 restarts\)/
+    );
+    const other = run({ containers: { bridge: gm(7, '2026-12-02T04:31:12.5Z') }, units: ALL_OFF });
+    assert.match(other.out, /FAIL: container bridge is in a crash loop/);
   });
 
   test('containers: a healthy container that restarted once warns with the count', () => {

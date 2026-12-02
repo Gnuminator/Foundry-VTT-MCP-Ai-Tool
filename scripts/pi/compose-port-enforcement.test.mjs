@@ -5,12 +5,10 @@
 //   2. A stage names the foundry, bridge, dashboard or gm-browser unit in a systemctl, journalctl or enable_unit call
 //      only inside a units branch (a STACK = units / != containers branch, the else of STACK = containers, or one line that
 //      names STACK), so the containers path never reaches the old units.
-// What is still unported is a short list of exceptions, one file per stage in scripts/pi/compose-port-exceptions.d/
-// (`FILE | BACKLOG-ID | reason`, one line per script). A port lane deletes its own file; the list can only shrink. The
-// refuse list itself is scripts/pi/stack-stages.d (mode `refuse`), which every refusing stage must also have an exception
-// line for, so a refusal can never be added back quietly.
+// Every stage is ported, so there is no exception list any more: no stage may refuse on a cut-over Pi, and the refuse
+// mode of scripts/pi/stack-stages.d stays unused.
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +16,6 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const remote = path.join(repo, 'scripts', 'pi', 'remote');
 const stagesDir = path.join(repo, 'scripts', 'pi', 'stack-stages.d');
-const exceptionsDir = path.join(repo, 'scripts', 'pi', 'compose-port-exceptions.d');
 
 // The stages that are the cutover itself or build the images: they start and stop the units on purpose, with their own
 // guards (cutover-guard.test.mjs NO_GUARD). lib.sh holds the helpers.
@@ -253,26 +250,9 @@ export function rawUnitCalls(text) {
   return found;
 }
 
-function readExceptions() {
-  const out = new Map(); // script -> { id, reason, source }
-  if (!existsSync(exceptionsDir)) return out;
-  for (const f of readdirSync(exceptionsDir)
-    .filter(x => x.endsWith('.txt'))
-    .sort()) {
-    for (const raw of readFileSync(path.join(exceptionsDir, f), 'utf8').split(/\r?\n/)) {
-      const l = raw.trim();
-      if (!l || l.startsWith('#')) continue;
-      const [file, id, ...rest] = l.split('|').map(s => s.trim());
-      out.set(file, { id, reason: rest.join('|').trim(), source: f });
-    }
-  }
-  return out;
-}
-
 const stages = readdirSync(remote)
   .filter(f => f.endsWith('.sh') && !OUT_OF_SCOPE.has(f))
   .sort();
-const exceptions = readExceptions();
 const refusing = new Set(
   readdirSync(stagesDir)
     .filter(f => f.endsWith('.txt'))
@@ -287,11 +267,8 @@ const refusing = new Set(
 );
 const callsRefuse = text => code(text).some(l => /^\s*refuse_when_cut_over\s+"/.test(l.line));
 
-// The list can only shrink: these are the stages that were unported when the test landed, and the units-path markers
-// there were then. A new exception file or marker for anything else fails here, so growing either takes an edit of these
-// two pins in plain view of the review. A port lane deletes its own exception file and does not need to touch the pins;
-// delete an entry here when its stage is ported (all of them, with the exception mechanism, when the folder is empty).
-const ALLOWED_EXCEPTIONS = new Set(['3-foundry.sh', '28-gm-watchdog.sh']);
+// The units-path markers there were when the test landed. A new marker for anything else fails here, so growing the list
+// takes an edit of this pin in plain view of the review.
 // One phrase per marker: moving a marker to another call, or adding one, changes the text and fails.
 const ALLOWED_MARKERS = {
   '16-board-status.sh': ['a read of the unit state for the board card'],
@@ -307,14 +284,7 @@ const ALLOWED_MARKERS = {
   '6-backup.sh': ['the Docker daemon does not answer, so only a units Foundry'],
 };
 
-describe('the list can only shrink', () => {
-  test('no exception for a stage outside the pinned set', () => {
-    for (const [file, e] of exceptions)
-      assert.ok(
-        ALLOWED_EXCEPTIONS.has(file),
-        `${e.source}: ${file} was not unported when this test landed: port it instead of adding an exception (or change ALLOWED_EXCEPTIONS with the planner's OK)`
-      );
-  });
+describe('the marker list can only shrink', () => {
   test('no new # units-path: marker', () => {
     for (const f of stages) {
       const markers = readFileSync(path.join(remote, f), 'utf8')
@@ -349,46 +319,18 @@ describe('the list can only shrink', () => {
   });
 });
 
-describe('the exception list', () => {
-  test('every line has a script that exists, a Backlog id and a reason', () => {
-    for (const [file, e] of exceptions) {
-      assert.ok(
-        stages.includes(file),
-        `${e.source}: ${file} is not a stage script (or is out of scope)`
-      );
-      assert.match(
-        e.id,
-        /^[a-z0-9][a-z0-9-]+$/,
-        `${e.source}: ${file} needs the Backlog id that removes the line`
-      );
-      assert.ok(e.reason.length > 20, `${e.source}: ${file} needs a reason, not a word`);
-    }
+describe('no stage refuses on a cut-over Pi', () => {
+  test('no stage calls refuse_when_cut_over', () => {
+    const callers = stages.filter(f => callsRefuse(readFileSync(path.join(remote, f), 'utf8')));
+    assert.deepEqual(
+      callers,
+      [],
+      'a stage refuses on Compose: port it (use_stack and svc_*), never refuse'
+    );
   });
-  test('a file lists only its own stage', () => {
-    for (const [file, e] of exceptions)
-      assert.equal(
-        e.source,
-        file.replace(/\.sh$/, '.txt'),
-        `${file} belongs in compose-port-exceptions.d/${file.replace(/\.sh$/, '.txt')}`
-      );
+  test('stack-stages.d lists no stage as refuse', () => {
+    assert.deepEqual([...refusing], [], 'a stage is listed as refuse: port it');
   });
-});
-
-describe('a stage that refuses on Compose is still on the list', () => {
-  for (const f of stages) {
-    const text = readFileSync(path.join(remote, f), 'utf8');
-    if (!callsRefuse(text) && !refusing.has(f)) continue;
-    test(f, () => {
-      assert.ok(
-        callsRefuse(text),
-        `${f} is listed as refuse in stack-stages.d but no longer calls refuse_when_cut_over: it is ported, delete its refuse line and its exception`
-      );
-      assert.ok(
-        exceptions.has(f),
-        `${f} refuses on a cut-over Pi: port it (use_stack and svc_*), or add a line to compose-port-exceptions.d/${f.replace(/\.sh$/, '.txt')} with the Backlog id that ports it`
-      );
-    });
-  }
 });
 
 describe('no unit call outside a units branch', () => {
@@ -399,16 +341,8 @@ describe('no unit call outside a units branch', () => {
   }
   for (const f of stages) {
     const calls = offenders.get(f) ?? [];
-    const text = readFileSync(path.join(remote, f), 'utf8');
-    if (!calls.length && !exceptions.has(f)) continue;
+    if (!calls.length) continue;
     test(f, () => {
-      if (exceptions.has(f)) {
-        assert.ok(
-          calls.length > 0 || callsRefuse(text),
-          `${f} has an exception but no raw stack unit call and no refusal any more: it is ported, delete compose-port-exceptions.d/${f.replace(/\.sh$/, '.txt')}`
-        );
-        return;
-      }
       assert.deepEqual(
         calls.map(c => `${f}:${c.n}: ${c.text}`),
         [],
@@ -418,7 +352,11 @@ describe('no unit call outside a units branch', () => {
   }
   test('the scan sees what it should', () => {
     assert.ok(stages.length >= 30);
-    assert.ok(offenders.has('3-foundry.sh'), 'stage 3 names foundry.service');
+    // stage 3 still names foundry.service, in its units branch: the scan reads it and exempts it
+    const stage3 = readFileSync(path.join(remote, '3-foundry.sh'), 'utf8');
+    assert.match(stage3, /enable_unit foundry\.service/);
+    assert.deepEqual(rawUnitCalls(stage3), []);
+    assert.equal(offenders.size, 0, [...offenders.keys()].join(' '));
   });
 });
 

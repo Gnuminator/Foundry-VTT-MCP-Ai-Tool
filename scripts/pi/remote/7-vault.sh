@@ -92,6 +92,22 @@ DASHBOARD_FOUNDRY_URL=$foundry_url"
 else
   warn "no DASHBOARD_FOUNDRY_URL: the initiative ribbon shows initials, not portraits. Run this stage again with DASHBOARD_FOUNDRY_URL=https://play.<domain>"
 fi
+if [ "$STACK" = containers ]; then
+  # compose reads both files (env_file) and expands "$", drops " #..." and strips quotes, which systemd does not: stage 24 refuses
+  # such values, so the address is checked whole-string here too (the refusal does not echo it).
+  if [ -n "$open_base" ]; then
+    [[ "$open_base" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
+      die "OPEN_BASE must be a plain address such as http://pi.example.ts.net:3000 (no path, no trailing slash, no login, no spaces or quotes, one line). Nothing was changed"
+  fi
+  # A container applies its env file only when it is created, so a file left on disk by a refused run cannot be told from a
+  # restart later: ask first, before either file is written, and a refusal leaves the Pi as it was.
+  for svc in bridge dashboard; do
+    case "$svc" in bridge) want_env="$bridge_env" ;; *) want_env="$dashboard_env" ;; esac
+    if [ ! -f "$TOOL_ETC/$svc.env" ] || [ "$(cat "$TOOL_ETC/$svc.env")" != "$want_env" ]; then
+      if svc_active "$svc"; then require_quiet "changing $TOOL_ETC/$svc.env (recreates the $svc container)"; fi
+    fi
+  done
+fi
 mkdir -p "$TOOL_ETC"
 write_file "$TOOL_ETC/bridge.env" 0640 "$bridge_env" || true
 write_file "$TOOL_ETC/dashboard.env" 0640 "$dashboard_env" || true

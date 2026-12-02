@@ -12,7 +12,8 @@
 #     stack unit, no docker stop, restart or compose down
 #   2 the same run again changes and recreates nothing
 #   3 only the dashboard's address changes: only the dashboard container is recreated
-#   4 a quiet refusal (players online) leaves the containers alone; the rerun, with the files already on disk, recreates both
+#   4 a quiet refusal (players online) leaves the containers and both env files as they were; after a container restart the rerun
+#     still recreates both; a bridge that cannot be recreated fails the run; an OPEN_BASE compose would mangle is refused
 #   5 a stack without a bridge container: a warning, the dashboard is still recreated
 #   6 a Docker daemon that does not answer is refused before any file is written
 #   7 no containers (the units path): the same systemctl restarts as before, no docker call that changes anything
@@ -148,18 +149,42 @@ fi
 new_pi
 : >"$SB/quiet-refuse"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ -z "$(changes)" ]; then
-  pass "a quiet refusal leaves every container as it was"
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ -z "$(changes)" ] && [ ! -f "$ETC/bridge.env" ] && [ ! -f "$ETC/dashboard.env" ]; then
+  pass "a quiet refusal leaves every container and both env files as they were"
 else
   fail "refusal (exit $rc): events $(events | tr '\n' ';'); out: $out"
 fi
+# a container restart (or a reboot) between the refusal and the rerun moves its start time forward but applies nothing
+echo "$(( $(date +%s) + 100 ))" >"$FAKE_DOCKER_DIR/started-bridge"
+echo "$(( $(date +%s) + 100 ))" >"$FAKE_DOCKER_DIR/started-dashboard"
 rm -f "$SB/quiet-refuse"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(count '^recreate bridge$')" = 1 ] && [ "$(count '^recreate dashboard$')" = 1 ]; then
-  pass "the rerun applies the files the refused run left on disk"
+  pass "the rerun applies the change even after the containers were restarted"
 else
   fail "rerun after refusal (exit $rc): events $(events | tr '\n' ';'); out: $out"
 fi
+
+# 4b. a recreate that fails: the run fails, the dashboard is not touched
+new_pi
+: >"$FAKE_DOCKER_DIR/startfail-bridge"
+out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'bridge container did not come up' && [ -z "$(changes)" ]; then
+  pass "a bridge that cannot be recreated fails the run and leaves the dashboard alone"
+else
+  fail "failing recreate (exit $rc): events $(events | tr '\n' ';'); out: $out"
+fi
+
+# 4c. an address compose would mangle is refused before anything is written
+new_pi
+for bad in 'http://pi.example.test #old' 'http://pi.example.test/$X' 'http://pi.example.test"'; do
+  out="$(run_stage "OPEN_BASE=$bad")"; rc=$?
+  if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'plain address' && [ ! -f "$ETC/bridge.env" ] && [ -z "$(changes)" ]; then
+    pass "refused OPEN_BASE '$bad'"
+  else
+    fail "OPEN_BASE '$bad' (exit $rc): $out"
+  fi
+done
 
 # 5. no bridge container
 new_pi

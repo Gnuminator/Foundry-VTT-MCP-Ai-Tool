@@ -309,7 +309,7 @@ svc_gm_joined() {
 # and journalctl calls on the four services (and the Discord bot, once it is a container) with the helpers here. Every helper
 # has a units path that runs the very systemctl commands the stage ran before, so a Pi on systemd behaves as it did, and a
 # containers path. Write NO stage-local docker code: only lib.sh calls stack_docker and stack_compose (cutover-guard.test.mjs).
-# After the port change that stage's line in scripts/pi/stack-stages.txt from `refuse` to `use_stack`; add a containers
+# After the port change that stage's file in scripts/pi/stack-stages.d/ from `refuse` to `use_stack`; add a containers
 # scenario next to the units one (container-test/bin/fake-docker is the one stand-in for docker, see its header).
 #
 #   was (units)                                         now (units and containers)

@@ -11,7 +11,7 @@
 #
 # While a dnd5e system trial is open (stage 14, phase trial) the stage runs only when Foundry launches the kit world (strahd-kit):
 # Foundry restarts into that world, so no other world is launched. The modules go into the one folder every world shares, so the
-# campaign gets them too; stage 14 MODE=rollback puts the module set from before the trial back (UNDO=1 here is not needed first). With the campaign
+# campaign gets them too; stage 14 MODE=rollback puts the module set from before the trial back when the trial kept a copy of it (system-trial/modules.list; a trial opened by an older stage 14 has none: UNDO=1 here comes before the rollback then). With the campaign
 # launched, or in any other trial phase, it is refused until the trial is switched or rolled back.
 #
 # Order in a Pi sitting: stages 3, 14, 5 and 13 first (Foundry 14.369 needs the installed login drivers to know its user
@@ -87,7 +87,11 @@ if [ -n "$UNDO" ]; then run_word=UNDO; elif [ -n "$APPLY" ]; then run_word=APPLY
 ok "$run_word started${STAGE_LOG:+ (logged in $STAGE_LOG)}"
 [ -z "$APPLY$UNDO" ] || require_recent_snapshot
 if [ -n "$APPLY" ] && [ "$(sed -n 's/^phase=//p' "$SYSTEM_TRIAL_DIR/state" 2>/dev/null | head -n1)" = trial ]; then # only an open trial: after a switch the folder stays, no rollback exists
-  warn "a dnd5e trial is open: these modules go into the folder every world shares, so the campaign gets them too. If the kit run fails, stage 14 MODE=rollback puts the module set from before the trial back"
+  if [ -f "$SYSTEM_TRIAL_DIR/modules.list" ]; then
+    warn "a dnd5e trial is open: these modules go into the folder every world shares, so the campaign gets them too. If the kit run fails, stage 14 MODE=rollback puts the module set from before the trial back"
+  else
+    warn "a dnd5e trial is open: these modules go into the folder every world shares, so the campaign gets them too, and this trial kept no copy of the module set, so stage 14 MODE=rollback does not put them back. If the kit run fails, run this stage with UNDO=1 BEFORE MODE=rollback"
+  fi
 fi
 
 # ---- helpers -----------------------------------------------------------------------------------------------

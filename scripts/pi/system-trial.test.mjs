@@ -689,7 +689,18 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRolledBack(r.state('rerun'));
   });
 
-  test('rollback-modules-no-copy, rollback-modules-none: no copy of the module set means a warning and no module is touched', () => {
+  test('rollback-modules-copy-fails: a module copy that dies midway never sits under the real name and the rerun redoes it', () => {
+    const r = run('rollback-modules-copy-fails');
+    assert.equal(r.exit('rollback'), '1', r.output('rollback'));
+    assert.match(r.output('rollback'), /fake failure/);
+    assert.doesNotMatch(r.state('rollback').modules, /\.module-restore/);
+    assert.equal(r.exit('rerun'), '0', r.output('rerun'));
+    assert.match(r.output('rerun'), /module alpha back at version 1\.0\.0/);
+    assert.equal(r.state('rerun').modules, 'alpha=1.0.0 beta=1.0.0 foundry-mcp-bridge=2.0.0');
+    assertRolledBack(r.state('rerun'));
+  });
+
+  test('rollback-modules-no-copy,rollback-modules-none: no copy of the module set means a warning and no module is touched', () => {
     const a = run('rollback-modules-no-copy');
     assert.equal(a.exit('rollback'), '0', a.output('rollback'));
     assert.match(a.output('rollback'), /WARNING: the trial has no copy of the module set/);

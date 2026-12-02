@@ -30,6 +30,7 @@ SCENARIOS=(
   trial-migrating switch-migrating trial-migration-hangs switch-migration-hangs trial-copy-fails
   rollback-restore-fails rollback-swap-fails run-locked kit-session-up
   rollback-modules rollback-modules-halfway rollback-modules-no-copy rollback-modules-none
+  rollback-modules-copy-fails
 )
 
 
@@ -462,6 +463,16 @@ s_rollback_modules_no_copy() {
   rm -rf "${TRIAL:?}/modules"
   stage25_during_trial
   run_stage rollback MODE=rollback
+}
+# The copy of a module dies midway (module.json is left under a temporary name): the first run stops, the rerun builds it again.
+setup_rollback_modules_copy_fails() { setup_modules_pi; }
+s_rollback_modules_copy_fails() {
+  run_stage trial MODE=trial
+  kit_run
+  stage25_during_trial
+  echo alpha >/tmp/cp_fail
+  run_stage rollback MODE=rollback
+  run_stage rerun MODE=rollback
 }
 # A Pi with no module folder at all: no copy is kept, so the rollback has nothing to put back and says so.
 s_rollback_modules_none() {

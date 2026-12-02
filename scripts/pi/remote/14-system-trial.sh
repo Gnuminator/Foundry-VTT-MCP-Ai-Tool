@@ -278,31 +278,53 @@ restore_world() { # $1 world id, $2 the folder that takes the current copy, $3 t
 # tool release rather than to dnd5e: the rollback leaves them as they are.
 mod_ver() { json_get "$1/module.json" version; }
 module_kept_alone() { case "$1" in foundry-mcp-bridge | aitool-content) return 0 ;; esac; return 1; }
-# Puts the module folders back as the trial's copy had them: a folder at another version or gone is replaced from the copy
-# (the one it replaces goes to $1/modules), a folder the copy does not have is moved to $1/modules. Safe to run again: a
-# module already at the copy's version is left alone. Prints one line per change.
+# The versions the trial recorded ($TRIAL/modules.list, "id<TAB>version" per folder, written next to the copy): the rerun and
+# the "was it changed" check go by this list, not by the copy's own module.json, which a write in place would change too.
+kept_ver() { awk -F'\t' -v i="$1" '$1==i{print $2}' "$TRIAL/modules.list"; }
+write_module_list() { # one line per module folder, "-" for a version that cannot be read
+  local d v
+  for d in "$moddir"/*/; do
+    [ -d "$d" ] || continue
+    v="$(mod_ver "$d")"
+    printf '%s\t%s\n' "$(basename "$d")" "${v:--}"
+  done
+}
+# The ids restore_modules will put back from the copy (a different version than recorded, or gone), one per line.
+modules_to_restore() {
+  local id v
+  while IFS=$'\t' read -r id v; do
+    [ -n "$id" ] || continue
+    module_kept_alone "$id" && continue
+    [ -d "$TRIAL/modules/$id" ] || continue
+    [ ! -d "$moddir/$id" ] || [ "$(mod_ver "$moddir/$id")" != "${v#-}" ] || continue
+    echo "$id"
+  done <"$TRIAL/modules.list"
+}
+# Puts the module folders back as the trial had them: a folder at another version than recorded, or gone, is replaced from
+# the copy (the one it replaces goes to $1/modules), a folder the list does not have is moved to $1/modules. A folder is
+# built next to Data/modules under a temporary name and moved in whole, so a copy that stops halfway never sits under a
+# module's real name. Safe to run again. Prints one line per change.
 restore_modules() { # $1 the rollback's archive folder
-  local snap="$TRIAL/modules" d id n=0
-  if [ ! -d "$snap" ]; then
-    warn "the trial has no copy of the module set (it began before the stage kept one, or the Pi had no module folder), so the modules are not put back: check them with stage 25 or the Admin set (get-modules)"
+  local snap="$TRIAL/modules" d id n=0 tmp
+  if [ ! -d "$snap" ] || [ ! -f "$TRIAL/modules.list" ]; then
+    warn "the trial has no copy of the module set (it began before the stage kept one, or the Pi had no module folder), so the modules are not put back: check them with stage 25 or the Admin set (get-modules). Modules that stage 25 installed during the trial stay: stage 25 UNDO=1 puts them back"
     return 0
   fi
   install -d -m 700 "$1/modules"
-  for d in "$snap"/*/; do
-    [ -d "$d" ] || continue
-    id="$(basename "$d")"
-    module_kept_alone "$id" && continue
-    [ ! -d "$moddir/$id" ] || [ "$(mod_ver "$moddir/$id")" != "$(mod_ver "$d")" ] || continue
+  for tmp in "$data"/.module-restore-*; do [ ! -e "$tmp" ] || rm -rf "${tmp:?}"; done
+  for id in $(modules_to_restore); do
+    tmp="$data/.module-restore-$id"
+    if same_fs "$IMPORT" "$data"; then cp -al "$snap/$id" "$tmp"; else cp -a "$snap/$id" "$tmp"; fi
     [ ! -d "$moddir/$id" ] || mv "$moddir/$id" "$(free_path "$1/modules/$id")"
-    cp -a "$d" "$moddir/$id" # a copy, not a move: a rerun after a stop here still has the copy
-    ok "module $id back at version $(mod_ver "$d")"
+    mv "$tmp" "$moddir/$id"
+    ok "module $id back at version $(kept_ver "$id")"
     n=$((n + 1))
   done
   for d in "$moddir"/*/; do
     [ -d "$d" ] || continue
     id="$(basename "$d")"
     module_kept_alone "$id" && continue
-    [ ! -d "$snap/$id" ] || continue
+    [ -z "$(awk -F'\t' -v i="$id" '$1==i{print "x"}' "$TRIAL/modules.list")" ] || continue
     mv "$moddir/$id" "$(free_path "$1/modules/$id")"
     ok "module $id was added during the trial: moved to $1/modules"
     n=$((n + 1))
@@ -647,6 +669,7 @@ if [ "$MODE" = trial ]; then
   for id in $(world_ids); do cp -a "$data/worlds/$id" "$TRIAL/worlds/$id"; done
   if [ -d "$moddir" ]; then
     if same_fs "$IMPORT" "$data"; then cp -al "$moddir" "$TRIAL/modules"; else cp -a "$moddir" "$TRIAL/modules"; fi
+    write_module_list >"$TRIAL/modules.list"
     ok "the module set is kept in $TRIAL/modules ($(find "$moddir" -mindepth 1 -maxdepth 1 -type d | wc -l) folders)"
   fi
   : >"$TRIAL/started"
@@ -786,8 +809,16 @@ done
 if same_fs "$IMPORT" "$data"; then
   check_room "$data" "$data" "$(bytes_of "${copies[@]}")"
 else
-  check_room "$data" "$data" "$(bytes_of "${copies[@]}" "$old")"
-  check_room "$IMPORT" "$IMPORT" "$(bytes_of "${current[@]}" "$sysdir")"
+  modcopies=()
+  modcurrent=()
+  if [ -f "$TRIAL/modules.list" ]; then
+    for id in $(modules_to_restore); do
+      modcopies+=("$TRIAL/modules/$id")
+      modcurrent+=("$moddir/$id")
+    done
+  fi
+  check_room "$data" "$data" "$(bytes_of "${copies[@]}" "$old" "${modcopies[@]}")"
+  check_room "$IMPORT" "$IMPORT" "$(bytes_of "${current[@]}" "$sysdir" "${modcurrent[@]}")"
 fi
 stop_services
 undo=undo_rollback

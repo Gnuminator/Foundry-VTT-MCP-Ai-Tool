@@ -199,11 +199,22 @@ fi
 # 4. a trial open, kit world launched: runs
 new_pi
 open_trial trial strahd-kit
+printf 'alpha\t1.0.0\n' >"$TRIAL/modules.list"
 out="$(run_stage APPLY=1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && only_two && echo "$out" | grep -q 'stage 14 MODE=rollback puts the module set from before the trial back'; then
   pass "a trial in phase trial with strahd-kit launched: the stage installs the modules (PHB 3.0.0 on the kit world)"
 else
   fail "trial + kit (exit $rc): $out"
+fi
+
+# 4b. the same, but a trial opened before stage 14 kept a module copy: the warning says UNDO=1 comes first
+new_pi
+open_trial trial strahd-kit
+out="$(run_stage APPLY=1)"; rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'kept no copy of the module set.*run this stage with UNDO=1 BEFORE MODE=rollback'; then
+  pass "a trial with no module copy: the stage warns that UNDO=1 comes before MODE=rollback"
+else
+  fail "trial without a module copy (exit $rc): $out"
 fi
 
 # 5. a trial open, campaign launched: refused

@@ -12,11 +12,11 @@
 require_root
 env_file="$TOOL_ETC/discord-bot.env"
 unit=foundry-ai-tool-discord-bot.service
-# The bot as a container (stage 24 MODE=bot) reads this file when it is created: the token is written here, the container is
-# recreated afterwards with stage 24 MODE=bot-restart (never the unit: that would be a second bot on the same token).
-bot_daemon_check "set-discord-token (it restarts the Discord bot unit)"
+# The bot as a container (stage 24 MODE=bot) reads this file when it is created: the token is written here, then the container
+# is recreated (bot_recreate), never the unit: that would be a second bot on the same token.
+bot_mode "set-discord-token (it restarts the Discord bot)"
 in_container=0
-[ -z "$(bot_container -a)" ] || in_container=1
+[ "$BOT_MODE" != container ] || in_container=1
 if [ "$in_container" = 1 ]; then
   require_no_recording "the new token (the bot container is recreated afterwards and a recording would end)"
 else
@@ -55,8 +55,14 @@ else
 fi
 
 if [ "$in_container" = 1 ]; then
+  # The container reads the file when it is created: recreate it now, then wait for the bot's own login line (never the log).
+  BOT_MODE=container
+  mark_changed "$env_file"
+  bot_recreate "the new token" "$env_file"
+  line="$(bot_logs "$(bot_run_since)" | grep -m 1 -o 'Registered /record .*' || true)"
+  [ -z "$line" ] || ok "$line"
   restart_gamenight_watch "the new token"
-  say "done: the token is in the settings file. The bot container still runs on the old one: stage 24 with MODE=bot-restart recreates it (ask Claude)"
+  say "done: the bot container runs on the new token and answers /record in Discord"
   exit 0
 fi
 say "the bot"

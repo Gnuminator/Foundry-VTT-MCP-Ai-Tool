@@ -332,7 +332,7 @@ const NO_GUARD = {
   '6-backup.sh':
     'installs the backup timer; the nightly script it writes finds the stack by label and stops the Foundry container instead of foundry.service (pi-stage-safety.test.mjs)',
   '8-recorder.sh':
-    'the Discord recorder unit; refuses once the bot runs as a container (refuse_when_bot_container), so it never starts a second bot',
+    'the Discord recorder unit; once the bot runs as a container (bot_mode) it leaves the unit off and reads the container back, so it never starts a second bot',
   '9-ssh-log.sh': 'sshd logging and its safety timer only',
   '10-space-check.sh': 'its own timer; starts the space check, which only reads',
   '15-ssh-keys-only.sh': 'sshd only (reload, with a safety timer)',
@@ -343,7 +343,7 @@ const NO_GUARD = {
   '24-compose.sh':
     'is the cutover and the rollback: it starts and stops the units on purpose, with its own guards',
   '26-discord-game-server.sh':
-    'the Discord bot unit; refuses once the bot runs as a container (refuse_when_bot_container), so it never starts a second bot',
+    'the Discord bot unit; once the bot runs as a container (bot_mode) it recreates the container (bot_recreate) and never the unit, so it never starts a second bot',
   '29-gamenight-watch.sh':
     'its own watch unit (After= lines only name the stack); not a stack unit',
   '32-crash-guard.sh':
@@ -351,7 +351,7 @@ const NO_GUARD = {
   '35-who-uses-what.sh':
     'its own oneshot service and timer only; the report reads the dashboard, which a cut-over stack still serves on its port',
   'set-discord-token.sh':
-    'restarts the Discord bot unit only; with a bot container it writes the token and points to stage 24 MODE=bot-restart instead',
+    'restarts the Discord bot unit only; with a bot container it writes the token and recreates the container (bot_recreate) instead',
   'set-tunnel-token.sh': 'restarts the cloudflared unit only; not part of the stack',
 };
 

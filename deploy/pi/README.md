@@ -94,8 +94,8 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
   the unit (left installed), writes `COMPOSE_PROFILES=discord-bot` into `deploy/pi/.env`, starts the container and waits
   for its "Logged in as" line. A bot that does not log in goes back to the unit by itself. Needs the image (stage 23, or
   stage 5 with a release that has it) and `discord-bot.env` with a token.
-- **After a settings or token change:** `set-discord-token` writes the file, then `MODE=bot-restart` recreates the container.
-  Stages 8, 26 and 27 refuse while the container exists (they would start the unit next to it).
+- **After a settings or token change:** `set-discord-token` writes the file and recreates the container itself (then shows the login line); stage 26 does the same for its settings. Stage 8 on a bot container keeps the folders and the host copy and leaves the unit off.
+  `MODE=bot-restart` stays for a recreate by hand. Stage 27 leaves the container alone and points to `MODE=bot-restart`.
 - **Game-night watch:** with the unit off the watch reads the recorder through its status address, so `MODE=bot` adds
   `FOUNDRY_AI_BOT_STATUS_PORT` (default 3110) to `discord-bot.env` and `WATCH_RECORDER_STATUS_URL` to
   `gamenight-watch.env` when they are missing (append only).
@@ -125,7 +125,7 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
   are refused too: after the cutover look at the stack with stage 24 `MODE=status` and
   `deploy/pi/deployed-state.sh`. The cutover itself is refused while a dnd5e system trial (stage 14) or a kit session is
   open, so finish those first. The Discord bot stays its systemd unit after the cutover until `MODE=bot` moves it; from then
-  on its stages (8, 26) refuse; stage 27 and `set-discord-token` write the settings and point to `MODE=bot-restart`.
+  stages 8, 26 and `set-discord-token` work on the container (they recreate it, never the unit); stage 27 writes the settings and points to `MODE=bot-restart`.
 - **The nightly backup follows the stack.** `6-backup.sh` writes a nightly script that, after the cutover, stops the
   Foundry **container** (not `foundry.service`), checks that it is stopped, copies the worlds with restic and starts it
   again. The Assistant GM container is not counted as a player. If the daemon is silent and `foundry.service` is not

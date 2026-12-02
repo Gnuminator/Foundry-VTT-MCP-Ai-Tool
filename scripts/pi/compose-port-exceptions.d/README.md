@@ -9,4 +9,5 @@ The test also fails when a file here is no longer needed, so the list only shrin
 its own file. When this folder holds no `.txt` file, delete it, the exception code in the test and this README.
 
 A call that stays on the units path for good (a read when the Docker daemon is silent, a fallback) says so with a
-`# units-path: <why>` comment on its line or the line above. That is never for an unported stage.
+`# units-path: <why>` comment on its line or the line above. That is never for an unported stage. Both the exception
+files and the markers are pinned in the test (`ALLOWED_EXCEPTIONS`, `ALLOWED_MARKERS`): adding one needs an edit there.

@@ -29,25 +29,57 @@ const stackUnit =
 const STACK_UNIT_LITERAL = new RegExp(`(?<![\\w-])${stackUnit}(?![\\w-])`);
 const JOURNAL_FOUNDRY = /\bjournalctl\b[^\n]*\s-u\s+"?foundry"?(?=\s|$)/;
 const UNIT_CALL = /\b(?:systemctl|journalctl|enable_unit)\b/;
+// systemctl takes a bare `foundry` for foundry.service; journalctl --unit=foundry too.
+const BARE_FOUNDRY = [
+  /\bsystemctl\s+(?:--?\S+\s+)*[\w-]+\s+(?:--?\S+\s+)*"?foundry(?:\.service)?"?(?![\w.-])/,
+  /\bjournalctl\b[^\n]*(?:\s-u|\s--unit[=\s])\s*"?foundry(?:\.service)?"?(?![\w.-])/,
+];
+const ASSIGN_PREFIX = '(?:local\\s+|readonly\\s+|export\\s+|declare(?:\\s+-\\w+)*\\s+)?';
 
+// Comment lines dropped; a line that ends in a backslash is joined to the next (the number stays the first line's).
 export function code(text) {
-  return text
-    .split('\n')
-    .map((line, i) => ({ line, n: i + 1 }))
-    .filter(l => !/^\s*#/.test(l.line));
+  const out = [];
+  const src = text.split('\n');
+  for (let i = 0; i < src.length; i++) {
+    if (/^\s*#/.test(src[i])) continue;
+    let line = src[i];
+    const n = i + 1;
+    while (/\\\s*$/.test(line) && i + 1 < src.length)
+      line = `${line.replace(/\\\s*$/, ' ')}${src[++i].trim()}`;
+    out.push({ line, n });
+  }
+  return out;
 }
 
-// Variables assigned a stack unit name (foundry_unit=foundry.service, GM_UNIT=..., "${X:-foundry.service}").
+// Variables holding a stack unit name: an assignment (foundry_unit=foundry.service, "${X:-foundry.service}"), an array
+// (units=(foundry.service ...)) or a `for u in foundry-ai-tool-bridge ...` loop variable.
 export function unitVariables(lines) {
   const names = new Set();
   const assign = new RegExp(
-    `^\\s*(?:local\\s+|readonly\\s+)?(\\w+)=["']?(?:\\$\\{\\w+:-)?${stackUnit}(?![\\w-])`
+    `^\\s*${ASSIGN_PREFIX}(\\w+)=["']?(?:\\$\\{\\w+:-)?${stackUnit}(?![\\w-])`
   );
+  const array = new RegExp(`^\\s*${ASSIGN_PREFIX}(\\w+)=\\([^)]*${stackUnit}`);
   for (const { line } of lines) {
-    const m = assign.exec(line);
+    const m = assign.exec(line) ?? array.exec(line);
     if (m) names.add(m[1]);
   }
   return names;
+}
+
+// `for u in foundry-ai-tool-bridge ...; do ... done`: the variable holds a stack unit only inside the loop body.
+export function loopVariables(lines) {
+  const loop = new RegExp(`^\\s*for\\s+(\\w+)\\s+in\\s+[^;]*${stackUnit}`);
+  const out = [];
+  lines.forEach(({ line, n }, i) => {
+    const m = loop.exec(line);
+    if (!m) return;
+    const indent = line.search(/\S/);
+    const end = lines
+      .slice(i + 1)
+      .find(l => /^\s*done\b/.test(l.line) && l.line.search(/\S/) === indent);
+    out.push({ name: m[1], from: n, to: end ? end.n : Infinity });
+  });
+  return out;
 }
 
 // The ifs of a file, by indentation (the repo's shell is formatted that way): which lines sit in a units branch.
@@ -56,10 +88,15 @@ export function unitsBranchLines(lines) {
   const stack = []; // { indent, kind: 'units' | 'containers' | 'other', branch: 'then' | 'else' }
   const classify = cond => {
     if (!/\$\{?STACK\}?/i.test(cond)) return 'other';
-    if (/(?:!=|!==)\s*["']?containers/.test(cond) || /(?:=|==)\s*["']?units/.test(cond))
-      return 'units';
-    if (/(?:=|==)\s*["']?containers/.test(cond)) return 'containers';
-    return 'other';
+    const eq = word => new RegExp(`(?<![!=])==?\\s*["']?${word}\\b`).test(cond);
+    const ne = word => new RegExp(`!==?\\s*["']?${word}\\b`).test(cond);
+    let kind = 'other';
+    if (ne('containers') || eq('units')) kind = 'units';
+    else if (eq('containers') || ne('units')) kind = 'containers';
+    // `if ! [ ... ]` turns the test round
+    if (/^!\s/.test(cond.trim()))
+      kind = kind === 'units' ? 'containers' : kind === 'containers' ? 'units' : kind;
+    return kind;
   };
   for (const { line, n } of lines) {
     const indent = line.search(/\S/);
@@ -101,14 +138,29 @@ export function unitsBranchLines(lines) {
 // A call that is meant to stay on the units path for good (a daemon-down fallback, a host read) says so on its own line or
 // the line above: `# units-path: <why>`. That is for reads and fallbacks, never for an unported stage.
 const MARKER = /#\s*units-path:\s*\S.{10,}/;
-// Text in plain quotes is a message, not a call; quotes that hold a $ or a backtick can hold a $(...) call and stay.
-const withoutMessages = line => line.replace(/"[^"$`]*"/g, '""').replace(/'[^']*'/g, "''");
+// Text in plain quotes is a message, not a call (quotes that hold a $ or a backtick can hold a $(...) call and stay), except
+// a quoted unit name on its own: "foundry.service" is an argument, so it is kept.
+const UNIT_ONLY = new RegExp(`^(?:${stackUnit}|foundry)$`);
+// The argument of echo, warn, die, say, ok and printf is text, whatever is in it; other quoted text without a command
+// substitution is blanked the same way.
+const MESSAGE_ARG = /\b(?:echo|warn|die|say|ok|printf)\s+(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
+const withoutMessages = line =>
+  line
+    .replace(MESSAGE_ARG, 'echo ""')
+    .replace(/"([^"$`]*)"/g, (m, s) => (UNIT_ONLY.test(s) ? ` ${s} ` : '""'))
+    .replace(/'([^']*)'/g, (m, s) => (UNIT_ONLY.test(s) ? ` ${s} ` : "''"));
+// A one-line test that puts the call on the units side: `[ "$STACK" = containers ] || call`, `[ "$STACK" != containers ] && call`.
+const UNITS_SIDE_ONE_LINER = new RegExp(
+  '\\$\\{?STACK\\}?"?\\s*(?:(?<![!=])==?\\s*"?containers"?\\s*\\]\\s*\\|\\||!==?\\s*"?containers"?\\s*\\]\\s*&&|(?<![!=])==?\\s*"?units"?\\s*\\]\\s*&&|!==?\\s*"?units"?\\s*\\]\\s*\\|\\|)'
+);
 
 export function rawUnitCalls(text) {
   const all = text.split('\n');
   const lines = code(text);
+  const bare = line => BARE_FOUNDRY.some(re => re.test(line));
   const vars = [...unitVariables(lines)];
   const varRef = vars.length ? new RegExp(`\\$\\{?(?:${vars.join('|')})\\}?`) : null;
+  const loops = loopVariables(lines);
   const units = unitsBranchLines(lines);
   const found = [];
   for (const { line: raw, n } of lines) {
@@ -117,12 +169,14 @@ export function rawUnitCalls(text) {
     const names =
       STACK_UNIT_LITERAL.test(line) ||
       JOURNAL_FOUNDRY.test(line) ||
-      (varRef && varRef.test(line)) ||
+      bare(line) ||
+      (varRef && varRef.test(raw)) ||
+      loops.some(l => n >= l.from && n <= l.to && new RegExp(`\\$\\{?${l.name}\\b`).test(raw)) ||
       /\bsvc_unit\b/.test(line);
     if (!names) continue;
     if (units.has(n)) continue;
     if (MARKER.test(raw) || MARKER.test(all[n - 2] ?? '')) continue;
-    if (/\$\{?STACK\}?|\buse_stack\b|\bsvc_(?!unit)/.test(line)) continue;
+    if (UNITS_SIDE_ONE_LINER.test(line)) continue;
     found.push({ n, text: line.trim() });
   }
   return found;
@@ -161,6 +215,34 @@ const refusing = new Set(
     .map(([file]) => file)
 );
 const callsRefuse = text => code(text).some(l => /^\s*refuse_when_cut_over\s+"/.test(l.line));
+
+// The list can only shrink: these are the stages that were unported when the test landed, and the units-path markers
+// there were then. A new exception file or marker for anything else fails here, so growing either takes an edit of these
+// two pins in plain view of the review. A port lane deletes its own exception file and does not need to touch the pins;
+// delete an entry here when its stage is ported (all of them, with the exception mechanism, when the folder is empty).
+const ALLOWED_EXCEPTIONS = new Set(['3-foundry.sh', '5-check-world.sh', '28-gm-watchdog.sh']);
+const ALLOWED_MARKERS = { '16-board-status.sh': 1, '21-player-vault.sh': 2, '6-backup.sh': 1 };
+
+describe('the list can only shrink', () => {
+  test('no exception for a stage outside the pinned set', () => {
+    for (const [file, e] of exceptions)
+      assert.ok(
+        ALLOWED_EXCEPTIONS.has(file),
+        `${e.source}: ${file} was not unported when this test landed: port it instead of adding an exception (or change ALLOWED_EXCEPTIONS with the planner's OK)`
+      );
+  });
+  test('no new # units-path: marker', () => {
+    for (const f of stages) {
+      const n = readFileSync(path.join(remote, f), 'utf8')
+        .split('\n')
+        .filter(l => MARKER.test(l)).length;
+      assert.ok(
+        n <= (ALLOWED_MARKERS[f] ?? 0),
+        `${f} has ${n} # units-path: markers, ${ALLOWED_MARKERS[f] ?? 0} allowed: a call that is not on a units branch goes through use_stack and svc_*; a marker is for a read or a daemon-down fallback and needs the planner's OK (ALLOWED_MARKERS)`
+      );
+    }
+  });
+});
 
 describe('the exception list', () => {
   test('every line has a script that exists, a Backlog id and a reason', () => {
@@ -260,6 +342,32 @@ describe('the scanner itself', () => {
       '',
     ].join('\n');
     assert.deepEqual(rawUnitCalls(ok), []);
+    // shapes that ran on the containers path or hid the name (Opus review M2, M3)
+    for (const bad of [
+      '[ "$STACK" = containers ] && systemctl stop foundry.service',
+      'if [ "$STACK" = containers ]; then systemctl restart foundry-ai-tool-bridge.service; fi',
+      'systemctl restart foundry-ai-tool-bridge.service || die "see $(svc_logs_hint bridge)"',
+      'systemctl stop "foundry.service"',
+      'enable_unit \'foundry-ai-tool-gm-browser.service\' "$env"',
+      'journalctl -u "foundry" -n 5',
+      'journalctl --unit=foundry -n 5',
+      'systemctl restart foundry',
+      'for u in foundry-ai-tool-gm-browser foundry-ai-tool-bridge; do\n  systemctl stop "$u.service"\ndone',
+      'units=(foundry.service foundry-ai-tool-bridge.service)\nsystemctl stop "${units[0]}"',
+      'export U=foundry.service\nsystemctl stop $U',
+      'systemctl restart \\\n  foundry-ai-tool-dashboard.service',
+      'if [ "$STACK" != units ]; then\n  systemctl stop foundry.service\nfi',
+      'if ! [ "$STACK" = containers ]; then\n  :\nelse\n  systemctl stop foundry.service\nfi',
+    ])
+      assert.equal(rawUnitCalls(`${bad}\n`).length, 1, bad);
+    for (const good of [
+      '[ "$STACK" = containers ] || systemctl stop foundry.service',
+      '[ "$STACK" != containers ] && systemctl stop foundry.service',
+      'if [ "$STACK" != units ]; then\n  :\nelse\n  systemctl stop foundry.service\nfi',
+      'if ! [ "$STACK" = containers ]; then\n  systemctl stop foundry.service\nfi',
+      'echo "systemctl stop foundry.service"',
+    ])
+      assert.deepEqual(rawUnitCalls(`${good}\n`), [], good);
     const wrongBranch = [
       'if [ "$STACK" = containers ]; then',
       '  systemctl restart foundry-ai-tool-bridge.service',

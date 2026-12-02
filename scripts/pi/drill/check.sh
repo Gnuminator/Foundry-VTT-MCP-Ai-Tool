@@ -3,6 +3,8 @@
 # After the stages and the restore: start Foundry, the bridge and the dashboard from the unit
 # files the stages wrote (run-unit.sh, because the container has no systemd), then check what a
 # rebuilt Pi must show. Prints PASS or FAIL per check and exits 1 if any failed. Prints no secrets.
+# It checks a Pi on systemd units, where every rebuild starts. The move to Compose (stages 23 and 24) is not run
+# in the drill (no Docker daemon in the container) and so not proven here.
 set -uo pipefail
 
 fail=0
@@ -81,6 +83,7 @@ else
   echo "    (systemd-analyze could not be installed; unit files not verified)"
 fi
 
+echo "==> not proven here: the move to Compose (stages 23 and 24 never run in this container; a rebuilt Pi ends on units until they do)"
 echo "==> not proven here: the Assistant GM browser (Chromium crashes under qemu emulation), so no bridge-to-world round trip"
 if [ "$fail" = 0 ]; then echo "### checks: all passed"; else echo "### checks: SOME FAILED"; fi
 exit "$fail"

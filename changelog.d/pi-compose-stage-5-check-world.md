@@ -1,0 +1,3 @@
+### Pi
+
+- **Stage 5's check world works after the Docker cutover:** `5-check-world.sh` used to refuse on a cut-over Pi, which matters on a rebuild. It now drives Foundry and the Assistant GM browser through the shared `svc_*` helpers: the Foundry container is stopped and started once when options.json changes, the Assistant GM container is stopped around provisioning and brought up again through compose, and the join and bridge connection are read from `docker logs`. Bridge and dashboard are never touched. The systemd path runs the same commands as before. New sandbox scenarios on the shared fake docker (`stage5-check-world-scenarios.sh`) cover both paths (pi-compose-stage-5-check-world).

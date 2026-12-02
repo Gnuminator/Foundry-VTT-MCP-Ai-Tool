@@ -339,7 +339,7 @@ describe('stage 12, Foundry proxy options (backup, edit, put back)', () => {
 describe('stage 5 check world, the options.json switch (stop, edit by the foundry user, start)', () => {
   const stage = read('5-check-world.sh');
   const from = stage.indexOf('say "Foundry launches $world by itself"');
-  const to = stage.indexOf('if have_systemd; then\n  systemctl is-active --quiet foundry.service');
+  const to = stage.indexOf('if can_run_services; then\n  svc_active foundry');
   assert.ok(from > 0 && to > from, '5-check-world.sh sections moved');
   const section = stage.slice(from, to);
   const jsonGet = stage.split('\n').find(l => l.startsWith('json_get()'));
@@ -357,8 +357,13 @@ describe('stage 5 check world, the options.json switch (stop, edit by the foundr
       'say() { :; }; ok() { :; }; warn() { :; }',
       'die() { echo "ERROR: $*" >&2; exit 1; }',
       'have_systemd() { return 0; }',
+      'can_run_services() { return 0; }',
       'require_quiet() { :; }', // lib.sh's game-night guard has its own tests
       `systemctl() { echo "$*" >>"${posix(calls)}"; }`,
+      // the units path of lib.sh's helpers (their containers path is stage5-check-world-scenarios.sh)
+      'svc_stop() { systemctl stop foundry.service; }',
+      'svc_start() { systemctl start foundry.service; }',
+      'svc_logs_hint() { echo "logs of $1"; }',
       jsonGet,
       'export PATH="$NODE_DIR/bin:$PATH"',
       override,

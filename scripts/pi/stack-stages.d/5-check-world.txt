@@ -1,1 +1,1 @@
-5-check-world.sh refuse
+5-check-world.sh use_stack

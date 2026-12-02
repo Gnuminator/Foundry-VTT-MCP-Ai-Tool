@@ -24,6 +24,7 @@ set -uo pipefail
 REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 S26="$REPO/scripts/pi/remote/26-discord-game-server.sh"
 S8="$REPO/scripts/pi/remote/8-recorder.sh"
 SET="$REPO/scripts/pi/remote/set-discord-token.sh"
@@ -153,7 +154,7 @@ run() { # run SCRIPT [VAR=value ...]: the lib, the sandbox overrides and the sta
     export PATH="$BIN:$PATH"
     export NO_SNAPSHOT=1 BOT_LOGIN_WAIT=2 WAIT_SECONDS=2
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$script" | bash -s -- no-log 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$script" | bash -s -- no-log 2>&1
   )
 }
 events() { tr '\n' ';' <"$FAKE_DOCKER_DIR/events"; }

@@ -25,7 +25,10 @@ const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'pi-cutover-guard-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const posix = p => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
-const lib = readFileSync(path.join(remote, 'lib.sh'), 'utf8');
+const lib =
+  readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
+  '\n' +
+  readFileSync(path.join(remote, 'lib-stack.sh'), 'utf8');
 let counter = 0;
 
 function bash(script, env = {}) {

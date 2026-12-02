@@ -44,9 +44,9 @@
 #              saved copy stays
 # A real run and UNDO need a dietpi-backup snapshot from today and the user's OK. These lines are bash (Git Bash, or
 # Claude's Bash tool), not PowerShell:
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'CHECK=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'CHECK=1 bash -s'
 # Tests only: DISCORD_ENV_FILE points at a stand-in file, WAIT_SECONDS shortens the wait.
 
 dry="${DRY_RUN:-0}"
@@ -80,6 +80,7 @@ FOUNDRY_AI_DASHBOARD_URL=$dash_url"
 fi
 [ "$((dry + check_only + undo))" -le 1 ] || die "DRY_RUN, CHECK and UNDO are separate modes: set one"
 
+need_lib_stack
 require_root
 bot_mode "stage 26 (it restarts the Discord bot)"
 [ -f "$env_file" ] || die "$env_file is missing: run stage 8 (8-recorder.sh) first"

@@ -25,7 +25,10 @@ const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const tmp = mkdtempSync(path.join(os.tmpdir(), 'pi-trial-guard-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const root = tmp.replace(/\\/g, '/');
-const lib = readFileSync(path.join(remote, 'lib.sh'), 'utf8');
+const lib =
+  readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
+  '\n' +
+  readFileSync(path.join(remote, 'lib-stack.sh'), 'utf8');
 const trialDir = `${root}/system-trial`;
 
 function bash(script, env = {}) {

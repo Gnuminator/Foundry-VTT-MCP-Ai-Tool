@@ -21,7 +21,10 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const remote = path.join(repo, 'scripts', 'pi', 'remote');
 const stage = readFileSync(path.join(remote, '27-bot-status.sh'), 'utf8');
-const lib = readFileSync(path.join(remote, 'lib.sh'), 'utf8');
+const lib =
+  readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
+  '\n' +
+  readFileSync(path.join(remote, 'lib-stack.sh'), 'utf8');
 const posix = p => p.replace(/\\/g, '/');
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 

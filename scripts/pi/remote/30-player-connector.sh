@@ -42,9 +42,9 @@
 #   CHECK=1    read-only: the same checks on what is installed; exit 1 when one fails
 #   UNDO=1     remove the drop-ins and the env file, take the player hosts out of the allowed hosts, restart; the table is kept (secrets)
 # A real run (and UNDO) needs a dietpi-backup snapshot from today and the user's OK. The PC script must have sent the table first.
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/30-player-connector.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/30-player-connector.sh | ssh foundry-pi 'bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/30-player-connector.sh | ssh foundry-pi 'CHECK=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/30-player-connector.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/30-player-connector.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/30-player-connector.sh | ssh foundry-pi 'CHECK=1 bash -s'
 # Tests only: SRC_FILE, REMOTE_SRC_FILE and UNIT_DIR (TOOL_ETC and NODE_DIR are set by lib.sh, so they are not overrides).
 
 dry="${DRY_RUN:-0}"
@@ -68,6 +68,7 @@ fails=0
 # A check of the real run that failed: counted, shown as a warning, and the run ends with exit 1 after the last check.
 bad() { warn "$*"; fails=$((fails + 1)); }
 
+need_lib_stack
 require_root
 use_stack "stage 30 (player connector; it restarts the bridge and the dashboard)"
 # The table the services read: on units the installed one, in containers its copy under the data folder (the containers mount that

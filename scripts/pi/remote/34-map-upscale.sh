@@ -20,8 +20,8 @@
 # Then, with a fresh dietpi-backup snapshot and the user's OK for each real step (bash, not PowerShell):
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/34-map-upscale.sh | ssh foundry-pi 'MODE=check bash -s'
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/34-map-upscale.sh | ssh foundry-pi 'MODE=files bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/34-map-upscale.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'MODE=scale bash -s'          (dry run)
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/34-map-upscale.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'MODE=scale APPLY=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/34-map-upscale.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'MODE=scale bash -s'          (dry run)
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/34-map-upscale.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'MODE=scale APPLY=1 bash -s'
 #   the same with MODE=switch, and MODE=revert for the way back.
 # Env: MODE (check, files, scale, scale-revert, switch, revert, scenes-check; default check); APPLY=1 for a real scale/scale-revert/switch/revert run
 # (without it a dry run that changes nothing; any other APPLY value is refused); WORLD (curse-of-strahd, the world that must

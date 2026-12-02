@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stage 14: try a new dnd5e version on the kit world before the campaign gets it (D-098 update rule, D-110
 # benchmark; docs/dev/PI-SETUP.md, "System trial (stage 14)"). The first case was dnd5e 6.0.5 to 6.0.6; the pin is now 6.1.1 (from 6.0.6).
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/14-system-trial.sh | ssh foundry-pi 'MODE=trial bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/14-system-trial.sh | ssh foundry-pi 'MODE=trial bash -s'
 # Every mode but status stops Foundry for a minute or two: take a snapshot first (/boot/dietpi/dietpi-backup 1) and
 # get the user's OK for that mode, each time. Never on a game-night day.
 #
@@ -50,6 +50,7 @@
 #   world other than strahd-kit that was launched during the trial, from the trial's copy), MIGRATION_WAIT (seconds,
 #   default 1800).
 
+need_lib_stack
 require_root
 # MODE=status only reads: when the stack cannot be told (a silent Docker daemon, a unit next to the containers) it still shows the
 # trial's state, which is just when a failed run needs looking at.

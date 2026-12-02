@@ -5,6 +5,7 @@
 # password are entered by the user in their browser on first start, never here.
 # FOUNDRY_ZIP overrides the zip path. FOUNDRY_EXPECT_VERSION (for example 14.369) refuses a zip of another version.
 
+need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 3 (Foundry)"

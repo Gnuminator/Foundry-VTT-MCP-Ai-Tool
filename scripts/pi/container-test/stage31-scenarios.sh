@@ -22,9 +22,13 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/31-gm-vault-peers.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 
 . "$LIB"
+
+
+. "$LIBSTACK"
 set +e # lib.sh turns -e on; the scenarios count their own failures
 useradd --system --no-create-home --shell /usr/sbin/nologin "$FOUNDRY_USER"
 gm_dir="$TOOL_DATA/obsidian/gm"
@@ -98,7 +102,7 @@ pc2 config folders foundry-gm-vault devices add --device-id "$pi_id"
 run_stage() { # env assignments first, as arguments
   (
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$STAGE" | bash -s 2>&1
   )
 }
 vault_sum() { find "$gm_dir" -type f -not -path '*/.stfolder/*' | sort | xargs -r sha256sum; }

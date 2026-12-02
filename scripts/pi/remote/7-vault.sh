@@ -3,7 +3,7 @@
 # Obsidian notes (session log, changes, stats, the Library) into /var/lib/foundry-ai-tool/obsidian/gm;
 # Syncthing copies that folder to every PC that has been added, and takes the GM's own notes back
 # (so the nightly restic backup holds them too). The player vault waits for O7 (D-091).
-# Claude runs:  cat scripts/pi/remote/lib.sh scripts/pi/remote/7-vault.sh | ssh foundry-pi 'bash -s'
+# Claude runs:  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/7-vault.sh | ssh foundry-pi 'bash -s'
 # Optional settings (environment variables, put before `bash -s`):
 #   PEER_ID / PEER_NAME  also add that PC's Syncthing device and share the vault with it
 #   OPEN_BASE            the address "Open in Foundry" links use (default: the one already in
@@ -15,6 +15,7 @@
 # tool) stays off: that is the GM's decision per world (D-083). The session, change and stats notes
 # are written whenever FOUNDRY_AI_OBSIDIAN_DIR is set, mirror or not.
 
+need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 7 (vault)"

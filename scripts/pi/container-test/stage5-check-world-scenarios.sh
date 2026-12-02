@@ -26,6 +26,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/5-check-world.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -143,7 +144,7 @@ run_stage() { # env assignments first: run_stage VAR=value ...
     cd "$SB" || exit 99
     export PATH="$BIN:$PATH" NO_SNAPSHOT=1
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$STAGE" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

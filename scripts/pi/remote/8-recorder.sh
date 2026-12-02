@@ -4,11 +4,12 @@
 # for transcription (tools/session-notes/pull.ps1) and deletes them on the Pi a week later.
 # The bot comes from the tool build stage 5 made ($TOOL_DIR/app, the same TOOL_REF), so the bot and
 # the bridge always share a version: after a new stage 5 build, run this stage again.
-# Claude runs:  cat scripts/pi/remote/lib.sh scripts/pi/remote/8-recorder.sh | ssh foundry-pi 'bash -s'
+# Claude runs:  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/8-recorder.sh | ssh foundry-pi 'bash -s'
 # The token: the user runs scripts/pi/set-discord-token.ps1 on the PC (it asks for the token without
 # showing it and writes it into /etc/foundry-ai-tool/discord-bot.env); Claude never types or prints it.
 # Until the env file has a token, this stage installs everything but leaves the service stopped.
 
+need_lib_stack
 require_root
 require_recent_snapshot
 # With the bot as a container (stage 24 MODE=bot) the unit stays off: this stage still keeps the host copy, the unit file, the

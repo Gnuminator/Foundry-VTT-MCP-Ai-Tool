@@ -23,6 +23,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 R="$REPO/scripts/pi/remote"
 LIB="$R/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -108,7 +109,7 @@ run_gm() {
     cd "$SB" || exit 99
     export PATH="$BIN:$PATH" NO_SNAPSHOT=1 GM_SCRIPT="$SB/root/script.js" FAKE_DOCKER_DIR FAKE_DOCKER_CALLS
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$R/gm-script.sh" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$R/gm-script.sh" | bash -s 2>&1
   )
 }
 # run_with STAGEFILE VAR=value ...: a stage piped together with gm-script.sh; its /root/ paths point into the sandbox
@@ -119,7 +120,7 @@ run_with() {
     cd "$SB" || exit 99
     export PATH="$BIN:$PATH" NO_SNAPSHOT=1 FAKE_DOCKER_DIR FAKE_DOCKER_CALLS
     for kv in "$@"; do export "${kv?}"; done
-    { cat "$LIB" "$SB/override.sh"; sed "s#/root/#$SB/root/#g" "$R/$stage"; sed "s#/root/#$SB/root/#g" "$R/gm-script.sh"; } | bash -s 2>&1
+    { cat "$LIB" "$LIBSTACK" "$SB/override.sh"; sed "s#/root/#$SB/root/#g" "$R/$stage"; sed "s#/root/#$SB/root/#g" "$R/gm-script.sh"; } | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

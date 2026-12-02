@@ -22,6 +22,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 HELPER="$REPO/scripts/pi/remote/set-dashboard-access.sh"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -60,7 +61,7 @@ new_pi() { # MODE: containers (default) or units
   fi
   cp "$HELPER" "$SB/set-dashboard-access.sh"
   {
-    cat "$LIB"
+    cat "$LIB" "$LIBSTACK"
     printf '%s\n' "TOOL_ETC=\"$ETC\"" "TOOL_CHECKOUT=\"$SB/app\"" 'sleep() { :; }' 'require_root() { :; }' 'warn_dashboard_split() { :; }' \
       "if [ \"$mode\" = containers ]; then have_systemd() { return 1; }; else have_systemd() { return 0; }; fi" \
       "if [ -f \"$SB/quiet-refuse\" ]; then require_quiet() { die \"players are online: \$1 is refused\"; }; else require_quiet() { :; }; fi" \

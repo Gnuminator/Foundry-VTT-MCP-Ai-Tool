@@ -32,6 +32,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/26-discord-game-server.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 FOUNDRY_USER=foundry
 TOOL_ETC=/etc/foundry-ai-tool
@@ -64,7 +65,7 @@ EOF
 # run [VAR=value ...]: the stage as the user runs it (lib.sh and the stage on one stdin), output and exit code on stdout.
 run() {
   local code
-  OUT="$(cat "$LIB" "$STAGE" | env "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env "$@" bash -s 2>&1)"
   code=$?
   return "$code"
 }

@@ -2,13 +2,14 @@
 # Puts the recorder bot's token (and optionally the Discord server id) into
 # /etc/foundry-ai-tool/discord-bot.env and starts the bot. Not run by hand: the user runs
 # scripts/pi/set-discord-token.ps1 on the PC, which asks for the token without showing it and sends
-# lib.sh, the two values (TOKEN_IN, GUILD_IN) and this file to `ssh foundry-pi 'bash -s -- no-log'` on stdin,
+# lib.sh, lib-stack.sh, the two values (TOKEN_IN, GUILD_IN) and this file to `ssh foundry-pi 'bash -s -- no-log'` on stdin,
 # so the token never appears on a command line, in a file on the PC or in Claude's chat.
 # Other lines in the env file stay as they are. An empty GUILD_IN keeps the server id already there.
 # A running bot is restarted for the new token, which ends a recording and (like every restart here) is refused while
 # players are online or a recording runs (a bot container is recreated instead and refused only during a recording); the check comes first, before anything is written. The ps1's -Force puts
 # FORCE=1 in front of bash on the ssh line to go on anyway.
 
+need_lib_stack
 require_root
 env_file="$TOOL_ETC/discord-bot.env"
 unit=foundry-ai-tool-discord-bot.service

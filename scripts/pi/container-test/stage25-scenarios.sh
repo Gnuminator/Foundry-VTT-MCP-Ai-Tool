@@ -104,7 +104,7 @@ marker() { cat "$MODS/$1/marker.txt" 2>/dev/null || echo "(none)"; }
 # $1 the environment words (a single string), prints the output and "exit N"
 run_stage() {
   local out rc
-  out="$(cd /root && cat "$R/lib.sh" "$R/25-modules.sh" | env NO_SNAPSHOT=1 $1 bash -s 2>&1)"
+  out="$(cd /root && cat "$R/lib.sh" "$R/lib-stack.sh" "$R/25-modules.sh" | env NO_SNAPSHOT=1 $1 bash -s 2>&1)"
   rc=$?
   printf '%s\nexit %s\n' "$out" "$rc"
 }

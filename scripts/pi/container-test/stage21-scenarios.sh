@@ -28,9 +28,13 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/21-player-vault.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 
 . "$LIB"
+
+
+. "$LIBSTACK"
 set +e # lib.sh turns -e on; the scenarios count their own failures
 useradd --system --no-create-home --shell /usr/sbin/nologin "$FOUNDRY_USER"
 gm_dir="$TOOL_DATA/obsidian/gm"
@@ -106,7 +110,7 @@ pi config folders add --id foundry-gm-vault --label "Foundry GM vault" --path "$
 run_stage() { # env assignments first, as arguments: run_stage VAR=value ...
   (
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$STAGE" | bash -s 2>&1
   )
 }
 # A player folder the way the dashboard leaves it: marker file, a theme dir, notes.

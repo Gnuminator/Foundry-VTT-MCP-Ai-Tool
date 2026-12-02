@@ -26,8 +26,11 @@ require_test_container
 STAGE="${STAGE:-/repo/scripts/pi/remote/34-map-upscale.sh}"
 SCENES_JS="${SCENES_JS:-/repo/scripts/pi/remote/map-upscale-scenes.js}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 . "$LIB"
+
+. "$LIBSTACK"
 set +e # lib.sh turns -e on; the scenarios count their own failures
 mkdir -p /opt/node24/bin
 ln -sf "$(command -v node)" /opt/node24/bin/node
@@ -53,7 +56,7 @@ cp "$SCENES_JS" "$src/map-upscale-scenes.js"
 run() {
   local mode="$1"
   shift
-  cat "$LIB" "$STAGE" | env MODE="$mode" "$@" bash -s 2>&1
+  cat "$LIB" "$LIBSTACK" "$STAGE" | env MODE="$mode" "$@" bash -s 2>&1
 }
 dest="$data/assets/strahd-maps-2x"
 count_assets() { find "$data/assets" -mindepth 1 | wc -l; }
@@ -65,7 +68,7 @@ rc=$?
 [ "$(count_assets)" = 0 ] && pass "1 check changed nothing" || fail "1 check wrote something"
 for bad in "MODE=nonsense" "MODE=check APPLY=1" "MODE=check FOLDER=assets/../x" "MODE=check FOLDER=other/x" "MODE=check APPLY=0"; do
   # shellcheck disable=SC2086
-  out="$(cat "$LIB" "$STAGE" | env $bad bash -s 2>&1)"
+  out="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env $bad bash -s 2>&1)"
   rc=$?
   { [ "$rc" != 0 ] && echo "$out" | grep -q "Nothing was changed"; } && pass "1 refuses $bad" || fail "1 $bad: rc $rc: $out"
 done
@@ -162,7 +165,7 @@ chmod +x /tmp/stub/curl /tmp/stub/systemctl
 runstub() {
   local mode="$1"
   shift
-  cat "$LIB" "$STAGE" | env PATH="/tmp/stub:$PATH" MODE="$mode" "$@" bash -s 2>&1
+  cat "$LIB" "$LIBSTACK" "$STAGE" | env PATH="/tmp/stub:$PATH" MODE="$mode" "$@" bash -s 2>&1
 }
 rm -f /root/map-upscale-run.js
 out="$(runstub switch)"

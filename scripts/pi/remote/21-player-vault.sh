@@ -40,9 +40,10 @@
 # Syncthing part never touch the stack. On the units side nothing changed. A drop-in left from before the cutover is removed by
 # OFF in both worlds (a rollback must not bring the setting back).
 # Run from the PC (bash, not PowerShell):
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/21-player-vault.sh | ssh foundry-pi 'bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/21-player-vault.sh | ssh foundry-pi 'PLAYER="Mira" DEVICE_ID=ABCDEFG-... DEVICE_NAME=mira-pc bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/21-player-vault.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/21-player-vault.sh | ssh foundry-pi 'PLAYER="Mira" DEVICE_ID=ABCDEFG-... DEVICE_NAME=mira-pc bash -s'
 
+need_lib_stack
 require_root
 use_stack "stage 21 (player vault)"
 PATH="$PATH:/usr/sbin:/sbin"

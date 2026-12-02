@@ -19,6 +19,7 @@ require_test_container
 H=/repo/scripts/pi/container-test
 STAGE=/repo/scripts/pi/remote/13-player-creation.sh
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 LIBGM=/repo/scripts/pi/remote/lib-gm-passwords.sh
 
 mkdir -p /opt/node24/bin
@@ -121,11 +122,11 @@ scenario() {
   done
   echo "=== SCENARIO $name"
   echo "--- output"
-  (cd /root && cat "$LIB" "$LIBGM" "$STAGE" | env "${env_words[@]}" bash -s) 2>&1
+  (cd /root && cat "$LIB" "$LIBSTACK" "$LIBGM" "$STAGE" | env "${env_words[@]}" bash -s) 2>&1
   echo "--- exit $?"
   if [ "$rerun" = 1 ]; then
     echo "--- rerun output"
-    (cd /root && cat "$LIB" "$LIBGM" "$STAGE" | env "${env_words[@]}" bash -s) 2>&1
+    (cd /root && cat "$LIB" "$LIBSTACK" "$LIBGM" "$STAGE" | env "${env_words[@]}" bash -s) 2>&1
     echo "--- rerun exit $?"
   fi
   echo "--- calls"

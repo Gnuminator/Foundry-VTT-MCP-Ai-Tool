@@ -3,8 +3,8 @@
 # "GM scripts"). The script is a local file on the Pi, copied there first; nothing over the
 # network starts this, and the bridge and the dashboard cannot. Always a dry run first:
 #   scp my-script.js foundry-pi:/root/
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js DRY_RUN=1 bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js DRY_RUN=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js bash -s'
 # ENABLE_MODULES="id1 id2" enables installed modules in the world first (a dry run only reports).
 # A run that is not a dry run changes the campaign world: a dietpi-backup snapshot and the user's
 # OK come first (CLAUDE.md, the Pi rule). It also needs a dry run of the same file (same sha256)
@@ -22,6 +22,7 @@
 # dry-run marker and the sha256 check are the same on both paths. Foundry's container is left running (the script talks to
 # it on loopback). A container that was not running before is not started afterwards.
 
+need_lib_stack
 require_root
 use_stack "gm-script (it stops and starts the Assistant GM)"
 require_arm64

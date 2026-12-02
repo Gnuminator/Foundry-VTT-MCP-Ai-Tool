@@ -47,7 +47,7 @@ Plan B (game night on the PC): `docs/dev/PLAN-B.md`.
 
 - **Docker Compose since 2026-11-25 (D-142, D-153):** Foundry, bridge, dashboard and Assistant GM are containers
   `foundry-ai-tool-pi-{foundry,bridge,dashboard,gm-browser}-1`; their units are disabled. Logs: `docker logs`, not
-  `journalctl`. Stages use `use_stack`/`svc_*` in `lib.sh`; a stage that refuses on Compose is not ported yet.
+  `journalctl`. Stages use `use_stack`/`svc_*` in `lib-stack.sh` (piped after `lib.sh`, and the stage calls `need_lib_stack`); a stage that refuses on Compose is not ported yet.
   Host units stay (Syncthing, cloudflared, bot, timers). Audit: vault `Design/Compose port audit 2026-12-01.md`.
 
 - Holds in CLAUDE.md "Holds now" apply. The Pi moves to the newest Foundry, dnd5e and tool release

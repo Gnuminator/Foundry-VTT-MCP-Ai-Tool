@@ -4,7 +4,7 @@
   Switch the world the Orange Pi's Foundry runs (docs/dev/PI-SETUP.md, "Switching the running world").
 
 .DESCRIPTION
-  Sends lib.sh and scripts/pi/remote/switch-world.sh to `ssh <PiHost> 'WORLD=<id> bash -s'`. On the Pi the
+  Sends lib.sh, lib-stack.sh and scripts/pi/remote/switch-world.sh to `ssh <PiHost> 'WORLD=<id> bash -s'`. On the Pi the
   stage sets the world in options.json (so a reboot keeps it), restarts Foundry and the Assistant GM browser
   and waits for "joined world <id>"; the bridge and the dashboard follow. It never edits world data. It prints
   which world runs before and after. It refuses while people are online or a recording runs; -Force goes on
@@ -43,11 +43,12 @@ $ErrorActionPreference = 'Stop'
 $World = $World.ToLowerInvariant() # ValidateSet ignores case
 $remote = Join-Path $PSScriptRoot 'remote'
 $lib = Get-Content -Raw (Join-Path $remote 'lib.sh')
+$libStack = Get-Content -Raw (Join-Path $remote 'lib-stack.sh')
 $body = Get-Content -Raw (Join-Path $remote 'switch-world.sh')
 
 # World is one of the three ids above (ValidateSet), so it is safe in the ssh command line. LF line ends for bash;
 # the final `exit` stops bash before the CRLF that PowerShell appends to piped native input.
-$script = ($lib + "`n" + $body + "`nexit 0`n") -replace "`r`n", "`n"
+$script = ($lib + "`n" + $libStack + "`n" + $body + "`nexit 0`n") -replace "`r`n", "`n"
 $envText = "WORLD=$World"
 if ($DryRun) { $envText += ' DRY_RUN=1' }
 if ($Force) { $envText += ' FORCE=1' }

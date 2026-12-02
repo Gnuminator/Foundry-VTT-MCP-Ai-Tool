@@ -20,7 +20,7 @@ Bash tool), not PowerShell: PowerShell's `cat` takes one file and adds Windows l
 pipe would send the Pi nothing, or a script bash rejects:
 
 ```bash
-scp scripts/pi/remote/player-creation-settings.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/13-player-creation.sh | ssh foundry-pi 'bash -s'
+scp scripts/pi/remote/player-creation-settings.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/13-player-creation.sh | ssh foundry-pi 'bash -s'
 ```
 
 The `scp` is the in-browser part: the stage cannot read a second file from the stream the other
@@ -120,7 +120,7 @@ OK first, every time. The stage checks it: a snapshot from today, and for `MODE=
 the trial began (the nightly one from before it does not count). From the clean main checkout on this PC, with the mode in front of `bash`:
 
 ```powershell
-cat scripts/pi/remote/lib.sh scripts/pi/remote/14-system-trial.sh | ssh foundry-pi 'MODE=status bash -s'
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/14-system-trial.sh | ssh foundry-pi 'MODE=status bash -s'
 ```
 
 - **`MODE=trial`** downloads the pinned zip (or takes `ZIP`, a `.zip` under
@@ -239,7 +239,7 @@ The in-browser part goes over first, the same way as for stage 13 (Git Bash, not
 there):
 
 ```bash
-scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=up bash -s'
+scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=up bash -s'
 ```
 
 - **`MODE=up`** checks everything before it stops anything: the world and its GM login are there, the
@@ -305,7 +305,7 @@ scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote
   have left the game:
 
   ```bash
-  cat scripts/pi/remote/lib.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=down bash -s'
+  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=down bash -s'
   ```
 
 - **The soak (backlog `pi-soak`, G1).** `SOAK_PLAYERS=5` in front of `bash -s` on `MODE=up` also makes the
@@ -407,8 +407,8 @@ world as the Assistant GM instead:
 
 ```bash
 scp my-script.js foundry-pi:/root/
-cat scripts/pi/remote/lib.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js DRY_RUN=1 bash -s'
-cat scripts/pi/remote/lib.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js bash -s'
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js DRY_RUN=1 bash -s'
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'GM_SCRIPT=/root/my-script.js bash -s'
 ```
 
 Scripts that hold book or campaign text (room names, pin lists) stay on the PC and the Pi, never in

@@ -19,6 +19,7 @@ REPO="${REPO:-/repo}"
 stage_file=5-tool
 STAGE="${STAGE:-$REPO/scripts/pi/remote/$stage_file.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 REAL_NODE="$(command -v node)" || { echo "REFUSED: node is needed (the stage runs its load check with it)"; exit 98; }
 
 root="$(mktemp -d)"
@@ -207,7 +208,7 @@ EOF
 run_stage() {
   local f="$SB/run.sh" kv
   {
-    cat "$LIB"
+    cat "$LIB" "$LIBSTACK"
     printf '%s\n' "have_systemd() { return 0; }" "sleep() { :; }" \
       "TOOL_DIR=$SB/tool" "TOOL_ETC=$SB/etc" "TOOL_DATA=$SB/data" "NODE_DIR=$SB/node24" \
       "FOUNDRY_APP=$SB/foundry-app" "FOUNDRY_DATA=$SB/foundry-data" \

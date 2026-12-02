@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stage 5 check: a throwaway world "pi-check" (dnd5e) that proves the whole chain on the Pi
 # (Foundry, the module, the Assistant GM browser, the bridge, the dashboard). Never the campaign
-# world. Run after 5-tool.sh:  cat scripts/pi/remote/lib.sh scripts/pi/remote/5-check-world.sh | ssh foundry-pi 'bash -s'
+# world. Run after 5-tool.sh:  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/5-check-world.sh | ssh foundry-pi 'bash -s'
 # On the Docker stack (a Pi cut over by stage 24, D-153) Foundry and the Assistant GM browser are containers and are driven through
 # the lib.sh svc_* helpers (use_stack); on systemd they are the units, as before. Nothing is recreated or removed except what
 # svc_up_or_enable recreates when assistant-gm.env changed.
@@ -16,6 +16,7 @@
 # changes the version). DND5E_VERSION (default 6.0.5) is the version a first install takes; given while another
 # version is installed, the stage refuses.
 
+need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 5's check world"

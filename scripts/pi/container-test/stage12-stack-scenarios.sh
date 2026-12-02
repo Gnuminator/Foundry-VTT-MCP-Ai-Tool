@@ -24,6 +24,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/12-tunnel.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -109,7 +110,7 @@ run_stage() { # env assignments first: run_stage VAR=value ...
     for kv in "$@"; do export "${kv?}"; done
     # the apt key, the apt source and the unit folder are the sandbox's
     sed -e "s#/usr/share/keyrings#$SB/keyrings#g" -e "s#/etc/apt/sources.list.d#$SB/sources#g" -e "s#/etc/systemd/system#$SB/systemd#g" "$STAGE" >"$SB/stage.sh"
-    cat "$LIB" "$SB/override.sh" "$SB/stage.sh" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$SB/stage.sh" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

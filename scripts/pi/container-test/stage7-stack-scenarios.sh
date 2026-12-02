@@ -24,6 +24,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/7-vault.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -102,7 +103,7 @@ run_stage() {
       >"$SB/pre.sh"
     # the unit folder is the sandbox's
     printf '%s\n' "$snippet" | sed -e "s#/etc/systemd/system#$SB/systemd#g" >"$SB/stage.sh"
-    cat "$LIB" "$SB/override.sh" "$SB/pre.sh" "$SB/stage.sh" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$SB/pre.sh" "$SB/stage.sh" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

@@ -209,7 +209,7 @@ scripts, and the two that touch secrets are run by you.
    repo folder in PowerShell:
 
    ```powershell
-   scp scripts\pi\remote\lib.sh scripts\pi\remote\set-dashboard-access.sh foundry-pi:/tmp/
+   scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-dashboard-access.sh foundry-pi:/tmp/
    ssh -t foundry-pi bash /tmp/set-dashboard-access.sh
    ```
 

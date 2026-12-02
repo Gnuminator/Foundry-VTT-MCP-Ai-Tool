@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stage 11: install a world bundle that scripts/pi/push-world.ps1 uploaded (docs/dev/PI-SETUP.md, "Licensed
 # content"). The bundle holds the campaign world, its private modules and the image folders it uses.
-#   scp scripts/pi/remote/world-switches.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh foundry-pi 'BUNDLE=/var/lib/foundry-import/curse-of-strahd-<stamp>.tar bash -s'
+#   scp scripts/pi/remote/world-switches.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh foundry-pi 'BUNDLE=/var/lib/foundry-import/curse-of-strahd-<stamp>.tar bash -s'
 # The scp copies the in-browser part that sets the world switches (world-switches.mjs; the stage installs it into
 # /opt/foundry-ai-tool/gm-browser/ and removes the upload, the way stage 13 handles player-creation-settings.mjs).
 # Take a snapshot first (dietpi-backup 1) and get the user's OK: this stops Foundry for a few minutes.
@@ -61,7 +61,7 @@
 # fails after Foundry was stopped, options.json is put back to the world it launched before the run and Foundry
 # starts again on it. A failure after the world swap leaves the bundle's WORLD installed (the message says so, and
 # the old WORLD is in prev). Safe to run again with the same bundle.
-
+need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 11 (worlds)"
@@ -189,7 +189,7 @@ for id in "$WORLD" ${KIT_WORLD:+"$KIT_WORLD"}; do
   [ -z "$(env_login "$TOOL_ETC/world-$id.env" EXTRA_GM_USER)" ] || needs_extra=1
 done
 if [ "$needs_extra" = 1 ] && ! grep -Eq '^// assistant-gm features:( [a-z0-9-]+)* extra-gm( |$)' "$TOOL_DIR/gm-browser/assistant-gm.mjs"; then
-  die "the Assistant GM driver on the Pi ($TOOL_DIR/gm-browser/assistant-gm.mjs) is older than the extra GM (D-118) and would not create it: run stage 5 again first (after a snapshot and the user's OK: scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/, then cat scripts/pi/remote/lib.sh scripts/pi/remote/5-tool.sh | ssh foundry-pi 'bash -s'). Nothing was changed"
+  die "the Assistant GM driver on the Pi ($TOOL_DIR/gm-browser/assistant-gm.mjs) is older than the extra GM (D-118) and would not create it: run stage 5 again first (after a snapshot and the user's OK: scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/, then cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/5-tool.sh | ssh foundry-pi 'bash -s'). Nothing was changed"
 fi
 bundle_size="$(stat -c %s "$BUNDLE")"
 

@@ -25,6 +25,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/13-player-creation.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -161,7 +162,7 @@ run_stage() { # env assignments: run_stage VAR=value ...
     export PATH="$BIN:$PATH"
     export NO_SNAPSHOT=1
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$SB/stage13.sh" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$SB/stage13.sh" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

@@ -4,9 +4,9 @@
 #
 # YOU run this, in your own SSH session, AFTER the `cogm` Access application exists (you need its AUD tag).
 # Stage 5 already adds the line that makes the dashboard read this file; on an older Pi the check below
-# stops and says so. Claude does not run it. It needs lib.sh beside it (for the players-online and recording
-# checks), so copy both over and run it with a terminal:
-#   scp scripts\pi\remote\lib.sh scripts\pi\remote\set-dashboard-access.sh foundry-pi:/tmp/
+# stops and says so. Claude does not run it. It needs lib.sh and lib-stack.sh beside it (for the players-online and
+# recording checks and the Compose helpers), so copy all three over and run it with a terminal:
+#   scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-dashboard-access.sh foundry-pi:/tmp/
 #   ssh -t foundry-pi bash /tmp/set-dashboard-access.sh
 # On a Pi that runs the stack as containers (use_stack in lib.sh finds out) the same file is written, the allowed hosts also go
 # into deploy/pi/.env (compose's environment: wins over an env_file, so that is the value the container gets), and the dashboard
@@ -31,8 +31,15 @@ lib="$(dirname "${BASH_SOURCE[0]}")/lib.sh"
   echo "ERROR: $lib is missing: copy lib.sh next to this script (see the top of this file)" >&2
   exit 1
 }
+libstack="$(dirname "${BASH_SOURCE[0]}")/lib-stack.sh"
+[ -f "$libstack" ] || {
+  echo "ERROR: $libstack is missing: copy lib-stack.sh next to this script (see the top of this file)" >&2
+  exit 1
+}
 # shellcheck source=lib.sh
 . "$lib"
+# shellcheck source=lib-stack.sh
+. "$libstack"
 # lib.sh sets umask 022; this script writes the GM token, so it is strict again (the settings file gets its mode below).
 umask 077
 
@@ -53,6 +60,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+need_lib_stack
 require_root
 use_stack "set-dashboard-access (it restarts or recreates the dashboard)"
 # Before anything is asked or checked: a refusal costs nothing then (a stopped dashboard needs no check).

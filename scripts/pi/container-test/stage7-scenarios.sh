@@ -20,6 +20,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/7-vault.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 # From the address lookup to the chown of the env files (the old script has no lookup: start at the bridge's output).
 snippet="$(sed -n '/^# Foundry.s address for the GM.s browser/,/^chown "root:\$FOUNDRY_USER"/p' "$STAGE")"
@@ -27,6 +28,8 @@ snippet="$(sed -n '/^# Foundry.s address for the GM.s browser/,/^chown "root:\$F
 [ -n "$snippet" ] || { echo "FAIL: the dashboard.env step is not in the stage"; exit 1; }
 
 . "$LIB"
+
+. "$LIBSTACK"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin "$FOUNDRY_USER"
 env_file="$TOOL_ETC/dashboard.env"
 

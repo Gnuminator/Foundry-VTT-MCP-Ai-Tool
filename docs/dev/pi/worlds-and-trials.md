@@ -173,9 +173,11 @@ is a snapshot, the user's OK and a read of the output first):**
 A rollback after step 2 puts dnd5e 6.0.6 back under Foundry 14.369, which 6.0.6 supports.
 
 **Stage 25 during a trial:** stage 25 runs while a trial is open only with the kit world launched, but the modules go into the one
-folder every world shares, so the campaign gets them too. `MODE=rollback` puts back dnd5e, not modules. If the kit run fails after a
-stage 25 run, run stage 25 `UNDO=1` (allowed while the kit is launched) before `MODE=rollback`, so the campaign does not launch on
-modules built for the new dnd5e.
+folder every world shares, so the campaign gets them too. `MODE=trial` keeps a copy of the module folders (`system-trial/modules`,
+hard links, no extra disk), and `MODE=rollback` puts dnd5e and the module set from before the trial back: a module at another
+version or gone comes back from the copy, one added during the trial moves aside, and what it replaced is kept in the rollback's
+archive under `modules/`. The bridge and `aitool-content` (stages 5 and 11) stay as they are. A trial opened before this copy
+existed warns and puts no modules back: run stage 25 `UNDO=1` first then.
 
 - **`MODE=status`** is read-only: the trial's phase, the installed version, and each world's system
   version and whether it was launched since the trial began.

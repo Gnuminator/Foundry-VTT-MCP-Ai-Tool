@@ -29,6 +29,7 @@ SCENARIOS=(
   status-no-trial online-refused online-force status-unreadable bad-env
   trial-migrating switch-migrating trial-migration-hangs switch-migration-hangs trial-copy-fails
   rollback-restore-fails rollback-swap-fails run-locked kit-session-up
+  rollback-modules rollback-modules-halfway rollback-modules-no-copy rollback-modules-none
 )
 
 
@@ -139,6 +140,10 @@ snap() { # $1 label
       id="$(basename "$w")"
       echo "world $id systemVersion=$(sed -n 's/.*"systemVersion": *"\([^"]*\)".*/\1/p' "$w/world.json") marker=$(cat "$w/data/marker.txt" 2>/dev/null || echo -) files=$(ls "$w/data" | grep -vx settings | paste -sd, -) opened=$(cat "$w/data/opened-by-foundry.txt" 2>/dev/null || echo -) setting=$(echo "$settings" | sed -n "s#^$id ##p") gm=$(cat "$w/migrated-by-gm.txt" 2>/dev/null || echo -)"
     done
+    if [ -d "$data/modules" ]; then # one "id=version" per module folder (a folder with no module.json shows "-")
+      f="$(for w in "$data"/modules/*/; do echo "$(basename "$w")=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$w/module.json" 2>/dev/null | head -n1 | grep . || echo -)"; done | paste -sd' ' -)"
+      echo "modules ${f:-none}"
+    fi
     f="$(ls "$IMPORT"/*.zip "$IMPORT"/*.part 2>/dev/null | xargs -r -n1 basename | paste -sd' ' -)"
     echo "zips ${f:-none}"
     f="$(ls -d "$IMPORT"/work-* 2>/dev/null | xargs -r -n1 basename | paste -sd' ' -)"
@@ -410,6 +415,60 @@ s_rollback_swap_fails() {
   run_stage rollback MODE=rollback
   run_stage rerun MODE=rollback
 }
+# Modules (stage 25 installs into the one folder every world shares). make_module <id> <version> writes a module folder.
+make_module() {
+  rm -rf "${data:?}/modules/$1"
+  mkdir -p "$data/modules/$1"
+  printf '{"id":"%s","version":"%s"}\n' "$1" "$2" >"$data/modules/$1/module.json"
+  echo "$1 $2 files" >"$data/modules/$1/code.js"
+  chown -R "$FOUNDRY_USER:$FOUNDRY_USER" "$data/modules/$1"
+}
+setup_modules_pi() {
+  make_module alpha 1.0.0
+  make_module beta 1.0.0
+  make_module foundry-mcp-bridge 1.0.0
+}
+# What a stage 25 run (and a stage 5 run) does during the trial: alpha moves to 1.1.0, beta goes, gamma comes, the bridge updates.
+stage25_during_trial() {
+  later
+  make_module alpha 1.1.0
+  rm -rf "${data:?}/modules/beta"
+  make_module gamma 1.0.0
+  make_module foundry-mcp-bridge 2.0.0
+}
+setup_rollback_modules() { setup_modules_pi; }
+s_rollback_modules() {
+  run_stage trial MODE=trial
+  kit_run
+  stage25_during_trial
+  snap during
+  run_stage rollback MODE=rollback
+}
+# The rollback stops halfway after the modules are back (the campaign does not come up); the rerun leaves them alone.
+setup_rollback_modules_halfway() { setup_modules_pi; }
+s_rollback_modules_halfway() {
+  run_stage trial MODE=trial
+  kit_run
+  stage25_during_trial
+  touch /tmp/join_fail
+  run_stage rollback MODE=rollback
+  rm -f /tmp/join_fail
+  run_stage rerun MODE=rollback
+}
+# A trial that began before the stage kept the module set: the rollback warns and leaves the modules as they are.
+setup_rollback_modules_no_copy() { setup_modules_pi; }
+s_rollback_modules_no_copy() {
+  run_stage trial MODE=trial
+  rm -rf "${TRIAL:?}/modules"
+  stage25_during_trial
+  run_stage rollback MODE=rollback
+}
+# A Pi with no module folder at all: no copy is kept, so the rollback has nothing to put back and says so.
+s_rollback_modules_none() {
+  run_stage trial MODE=trial
+  run_stage rollback MODE=rollback
+}
+
 # Another stage 14 run holds the lock: the run is refused; once it lets go a run goes through.
 s_run_locked() {
   local lock="$IMPORT/system-trial.lock" holder i

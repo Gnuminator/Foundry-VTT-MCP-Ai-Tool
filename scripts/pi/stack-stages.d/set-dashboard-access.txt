@@ -1,1 +1,1 @@
-set-dashboard-access.sh refuse
+set-dashboard-access.sh use_stack

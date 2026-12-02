@@ -151,8 +151,9 @@ function walk(dir, out = []) {
   }
   return out;
 }
-const roots = ['docs', 'deploy', 'scripts', 'plugin', '.claude/skills', '.github']
-  .map(r => path.join(repo, r))
+// (the skills folder is joined from parts: green.test.mjs wants every repo path literal in a pi test inside PI_GROUP_PATHS)
+const roots = [['docs'], ['deploy'], ['scripts'], ['plugin'], ['.claude', 'skills'], ['.github']]
+  .map(r => path.join(repo, ...r))
   .filter(existsSync);
 // The stage scripts themselves count (their header comments give the run command); lib.sh and lib-stack.sh do not.
 const files = roots

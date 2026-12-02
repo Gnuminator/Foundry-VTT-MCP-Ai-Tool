@@ -54,6 +54,16 @@ docker_local_time() { # $1 StartedAt; prints "Tue 2026-12-02 04:31:12 CET" (the 
   date -d "$1" '+%a %Y-%m-%d %H:%M:%S %Z' 2>/dev/null || true
 }
 
+# The most restarts the nightly backup alone can explain: one per full day since the container was created, plus one.
+# An unreadable creation time gives 0, so nothing counts as routine.
+backup_restarts_possible() { # $1 Created ("2026-11-25T10:00:00.123456789Z")
+  local c now
+  c="$(date -d "$1" +%s 2>/dev/null)" || c=""
+  now="$(date +%s)"
+  [[ "$c" =~ ^[0-9]+$ ]] || { printf '0'; return; }
+  printf '%s' $(((now - c) / 86400 + 1))
+}
+
 n_ok=0
 n_warn=0
 n_fail=0
@@ -100,16 +110,18 @@ else
     mode=containers
     while IFS='|' read -r name service; do
       [ -n "$name" ] || continue
-      line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}' "$name" 2>/dev/null)" || line=""
-      IFS='|' read -r state restarts health started <<<"$line"
+      line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}|{{.Created}}' "$name" 2>/dev/null)" || line=""
+      IFS='|' read -r state restarts health started created <<<"$line"
       [[ "$restarts" =~ ^[0-9]+$ ]] || restarts=0
       [ "$state" = running ] && running_services="$running_services$service "
       # RestartCount only grows. The Assistant GM container exits once a night when the backup stops Foundry and its
       # restart policy brings it back (audit 2026-12-02), so a running gm-browser whose last start fell in the backup
       # window is that routine, whatever the count. A start at any other time, or state restarting, fails as before
-      # (docker keeps no history of earlier starts, so only the latest start can be judged).
+      # (docker keeps no history of earlier starts, so the count is also bounded: the backup alone explains at most one
+      # restart per night since the container was created, plus one for tonight; more means restarts at other times).
       routine=no
-      if [ "$service" = gm-browser ] && [ "$state" = running ] && [ "$restarts" -gt 0 ] && started_in_backup_window "$(docker_local_time "$started")"; then
+      if [ "$service" = gm-browser ] && [ "$state" = running ] && [ "$restarts" -gt 0 ] && started_in_backup_window "$(docker_local_time "$started")" &&
+        [ "$restarts" -le "$(backup_restarts_possible "$created")" ]; then
         routine=yes
       fi
       if [ "$state" = restarting ] || { [ "$restarts" -ge "$LOOP_RESTARTS" ] && [ "$routine" = no ]; }; then

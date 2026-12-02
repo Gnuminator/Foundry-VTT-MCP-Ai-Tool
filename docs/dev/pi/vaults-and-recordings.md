@@ -64,7 +64,7 @@ after stage 24 `MODE=bot` (same settings file, same recordings folder, `deploy/p
 
 Stage 27 (`scripts/pi/remote/27-bot-status.sh`) switches on the health line's Recorder dot on the Pi: it sets
 `FOUNDRY_AI_BOT_STATUS_PORT=3110` in `/etc/foundry-ai-tool/discord-bot.env` (one line; the rest of the file, with
-the Discord token, is never printed) and writes a systemd drop-in for the dashboard (units only; on the Docker stack it sets the key in `deploy/pi/.env` instead, see below),
+the Discord token, is never printed) and writes a systemd drop-in for the dashboard (units only; on the Docker stack it also sets the key in `deploy/pi/.env`, see below),
 `foundry-ai-tool-dashboard.service.d/bot-status.conf`, with `DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3110/status`
 (a drop-in because stage 7 rewrites `dashboard.env` whole and stage 5 rewrites the unit). It refuses unless the
 deployed bot and dashboard builds know the settings (stage 5, then 8, with a release that has them), restarts the

@@ -710,6 +710,7 @@ if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'PASSED unit'; then pass "no docker.
 rm -f "$FAKE/daemon-down"
 running_stack
 echo "running healthy 0" >"$FAKE/c/discord-bot"
+rm -f "$FAKE/active-$botu" "$FAKE/enabled-$botu"
 guard_run
 if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'PASSED container'; then pass "a bot container puts the bot stages in container mode, no refusal"; else fail "guard container (rc $RC): $OUT"; fi
 # a unit and the container at the same time is flagged

@@ -6,7 +6,7 @@
 # so the token never appears on a command line, in a file on the PC or in Claude's chat.
 # Other lines in the env file stay as they are. An empty GUILD_IN keeps the server id already there.
 # A running bot is restarted for the new token, which ends a recording and (like every restart here) is refused while
-# players are online or a recording runs; the check comes first, before anything is written. The ps1's -Force puts
+# players are online or a recording runs (a bot container is recreated instead and refused only during a recording); the check comes first, before anything is written. The ps1's -Force puts
 # FORCE=1 in front of bash on the ssh line to go on anyway.
 
 require_root

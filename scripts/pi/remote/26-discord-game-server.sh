@@ -23,7 +23,8 @@
 #      run cut off before its restart) is restarted (and its /record registration checked), so a rerun finishes the job;
 #      otherwise:
 #      a snapshot from today is required, and a bot restart is refused while players are online in Foundry or a
-#      recording runs (restarting the bot ends a recording; FORCE=1 overrides, with a warning);
+#      recording runs (restarting the bot ends a recording; FORCE=1 overrides, with a warning); a bot container is recreated
+#      instead and refused only while a recording runs;
 #   4. copies the env file once to discord-bot.env.before-game-server (through a temp file and mv; same owner and mode; it
 #      holds the token, so it stays in /etc/foundry-ai-tool and is never copied elsewhere), writes the new file whole in
 #      one step and restarts the bot and, after it, the game-night watch (it reads the same file; no player or recording
@@ -183,7 +184,7 @@ fi
 
 if [ "$dry" = 1 ]; then
   if [ "$undo" = 1 ]; then
-    say "dry run: would set the stage's six keys in $env_file back to their values in $saved (a key the saved file lacks is removed; every other line, the token included, stays as it is now) and restart $unit; nothing changed"
+    say "dry run: would set the stage's six keys in $env_file back to their values in $saved (a key the saved file lacks is removed; every other line, the token included, stays as it is now) and $([ "$BOT_MODE" = container ] && echo "recreate the bot container" || echo "restart $unit"); nothing changed"
   elif lines_right; then
     say "dry run: the lines are already right; a real run changes no setting (it still restarts a bot older than the file, and the game-night watch when it is older than the file)"
   else
@@ -191,7 +192,7 @@ if [ "$dry" = 1 ]; then
     while IFS= read -r pair; do
       case "${pair%%=*}" in FOUNDRY_AI_PLAYER_PAGE_URL) out "    FOUNDRY_AI_PLAYER_PAGE_URL (the given address)" ;; *) out "    $pair" ;; esac
     done <<<"$wanted"
-    out "    save $saved (if there is none yet), restart $unit; nothing changed"
+    out "    save $saved (if there is none yet), $([ "$BOT_MODE" = container ] && echo "recreate the bot container" || echo "restart $unit"); nothing changed"
   fi
   [ "$undo" = 1 ] || post_note
   exit 0

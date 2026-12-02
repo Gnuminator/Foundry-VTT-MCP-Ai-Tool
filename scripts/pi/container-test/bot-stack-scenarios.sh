@@ -57,7 +57,7 @@ new_pi() {
     "$TOOL/discord-bot/node_modules/@snazzah/davey" "$TOOL/discord-bot/node_modules/discord.js"
   : >"$SB/calls"
   : >"$FAKE_DOCKER_DIR/events"
-  printf '%s\n' "# the recorder bot's settings" "DISCORD_TOKEN=$old_token" "DISCORD_GUILD_ID=$old_guild" "FVTT_SESSIONS_DIR=$DATA/recordings" >"$ENVF"
+  printf '%s\n' "# the recorder bot's settings" "DISCORD_TOKEN=$old_token" "DISCORD_GUILD_ID=$old_guild" "FOUNDRY_AI_PLAYER_PAGE_URL=\"https://example.test/player\"" "FVTT_SESSIONS_DIR=$DATA/recordings" >"$ENVF"
   echo "unit file" >"$TOOL/app/packages/discord-bot/deploy/$botu"
   echo "# example" >"$TOOL/app/packages/discord-bot/deploy/discord-bot.env.example"
   echo "x" >"$TOOL/app/packages/discord-bot/dist/cli.js"
@@ -78,6 +78,8 @@ new_pi() {
     echo "$ENVF" >"$FAKE_DOCKER_DIR/files-discord-bot"
     bot_env_now >"$FAKE_DOCKER_DIR/env-discord-bot"
     echo "$(($(date +%s) - 100))" >"$FAKE_DOCKER_DIR/started-discord-bot"
+    echo "$((($(date +%s) - 100) * 1000000000))" >"$FAKE_DOCKER_DIR/gen-discord-bot"
+    touch -d "@$(($(date +%s) - 200))" "$ENVF"
     : >"$FAKE_DOCKER_DIR/log-discord-bot"
   fi
   cp "$H/bin/fake-docker" "$BIN/docker"
@@ -225,6 +227,9 @@ else
   fail "26 check (exit $rc): $out"
 fi
 echo "EXTRA_SETTING=1" >>"$ENVF"
+# the file is newer than the container (created a long time ago)
+touch -d "@$(($(date +%s) - 500))" "$ENVF"
+echo "$((($(date +%s) - 1000) * 1000000000))" >"$FAKE_DOCKER_DIR/gen-discord-bot"
 out="$(run "$SB/stage26.sh" CHECK=1)"; rc=$?
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'older settings'; then
   pass "CHECK=1 fails when the file has settings the container was not created with"
@@ -241,6 +246,30 @@ if [ "$rc" -eq 0 ] && only_bot_recreated && no_unit_change && echo "$out" | grep
 else
   fail "26 stale rerun (exit $rc, events $(events)): $out"
 fi
+
+# 6b. compose sees no change (a restart does not read the file): never "done" over old settings
+new_pi
+bot_login_seeded
+rm -f "$FAKE_DOCKER_DIR/files-discord-bot"
+cat "$TOOL/app/deploy/pi/.env" >"$FAKE_DOCKER_DIR/env-discord-bot" # compose now sees no difference
+out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'still has older settings' && ! echo "$out" | grep -q 'runs on the new token' && no_unit_change && no_token_in "$out"; then
+  pass "a recreate that compose does not do: the stage dies instead of reporting the new token"
+else
+  fail "no recreate (exit $rc): $out"
+fi
+
+# 6c. a unit next to the container is refused by all three stages
+for stage in set-token stage26 stage8; do
+  new_pi
+  touch "$SB/state/active-$botu"
+  out="$(run "$SB/$stage.sh" TOKEN_IN="$new_token")"; rc=$?
+  if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'next to the bot container' && [ "$(token_now)" = "$old_token" ] && [ -z "$(events)" ]; then
+    pass "$stage with the bot unit running next to the container: refused, nothing changed"
+  else
+    fail "$stage mixed (exit $rc): $out"
+  fi
+done
 
 # 7. stage 8 on the container
 new_pi

@@ -27,7 +27,7 @@
     "scripts/live-write-sweep.mjs": 1863,
     "scripts/merge-runner.mjs": 1069,
     "scripts/pi/remote/kit-session.mjs": 1039,
-    "scripts/pi/remote/lib.sh": 1080,
+    "scripts/pi/remote/lib.sh": 1095,
     "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
@@ -286,6 +286,12 @@
     {
       "file": "scripts/pi/remote/lib.sh",
       "lines": 1080,
+      "reason": "shared stage helpers; the Discord bot helpers (bot_mode, bot_recreate) for stages 8, 26 and set-discord-token must travel in lib.sh because stages are piped with it",
+      "pr": ""
+    },
+    {
+      "file": "scripts/pi/remote/lib.sh",
+      "lines": 1095,
       "reason": "shared stage helpers; the Discord bot helpers (bot_mode, bot_recreate) for stages 8, 26 and set-discord-token must travel in lib.sh because stages are piped with it",
       "pr": ""
     }

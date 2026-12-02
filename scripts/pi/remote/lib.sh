@@ -770,9 +770,21 @@ bot_daemon_check() {
 # Docker daemon refuses (bot_daemon_check): unknown is not "unit".
 BOT_MODE=unit
 bot_mode() {
-  bot_daemon_check "$1"
+  local ids
   BOT_MODE=unit
-  [ -z "$(bot_container -a)" ] || BOT_MODE=container
+  command -v docker >/dev/null 2>&1 || return 0
+  # One read, fail closed: a daemon that answers a probe and then stalls must not read as "no container" (two bots on one token).
+  if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" discord-bot -a)"; then
+    docker_cannot_return && return 0
+    die "the Docker daemon does not answer, so whether the Discord bot runs as a container is unknown: $1 is refused (it would start the bot unit, and the container comes back with the daemon: two bots on one token). Look at: systemctl status docker. Nothing was changed"
+  fi
+  [ -n "$ids" ] || return 0
+  BOT_MODE=container
+  # A unit running or enabled next to the container is two bots on one token (or one after the next reboot): the stage never
+  # makes it worse, and never reports success over it.
+  if have_systemd && { systemctl is-active --quiet "$BOT_UNIT" 2>/dev/null || [ "$(systemctl is-enabled "$BOT_UNIT" 2>/dev/null || true)" = enabled ]; }; then
+    die "$BOT_UNIT is active or enabled next to the bot container (two bots on one token): $1 is refused. Look: stage 24 with MODE=status; MODE=bot-back puts only the bot back on its unit, MODE=rollback the whole stack. Nothing was changed"
+  fi
 }
 
 # bot_logs SINCE: the bot's own log lines since SINCE (a "YYYY-MM-DD HH:MM:SS" time), from the container or the unit by BOT_MODE;
@@ -802,20 +814,24 @@ bot_run_since() {
   [ -z "$t" ] || date -d "$t" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || true
 }
 
-# bot_env_stale ENVFILE: 0 when the bot container was created with other settings than ENVFILE holds now (a KEY=VALUE line of the
-# file the container's environment lacks), so it must be recreated; 1 when it has them all or there is no container. A container
-# reads discord-bot.env only when it is created. Nothing is printed: the file holds the token.
+# bot_env_stale ENVFILE: 0 when the bot container was created before ENVFILE was last written, so it still has older settings
+# (a container reads discord-bot.env only when it is created; a restart does not read it again); 1 when it is newer or there is
+# no container. By time, not by value: compose parses the file (quotes, comments, its own environment: block), so a line-by-line
+# compare can say "stale" forever. Prints nothing: the file holds the token.
 bot_env_stale() {
-  local cid have line
+  local cid created mtime
   cid="$(bot_container -a)"
   [ -n "$cid" ] || return 1
-  have="$(timeout 20 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$cid" 2>/dev/null || true)"
-  while IFS= read -r line; do
-    line="${line%$'\r'}"
-    [[ "$line" =~ ^[A-Z][A-Z0-9_]*=.+$ ]] || continue
-    printf '%s\n' "$have" | grep -qxF -- "$line" || return 0
-  done <"$1"
-  return 1
+  created="$(timeout 20 docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | awk '{print $1}' || true)"
+  # The shared fake docker prints nanoseconds since the epoch; a real one an RFC 3339 time.
+  case "$created" in
+    '') return 1 ;;
+    *[!0-9]*) created="$(date -d "$created" +%s 2>/dev/null || true)" ;;
+    *) created=$((created / 1000000000)) ;;
+  esac
+  [ -n "$created" ] || return 1
+  mtime="$(stat -c %Y "$1" 2>/dev/null || true)"
+  [ -n "$mtime" ] && [ "$mtime" -gt "$created" ]
 }
 
 # bot_recreate WHAT ENVFILE: applies a changed discord-bot.env to the bot container (container mode only): refuses while a recording
@@ -837,9 +853,8 @@ bot_recreate() {
   done
   [ -n "$line" ] || die "the bot container did not log in to Discord in ${BOT_LOGIN_WAIT:-60}s; see: $(svc_logs_hint discord-bot). Stage 24 with MODE=bot-restart tries again; MODE=bot-back puts only the bot back on its unit"
   ok "the bot container runs and logged in to Discord: $line"
-  if bot_env_stale "$envf"; then
-    warn "the bot container still has older settings than $envf (compose saw no change): run stage 24 with MODE=bot-restart"
-  fi
+  # Compose saw no change it could act on (a restart does not read the file again): never report success over old settings.
+  ! bot_env_stale "$envf" || die "the bot container still has older settings than $envf: stage 24 with MODE=bot-restart recreates it by force"
 }
 
 # recording_active [DIR]: 0 when a Discord recording seems to run: a session folder under DIR (default

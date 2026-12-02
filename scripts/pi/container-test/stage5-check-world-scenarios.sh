@@ -18,6 +18,7 @@
 #   9 the units path is unchanged: no container, the same systemctl calls as before (stop and start foundry.service, the Assistant GM
 #     unit enabled) and no docker call that changes anything
 #  10 a failed provisioning stops the stage before the Assistant GM is started again
+#  11 a gm-browser container whose health check is still "starting" does not fail the stage
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")/lib.sh" || { echo "REFUSED: container-test/lib.sh not found"; exit 98; }
 
@@ -176,7 +177,7 @@ if grep -q '^provision Gamemaster has-password$' "$SB/provision.log" 2>/dev/null
 else
   fail "provision log: $(cat "$SB/provision.log" 2>/dev/null)"
 fi
-if echo "$out" | grep -q 'the bridge reports a Foundry connection' && echo "$out" | grep -q 'check world ready'; then
+if echo "$out" | grep -q 'the bridge reports a Foundry connection' && echo "$out" | grep -q 'check world ready' && echo "$out" | grep -q '\[assistant-gm\] joined world'; then
   pass "the join and the bridge connection were read from docker logs"
 else
   fail "join/bridge lines: $out"
@@ -269,10 +270,21 @@ fi
 new_pi
 : >"$SB/provision-fail"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && ! echo "$out" | grep -q 'check world ready'; then
-  pass "a failed provisioning stops the stage before the Assistant GM is started again"
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && ! echo "$out" | grep -q 'check world ready' &&
+  [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = exited ] && [ "$(count '^start gm-browser$')" = 0 ]; then
+  pass "a failed provisioning stops the stage; the Assistant GM container stays stopped"
 else
   fail "provision failure (exit $rc): $out"
+fi
+
+# 11. the Assistant GM's health check is still in its start period (it turns healthy only after the world join): not a failure
+new_pi
+: >"$FAKE_DOCKER_DIR/startinghealth-gm-browser"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'check world ready' && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ]; then
+  pass "a gm-browser container still 'starting' is waited for by the join loop, not failed by a health wait"
+else
+  fail "starting health (exit $rc): $out"
 fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails SCENARIO(S) FAILED"; exit 1; fi

@@ -159,7 +159,14 @@ if can_run_services; then svc_stop gm-browser 2>/dev/null || true; fi
 
 if can_run_services; then
   gm_since="$(date '+%Y-%m-%d %H:%M:%S')" # only a join line of this start counts
-  svc_up_or_enable gm-browser "$assistant_env"
+  # Containers: compose up (recreates when assistant-gm.env changed, else starts the stopped one) and a stays-up check, not
+  # svc_up_or_enable: its 60 s health wait is shorter than a world join (the gm-browser health is the world link); the loop below waits.
+  if [ "$STACK" = containers ]; then
+    svc_recreate gm-browser || die "the Assistant GM container did not come up; see: $(svc_logs_hint gm-browser)"
+    svc_stays_up gm-browser || die "the Assistant GM container did not stay up after its start; see: $(svc_logs_hint gm-browser)"
+  else
+    svc_up_or_enable gm-browser "$assistant_env"
+  fi
   for _ in $(seq 1 45); do
     svc_gm_joined "$gm_since" && break
     sleep 2

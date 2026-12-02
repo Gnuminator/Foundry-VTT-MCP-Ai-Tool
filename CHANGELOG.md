@@ -2,6 +2,228 @@
 
 ## Unreleased
 
+## v0.34.0 (released 2026-12-02): the Pi on Docker Compose, an NPC on the table TV, combat mood and a safer pace for AI deletes
+
+**Wire contracts:** additive only. One new bridge query, `foundry-mcp-bridge.setNpcOnStage`, and one new Play tool, `set-npc-on-stage`; new optional fields in the shared types (room setup, scene mood, token rings, prep digest, play queries) and new world settings. No tool removed or renamed; module id, socket channel and settings namespace are unchanged.
+
+### Docs
+
+- **Away game preflight:** `scripts/away/away-preflight.ps1` is a read-only check for the day before an in-person night away from home. It tests the game's address from the laptop's network, Discord, the TV screen, the browser and power, and prints a pack list. New GM guide "A night at someone else's place" in English and Danish, linked from the runbook (away-game-preflight).
+- **Pi docs say Compose:** the after-session page (English and Danish), the Pi pages, REMOTE-ACCESS, SESSION-1-READY and the pi-work skill name the four containers and `docker logs` where they still said systemctl or journalctl, and the stack page says the Docker cut-over has happened (D-153).
+- **Rebuild order ends on Compose:** the written rebuild of the Pi now continues after the restore with stage 23 and stage 24 `MODE=cutover`, then the stages the old Pi had run. The stage table in Part B lists every stage to 37. The rebuild drill still builds a Pi on units and now says so plainly in its report, in `check.sh` and in the docs: the move to Compose is not rehearsed in the container (pi-compose-rebuild-drill).
+
+### Fixes
+
+- **Backlog tool:** `backlog.mjs done <id> --no-pr --summary <text>` closes an item finished by a check or a live action with a line that says "done without a PR" instead of claiming a merged PR. `claim` now refuses only an item whose newest progress line says a PR merged, not any line with the word "fixed".
+- **Build tool set budget 26,000:** the build set was at 24,999 of 25,000 characters, so rooms by grid squares and the practice room could not land. The budget is now 26,000 (the user's OK 2026-11-28).
+- **Claude cannot apply a delete in the same breath as it plans it:** when Claude applies a destructive planned change, it is refused in the plan's first 10 seconds, so planning a delete and hearing "go ahead" no longer deletes at once; Claude has to show the plan and apply after the GM's next message. The dashboard and the Foundry windows are not held back. This is a speed bump, not proof of a human yes.
+- **Conflict scout at claim time:** `backlog.mjs claim` now prints which open PRs and which merges of the last 24 hours touch the same files as the item (its `touches` line), names the hot files, and says go, wait for a PR, or split. `scripts/conflict-scout.mjs --files a,b` runs it on its own, and `--replay` checks it against the merge runner's conflict refusals.
+- **Merge gate:** a later fix round on an Opus-list PR takes a Sonnet review when the PR's patch on Opus-list paths is unchanged since an Opus review that said Merge, or Merge after fixes with no finding on an Opus-list file, and no Opus veto on that patch (compared by content, so merges of main and rebases do not matter; no earlier Opus note keeps the Opus rule). `review-note.mjs` follows the same rule (D-152).
+- **Rules and level-up guide pages:** the rules-question pages (GM, player and the connector prompt) now say to search with the English game term and answer in the player's language; the level-up pages say how to read a class the character does not have yet.
+- **Tests:** a test covers a picture swapped while it was being read (`plan-actor-image`).
+- **Session notes docs:** exit code 78 (scenes done, summary failed) is listed in the tool README, ROUTINE and the session-notes skill; the summary-failed message says when the next pass stops retrying; the skill's campaign step names the `--layers` requirement and agrees with the paste step on the go-ahead; the Racooze note mentions the 1.2.50 rehearsal.
+- **Timed conditions no longer run short on a late confirm:** applying a timed condition or effect whose plan was made on an earlier turn is refused with "plan it again", instead of stamping the old round and turn.
+- **MCP tools lows sweep:** a refusal that says something "cannot be turned off" is no longer counted as a switch-off in the tool call log; a diary refusal that comes from the session label says so; the handout press retry uses a fresh browser profile; the token ring tool hints at an old module when a look is asked and every ring is already on; the NPC and feature tool texts state their defaults; a stat block link name is escaped in campaign pages.
+- **Planner and scout lows:** the planner's Kit line no longer prints "on undefined" for a run without a git sha. The conflict scout now matches globs in a `touches` line (`scripts/*.mjs`), its replay waits up to 2 minutes for `gh` and says so when `gh` gives no data, and `claimAdvice` has a test.
+- **Handout press tries the next browser:** when Edge exits without writing the picture, the press now falls back to Chrome or Chromium instead of failing (`press-browser-skip`).
+- **Tests that need a build skip when it is stale or missing:** the two MCP wrapper suites skip with a clear message when `dist/index.js` is missing or older than its source (outside CI; CI stays strict and fails instead), and the Pi `check_build_loads` test skips when any module it names is unbuilt, so a missing `discord-bot/dist` no longer fails a lane's checks.
+- **Merge train activates Test Arena first:** the train worker now makes Test Arena the active, viewed scene before the live steps, or stops at once with one line naming it, so a scene another lane left inactive no longer turns the train red (Backlog: train-scene-precheck).
+- **Main green again:** the lane skill word budget is raised from 1,889 to 1,925 so main CI passes; the proper trim is the backlog item `lane-skill-trim`.
+- **Handout press waits for a relaunching browser:** Edge 158 and Chrome start themselves again and write the screenshot a few hundred milliseconds after the program started exits, so the press reported "The browser exited without writing the picture". It now waits (up to 10 s) for the picture to appear and stop growing.
+
+### Admin
+
+- **Ring look in `plan-token-rings`:** `look: "steel"` sets the table's ring look (steel ring,
+  dark background, subject scale 0.8) in the same guarded plan as turning the ring on, for actors
+  and for tokens already placed, and plans rings that are on without that look. Undo restores the
+  old colours and scale. Tried on a copy of the Strahd world (I-093).
+
+### Discord bot
+
+- **Direct messages to Søren no longer vanish:** a text DM from anyone who is not sending a voice memo is forwarded to the owner by DM (sender, time, text, attachment names), and the sender gets one short Danish reply saying the message was passed on (at most once per sender per hour, never to bots). Owner voice memos work as before.
+- **`/rule` lookup:** `/rule <words>` answers from the revealed pages by plain text search, no AI:
+  a page whose title holds the words answers whole (`/rule house` gives the house rules), otherwise
+  the lines that hold the words. Only pages revealed to everyone are searched, answers are cut at
+  1800 characters, and a miss says to ask the GM. Book rules are not included (item
+  discord-rule-cmd).
+- **Voice memos into prep:** send the bot a voice message in a direct message and `node scripts/voice-memos.mjs` turns it, with the local speech to text and no paid service, into a dated note with the NPCs and places you named linked in `Prep/Voice memos` in the GM vault. Only the owner (or `DISCORD_MEMO_USER_IDS`) can send memos.
+
+### Tests
+
+- **ci-doctor agent:** `npm run ci:evidence -- <PR>` collects the failed checks, annotations and log
+  tail of a red PR head into one file, and the read-only `ci-doctor` agent (Read, Grep, Glob only, so
+  it cannot push or raise a baseline) names the cause and drafts a fix for the known kinds (PR #1358).
+- **Faster CI:** the static checks, the script and hook tests and the Pi script checks now run as
+  their own parallel jobs next to the build steps. The required check `build-test (Node 24)` keeps
+  its name and turns green only when all four passed.
+- **Test kit on dnd5e 6.1.1 + Player's Handbook 3.0.0:** the kit reads the new Rage damage key,
+  explains a feature's saving throws from its Trait advancement (Slippery Mind), counts only a
+  multiclass class's own choices, counts the fixed ability increase of a feat an origin's item
+  choice took (Dwarven Fortitude on the Variant Human), counts a feature the added class brought as
+  its own proficiency source (Implements of Mercy), allows the GM Actions tools in the scene group,
+  no longer expects the player tools in `/api/tools`, and knows the bat Echolocation effect error
+  and the swim upgrade effect of the 6.1 monsters pack (D-146). `KIT_ORIGINS_ONLY` runs one origin
+  and a failed ability score check logs the picks. The captured Foundry shapes were recaptured on
+  6.1.1 (class advancement scale and suggestions, background assignments, species configuration,
+  chat message fields, Scene.Token and a new subclass sample); the two DDB Importer 7.6.2 console
+  findings are on the expected list.
+- **Lane kit plugin check:** `npm run plugin:check` no longer reports drift when only the tool-version prefix of the plugin version lags a release; the kit hash after the `+` alone decides, so the release PR stays clean.
+- **CI lows sweep:** every job in every workflow now has `timeout-minutes`, and `workflow-pins.test.mjs` requires one; `npm run ci:health` also prints the last run of `mutation-core`, `pi-images` and `release`; the pre-commit formatter covers `.tsx`, `.mjs` and `.cjs` files too (the unused `format:check` script is removed); the test typecheck ratchet's `--update` refusal has a unit test.
+- **Lows sweep (Tests):** the Pi soak player loop no longer tries the Scenes sidebar tab, which players do not have in Foundry 14. `green --quick` runs the session-notes pytest when `tools/session-notes` or `scripts/voice-stack.ps1` changed. `docs:tools --check` words its failure as "check failed (usually a stale page)", and a relative `TOOL_REFERENCE_DIR` now resolves from where the command runs. `backlog.mjs done --no-pr` refuses `--sha` and `--pi-run`. The session-notes outbox warns when a short Discord note is still over its cap. New tests cover `kit-run --demo-rehearsal`, a real `cutClip` cut (skipped without ffmpeg), the outbox Danish labels, GM note and preview, and the summary-failure gap and reset. The unused `installIsFresh` is gone.
+- **Pi measurements:** `node scripts/test-kit/pi-measure.mjs --not-game-night` times the dashboard's read calls (prep digest, preflight, state, first load) against a Pi kit session and samples CPU per systemd unit over read-only ssh. Nothing is written or applied on the Pi (I-098; the first numbers are in the speed pass note).
+- **Pi soak:** `kit-session.sh MODE=up SOAK_PLAYERS=5` makes the passwordless players `Kit Player 2` to `Kit Player 5` in the Pi's `strahd-kit`, and `MODE=down` removes them again. `node scripts/test-kit/pi-soak.mjs --not-game-night` then runs five headless players against the Pi for three hours, samples the Pi over read-only ssh and writes a pass or fail report against the I-098 bar. With `--writes` it also times a small plan, apply and undo and an NPC roll on `strahd-kit` only, through a guard of its own.
+- **Handout press fit test:** removing its temp folder retries and ignores a leftover, so a browser still writing its profile (ENOTEMPTY or EBUSY on Windows) no longer fails the merge gate's drift check.
+- **Token budget per PR:** a Stop hook (`.claude/hooks/budget.mjs`) keeps a running token total per session, counted like `npm run usage:week`, and prints "lane at 12.6 M of 18 M" once at 70% and once at 100%; the lane keeps working. `npm run token:budget` groups the totals by branch and PR into the vault note `Token budget.md` for the PM board.
+- **Modules the old system refused stay off after a system update:** a kit world made on dnd5e 6.0.6 saved travel-pace 5.4.1 (needs dnd5e 6.1.0) as off, and nothing switched it on after the move to 6.1.1, so the `module-load` scenario failed ("Strahd modules not active: travel-pace"). `kit:run` now runs `kit init` after the world starts for any profile with modules; it enables what is still off, makes sure the three kit users and the bridge user exist (the same init the world got when it was made), and changes nothing else. Not a 6.1.1 problem in the module itself.
+
+### Module
+
+- **Combat mood:** a new switch, "AI Tool: Combat mood (writes)", off by default. With it on, a fight
+  that starts on the scene you are viewing applies that scene's mood preset named "Combat"
+  (darkness, light, weather, music), and the earlier look and music come back when the fight ends.
+  A scene without a "Combat" preset is left alone. Each change shows in Changes with an Undo. The
+  combat start and end events now carry the scene id. If the AI Tool restarts in the middle of a
+  fight, undo the "Combat started" change by hand.
+- **NPC on stage on the TV:** the Table user's screen shows the portrait and name of the NPC on stage (world setting `npcOnStage`, which holds only what the players may see). New bridge handler `setNpcOnStage` (recordless write, behind Allow Write Operations).
+- **GM windows can pop out:** a new world setting "AI Tool: GM window pop-out" (off by default) shows Foundry's Detach button on the Combat, Party, Session, Scene and Loot windows, so one can move to its own browser window on a second screen or tablet. The window keeps updating while detached (PR #1361).
+- **Rooms by grid squares:** `plan-room-setup` stairs, hazard and whisper take `squares` instead of `area`: grid labels like "C4 to H9, without E6 to F7" (letter column, number row, A1 at the map's top left). One Region with Foundry 14's grid shape covers exactly those squares, so an L-shaped room with a pillar is one Region, not two rectangles. Rectangle `area` plans work as before (Backlog `rooms-grid-squares`).
+- **Run mode and Prep mode:** a new "Run / Prep mode" button in the AI Tool group of the scene controls hides the Items, Roll Tables, Cards, Macros and Compendium tabs and the hotbar on that computer only. A "Run mode: show all" button stays on screen to bring everything back. It is CSS only and a per-client setting, so nothing is changed or deleted on the server (Backlog `run-prep-mode`).
+
+### Build
+
+- **Antimagic fields in room setup (built dark):** on a world with dnd5e 6.1 or newer, `plan-room-setup` with `action: hazard` takes a new `kind: antimagic`. It plans a Region with dnd5e's Antimagic behavior (tokens inside get the Antimagic status). Confirm and undo work as for other hazards. On dnd5e 6.0 the kind is refused with a clear message (backlog item dnd5e-61-features, part 4).
+
+### Tools
+
+- **dnd5e 6.1 conditions (built dark):** on a world with dnd5e 6.1 or newer, `get-available-conditions` marks the effects the game puts on by itself (Antimagic, the encumbrance ones) as `automatic`, and carries `levels` (Exhaustion), `riders` (Unconscious brings Prone) and `exclusiveGroup` (the three covers); the "unknown condition" error then lists every known id, not the first 40. A dnd5e 6.0 world answers exactly as before (backlog item dnd5e-61-features, part 2).
+- **dnd5e 6.1 damage options (built dark):** on a world with dnd5e 6.1 or newer, `plan-actor-change` damage takes `ignore` (skip only immunity, resistance, vulnerability, modification or threshold) and `downgrade` (damage types, or "all", where immunity counts as resistance and resistance as none), passed to dnd5e's own damage application. `ignoreResistance` still skips everything. On dnd5e 6.0 the two are refused with a clear message and nothing else changes (backlog item dnd5e-61-features, part 3).
+- **`set-npc-on-stage` (Play set):** puts an NPC on the TV or takes it off, and logs the time and the NPC in the session log (`npc-on-stage`) so session notes can tell whose voice the GM's lines are. Player characters are refused.
+
+### Orange Pi
+
+- **The baseline leaves out the old PHB 2024 lineages once the Player's Handbook module is 3.0.0:**
+  Actor Studio on the Pi lists the world player packs, which still held aitool-content's Drow, High
+  Elf, Wood Elf, Forest Gnome, Rock Gnome, three Tiefling variants and the Open Hand subclass next
+  to the module's own Elf, Gnome, Tiefling and Warrior of the Open Hand. `seven-books-baseline.js`
+  skips an entry only with module version 3 or later and when the module pack holds its
+  replacement, so a world on the older module copies them as before. The next baseline run removes
+  copies made earlier and points journal pages that named such a copy back at the kept pack.
+  Stage 22 needs a baseline run after the Pi switches to PHB 3.0.0.
+- **Stage 14 trial is pinned to dnd5e 6.1.1:** `PIN_VERSION`, `PIN_URL` and `PIN_SHA256` now name the
+  6.1.1 release (the Pi runs 6.0.6); the stage tests, the container scenarios and the trial docs follow
+  (D-146). Nothing runs on the Pi until the trial is approved.
+- **Pi lows sweep:** the deployed-state check no longer reads a slow gm-browser restart loop plus one nightly backup restart as routine (it counts the journal's restarts outside the backup window); `deployed-state.ps1` writes no UTF-8 byte order mark into the pipe and the Pi strips one, which ended in `#!/usr/bin/env: No such file or directory`; stage 36 `CHECK=1` warns when players are online; stage 26 drops its dashboard port warning (the bot defaults to port 3000 since v0.32); the soak guard treats a 4xx answer on apply as a refusal, not as possibly applied; the stage 6 scenario header lists 6b and the restart-and-stop variant of 8; the racooze-map-library wording in stage 37 and the licensed-content page is no longer out of date.
+- **The Discord bot stages work once the bot is a Compose container (stages 8, 26 and `set-discord-token`):** until now they refused as soon as stage 24 `MODE=bot` had moved the bot, so a token or server change meant a hand-run stage 24. Now `set-discord-token` and stage 26 write the settings file as before, recreate the bot container (never the unit, so never two bots on one token), wait for the bot's own "Logged in as" line and, for stage 26, the "Registered /record" line from the container's log. A recreate is refused while a recording runs. Stage 26 `CHECK=1` also fails when the container was created with older settings than the file, and a rerun repairs that (a recreate that compose does not do, because the values did not change, is forced). Stage 8 on a bot container keeps the folders, the dietpi-backup exclusion, the settings file and the host copy (for `MODE=bot-back`) current, leaves the unit off and reads the container's login back. The game-night watch already reads the recorder through its status address (stage 24 `MODE=bot` writes it). The units path is unchanged and still tested.
+- **A Pi check that keeps the Compose port from sliding back:** a new test fails when a stage script still refuses on a cut-over Pi (`refuse_when_cut_over`), or runs `systemctl`, `journalctl` or `enable_unit` on the Foundry, bridge, dashboard or gm-browser unit outside a units branch, so a new stage cannot quietly fall back to the old units. The stages still to port (3, 5's check world, 28) are the only exceptions, one file each with a reason and the Backlog item that removes it; the list can only shrink (`pi-compose-enforcement-test`).
+- **Shared Compose helpers for the stage ports:** `lib.sh` gets `svc_recreate`, `svc_wait_healthy`, `svc_logs`, `svc_exec`, `svc_up_or_enable`, `svc_env_value` and `stack_env_apply`, each with a units path that runs the same `systemctl` or `journalctl` commands as before. The stage ports that follow (D-153) use them instead of their own docker code. No stage changes behaviour in this change. The pinned stage lists now live in `scripts/pi/stack-stages.txt`, and the one fake docker for container tests covers compose, health, exec and failure switches (backlog `pi-compose-foundation`).
+- **GM scripts work on the Docker stack (`gm-script.sh`, stages 22 and 34):** since the 2026-11-25 cutover `gm-script.sh` refused to run, so the PHB 3.0.0 baseline (stage 22) and the map scale step (stage 34) had no way through. It now uses `use_stack` and the lib.sh `svc_` helpers: the Assistant GM container is stopped with `docker stop` before the script and started again afterwards, also after a failed script and a dropped ssh (a container that was not running stays stopped, nothing is recreated). The script still runs with the host Chromium in a transient systemd unit, so the dry-run marker, the sha256 check and the journal record are unchanged. A stop that does not take, a silent Docker daemon or a unit running next to the containers refuses before the script runs. The Pi run is a sitting (D-153).
+- **`set-dashboard-access.sh` works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the Cloudflare Access settings and the GM token could not be changed. It now uses `use_stack`: it writes `dashboard-access.env` as before, puts the allowed hosts into `deploy/pi/.env` too (compose's `environment:` wins over an env file), then recreates only the dashboard container (a restart would keep the old values) and waits for it to be healthy and for `/api/health`. The units path is unchanged. The token is still never printed except once on the terminal. The Pi run is a sitting (D-153).
+- **Stage 11 (worlds) works on the Docker stack, and Plan B's way home is open again:** since the 2026-11-25 cutover stage 11 refused to run, so no world could be installed or replaced on the Pi, and the push-back after a game night on Plan B had no way home. It now uses `use_stack` and the lib.sh `svc_` helpers: Foundry and the Assistant GM browser are stopped as containers and read back as stopped before any world folder is touched (a Foundry that does not stop leaves every folder as it was), Foundry is started again, and the Assistant GM container is started again (the stage waits for the world join, not for the slow health check). The commands `push-world.ps1` and `push-back.ps1` print work unchanged on both stacks. The Pi run is a sitting (D-153).
+- **Stage 12 (the Cloudflare tunnel) works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the tunnel could not be set up or changed. It now uses `use_stack`: the cloudflared service stays a host unit as before, and the Foundry restart for the public hostname (`FOUNDRY_PUBLIC_HOST`) is a `docker stop` and `docker start` of the existing Foundry container, never a recreate. A Foundry that cannot be stopped or does not stay up on the new options fails the run and `options.json` is put back. The refusal while a GM user has no password stays. Tested with the shared fake docker (nine scenarios). The Pi run is a sitting (D-153).
+- **Stage 13 (player creation) works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so Actor Studio's build and its world settings could not be set. It now uses `use_stack` and the lib.sh `svc_` helpers: Foundry and the Assistant GM browser are the two existing containers, stopped and started (never recreated), and a failed run puts options.json, the old module and both containers back. A Docker daemon that stops answering refuses the run before anything changes. On a Pi with systemd units it behaves as before. The Pi run is a sitting (D-153).
+- **Stage 14 (the dnd5e system trial) works on the Docker stack:** since the 2026-11-25 cutover it refused every mode, so the dnd5e 6.1.1 trial had no way to run. `MODE=trial`, `switch`, `rollback` and `status` now use `use_stack` and the lib.sh `svc_` helpers: Foundry and the Assistant GM browser are the two existing containers, stopped and started (never recreated), and the dnd5e folder and world copies are swapped as before. A failed run puts the dnd5e folder, the world and both containers back, tested with a fake docker that fails at the stop and at the start. The pin is dnd5e 6.1.1 (zip sha256 `ee22dea3348eccd7169d3d311082a82b13b7f6ddca475d5725f3d76802dd933f`, the same as GitHub's digest). The Pi run is a sitting (D-153).
+- **The hourly board report says Foundry is up on the Docker stack:** on a Pi where the stack runs as containers, `foundry.serviceActive` now comes from the Foundry container, not from `foundry.service` (which is off on purpose there). A failed leftover unit no longer shows as a problem while the container runs, and a stopped container shows as one. On a Pi with systemd units the report is unchanged.
+- **Stage 19 (the join page look) works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the picture and description players see on the join page could not be changed. It now uses `use_stack` and the lib.sh `svc_` helpers: the Assistant GM browser and Foundry are stopped as containers and read back as stopped before world.json or the picture is touched (a Foundry that does not stop leaves the world as it was), then started again, and the Assistant GM start does not wait for its slow health check. A running kit session is recognised by the Kit GM container. The Pi run is a sitting (D-153).
+- **Stage 25 (pinned modules) on Compose, and during a dnd5e trial:** the stage was already on `use_stack`; it now reads Foundry's log through `svc_logs` and names the foundry container or unit in its "not running" message from one place. While a dnd5e system trial is open (phase `trial`) it runs when Foundry launches the kit world, so PHB 3.0.0 can be installed on `strahd-kit` before the switch; with the campaign launched, or in any other trial phase, it is still refused. New sandbox scenarios on the shared fake docker (`stage25-stack-scenarios.sh`) run in Git Bash and in CI (pi-compose-stage-25).
+- **Stage 27 (recorder status) works on the Docker stack:** since the 2026-11-25 cutover the dashboard's Recorder dot was off because its URL lived in a systemd drop-in the dashboard container never reads. `compose.yml` now passes `DASHBOARD_BOT_STATUS_URL` from `deploy/pi/.env` (stage 23 keeps it); stage 27 (`use_stack`) sets it and recreates only the dashboard container on a quiet Pi. The bot half follows whichever the bot is: a unit is restarted, a bot container gets the setting and the stage points to stage 24 `MODE=bot-restart`. `UNDO=1` and `DRY_RUN=1` work on both paths, with a new Compose test scenario (D-153). The Pi run is a sitting.
+- **Stage 28 (GM watchdog) retired:** the page watchdog lives in the driver, which the `gm-browser` image carries, so stage 5 rebuilds it with every release and the stage that swapped the driver file on a units Pi is gone. The driver tests moved to `assistant-gm-watchdog.test.mjs` (Compose port audit; D-153).
+- **Installing a new Foundry build works on the Docker stack:** stage 3 now stops the Foundry container, swaps the program folder, starts the container again and waits for it to be healthy, and puts the old program back when Foundry does not come up. It no longer refuses on a Pi that runs as containers, never turns `foundry.service` on there, and needs no host Node. On a Pi with systemd units the stage is unchanged.
+- **Stage 30 (player connector) works on the Docker stack:** since the 2026-11-25 cutover `/mcp/player` answered 404 because the setting lived in a systemd drop-in the containers never read. `compose.yml` now gives the bridge and the dashboard `player-connector.env`; stage 30 (`use_stack`) copies the table where the containers can read it, puts the allowed hosts into `deploy/pi/.env`, and recreates only those two containers on a quiet Pi. `CHECK=1`, `UNDO=1` and `DRY_RUN=1` work on both paths, with a new Compose test scenario (D-153). The Pi run is a sitting.
+- **Stage 32 (crash guard) covers the containers:** after the Docker cutover the four guarded units are disabled, so a container restarting in a loop or unhealthy posted no alert and `CHECK=1` passed silently. When a container of the live project exists, the stage now also installs a small host timer (`foundry-ai-tool-container-guard`, every minute, read-only `docker inspect`, no new daemon): five bad minutes in a row (restarting, a rising restart count, or an unhealthy health check) post the same kind of #gm-bot line as the units path, and the first good minute posts "steady again". A container stopped on purpose is not bad. `CHECK=1` on a cut-over Pi fails when the guard is missing, not yet run, or a container is bad now; the backup, clock and units parts are unchanged. New sandbox scenarios on the shared fake docker (`stage32-stack-scenarios.sh`); the fake docker learns `RestartCount` (pi-compose-stage-32).
+- **Stage 5's check world works after the Docker cutover:** `5-check-world.sh` used to refuse on a cut-over Pi, which matters on a rebuild. It now drives Foundry and the Assistant GM browser through the shared `svc_*` helpers: the Foundry container is stopped and started once when options.json changes, the Assistant GM container is stopped around provisioning and brought up again through compose, and the join and bridge connection are read from `docker logs`. Bridge and dashboard are never touched. The systemd path runs the same commands as before. New sandbox scenarios on the shared fake docker (`stage5-check-world-scenarios.sh`) cover both paths (pi-compose-stage-5-check-world).
+- **Stage 7 (the vault) works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the vault settings could not be changed. It now uses `use_stack`: a changed `bridge.env` or `dashboard.env` recreates only the bridge or the dashboard container (never Foundry or the Assistant GM), after the quiet check, which now comes before either file is written (a refused run leaves the Pi as it was), and an `OPEN_BASE` that compose would mangle is refused. Syncthing stays a host unit, and the units path is unchanged. Tested with the shared fake docker (seven scenarios, also the units path). The Pi run is a sitting (D-153).
+- **The Discord recorder bot can run as a container:** the bot is now a fifth compose service behind the `discord-bot`
+  profile. Stage 24 `MODE=bot` moves it from its systemd unit into the stack (snapshot, no recording running, rolls back to
+  the unit by itself if it does not log in), `MODE=bot-restart` recreates it after a token change, `MODE=bot-back` puts only the
+  bot back on its unit, and `MODE=rollback` brings the whole stack back to units. CI checks the image on ARM64 without a token: the voice libraries load, UDP works and a test
+  recording converts into the recordings folder. Nothing changes on the Pi until the switch is run.
+- **Stage guard lists, one file per stage:** the pinned Compose-port lists moved from the shared `scripts/pi/stack-stages.txt` into `scripts/pi/stack-stages.d/<stage>.txt`, so parallel stage-port PRs each edit only their own file and stop conflicting. The guard test and the container scenario read the folder and see the same data as before (backlog `pi-guard-per-stage`).
+- **Pi soak measures Foundry CPU on the container stack:** the soak's Foundry CPU bar now reads the `foundry` compose container's cgroup (and reports container restarts); the `foundry.service` unit is only the fallback on the old systemd stack. The first soak on containers showed the bar as "not measured" (pi-soak-cpu-sampler).
+
+### Dashboard
+
+- **Draft tray:** read-aloud, NPC lines, letters and recaps that Claude drafts for players now wait
+  in a GM-only tray in the Prep drawer. Edit, publish to chat (to everyone or as a whisper) or
+  discard; the secret-terms check runs when the draft is made and again on publish, and a flagged
+  draft asks for a confirm. Claude gets one new Prep tool, `draft-player-text`, and cannot publish
+  (I-069).
+- **Live keys:** on the live strip (the dashboard, `/gm` and the live screen) N is next turn, U undo, D jumps to the damage amount, R asks the party to roll and H shows the next handout. `?` opens a key sheet. A key presses the strip's own button, so Undo and handouts still ask first and a button that is off stays off; no key fires while typing, with Ctrl, Alt or Meta held, or while a dialog or menu is open (item live-keys).
+- **Small fixes on My character and the draft tray:** the Claude connector address box is now wide
+  enough to read, Channel Divinity subclass options no longer get the base feature's note, a closed
+  table no longer drops My character's usage counts (the page keeps them and sends them later), a
+  keyed player the world list has not seen still counts, and the draft tray forgets an edit's
+  Send to pick after Cancel or Save.
+- **"On my turn" shows movement and slots left:** the card on My character now has a Movement group taken from the sheet's speed, and leveled spells show how many slots are left.
+- **NPC on stage:** a card on the live screen puts the NPC the GM speaks as on the table TV. Search an NPC or tap one from the fight; "The players know the name" shows the name, otherwise the TV shows a "?" under the portrait. Off stage clears it.
+- **Who knows what and the whisper desk:** a GM-only ledger of who has heard which secret (Prep
+  drawer, plus a "Mark who knows" chip on every page in the read-aloud drawer), and a **Whisper**
+  box on the live strip that sends one line to one player as a Foundry whisper and, when linked, a
+  private Discord message (dropped if the bot has not sent it within an hour), and records it in
+  the ledger. Claude reads the ledger with the new
+  `get-secret-ledger` tool (Play); it never writes it. The ledger lives in the GM-only vault and
+  never reaches the player page or the TV (item `secret-ledger-whispers`).
+- **Monster attacks that are feats show on the live strip:** 2025-style Monster Manual creatures (Adult Black Dragon: Rend) keep their attacks as feat items, so the strip said "no attacks on its sheet". The strip now lists weapons and feats that have an attack activity. The module's item search marks such feats `hasAttack` (needs the module update on the Pi; an older module shows weapons only).
+- **Tool permissions:** the GM can set each AI tool, or a whole tool set, to Allow, Ask me first or
+  Deny (Advanced, Tool permissions). A tool on Ask is refused once and shows as a card; Allow once
+  lets Claude's next try through. Only Claude's own calls are checked: the dashboard's buttons and
+  the player set are not. Everything stays on Allow until changed. There is no spend meter
+  (I-077).
+
+### Prep
+
+- **Encounter afterglow:** every fight now records what it was planned to be (foe XP against the party's low, moderate and high budget; friendly and neutral tokens are not counted as foes), and `get-play-stats` gets a `fights` section: per fight the planned size, rounds, HP lost as a share of the party's max, spell slots spent, downs, and whether the cost landed in its band (low 5 to 20%, moderate 20 to 40%, high 40 to 70%). From the last ten finished fights (at least three) it works out a party toughness factor. `suggest-balanced-encounter` takes it as a new `toughness` input and scales the XP budget, and so the suggested CRs, by it (Backlog `encounter-afterglow`).
+
+### Players
+
+- **Keepsake ledgers:** a player can pick a keepsake for their character on `/me` ("My keepsakes"): a book of the names of those who went down, a purse of coin won and lost, or a count of one kind of event. Each fills itself from the public play log, shows only what the whole table has seen, and is written to the player's vault as `My keepsakes.md`. It needs the player vaults to be on. A count of long rests waits for the module to log rests (item `keepsake-ledgers`).
+
+### Process
+
+- **Lane skill trimmed:** the lane skill is back under 1,889 words (1,836 now), merging lines that repeat CLAUDE.md and cutting filler; the planner skill's budget line is 1,889 again (lane-skill-trim).
+- **Leaner lane start:** the nine repo skill descriptions are shorter, so every session starts with about 800 fewer tokens.
+
+### Session notes
+
+- **Moment of the night:** after a notes run with the layers, Claude picks one moment of the night by itself (no vote) from the scene notes and, when saved, the Foundry chat log. The player recap draft ends with it, in Danish and English: a sentence, a one-line reason and a timestamp link into the transcript. It reaches the Discord text through the existing recap item and is sent only with the usual per-note OK. One extra subscription call, no paid API.
+- **Table agenda that carries over:** every "Proposed, not settled" and "Open at the table" line of a
+  session's Table page becomes an agenda item with a status (open, settled, dropped) and the session it
+  came from, kept in `table-agenda.json` in the sessions folder. A later session's House rules line that
+  answers an open item marks it settled with a link to that moment. Each notes run writes
+  `agenda.<lang>.md` ("Settle at the start"), `session-notes agenda --settle|--drop|--reopen <id>` sets a
+  status by hand, and `get-prep-digest` shows the open items as `agenda` (backlog `table-agenda`).
+
+### Tooling
+
+- **New-tool hook:** a PostToolUse hook prints the steps a new MCP tool still needs (one `set`, live sweep step or recorded skip, tool reference pages and count tests, write gate) when an edit adds a name to a tool module's `tools` map, and stays silent otherwise.
+- **Note-reader agent and hint:** a Haiku `note-reader` agent answers questions about a long vault
+  note in 15 lines with quoted lines, and a Read hook points a lane at it once per file when it
+  reads a whole vault note over 300 lines (such as `Backlog.md`). It only adds a hint and never
+  blocks a read.
+
+### Process and tooling
+
+- **Lane kit plugin refreshed:** the plugin now carries the current kit (new agents `ci-doctor` and `note-reader`, the budget and note-reader hooks, updated lane skills), so the next `plugin update` brings it to every PC.
+
+### Build tools
+
+- **Practice room for new players:** `plan-room-setup` with `action: practice` makes a generic training
+  scene, a training dummy, one practice hero per player (owned by that player, with a sword attack and
+  a cantrip), a step list journal (English and Danish pages) and a begun combat in one plan; Undo removes all of it until someone has played in the room (then the GM deletes it by hand). New
+  player guide page "The practice room" in English and Danish (idea 2.14).
+
+### Modules
+
+- **Racooze Map Library is back on the Strahd module list as optional:** the Pi world runs it for the Castle Ravenloft floors (castle-lane-2); the all-modules kit profile and the module skill page follow.
+
+### Dev tooling
+
+- **A refused PR wakes its lane:** the merge runner writes its refusal line as one comment on the
+  PR (once per head), and lanes bind the PR and turn the app's PR monitor on right after opening
+  it, so a lane can fix a refusal while its cache is warm.
+- **Baseline and tool pages merge themselves:** git merge drivers (`scripts/merge-drivers`,
+  registered by `npm ci`) merge `scripts/line-baseline.json` entry by entry and keep the
+  branch's generated tool pages, so merging main into a branch no longer stops on them (GitHub's own conflict flag still shows until main is merged in).
+
 ## v0.33.0 (released 2026-11-24): player notes by post, a quieter dashboard and the new MCP protocol era
 
 **Wire contracts:** additive only. The stdio MCP server now also answers 2026-07-28 clients (`server/discover`, per-request `_meta`, `ttlMs` and `cacheScope` on `tools/list` and `prompts/list`) next to 2025-11-25 clients. The bridge queries are now typed in the shared contract with no wire name or field changes. No tool added or removed; module id, socket channel and settings namespace are unchanged.

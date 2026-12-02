@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Stage 12 (the Cloudflare tunnel) works on the Docker stack:** since the 2026-11-25 cutover it refused to run, so the tunnel could not be set up or changed. It now uses `use_stack`: the cloudflared service stays a host unit as before, and the Foundry restart for the public hostname (`FOUNDRY_PUBLIC_HOST`) is a `docker stop` and `docker start` of the existing Foundry container, never a recreate. A Foundry that cannot be stopped or does not stay up on the new options fails the run and `options.json` is put back. The refusal while a GM user has no password stays. Tested with the shared fake docker (nine scenarios). The Pi run is a sitting (D-153).

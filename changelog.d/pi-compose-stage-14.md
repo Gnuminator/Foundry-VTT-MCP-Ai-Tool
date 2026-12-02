@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Stage 14 (the dnd5e system trial) works on the Docker stack:** since the 2026-11-25 cutover it refused every mode, so the dnd5e 6.1.1 trial had no way to run. `MODE=trial`, `switch`, `rollback` and `status` now use `use_stack` and the lib.sh `svc_` helpers: Foundry and the Assistant GM browser are the two existing containers, stopped and started (never recreated), and the dnd5e folder and world copies are swapped as before. A failed run puts the dnd5e folder, the world and both containers back, tested with a fake docker that fails at the stop and at the start. The pin is dnd5e 6.1.1 (zip sha256 `ee22dea3348eccd7169d3d311082a82b13b7f6ddca475d5725f3d76802dd933f`, the same as GitHub's digest). The Pi run is a sitting (D-153).

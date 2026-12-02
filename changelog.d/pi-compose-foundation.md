@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Shared Compose helpers for the stage ports:** `lib.sh` gets `svc_recreate`, `svc_wait_healthy`, `svc_logs`, `svc_exec`, `svc_up_or_enable`, `svc_env_value` and `stack_env_apply`, each with a units path that runs the same `systemctl` or `journalctl` commands as before. The stage ports that follow (D-153) use them instead of their own docker code. No stage changes behaviour in this change. The pinned stage lists now live in `scripts/pi/stack-stages.txt`, and the one fake docker for container tests covers compose, health, exec and failure switches (backlog `pi-compose-foundation`).

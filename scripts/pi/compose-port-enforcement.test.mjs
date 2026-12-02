@@ -33,14 +33,17 @@ const UNIT_CALL = /\b(?:systemctl|journalctl|enable_unit)\b/;
 // (Read as words, not one regex: option words and the verb overlap, which a regex backtracks on.)
 const BARE_FOUNDRY = [
   line => {
-    const at = line.search(/\bsystemctl\b/);
-    if (at < 0) return false;
-    const words = line
-      .slice(at)
-      .split(/[\s;|&)]+/)
+    // every systemctl on the line, each up to the next ; & | or )
+    return line
+      .split(/\bsystemctl\b/)
       .slice(1)
-      .filter(w => !w.startsWith('-'));
-    return /^"?foundry(?:\.service)?"?$/.test(words[1] ?? '');
+      .some(rest => {
+        const words = rest
+          .split(/[;|&)]/)[0]
+          .split(/\s+/)
+          .filter(w => w && !w.startsWith('-'));
+        return /^"?foundry(?:\.service)?"?$/.test(words[1] ?? '');
+      });
   },
   /\bjournalctl\b[^\n]*(?:\s-u|\s--unit[=\s])\s*"?foundry(?:\.service)?"?(?![\w.-])/,
 ];
@@ -471,6 +474,8 @@ describe('the scanner itself', () => {
       'journalctl -u "foundry" -n 5',
       'journalctl --unit=foundry -n 5',
       'systemctl restart foundry',
+      'systemctl daemon-reload && systemctl restart foundry',
+      'systemctl is-active caddy && systemctl stop foundry',
       'for u in foundry-ai-tool-gm-browser foundry-ai-tool-bridge; do\n  systemctl stop "$u.service"\ndone',
       'units=(foundry.service foundry-ai-tool-bridge.service)\nsystemctl stop "${units[0]}"',
       'export U=foundry.service\nsystemctl stop $U',

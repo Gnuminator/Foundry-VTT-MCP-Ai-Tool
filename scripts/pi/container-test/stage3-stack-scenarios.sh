@@ -185,4 +185,31 @@ else
   fail "no node (exit $rc): out: $out"
 fi
 
+# 10. a health check that stays "starting": the wait covers the compose start period (150 s, a poll every 2 s) before it rolls back
+new_pi
+: >"$FAKE_DOCKER_DIR/startinghealth-foundry"
+out="$(run_stage)"; rc=$?
+polls="$(grep -c 'docker inspect -f {{if .State.Health}}' "$SB/calls" || true)"
+if [ "$rc" -ne 0 ] && [ "${polls:-0}" -ge 70 ] && [ "$(app)" = old ] && [ "$(cstate foundry)" = running ]; then
+  pass "a Foundry still starting is waited for beyond 60 s before the old program goes back"
+else
+  fail "slow health (exit $rc, $polls polls): out: $out"
+fi
+
+# 11. the Docker daemon goes silent after the start check, at the foundry state read: unknown is not "stopped"
+new_pi
+mv "$BIN/docker" "$BIN/docker-real"
+cat >"$BIN/docker" <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-}" = info ] && [ "\$(grep -c '^docker info' "$SB/calls")" -ge 2 ]; then echo "docker info" >>"$SB/calls"; exit 1; fi
+exec "$BIN/docker-real" "\$@"
+EOF
+chmod +x "$BIN/docker"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'unknown' && [ "$(app)" = old ] && [ ! -e "$SB/foundry.prev" ] && [ -e "$SB/foundryvtt.zip" ]; then
+  pass "a daemon that goes silent before the stop leaves the program alone"
+else
+  fail "daemon silent mid-run (exit $rc): out: $out"
+fi
+
 [ "${fails:-0}" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

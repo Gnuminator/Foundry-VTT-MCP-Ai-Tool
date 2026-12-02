@@ -656,7 +656,7 @@ describe('the stages', () => {
     assert.match(text, /mv "\$new" "\$FOUNDRY_APP"/);
     // The stop in the install flow comes after the check (the rollback in stage3_exit stops it too, and sits above).
     assert.ok(
-      text.indexOf('require_quiet') < text.indexOf('svc_stop foundry\n    foundry_stopped=1')
+      text.indexOf('require_quiet') < text.indexOf('foundry_stopped=1\n    svc_stop foundry')
     );
   });
 

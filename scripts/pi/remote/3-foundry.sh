@@ -81,9 +81,14 @@ if [ -f "$zip" ]; then
   # out of its own program folder on the real Pi (2026-10-04).
   chmod 755 "$new"
   [ -f "$new/main.js" ] || die "the staged Foundry in $new has no main.js; $FOUNDRY_APP was not touched"
-  if can_drive && svc_active foundry; then
-    svc_stop foundry
+  # Unknown is not "not running": a silent Docker daemon here would swap the program under a running container.
+  active_rc=0
+  if can_drive; then svc_active foundry || active_rc=$?; fi
+  [ "$active_rc" != 2 ] || die "the Docker daemon does not answer, so whether the foundry container runs is unknown. Nothing was changed"
+  if can_drive && [ "$active_rc" = 0 ]; then
+    # Set before the stop: a stop that fails after Foundry did stop must still start it again in the trap.
     foundry_stopped=1
+    svc_stop foundry
   fi
   rm -rf "${FOUNDRY_APP:?}.prev"
   if [ -d "$FOUNDRY_APP" ]; then
@@ -91,7 +96,7 @@ if [ -f "$zip" ]; then
     prev_moved=1
   fi
   mv "$new" "$FOUNDRY_APP"
-  if [ "$STACK" != containers ]; then mark_changed /etc/systemd/system/foundry.service; fi
+  if [ "$STACK" = containers ]; then mark_changed "$FOUNDRY_APP/main.js"; else mark_changed /etc/systemd/system/foundry.service; fi
   ok "installed Foundry ${version:-?} in $FOUNDRY_APP (data stays in $FOUNDRY_DATA)"
   zip_installed=1
 elif [ -f "$FOUNDRY_APP/main.js" ]; then
@@ -113,7 +118,9 @@ if [ "$STACK" = containers ]; then
   # No unit on a cut-over Pi (foundry.service stays off): the container reads the program from $FOUNDRY_APP, so starting it
   # again, through compose, runs the new one. It waits for the container to be healthy and dies when it is not (the trap
   # then puts the old program back).
-  svc_up_or_enable foundry
+  # main.js is the dependency: a container that runs again by now is recreated onto the new program. The wait covers the
+  # compose health start period (90 s) and one probe, so a slow but good first start is not rolled back.
+  SVC_UP_WAIT=150 svc_up_or_enable foundry "$FOUNDRY_APP/main.js"
 else
 unit="[Unit]
 Description=Foundry VTT

@@ -20,6 +20,7 @@ const HELPERS = [
   'svc_wait_healthy',
   'svc_logs',
   'svc_exec',
+  'svc_exec_stdin',
   'svc_up_or_enable',
   'svc_env_value',
   'stack_env_apply',

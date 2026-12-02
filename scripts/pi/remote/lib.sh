@@ -423,10 +423,18 @@ svc_stays_up() {
   done
 }
 
-# svc_exec SERVICE COMMAND [ARG...]: runs a command where the service runs. Containers: docker exec -i in the running container
-# (stdin is passed on; no tty; fails when it is not running). Units: the command runs on the host, which is where the unit's
-# program and files are. Returns the command's status.
+# svc_exec SERVICE COMMAND [ARG...]: runs a command where the service runs. Containers: docker exec in the running container
+# (no tty; fails when it is not running). Units: the command runs on the host, which is where the unit's program and files are.
+# Returns the command's status. It NEVER reads the caller's stdin (stdin is closed for the command): a stage piped in over
+# `ssh host bash -s` has the rest of its own script on stdin, and `docker exec -i` would eat it (the 2026-12-02 sitting: stage 27
+# stopped with exit 0, stage 30 lost its last lines). A caller that feeds the command data uses svc_exec_stdin.
 svc_exec() {
+  svc_exec_stdin "$@" </dev/null
+}
+
+# svc_exec_stdin SERVICE COMMAND [ARG...]: svc_exec that passes its own stdin on to the command (docker exec -i). Only for a
+# caller that pipes or redirects data into it explicitly: printf %s "$x" | svc_exec_stdin bridge tee /f
+svc_exec_stdin() {
   local svc="$1" cid
   shift
   if [ "$STACK" = containers ]; then

@@ -148,14 +148,14 @@ Every stage was ported by its own lane, one stage per PR (none calls `refuse_whe
 `lib.sh` maps each old `systemctl` or `journalctl` line to its helper; the units path of every helper runs the same commands the
 stage ran before.
 
-| Need                                                       | Helper                                                                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| start, stop, restart, is it running                        | `svc_start`, `svc_stop`, `svc_restart`, `svc_try_restart`, `svc_active`, `svc_wanted`                   |
-| make sure it runs and apply a changed file (`enable_unit`) | `svc_up_or_enable SERVICE [DEPENDENCY_FILE...]`                                                         |
-| apply a changed setting                                    | `svc_recreate SERVICE`, or `stack_env_apply SERVICE NAME VALUE` for a `deploy/pi/.env` key (containers) |
-| wait until it is up                                        | `svc_wait_healthy SERVICE [SECONDS]`                                                                    |
-| read its log                                               | `svc_logs SERVICE [SINCE]`, `svc_gm_joined SINCE [WORLD]`, `svc_logs_hint SERVICE` for messages         |
-| run a command in it                                        | `svc_exec SERVICE COMMAND [ARG...]`                                                                     |
+| Need                                                       | Helper                                                                                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| start, stop, restart, is it running                        | `svc_start`, `svc_stop`, `svc_restart`, `svc_try_restart`, `svc_active`, `svc_wanted`                     |
+| make sure it runs and apply a changed file (`enable_unit`) | `svc_up_or_enable SERVICE [DEPENDENCY_FILE...]`                                                           |
+| apply a changed setting                                    | `svc_recreate SERVICE`, or `stack_env_apply SERVICE NAME VALUE` for a `deploy/pi/.env` key (containers)   |
+| wait until it is up                                        | `svc_wait_healthy SERVICE [SECONDS]`                                                                      |
+| read its log                                               | `svc_logs SERVICE [SINCE]`, `svc_gm_joined SINCE [WORLD]`, `svc_logs_hint SERVICE` for messages           |
+| run a command in it                                        | `svc_exec SERVICE COMMAND [ARG...]` (never reads stdin; `svc_exec_stdin` for a caller that pipes data in) |
 
 **Per-stage checklist** (every port lane and the full audit use it):
 

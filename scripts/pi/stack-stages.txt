@@ -8,7 +8,7 @@
 3-foundry.sh refuse
 5-check-world.sh refuse
 5-tool.sh use_stack
-7-vault.sh refuse
+7-vault.sh use_stack
 11-world.sh use_stack
 12-tunnel.sh use_stack
 13-player-creation.sh use_stack

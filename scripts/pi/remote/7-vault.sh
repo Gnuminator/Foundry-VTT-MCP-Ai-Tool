@@ -17,7 +17,7 @@
 
 require_root
 require_recent_snapshot
-refuse_when_cut_over "stage 7 (vault)"
+use_stack "stage 7 (vault)"
 [ -d "$TOOL_DIR/app" ] || die "the tool is missing: run stage 5 first"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
 
@@ -97,7 +97,19 @@ write_file "$TOOL_ETC/bridge.env" 0640 "$bridge_env" || true
 write_file "$TOOL_ETC/dashboard.env" 0640 "$dashboard_env" || true
 # Root writes them, the services (user foundry) read them.
 chown "root:$FOUNDRY_USER" "$TOOL_ETC/bridge.env" "$TOOL_ETC/dashboard.env"
-if have_systemd; then
+if [ "$STACK" = containers ]; then
+  # Cut-over Pi (D-153): compose.yml reads both files (env_file), so a changed file recreates ONLY that container (svc_up_or_enable:
+  # require_quiet first, and again on a later run when this one was refused); Foundry and the Assistant GM are not touched. The
+  # containers only exist once stage 5 has run (stage 24 makes them), as the units do on the other path.
+  for svc in bridge dashboard; do
+    cid="$(svc_cid "$svc" -a)" || die "the Docker daemon does not answer, so the $svc container cannot be checked. Look at: systemctl status docker"
+    if [ -n "$cid" ]; then
+      svc_up_or_enable "$svc" "$TOOL_ETC/$svc.env"
+    else
+      warn "no $svc container yet: its settings file is written, the container reads it when stage 24 or 5 creates it"
+    fi
+  done
+elif have_systemd; then
   # enable_unit restarts a running service whose settings file is new (checked, and again on a later run when this
   # one was refused); the units only exist once stage 5 has run.
   if [ -f /etc/systemd/system/foundry-ai-tool-bridge.service ]; then

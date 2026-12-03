@@ -56,9 +56,9 @@ export function serverInfo(name) {
 /** The Foundry app folder of a server: the machine-wide <A Root>/appdir.txt (as config.ps1), else its local file's AppDir, else (B, C) server A's, else <Root>/app. */
 export function appDirOf(name, all) {
   try {
-    // eslint-disable-next-line no-irregular-whitespace -- the regex strips a literal BOM (U+FEFF)
     const shared = readFileSync(path.join(all.A.Root, 'appdir.txt'), 'utf8')
       .split(/\r?\n/)[0]
+      // eslint-disable-next-line no-irregular-whitespace -- the regex strips a literal BOM (U+FEFF)
       .replace(/^﻿/, '')
       .trim();
     if (shared) return path.resolve(shared);

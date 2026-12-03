@@ -22,7 +22,7 @@
     "packages/mcp-server/src/tools/compendium.ts": 1079,
     "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1123,
     "packages/mcp-server/src/tools/quest-creation.ts": 1346,
-    "scripts/backlog.mjs": 1030,
+    "scripts/backlog.mjs": 1088,
     "scripts/green.mjs": 1187,
     "scripts/live-write-sweep.mjs": 1863,
     "scripts/merge-runner.mjs": 1069,
@@ -275,6 +275,30 @@
       "file": "scripts/test-kit/lib/origins.mjs",
       "lines": 1050,
       "reason": "multiclass choice counting and the fixed feat ability increase for dnd5e 6.1 sit in checkMulticlass and checkOrigin with the other counting",
+      "pr": ""
+    },
+    {
+      "file": "scripts/backlog.mjs",
+      "lines": 1039,
+      "reason": "two planning fields (pi, server) and the run-kind count of status; the file is next to split in item backlog-split",
+      "pr": ""
+    },
+    {
+      "file": "scripts/backlog.mjs",
+      "lines": 1039,
+      "reason": "two planning fields (pi, server) and the run-kind count of status",
+      "pr": ""
+    },
+    {
+      "file": "scripts/backlog.mjs",
+      "lines": 1081,
+      "reason": "two planning fields (pi, server), the run-kind count of status and the move command",
+      "pr": ""
+    },
+    {
+      "file": "scripts/backlog.mjs",
+      "lines": 1088,
+      "reason": "two planning fields (pi, server), the run-kind count of status and the move command",
       "pr": ""
     },
     {

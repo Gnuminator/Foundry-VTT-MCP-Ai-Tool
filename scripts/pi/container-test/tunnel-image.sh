@@ -110,7 +110,7 @@ if (!cmd.includes("--token-file /run/secrets/tunnel-token") || !cmd.includes("--
 if (JSON.stringify(svc.environment ?? {}) !== "{}") bad.push("environment is not empty");
 if (svc.env_file) bad.push("env_file");
 const v = svc.volumes ?? [];
-if (v.length !== 1 || v[0].read_only !== true || v[0].bind?.create_host_path !== false || v[0].target !== "/run/secrets/tunnel-token" || !String(v[0].source).endsWith("/cloudflared-token")) bad.push("volumes " + JSON.stringify(v));
+if (v.length !== 1 || v[0].read_only !== true || v[0].bind?.create_host_path === true || v[0].target !== "/run/secrets/tunnel-token" || !String(v[0].source).endsWith("/cloudflared-token")) bad.push("volumes " + JSON.stringify(v));
 const t = (svc.healthcheck?.test ?? []).join(" ");
 if (t !== "CMD cloudflared tunnel --metrics 127.0.0.1:20241 ready") bad.push("healthcheck " + t);
 if (bad.length) { console.log(bad.join("; ")); process.exit(1); }

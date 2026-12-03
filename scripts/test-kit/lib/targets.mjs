@@ -36,7 +36,9 @@ export const TEST_SERVERS = JSON.parse(
  * scripts/test-env/start.ps1 hands it to the bridge (config.ps1): `ObsidianDir` from local.json
  * (server A) or local.<name>.json when set, else `<Root>\obsidian` (Root from that file, else
  * servers.json). A is C:\FoundryTest\obsidian, B C:\FoundryTestB\obsidian. Only Root and
- * ObsidianDir are read from the file (it also holds an admin password).
+ * ObsidianDir are read from the file (it also holds an admin password). An empty ObsidianDir
+ * means "mirror off" to start.ps1 but falls back to the default here; the scenario then fails
+ * safely because the bridge reports no vault.
  * @param {string} [repoRoot]
  * @param {Record<string, string | undefined>} [env]
  */

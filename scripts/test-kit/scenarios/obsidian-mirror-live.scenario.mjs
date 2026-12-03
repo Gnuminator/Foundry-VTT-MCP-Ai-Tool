@@ -9,6 +9,7 @@
  * local.json override, picked by FOUNDRY_TEST_SERVER: A, B or C), not FOUNDRY_AI_OBSIDIAN_DIR.
  */
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { testObsidianDir } from '../lib/targets.mjs';
 
@@ -58,9 +59,15 @@ export default {
     // run also fails (writing nothing more) if no note shows up here.
     const vaultDir = path.resolve(testObsidianDir());
     await t.step('the vault folder is the test vault, not the GM vault', async () => {
+      // Never the GM's own vault (or a folder inside it), whatever local.json says.
+      const gmVaults = [path.join(homedir(), 'Documents', 'Obsidian', 'vault')].map(v =>
+        path.resolve(v).toLowerCase()
+      );
+      const mine = vaultDir.toLowerCase();
       t.check(
-        /^[a-z]:\\foundrytest[abc]?\\/i.test(`${vaultDir}\\`) || /obsidian$/i.test(vaultDir),
-        `the mirror vault ${vaultDir} is not a test-environment folder; check scripts/test-env/local.json`
+        mine === path.resolve(testObsidianDir()).toLowerCase() &&
+          !gmVaults.some(g => mine === g || mine.startsWith(`${g}${path.sep}`)),
+        `the mirror vault ${vaultDir} is not this test server's own vault; check scripts/test-env/local.json (ObsidianDir) against start.ps1`
       );
       t.check(existsSync(vaultDir), `the test vault folder exists: ${vaultDir}`);
       return vaultDir;

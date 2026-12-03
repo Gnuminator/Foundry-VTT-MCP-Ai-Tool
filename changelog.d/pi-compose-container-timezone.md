@@ -1,0 +1,3 @@
+### Pi container time zone
+
+- **The Pi stack's containers now keep the Pi's local time:** Foundry, the bridge, the dashboard, the Assistant GM and the Discord bot set `TZ` (`PI_TZ`, default `Europe/Copenhagen`, the Pi's zone) and mount `/etc/localtime` read-only. Before, they ran in UTC, so a recording started 08:31 CET was named `2026-12-03_0731-discord` instead of `0831`. `TZ` is what moves Node and Chromium (the image's `/etc/localtime` is a link named `Etc/UTC`, so the mount alone leaves them in UTC; checked on the pinned node image); the mount covers glibc tools. A compose test checks both on every service. The Pi picks it up on the next recreate of the containers (pi-compose-container-timezone).

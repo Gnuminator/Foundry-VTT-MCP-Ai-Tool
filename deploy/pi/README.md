@@ -17,7 +17,10 @@ each only with a `dietpi-backup` snapshot and an OK first (see the `pi-work` ski
 | tunnel (cloudflared; compose profile `tunnel`, defined only: it still runs as the host unit until a later stage 24 mode) |                                               |
 
 Every container uses `network_mode: host`, so the loopback ports are the same ones as under systemd and Tailscale
-serve, the tunnel and Plan B need no change. The env files in `/etc/foundry-ai-tool/` are read as they are.
+serve, the tunnel and Plan B need no change. The env files in `/etc/foundry-ai-tool/` are read as they are. The app
+containers (foundry, bridge, dashboard, gm-browser, discord-bot) set `TZ` from `PI_TZ` (default `Europe/Copenhagen`) and
+mount the host's `/etc/localtime` read-only, so timestamps and recording folder names use the Pi's local time, not UTC.
+`TZ` does the work for Node and Chromium; set `PI_TZ` in `deploy/pi/.env` only if the Pi's zone is ever not Copenhagen.
 
 ## Settings
 

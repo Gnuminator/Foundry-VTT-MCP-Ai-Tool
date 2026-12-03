@@ -64,6 +64,7 @@ services:
     volumes:
       - ${FOUNDRY_APP_DIR:-/opt/foundry}:/opt/foundry:ro
       - ${FOUNDRY_DATA_DIR:-/var/lib/foundry}:/var/lib/foundry
+      - /etc/localtime:/etc/localtime:ro # the Pi's zone, so file and folder names carry local time, not UTC
     healthcheck:
       <<: *health
       test: ["CMD", "node", "/app/healthcheck.mjs", "http", "http://127.0.0.1:${FOUNDRY_HTTP_PORT:-30000}/api/status"]
@@ -99,6 +100,7 @@ services:
     volumes:
       # Same path inside as outside: the env files hold host paths (FOUNDRY_AI_OBSIDIAN_DIR and similar).
       - ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}:${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
+      - /etc/localtime:/etc/localtime:ro # the Pi's zone, so file and folder names carry local time, not UTC
     healthcheck:
       <<: *health
       test: ["CMD", "node", "/app/healthcheck.mjs", "control", "${BRIDGE_CONTROL_PORT:-31414}"]
@@ -140,6 +142,7 @@ services:
       DASHBOARD_BOT_STATUS_URL: ${DASHBOARD_BOT_STATUS_URL:-}
     volumes:
       - ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}:${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
+      - /etc/localtime:/etc/localtime:ro # the Pi's zone, so file and folder names carry local time, not UTC
     healthcheck:
       <<: *health
       # /api/health is unauthenticated and answers on loopback host names (packages/cogm-dashboard/src/app.ts)
@@ -180,6 +183,7 @@ services:
       GM_BROWSER_PROFILE: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/gm-browser
     volumes:
       - ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}:${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
+      - /etc/localtime:/etc/localtime:ro # the Pi's zone, so file and folder names carry local time, not UTC
     healthcheck:
       <<: *health
       # The bridge reports the module's socket connected (control method link_status). Docker does not restart an
@@ -269,6 +273,7 @@ services:
       FVTT_SESSIONS_DIR: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/recordings
     volumes:
       - ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}:${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
+      - /etc/localtime:/etc/localtime:ro # the Pi's zone, so file and folder names carry local time, not UTC
       # The record of the PC's last backup copies (stage 6), read-only: the bot DMs the owner when a copy gets old.
       - type: bind
         source: ${BACKUP_PULLS_DIR:-/var/lib/foundry-backup-pulls}

@@ -26,7 +26,7 @@
     "scripts/green.mjs": 1187,
     "scripts/live-write-sweep.mjs": 1863,
     "scripts/merge-runner.mjs": 1069,
-    "scripts/pi/remote/24-compose.sh": 1048,
+    "scripts/pi/remote/24-compose.sh": 1053,
     "scripts/pi/remote/kit-session.mjs": 1039,
     "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
@@ -280,6 +280,12 @@
     {
       "file": "scripts/pi/remote/24-compose.sh",
       "lines": 1048,
+      "reason": "stage 24 holds the cutover, rollback, bot and now tunnel moves in one file because a stage is piped to the Pi as one script after lib.sh and lib-stack.sh; a split needs a new piped lib (own item)",
+      "pr": ""
+    },
+    {
+      "file": "scripts/pi/remote/24-compose.sh",
+      "lines": 1053,
       "reason": "stage 24 holds the cutover, rollback, bot and now tunnel moves in one file because a stage is piped to the Pi as one script after lib.sh and lib-stack.sh; a split needs a new piped lib (own item)",
       "pr": ""
     }

@@ -127,7 +127,7 @@ rehearsal (`MODE=up`) never starts it, because two connectors on one token both 
 - **Back:** `MODE=tunnel-back` puts only the tunnel back on its unit (the other containers keep running); it is also the
   way out of a cut-off `MODE=tunnel`. `MODE=rollback` brings the whole stack back to units, the cloudflared unit included
   when the record exists, and takes the profile out of `.env`. `MODE=tunnel-restart` recreates the container (after a token
-  change). `MODE=status` shows the unit and the container and fails when both run (two connectors on one token).
+  change). `MODE=status` shows the unit and the container and fails when both run (two connectors on one token). **Until `set-tunnel-token.sh` and stage 12 are ported (pi-compose-cloudflared-stages) they start the host unit: do not run them while the tunnel is a container.** Change the token after `MODE=tunnel-back`, or write the file by hand and run `MODE=tunnel-restart`.
 
 - **Image:** official `cloudflare/cloudflared`, pinned by release tag and the multi-arch index digest (`linux/arm64` is in
   it). Bump both together by PR; the container test below follows the pin in the file. The image is distroless (no

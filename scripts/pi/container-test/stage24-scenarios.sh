@@ -823,7 +823,7 @@ if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'pull of the tunnel image failed' &&
 tun_pi
 echo 2 >"$FAKE/online"
 run_stage MODE=tunnel $TUNENV
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'player(s) are online' && unit_on "$tunu" && ! tun_c && ! tun_profile_on; then pass "players online refuse MODE=tunnel"; else fail "tunnel online (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'player(s) are online' && unit_on "$tunu" && ! tun_c && ! tun_profile_on && ! echo "$CALLS" | grep -qE 'compose.* pull'; then pass "players online refuse MODE=tunnel before any pull"; else fail "tunnel online (rc $RC): $OUT"; fi
 tun_pi
 mkdir -p "$SB/data/recordings/s1/raw"
 touch "$SB/data/recordings/s1/raw/a.opus"
@@ -831,7 +831,7 @@ run_stage MODE=tunnel $TUNENV
 if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'recording is in progress' && unit_on "$tunu" && ! tun_c; then pass "a recording in progress refuses MODE=tunnel"; else fail "tunnel recording (rc $RC): $OUT"; fi
 tun_pi nosnapshot
 run_stage MODE=tunnel $TUNENV
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot' && unit_on "$tunu" && ! tun_c; then pass "MODE=tunnel needs a snapshot from today"; else fail "tunnel nosnapshot (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot' && unit_on "$tunu" && ! tun_c && ! echo "$CALLS" | grep -qE 'compose.* pull'; then pass "MODE=tunnel needs a snapshot from today, and pulls nothing before that"; else fail "tunnel nosnapshot (rc $RC): $OUT"; fi
 tun_pi
 rm -f "$FAKE/c/foundry" "$FAKE/c/bridge" "$FAKE/c/dashboard" "$FAKE/c/gm-browser"
 run_stage MODE=tunnel $TUNENV

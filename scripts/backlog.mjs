@@ -26,6 +26,8 @@
  *   node scripts/backlog.mjs add --id <slug> --size S|M|L --title <t> --board <area>
  *        --done-when <t> [--area --gate --blocked-by --touches --depends-on --source <t>]
  *        [--pi] [--server] [--private] [--after <id> | --chapter <heading text>]   or   add --file <block.md>
+ *   node scripts/backlog.mjs move <id> --after <id> | --chapter <text>
+ *                                         moves the whole item (triage: drops its captured line)
  *   node scripts/backlog.mjs waiting <key> --title <t> --text <t> [--due YYYY-MM-DD]
  *                                         adds a Waiting.md item above Someday (once per key)
  *   node scripts/backlog.mjs low <area> <text>             appends to Lows/<area>.md
@@ -423,6 +425,39 @@ export function addEdit(text, doneText, o) {
   const out = splice(p, at, at, insert);
   checkEdit(text, out, { id: item.id, items: 1, lines: insert.length });
   return { text: out, notes, id: item.id };
+}
+
+/**
+ * Move one item, whole block, after another item or to the end of a chapter; a `- captured:` line
+ * is dropped (the item is triaged by being placed).
+ * @param {string} text @param {{ id: string, after?: string, chapter?: string }} o
+ */
+export function moveEdit(text, o) {
+  if (!!o.after === !!o.chapter)
+    throw new Usage('move <id> needs --after <id> or --chapter <text>');
+  if (o.after === o.id) throw new Usage('an item cannot move after itself');
+  const item = findItem(parseBacklog(text), o.id);
+  const block = trimBlock(item).body.filter(l => !/^- captured:/.test(l));
+  const p = parseBacklog(splice(parseBacklog(text), item.start, item.end, []));
+  let at;
+  if (o.after) {
+    const prev = findItem(p, o.after);
+    at = prev.start + trimBlock(prev).body.length;
+  } else {
+    const hit = p.chapters.filter(c =>
+      c.title.toLowerCase().includes(String(o.chapter).toLowerCase())
+    );
+    if (hit.length !== 1)
+      throw new Usage(`--chapter "${o.chapter}" matches ${hit.length} chapters`);
+    const next = p.chapters.find(n => n.start > hit[0].start);
+    at = next ? next.start : p.lines.length;
+    while (at > 0 && p.lines[at - 1] === '') at--;
+  }
+  const insert = ['', ...block];
+  if (at >= p.lines.length || p.lines[at] !== '') insert.push('');
+  const out = splice(p, at, at, insert);
+  checkEdit(text, out, { id: o.id, items: 0 });
+  return { text: out };
 }
 
 /** @param {string} text @param {string} line */
@@ -924,6 +959,17 @@ export function run(argv, env = {}) {
               files[PI_LIST] = piListEdit(read(PI_LIST), `- ${date} ${id}: ${piRun}`, date);
             return files;
           },
+        };
+        break;
+      }
+      case 'move': {
+        needId();
+        const after = typeof flags.after === 'string' ? flags.after : undefined;
+        const chapter = typeof flags.chapter === 'string' ? flags.chapter : undefined;
+        job = {
+          paths: [BACKLOG],
+          message: `Backlog: move ${id}`,
+          edit: read => ({ [BACKLOG]: moveEdit(read(BACKLOG), { id, after, chapter }).text }),
         };
         break;
       }

@@ -31,6 +31,7 @@ import {
   releaseEdit,
   setFieldEdit,
   blockFromFlags,
+  moveEdit,
   run,
   statusText,
   piListStatus,
@@ -412,6 +413,23 @@ test('status counts the free items by how they run: PC only, test server, Pi sit
   assert.match(statusText(both), /PC only 1, test server 1, Pi sitting 1$/);
   const gone = setFieldEdit(both, { id: 'second', name: 'server', value: '' }).text;
   assert.match(statusText(gone), /PC only 2, test server 0, Pi sitting 1$/);
+});
+
+test('move puts an item after another or at the end of a chapter and drops its captured line', () => {
+  const ids = (/** @type {string} */ t) => parseBacklog(t).items.map(i => i.id);
+  const after = moveEdit(FIXTURE, { id: 'second', after: 'fourth' }).text;
+  assert.deepEqual(ids(after), ['first', 'third', 'fourth', 'second', 'fifth', 'captured-thing']);
+  assert.equal(block(after, 'second'), block(FIXTURE, 'second'));
+  const tri = moveEdit(FIXTURE, { id: 'captured-thing', chapter: 'Review picks' }).text;
+  // the end of the Review picks chapter is behind the fifth item, so the item lands there
+  assert.deepEqual(ids(tri), ['first', 'second', 'third', 'fourth', 'fifth', 'captured-thing']);
+  const lastLine = parseBacklog(tri).items.at(-1)?.start ?? 0;
+  assert.ok(lastLine < parseBacklog(tri).chapters.find(c => /Captured/.test(c.title))?.start);
+  assert.doesNotMatch(block(tri, 'captured-thing') ?? '', /captured:/);
+  assert.equal(parseBacklog(tri).chapters.length, parseBacklog(FIXTURE).chapters.length);
+  assert.throws(() => moveEdit(FIXTURE, { id: 'second' }), /--after/);
+  assert.throws(() => moveEdit(FIXTURE, { id: 'second', after: 'second' }), /itself/);
+  assert.throws(() => moveEdit(FIXTURE, { id: 'second', chapter: 'nowhere' }), /matches 0/);
 });
 
 test('add --server writes a server: yes line beside pi: yes', () => {

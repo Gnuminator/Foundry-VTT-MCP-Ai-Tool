@@ -18,6 +18,8 @@
 #   9 the units path is unchanged: no container, the same systemctl calls as before (stop and start foundry.service, the Assistant GM
 #     unit enabled) and no docker call that changes anything
 #  10 a failed provisioning stops the stage before the Assistant GM is started again
+#  12 env files in Compose style (an unquoted value with a space) are read, not sourced: the driver gets the whole value
+#  13 a failed provisioning after a FORCE_WORLD switch puts the other world back in options.json and starts Foundry again
 #  11 a gm-browser container whose health check is still "starting" does not fail the stage
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")/lib.sh" || { echo "REFUSED: container-test/lib.sh not found"; exit 98; }
@@ -60,6 +62,7 @@ new_pi() { # new_pi [units]: a Pi with four running containers (or, with "units"
   cat >"$TOOL/gm-browser/assistant-gm.mjs" <<EOF
 import { appendFileSync, existsSync } from 'node:fs';
 appendFileSync('$sbn/provision.log', process.argv[2] + ' ' + process.env.PROVISION_GM_USER + ' ' + (process.env.ASSISTANT_GM_PASSWORD ? 'has-password' : 'no-password') + '\n');
+appendFileSync('$sbn/gmuser.log', '[' + process.env.ASSISTANT_GM_USER + '] [' + process.env.PROVISION_GM_NEW_PASSWORD + ']\n');
 process.exit(existsSync('$sbn/provision-fail') ? 1 : 0);
 EOF
   if [ "${1:-}" = units ]; then
@@ -301,6 +304,45 @@ if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'check world ready' && [ "$(cat "$FA
   pass "a gm-browser container still 'starting' is waited for by the join loop, not failed by a health wait"
 else
   fail "starting health (exit $rc): $out"
+fi
+
+# 12. Compose-style env files: an unquoted value with a space, a trailing comment, no quotes at all (sourcing ran "GM" as a command)
+new_pi
+printf '%s
+' 'ASSISTANT_GM_USER=Assistant GM' 'ASSISTANT_GM_PASSWORD=assistant-secret' >"$ETC/assistant-gm.env"
+printf '%s
+' "CHECK_WORLD=$WORLD" 'PROVISION_GM_USER=Gamemaster' 'PROVISION_GM_NEW_PASSWORD=new secret # comment' >"$ETC/check-world.env"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -eq 0 ] && grep -qxF '[Assistant GM] [new secret]' "$SB/gmuser.log" 2>/dev/null && grep -q '^provision Gamemaster has-password$' "$SB/provision.log" &&
+  ! echo "$out" | grep -qE 'GM: command not found|unbound variable|secret'; then
+  pass "unquoted Compose-style env values (a space, a trailing comment) are read whole, not sourced; no password printed"
+else
+  fail "unquoted env (exit $rc): gmuser $(cat "$SB/gmuser.log" 2>/dev/null); out: $out"
+fi
+
+# 12b. an env file without the user is refused before anything is stopped
+new_pi
+echo '{"world":"curse-of-strahd"}' >"$DATA/Config/options.json"
+echo 'ASSISTANT_GM_PASSWORD=x' >"$ETC/assistant-gm.env"
+out="$(run_stage FORCE_WORLD=1)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'gives no ASSISTANT_GM_USER' && [ -z "$(changes)" ] && [ "$(launched)" = curse-of-strahd ] && [ ! -f "$SB/provision.log" ]; then
+  pass "an assistant-gm.env without the user is refused even under FORCE_WORLD=1: nothing stopped, the other world still launched"
+else
+  fail "missing user (exit $rc): events $(events | tr '
+' ';'); out: $out"
+fi
+
+# 13. FORCE_WORLD over another world, provisioning fails: that world is launched again and Foundry runs
+new_pi
+echo '{"world":"curse-of-strahd"}' >"$DATA/Config/options.json"
+: >"$SB/provision-fail"
+out="$(run_stage FORCE_WORLD=1)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && [ "$(launched)" = curse-of-strahd ] && [ "$(count '^stop foundry$')" = 2 ] &&
+  [ "$(count '^start foundry$')" = 2 ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
+  pass "a failed provisioning after a FORCE_WORLD switch puts the other world back and starts Foundry again"
+else
+  fail "restore (exit $rc), launches $(launched): events $(events | tr '
+' ';'); out: $out"
 fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails SCENARIO(S) FAILED"; exit 1; fi

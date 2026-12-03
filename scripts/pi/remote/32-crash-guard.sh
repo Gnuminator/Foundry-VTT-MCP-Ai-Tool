@@ -30,7 +30,7 @@
 #      minute, as root (it reads the Docker socket; read-only: docker inspect, never a stop or a restart), it looks at the foundry,
 #      bridge, dashboard and gm-browser containers. A minute is bad when the container is restarting, its restart count went up since
 #      the last look, or its health check says unhealthy. Five bad minutes in a row post one line to #gm-bot (the same alert.sh,
-#      "container <name> <why>"); the first good minute after that posts "steady again". A container that was stopped on purpose
+#      "container <name> <why>"); five calm minutes after that post "steady again" (a bad minute starts that count again). A container that was stopped on purpose
 #      (the nightly backup stops Foundry) is exited, not restarting, so it posts nothing. No new daemon, no change to a container.
 #      CHECK=1 on a cut-over Pi fails when this guard is missing; on a Pi without containers it asks for nothing new. Run the stage
 #      again after stage 24 (the cutover): the units path above is unchanged.
@@ -198,8 +198,8 @@ read -r -d '' container_script <<'EOF' || true
 #!/usr/bin/env bash
 # Foundry AI Tool crash guard, containers: is a container of the compose stack in a crash loop or unhealthy? Read-only (docker
 # inspect). One run per minute. A bad minute: the container is restarting, its RestartCount went up since the last run, or its
-# health check says unhealthy. GUARD_BAD_RUNS bad minutes in a row (default 5) post once; the first good minute after that posts
-# the recovery. A container that is exited (stopped on purpose, like Foundry during the nightly backup) is not bad.
+# health check says unhealthy. GUARD_BAD_RUNS bad minutes in a row (default 5) post once; five calm minutes after that post
+# the recovery (a bad minute starts that count again). A container that is exited (stopped on purpose, like Foundry during the nightly backup) is not bad.
 # DRY=1 (the stage's CHECK) prints, posts nothing, keeps no state, and exits 1 when a container is bad now.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"

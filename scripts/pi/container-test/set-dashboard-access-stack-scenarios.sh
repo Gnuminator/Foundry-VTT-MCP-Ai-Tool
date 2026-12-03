@@ -250,7 +250,7 @@ new_pi
 rm -f "$FAKE_DOCKER_DIR/files-dashboard" # the container is created without the access file's lines
 out="$(run_helper)"; rc=$?
 tok="$(access GM_DASHBOARD_TOKEN)"
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not have the new CF_ACCESS_TEAM_DOMAIN' && ! printf '%s' "$out" | grep -qF "$tok"; then
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not have the new CF_ACCESS_TEAM_DOMAIN' && echo "$out" | grep -q 'does not show the link again' && ! printf '%s' "$out" | grep -qF "$tok"; then
   pass "a container that did not pick up the access file fails the readback, without printing the token"
 else
   fail "access file not picked up (exit $rc): $out"

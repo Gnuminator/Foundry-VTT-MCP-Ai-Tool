@@ -9,7 +9,7 @@
 #   2 a real run installs the container guard (script, service, timer) next to the alert and clock pieces; CHECK passes
 #   3 CHECK fails when the guard is missing on a cut-over Pi (the silent pass this port closes), and on a silent Docker daemon
 #   4 a Pi without containers gets no container guard and CHECK asks for none (the units path is unchanged)
-#   5 a restarting container: five bad minutes post once, further bad minutes post nothing, the first good minute posts "steady again"
+#   5 a restarting container: five bad minutes post once, further bad minutes post nothing, five calm minutes post "steady again"
 #   6 a rising restart count, and an unhealthy container, post the same way
 #   7 a container stopped on purpose (exited) and a good container post nothing, for ever
 #   7b an exited container that last reported unhealthy posts nothing; 7c a stopped docker.service means no docker call at all

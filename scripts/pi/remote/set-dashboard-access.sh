@@ -212,8 +212,10 @@ else
   if [ "$STACK" = containers ]; then
     for name in CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD GM_DASHBOARD_TOKEN; do
       want="$(sed -n "s/^$name=//p" "$file" | tail -n 1)"
-      [ "$(svc_env_value dashboard "$name")" = "$want" ] ||
-        die "the dashboard container does not have the new $name from $file: compose did not pick up the changed file. Run the script again (it recreates the dashboard container) or check with stage 24 MODE=status"
+      [ "$(svc_env_value dashboard "$name")" = "$want" ] && continue
+      hint=""
+      [ "$new_token" != 1 ] || hint=" The new GM token is in $file (grep GM_DASHBOARD_TOKEN $file); a rerun keeps it and does not show the link again."
+      die "the dashboard container does not have the new $name from $file: compose did not pick up the changed file. Run the script again (it recreates the dashboard container) or check with stage 24 MODE=status.$hint"
     done
   fi
 fi

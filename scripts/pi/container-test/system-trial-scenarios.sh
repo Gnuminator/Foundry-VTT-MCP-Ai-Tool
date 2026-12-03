@@ -30,7 +30,7 @@ SCENARIOS=(
   trial-migrating switch-migrating trial-migration-hangs switch-migration-hangs trial-copy-fails
   rollback-restore-fails rollback-swap-fails run-locked kit-session-up
   rollback-modules rollback-modules-halfway rollback-modules-no-copy rollback-modules-none
-  rollback-modules-copy-fails
+  rollback-modules-copy-fails rollback-modules-in-place
 )
 
 
@@ -474,6 +474,16 @@ s_rollback_modules_copy_fails() {
   echo alpha >/tmp/cp_fail
   run_stage rollback MODE=rollback
   run_stage rerun MODE=rollback
+}
+# The trial's copy of a module was changed in place (a hard-linked copy follows a write to the live folder): the rollback puts the
+# folder back, but it reads another version than the list recorded, so it warns instead of saying "back at the recorded version".
+setup_rollback_modules_in_place() { setup_modules_pi; }
+s_rollback_modules_in_place() {
+  run_stage trial MODE=trial
+  kit_run
+  stage25_during_trial
+  printf '{"id":"alpha","version":"9.9.9"}\n' >"$TRIAL/modules/alpha/module.json"
+  run_stage rollback MODE=rollback
 }
 # A Pi with no module folder at all: no copy is kept, so the rollback has nothing to put back and says so.
 s_rollback_modules_none() {

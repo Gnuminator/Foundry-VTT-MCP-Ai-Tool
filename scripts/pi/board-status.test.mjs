@@ -122,7 +122,7 @@ function fakePi({
   }
   stub('restic', `echo '[{"time":"${snapshotTime}","id":"deadbeef"}]'`);
   const scriptPath = path.join(d, 'board-status.sh');
-  writeFileSync(scriptPath, script);
+  writeFileSync(scriptPath, `${script}\n`); // as the stage installs it (printf '%s\n')
   return { d, bin, scriptPath, stats, callLog };
 }
 
@@ -337,6 +337,40 @@ describe('status script', () => {
     assert.equal(d.stageFilesDiffer, 1);
     assert.deepEqual(d.differingStageFiles, ['assistant-gm.mjs']);
     assert.ok(!r.stdout.includes('/opt/'));
+  });
+
+  test('dry run: the status script itself is compared with the here-document in the deployed build of stage 16', async () => {
+    const stageSource = readFileSync(
+      path.join(repo, 'scripts', 'pi', 'remote', '16-board-status.sh'),
+      'utf8'
+    );
+    const setup = stageText => {
+      const pi = fakePi();
+      const tool = path.join(pi.d, 'tool');
+      mkdirSync(path.join(tool, 'app', 'deploy', 'pi'), { recursive: true });
+      mkdirSync(path.join(tool, 'app', 'scripts', 'pi', 'remote'), { recursive: true });
+      writeFileSync(path.join(tool, 'app', 'deploy', 'pi', 'stage-files.txt'), '# empty list\n');
+      writeFileSync(
+        path.join(tool, 'app', 'scripts', 'pi', 'remote', '16-board-status.sh'),
+        stageText
+      );
+      return pi;
+    };
+    // The build carries the same stage 16: the installed script is current.
+    const same = JSON.parse(
+      (await run(setup(stageSource), { args: ['--dry-run'] })).stdout
+    ).deployed;
+    assert.equal(same.stageFilesDiffer, 0);
+    assert.deepEqual(same.differingStageFiles, []);
+    // The build's stage 16 has a changed script body (a Pi that has not rerun stage 16 yet): the script names itself.
+    const changed = stageSource.replace(
+      '# Reads the Pi, changes nothing, POSTs one JSON object.',
+      '# Reads the Pi, changes nothing (newer), POSTs one JSON object.'
+    );
+    assert.notEqual(changed, stageSource);
+    const behind = JSON.parse((await run(setup(changed), { args: ['--dry-run'] })).stdout).deployed;
+    assert.equal(behind.stageFilesDiffer, 1);
+    assert.deepEqual(behind.differingStageFiles, ['board-status.sh']);
   });
 
   test('dry run: a build without the stage file list reports null, not 0', async () => {

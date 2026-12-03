@@ -524,11 +524,11 @@ find "$work/extract/Data" -type d -exec chmod 755 {} +
 find "$work/extract/Data" -type f -exec chmod 644 {} +
 
 if can_run_services; then
-  # Remember what ran, so a failed run starts only that again.
+  # Remember what ran, so a failed run starts only that again (svc_active 2 = silent daemon: unknown, so refuse, as stage 13).
   was_foundry=0
   was_gm_browser=0
-  svc_active foundry && was_foundry=1
-  svc_active gm-browser && was_gm_browser=1
+  svc_active foundry && was_foundry=1 || [ $? != 2 ] || die "the Docker daemon does not answer, so whether foundry runs is unknown. Nothing was changed"
+  svc_active gm-browser && was_gm_browser=1 || [ $? != 2 ] || die "the Docker daemon does not answer, so whether gm-browser runs is unknown. Nothing was changed"
   require_quiet "installing the world (it stops Foundry)"
   say "stopping the Assistant GM browser and Foundry"
   # stopped=1 before the stops: a stop that fails halfway still puts back what ran (the on-exit restart below).

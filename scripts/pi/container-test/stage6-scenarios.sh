@@ -235,6 +235,18 @@ printf '0\n' >"$S/users-seq"
 run_night
 [ "$rc" = 0 ] && [ "$(sleeps)" = 1 ] && pass "3 a GM browser that has not joined counts as a player (waits once)" || fail "3 control: rc $rc sleeps $(sleeps): $out"
 
+# 3c. the container stack: the host GM browser unit is disabled there, so a leftover unit that looks joined is no excuse (a
+# player is online and the night waits once); without the units loop being skipped it would be counted as the GM and
+# the backup would stop Foundry under the player
+reset containers
+echo 1 >"$S/users"
+echo inv-new >"$S/InvocationID-$GM"
+echo 4242 >"$S/MainPID-$GM"
+touch "$S/joined-pid-4242"
+printf '0\n' >"$S/users-seq"
+run_night
+[ "$rc" = 0 ] && [ "$(sleeps)" = 1 ] && pass "3 containers: a joined-looking host GM unit is not subtracted (waits once)" || fail "3 containers unit: rc $rc sleeps $(sleeps): $out"
+
 # 4. players online all night, then the next night
 reset
 echo 1 >"$S/users"

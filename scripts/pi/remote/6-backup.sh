@@ -210,9 +210,12 @@ players_online() {
   }
   users="$(printf '%s' "$json" | grep -o '"users" *: *[0-9]*' | grep -o '[0-9]*$' | head -n 1 || true)"
   users="${users:-0}"
-  for unit in foundry-ai-tool-gm-browser.service foundry-ai-tool-kit-gm-browser.service; do
-    if [ "$users" -gt 0 ] && browser_joined "$unit"; then users=$((users - 1)); fi
-  done
+  # On the containers path the GM browsers are containers (below); their units are disabled and asked about nothing.
+  if [ "$stack" != containers ]; then
+    for unit in foundry-ai-tool-gm-browser.service foundry-ai-tool-kit-gm-browser.service; do
+      if [ "$users" -gt 0 ] && browser_joined "$unit"; then users=$((users - 1)); fi
+    done
+  fi
   if [ "$stack" = containers ] && [ "$users" -gt 0 ] && gm_container_joined; then users=$((users - 1)); fi
   if [ "$stack" = containers ] && [ "$users" -gt 0 ] && kit_gm_container_joined; then users=$((users - 1)); fi
   printf '%s' "$users"

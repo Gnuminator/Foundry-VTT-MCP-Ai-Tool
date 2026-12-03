@@ -183,15 +183,22 @@ case "${1:-}" in
     ;;
   exec)
     shift
+    # Like the real docker: only -i (or -it) hands the caller's stdin to the command; without it the command reads nothing,
+    # so an exec that eats a stage piped over ssh bash -s fails the scenarios here as it would on the Pi.
+    interactive=0
     while [ $# -gt 0 ]; do
-      case "$1" in -i | -t | -it) shift ;; *) break ;; esac
+      case "$1" in
+        -i | -it | -ti | -i* ) interactive=1; shift ;;
+        -t) shift ;;
+        *) break ;;
+      esac
     done
     s="${1#cid-}"
     shift
     [ ! -f "$D/execfail" ] || exit 1
     [ "$(state "$s")" = running ] || exit 1
     event "exec $s"
-    exec "$@"
+    if [ "$interactive" = 1 ]; then exec "$@"; else exec "$@" </dev/null; fi
     ;;
   inspect)
     last="${*: -1}"

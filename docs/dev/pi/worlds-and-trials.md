@@ -201,12 +201,14 @@ session during a trial. CI runs it on the ARM runner, where a missing Docker fai
 
 ## The order on the Pi (dnd5e 6.1.1 and PHB 3.0.0)
 
-This is the order for the Pi as it runs now: Docker Compose since 2026-11-25, tool v0.34.0 or newer, Foundry 14.370, dnd5e
+This is the order for the Pi as it runs now: Docker Compose since 2026-11-25, tool v0.34.0, Foundry 14.370, dnd5e
 6.0.6 and PHB 2.2.0 under `curse-of-strahd`. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an
 evening, the trial and the switch. Every change is a `dietpi-backup 1` snapshot, the user's OK asked through the question tool,
 and a read of the output for the expected line, not just the exit code. Stages 14, 25, 22, 13 and the kit session all work on the
-stack (`use_stack`); stages 3, 5 and 11 are not part of this order. The stage commands below are the `cat lib.sh lib-stack.sh
-<stage> | ssh foundry-pi '<env> bash -s'` form shown in each stage's own section, run from a clean checkout of main on this PC.
+stack (`use_stack`); stages 3 and 11 are not part of this order, and stage 5 only comes first, before the trial. The stage
+commands below are the `cat lib.sh lib-stack.sh <stage> | ssh foundry-pi '<env> bash -s'` form shown in each stage's own section
+(stage 13 also pipes `lib-gm-passwords.sh`, stage 22 is piped together with `gm-script.sh`), run from a clean checkout of main on
+this PC. Stage 25, the kit and stage 22 also need nobody online and no recording.
 
 ### Before the sitting
 
@@ -214,8 +216,12 @@ stack (`use_stack`); stages 3, 5 and 11 are not part of this order. The stage co
   until the switch (or the rollback) only `strahd-kit` is launched, so the campaign is offline for him. Plan for 3 to 4 hours.
 - PHB 3.0.0 is pinned in the PC's module archive (`pinned.json`, the zip's sha256 matches `Get-FileHash`), and
   `node scripts/modules/rehearse.mjs pi-plan` prints the scp for the mirror.
-- The tool on the Pi is a release that carries the 6.1 code (v0.35.0 or newer; stage 5 deploys a tag, never main). Stage 5 runs
-  before the trial, never during it: `5-check-world` refuses while a trial is open.
+- The tool on the Pi is a release that carries the 6.1 code and the current Assistant GM driver. v0.34.0 does not (the 6.1 work
+  is in Unreleased), so a new tag comes first (the user's call; v0.35.0 in the plan). Stage 5 deploys a tag, never main: snapshot,
+  OK, `scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/` (stage 5 installs the driver only when that file is there), then
+  stage 5 with `TOOL_REF=<tag>`, and stage 33 right after it. This is done before the trial, never during it. Stage 25 needs the
+  new driver (it refuses with "run stage 5 again" when the host copy is too old), and so does stage 22 through `gm-script.sh`.
+  Check the host driver's hash against the driver line of `deployed-state.ps1`, or against that tag's `assistant-gm.mjs`.
 - Read `deploy/pi/deployed-state.ps1` first (read-only, no snapshot). Nobody is online; `FORCE=1` is not used in this order.
 
 ### The trial
@@ -226,7 +232,7 @@ stack (`use_stack`); stages 3, 5 and 11 are not part of this order. The stage co
 4. Stage 14 `MODE=trial`. It checks the pinned zip (6.1.1, sha256), copies the world and module folders into
    `/var/lib/foundry-import/system-trial`, installs 6.1.1 and launches only `strahd-kit`. Read the migration line (`trial` waits for
    `strahd-kit` to reach the new migration version) and `MODE=status`: phase `trial`.
-5. Stage 25 for PHB only, the first live stage 25 run. A dry run first, with the snapshot of step 1 still from today:
+5. Stage 25 for PHB only, the first live stage 25 run. A dry run first (it needs no snapshot):
    `cat lib.sh lib-stack.sh 25-modules.sh | ssh foundry-pi 'ONLY=dnd-players-handbook bash -s'`.
    Then a fresh snapshot, the user's OK and the same with `APPLY=1`. During a trial the stage runs only while Foundry launches
    `strahd-kit`, which is the case here; the module folder is shared, so the campaign gets PHB 3.0.0 as well. Read that the
@@ -252,10 +258,12 @@ replaced is kept in the rollback's archive under `modules/`) and launches the wo
    restore of that snapshot.
 2. Check the driver stage 22 will use. Stage 22 goes through `gm-script.sh`, which runs the host's
    `/opt/foundry-ai-tool/gm-browser/assistant-gm.mjs`, not the container image's copy. Compare
-   `ssh foundry-pi 'sha256sum /opt/foundry-ai-tool/gm-browser/assistant-gm.mjs'` with `sha256sum scripts/pi/remote/assistant-gm.mjs`
-   here. A different hash or a missing file: stop and run stage 5 first (it installs the repo copy).
+   `ssh foundry-pi 'sha256sum /opt/foundry-ai-tool/gm-browser/assistant-gm.mjs'` with the deployed tag's `assistant-gm.mjs` (or the
+   driver line of `deployed-state.ps1`), not with a newer main. A different hash or a missing file: stop, `scp` the driver to
+   `/root/` and run stage 5 first, as in "Before the sitting". Stage 22 `MODE=baseline`, even as a dry run, needs a snapshot from the
+   same day: take a fresh one if the sitting crossed midnight.
 3. `scp scripts/pi/remote/seven-books-*.js foundry-pi:/root/`, then stage 22 `MODE=baseline` as a dry run (the stage file piped
-   together with `gm-script.sh`, see the stage's header). Compare its counts with those taken on test server B: `repoint 17`, and for
+   together with `gm-script.sh`, see the stage's header). Compare its counts with those taken on test server B on 2026-11-29 (vault `Design/Audit Compose to G1 2026-12-03.md`): `repoint 17`, and for
    player-species `copy 3, have 31, refresh 7, orphan 16`. A real run is refused until a dry run of the same file (same sha256)
    passed, and the trim (`MODE=trim`) must already be applied to the world.
 4. Snapshot, the user's OK, then the real run: `MODE=baseline APPLY=1 OTHER_WORLDS_OK=1`. The old species cleanup only has work to
@@ -268,8 +276,8 @@ replaced is kept in the rollback's archive under `modules/`) and launches the wo
 
 **What must not happen while a trial is open** (from `MODE=trial` until `switch` or `rollback`)
 
-- No stage 5's `5-check-world`, 11 or 13. They refuse (`refuse_during_system_trial`); do not work around that.
-  Stage 25 runs only with the kit world launched.
+- No stage 5's `5-check-world`, 11, 13 or 19, and no stage 24 cutover; any stage that launches a world refuses
+  (`refuse_during_system_trial`), and that is not worked around. Stage 25 runs only with the kit world launched.
 - No other world launched: not `frostmaiden-training`, `pi-check` or `curse-of-strahd`. A launched world migrates, and a migrated
   world does not go back.
 - No Docker restart and no reboot while stage 14 holds Foundry stopped: the Foundry container is `restart: always` and would
@@ -277,7 +285,7 @@ replaced is kept in the rollback's archive under `modules/`) and launches the wo
 - A kit session up while any stage 14 mode but `status` runs.
 
 **PHB 3.0.0 cannot go through stage 11 for this world.** The campaign references about 27 assets under `Data/assets/` (the
-racooze maps, player portraits) outside the bundle roots, and `push-world.ps1` refuses them (`licensed-content.md`, stage 37). PHB
+racooze maps, player portraits) outside the bundle roots, and `push-world.ps1` refuses them ([licensed-content.md](licensed-content.md), stage 37). PHB
 goes through stage 25, the module archive.
 
 **The other two worlds.** `frostmaiden-training` and `pi-check` migrate when they are next launched, not at the switch. Launch each

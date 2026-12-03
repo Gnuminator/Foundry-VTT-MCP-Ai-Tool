@@ -26,6 +26,9 @@ trap 'rm -rf "${root:?}"' EXIT
 n=0
 all_units="foundry.service foundry-ai-tool-bridge.service foundry-ai-tool-dashboard.service foundry-ai-tool-gm-browser.service"
 botu=foundry-ai-tool-discord-bot.service
+tunu=foundry-ai-tool-cloudflared.service
+# A token-shaped file (base64 of {"a":..,"t":..,"s":..}); the secret part is the marker the scenarios grep every output for.
+TUNSECRET=ZZsecretmarkerZZ
 
 new_pi() { # opts: nosnapshot, nobrowser (no Assistant GM unit)
   SB="$root/pi.$((++n))"
@@ -51,10 +54,26 @@ new_pi() { # opts: nosnapshot, nobrowser (no Assistant GM unit)
     echo "FOUNDRY_AI_BOT_STATUS_PORT=31420" >>"$SB/etc/discord-bot.env"
     mkdir -p "$SB/pulls"
   fi
+  # opt "tunnel": the Cloudflare tunnel as a running unit with a token file of the right shape
+  if [[ " $* " == *" tunnel "* ]]; then
+    touch "$FAKE/exists-$tunu" "$FAKE/enabled-$tunu" "$FAKE/active-$tunu"
+    printf '{"a":"acct","t":"tun","s":"%s"}' "$TUNSECRET" | base64 | tr -d '\n' >"$SB/etc/cloudflared-token"
+  fi
   write_stubs
 }
 
 write_stubs() {
+  cat >"$BIN/curl" <<EOF
+#!/usr/bin/env bash
+F="$FAKE"
+EOF
+  cat >>"$BIN/curl" <<'EOF'
+# cloudflared's /ready: connected while its container runs (and is not marked notready) or its unit is active
+echo "curl $*" >>"$F/calls"
+if { [ -f "$F/c/tunnel" ] && [ ! -f "$F/tunnel-notready" ]; } || [ -f "$F/active-foundry-ai-tool-cloudflared.service" ]; then echo '{"status":200,"readyConnections":4}'; exit 0; fi
+exit 22
+EOF
+  chmod +x "$BIN/curl"
   cat >"$BIN/systemctl" <<EOF
 #!/usr/bin/env bash
 F="$FAKE"
@@ -97,7 +116,7 @@ F="$FAKE"
 EOF
   cat >>"$BIN/docker" <<'EOF'
 echo "docker $*" >>"$F/calls"
-svcs="foundry bridge dashboard gm-browser discord-bot"
+svcs="foundry bridge dashboard gm-browser discord-bot tunnel"
 base="foundry bridge dashboard gm-browser"
 case "$1" in
   info) [ ! -f "$F/daemon-down" ] || exit 1 ;;
@@ -141,12 +160,16 @@ case "$1" in
     envf="$(dirname "$3")/.env"
     [ -f "$envf" ] || exit 1
     shift 5
+    prof=""
+    if [ "$1" = --profile ]; then prof="$2"; shift 2; fi
     case "$1" in
+      pull) [ ! -f "$F/pull-fail" ] || exit 1 ;;
       config)
         case "$2" in
           --services) for s in $base; do echo "$s"; done
             # a profiled service is listed only while deploy/pi/.env switches its profile on, as the real compose does
-            ! grep -qE '^COMPOSE_PROFILES=.*discord-bot' "$envf" || echo discord-bot ;;
+            ! grep -qE '^COMPOSE_PROFILES=.*discord-bot' "$envf" || echo discord-bot
+            if grep -qE '^COMPOSE_PROFILES=.*tunnel' "$envf" || [ "$prof" = tunnel ]; then echo tunnel; fi ;;
           --images) printf 'foundry-ai-tool-pi/foundry:local\nfoundry-ai-tool-pi/app:local\n' ;;
         esac ;;
       up)
@@ -157,6 +180,7 @@ case "$1" in
         if [ -z "$names" ]; then
           names="$base"
           ! grep -qE '^COMPOSE_PROFILES=.*discord-bot' "$envf" || names="$names discord-bot"
+          ! grep -qE '^COMPOSE_PROFILES=.*tunnel' "$envf" || names="$names tunnel"
         fi
         for s in $names; do
           echo "running healthy 0" >"$F/c/$s"; echo "$proj" >"$F/p-$s"
@@ -164,6 +188,7 @@ case "$1" in
             if [ -f "$F/bot-nologin" ]; then rm -f "$F/logs/discord-bot"; else echo "Logged in as Bot#0001" >"$F/logs/discord-bot"; fi
           fi
         done
+        if [ -f "$F/tunnel-unhealthy" ] && [ -f "$F/c/tunnel" ]; then echo "running unhealthy 0" >"$F/c/tunnel"; fi
         if [ -f "$F/up-unhealthy" ]; then echo "running unhealthy 0" >"$F/c/bridge"; exit 1; fi
         if [ -f "$F/gm-unhealthy" ]; then echo "running unhealthy 0" >"$F/c/gm-browser"; exit 1; fi ;;
       down)
@@ -720,5 +745,131 @@ echo "running healthy 0" >"$FAKE/c/discord-bot"
 touch "$FAKE/active-$botu"
 run_stage MODE=status $BOTENV
 if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two bots on one token'; then pass "status fails when the bot unit and the bot container run together"; else fail "bot mixed (rc $RC): $OUT"; fi
+
+# 24. the Cloudflare tunnel as a container: MODE=tunnel, tunnel-restart, tunnel-back, rollback, status. A cut-over Pi (four
+# containers, units off) with the cloudflared unit still running is the start; the token is a file of the right shape.
+tun_pi() { # opts as new_pi (bot adds the recorder unit)
+  new_pi tunnel "$@"
+  for u in $all_units; do rm -f "$FAKE/active-$u" "$FAKE/enabled-$u"; done
+  running_stack
+  TUNENV="TUNNEL_WAIT=3"
+}
+tun_c() { [ -f "$FAKE/c/tunnel" ]; }
+tun_profile_on() { grep -qE '^COMPOSE_PROFILES=.*tunnel' "$SB/tool/app/deploy/pi/.env"; }
+no_secret() { ! echo "$OUT" | grep -q "$TUNSECRET" && ! echo "$CALLS" | grep -q "$TUNSECRET" && ! grep -rq "$TUNSECRET" "$SB/tool/app/deploy/pi/.env" "$FAKE/c" "$FAKE/logs" 2>/dev/null; }
+
+tun_pi
+run_stage MODE=tunnel DRY_RUN=1 $TUNENV
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'dry run: would pull the pinned image' && unit_on "$tunu" && ! tun_c && ! tun_profile_on && ! echo "$CALLS" | grep -qE 'compose.* (pull|up)'; then pass "tunnel dry run changes nothing, not even a pull"; else fail "tunnel dry (rc $RC): $OUT"; fi
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 0 ] && unit_off "$tunu" && tun_c && tun_profile_on && [ -f "$SB/tool/compose-tunnel.state" ] && echo "$OUT" | grep -q 'the tunnel runs as a container' && order_ok 'compose.*pull tunnel' "disable --now $tunu" 'compose.* up -d --no-build tunnel' && no_secret; then
+  pass "MODE=tunnel pulls first, stops the unit, sets the profile, starts the container and sees it ready; no token in any output"
+else fail "tunnel (rc $RC): $OUT"; fi
+if echo "$CALLS" | grep -E 'compose.*pull' | grep -q -- '--profile tunnel'; then pass "the pull names the tunnel profile (the profile is not on yet)"; else fail "tunnel pull profile: $CALLS"; fi
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'nothing to do'; then pass "a second MODE=tunnel only checks the running container"; else fail "tunnel rerun (rc $RC): $OUT"; fi
+run_stage MODE=status $TUNENV
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "$tunu: disabled, inactive" && echo "$OUT" | grep -q 'tunnel: running, health healthy'; then pass "status shows the tunnel unit and container"; else fail "tunnel status (rc $RC): $OUT"; fi
+run_stage MODE=tunnel-restart $TUNENV
+if [ "$RC" -eq 0 ] && echo "$CALLS" | grep -q 'compose.* up -d --no-build --force-recreate tunnel' && tun_c && ! echo "$CALLS" | grep -qE 'systemctl (enable|start|restart)' && no_secret; then pass "tunnel-restart recreates the container and waits for ready"; else fail "tunnel restart (rc $RC): $OUT"; fi
+# a tunnel next to the bot profile: both profiles in COMPOSE_PROFILES, both containers, each way back keeps the other
+tun_pi bot
+run_stage MODE=bot BACKUP_PULLS_DIR="$SB/pulls" BOT_LOGIN_WAIT=2
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 0 ] && tun_c && bot_c && tun_profile_on && bot_profile_on && unit_off "$tunu" && unit_off "$botu"; then pass "the bot and the tunnel profiles live together in .env"; else fail "bot+tunnel (rc $RC): $OUT"; fi
+run_stage MODE=tunnel-back $TUNENV
+if [ "$RC" -eq 0 ] && unit_on "$tunu" && ! tun_c && ! tun_profile_on && bot_profile_on && bot_c && unit_off "$botu" && [ ! -e "$SB/tool/compose-tunnel.state" ] && [ -f "$FAKE/c/foundry" ]; then pass "tunnel-back puts only the tunnel back: the bot, its profile and the stack stay"; else fail "tunnel-back with bot (rc $RC): $OUT"; fi
+run_stage MODE=tunnel-back $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'nothing to do'; then pass "tunnel-back with no container and no record does nothing"; else fail "tunnel-back none (rc $RC): $OUT"; fi
+run_stage MODE=tunnel $TUNENV
+run_stage MODE=rollback $TUNENV
+if [ "$RC" -eq 0 ] && unit_on "$tunu" && unit_on "$botu" && ! tun_c && ! bot_c && ! tun_profile_on && ! bot_profile_on && [ ! -e "$SB/tool/compose-tunnel.state" ] && echo "$OUT" | grep -q "$tunu enabled and active"; then pass "rollback also puts the cloudflared unit back, clears the profile and the record"; else fail "tunnel rollback (rc $RC): $OUT"; fi
+# rollback of a stack that never moved the tunnel leaves the unit alone
+tun_pi
+run_stage MODE=rollback $TUNENV
+if [ "$RC" -eq 0 ] && unit_on "$tunu" && ! echo "$CALLS" | grep -q "enable --now $tunu"; then pass "rollback without a tunnel record does not touch the cloudflared unit"; else fail "rollback no record (rc $RC): $OUT"; fi
+# a container that never gets ready: back to the unit by itself
+tun_pi
+touch "$FAKE/tunnel-notready"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && unit_on "$tunu" && ! tun_c && ! tun_profile_on && [ ! -e "$SB/tool/compose-tunnel.state" ] && no_secret; then pass "a tunnel that never connects rolls back to the unit by itself"; else fail "tunnel notready (rc $RC): $OUT"; fi
+tun_pi
+touch "$FAKE/tunnel-unhealthy"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && unit_on "$tunu" && ! tun_c; then pass "an unhealthy tunnel container rolls back to the unit by itself"; else fail "tunnel unhealthy (rc $RC): $OUT"; fi
+# a cut-off MODE=tunnel (unit stopped, record written, no container): a rerun goes on; tunnel-back is the way out
+tun_pi
+printf '%s\n' "$tunu" >"$SB/tool/compose-tunnel.state"
+rm -f "$FAKE/active-$tunu" "$FAKE/enabled-$tunu"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'going on from there' && tun_c && tun_profile_on && unit_off "$tunu"; then pass "a cut-off MODE=tunnel is continued from the record"; else fail "tunnel resume (rc $RC): $OUT"; fi
+tun_pi
+printf '%s\n' "$tunu" >"$SB/tool/compose-tunnel.state"
+rm -f "$FAKE/active-$tunu" "$FAKE/enabled-$tunu"
+run_stage MODE=tunnel-back $TUNENV
+if [ "$RC" -eq 0 ] && unit_on "$tunu" && [ ! -e "$SB/tool/compose-tunnel.state" ]; then pass "tunnel-back is the way out of a cut-off MODE=tunnel"; else fail "tunnel-back cutoff (rc $RC): $OUT"; fi
+# refusals change nothing
+tun_pi
+rm -f "$SB/etc/cloudflared-token"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'cloudflared-token is missing' && unit_on "$tunu" && ! tun_c && ! tun_profile_on && ! echo "$CALLS" | grep -qE 'compose.* (pull|up)'; then pass "a missing token refuses and changes nothing"; else fail "tunnel notoken (rc $RC): $OUT"; fi
+echo "this-is-not-a-token-$TUNSECRET" >"$SB/etc/cloudflared-token"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'does not look like a tunnel token' && unit_on "$tunu" && ! tun_c && no_secret; then pass "a malformed token refuses, changes nothing and is never printed"; else fail "tunnel badtoken (rc $RC): $OUT"; fi
+tun_pi
+touch "$FAKE/pull-fail"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'pull of the tunnel image failed' && unit_on "$tunu" && ! tun_c && ! tun_profile_on && [ ! -e "$SB/tool/compose-tunnel.state" ] && ! echo "$CALLS" | grep -q "disable --now $tunu"; then pass "a failed pull stops nothing (the unit keeps running)"; else fail "tunnel pull fail (rc $RC): $OUT"; fi
+tun_pi
+echo 2 >"$FAKE/online"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'player(s) are online' && unit_on "$tunu" && ! tun_c && ! tun_profile_on && ! echo "$CALLS" | grep -qE 'compose.* pull'; then pass "players online refuse MODE=tunnel before any pull"; else fail "tunnel online (rc $RC): $OUT"; fi
+tun_pi
+mkdir -p "$SB/data/recordings/s1/raw"
+touch "$SB/data/recordings/s1/raw/a.opus"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'recording is in progress' && unit_on "$tunu" && ! tun_c; then pass "a recording in progress refuses MODE=tunnel"; else fail "tunnel recording (rc $RC): $OUT"; fi
+tun_pi nosnapshot
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot' && unit_on "$tunu" && ! tun_c && ! echo "$CALLS" | grep -qE 'compose.* pull'; then pass "MODE=tunnel needs a snapshot from today, and pulls nothing before that"; else fail "tunnel nosnapshot (rc $RC): $OUT"; fi
+tun_pi
+rm -f "$FAKE/c/foundry" "$FAKE/c/bridge" "$FAKE/c/dashboard" "$FAKE/c/gm-browser"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'MODE=cutover first' && unit_on "$tunu"; then pass "MODE=tunnel needs the cut-over stack"; else fail "tunnel no stack (rc $RC): $OUT"; fi
+tun_pi
+rm -f "$FAKE/exists-$tunu" "$FAKE/enabled-$tunu" "$FAKE/active-$tunu"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qE 'is not installed|neither running nor enabled' && ! tun_c; then pass "no cloudflared unit: nothing to move, refused"; else fail "tunnel no unit (rc $RC): $OUT"; fi
+# the unit and the container together: status fails, MODE=tunnel and tunnel-restart refuse
+tun_pi
+echo "running healthy 0" >"$FAKE/c/tunnel"
+run_stage MODE=status $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two connectors on one token'; then pass "status fails when the unit and the tunnel container run together"; else fail "tunnel mixed (rc $RC): $OUT"; fi
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two connectors on one token' && unit_on "$tunu"; then pass "MODE=tunnel refuses next to a running unit and a container"; else fail "tunnel mixed run (rc $RC): $OUT"; fi
+run_stage MODE=tunnel-restart $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two connectors on one token'; then pass "tunnel-restart refuses next to a running unit"; else fail "tunnel mixed restart (rc $RC): $OUT"; fi
+# tunnel-restart with no container; modes on rehearsal ports
+tun_pi
+run_stage MODE=tunnel-restart $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'does not run as a container'; then pass "tunnel-restart with no container refuses"; else fail "tunnel restart none (rc $RC): $OUT"; fi
+run_stage MODE=tunnel $TUNENV $reh FOUNDRY_DATA_DIR="$SB/rfdata" TOOL_DATA_DIR="$SB/rdata"
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'not on rehearsal ports' && unit_on "$tunu"; then pass "MODE=tunnel is refused on rehearsal ports"; else fail "tunnel rehearsal (rc $RC): $OUT"; fi
+# a rehearsal never starts the tunnel, even with the profile on in the shared .env
+tun_pi
+printf 'COMPOSE_PROFILES=tunnel\n' >>"$SB/tool/app/deploy/pi/.env"
+mkdir -p "$SB/rfdata" "$SB/rdata"
+run_stage MODE=up $reh FOUNDRY_DATA_DIR="$SB/rfdata" TOOL_DATA_DIR="$SB/rdata"
+if echo "$CALLS" | grep -qE 'compose.* -p [^ ]*rehearsal.* up' && ! echo "$CALLS" | grep -E 'rehearsal.* up' | grep -q tunnel && ! tun_c; then pass "a rehearsal never starts the tunnel"; else fail "tunnel rehearsal up (rc $RC): $OUT"; fi
+# a tunnel unit that will not stop: left on, nothing else changed
+tun_pi
+touch "$FAKE/stuck-$tunu"
+run_stage MODE=tunnel $TUNENV
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'still enabled or active' && ! tun_c && ! tun_profile_on && [ ! -e "$SB/tool/compose-tunnel.state" ]; then pass "a unit that will not stop is left on and nothing else changes"; else fail "tunnel stuck (rc $RC): $OUT"; fi
+# a busy metrics port after the unit stopped: back to the unit
+tun_pi
+echo 20241 >"$FAKE/busy"
+run_stage MODE=tunnel $TUNENV PORT_WAIT=1
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && unit_on "$tunu" && ! tun_c && ! tun_profile_on; then pass "a metrics port that stays busy rolls back to the unit"; else fail "tunnel busy port (rc $RC): $OUT"; fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario check(s) FAILED"; exit 1; fi

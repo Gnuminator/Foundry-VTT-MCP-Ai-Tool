@@ -7,14 +7,14 @@ each only with a `dietpi-backup` snapshot and an OK first (see the `pi-work` ski
 
 ## What runs where
 
-| In a container                                                                                                           | Stays on the host                             |
-| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| foundry (`node:24-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image)              | Syncthing                                     |
-| bridge (control 31414, Foundry link 31415)                                                                               | cloudflared (the tunnel)                      |
-| dashboard (port 3000)                                                                                                    | Tailscale and `tailscale serve`               |
-| gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098)             | the GitHub runner, the stage scripts, backups |
-| discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)                         |                                               |
-| tunnel (cloudflared; compose profile `tunnel`, defined only: it still runs as the host unit until a later stage 24 mode) |                                               |
+| In a container                                                                                               | Stays on the host                             |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| foundry (`node:24-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image)  | Syncthing                                     |
+| bridge (control 31414, Foundry link 31415)                                                                   | cloudflared (the tunnel)                      |
+| dashboard (port 3000)                                                                                        | Tailscale and `tailscale serve`               |
+| gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098) | the GitHub runner, the stage scripts, backups |
+| discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)             |                                               |
+| tunnel (cloudflared; compose profile `tunnel`, only after `24-compose.sh` `MODE=tunnel`)                     |                                               |
 
 Every container uses `network_mode: host`, so the loopback ports are the same ones as under systemd and Tailscale
 serve, the tunnel and Plan B need no change. The env files in `/etc/foundry-ai-tool/` are read as they are. The app
@@ -74,7 +74,7 @@ runner.
 
 ## Cutover and rollback
 
-`24-compose.sh` takes `MODE=up|down|cutover|rollback|bot|bot-restart|bot-back`. Run it like the other stages, after the snapshot and the OK.
+`24-compose.sh` takes `MODE=up|down|cutover|rollback|bot|bot-restart|bot-back|tunnel|tunnel-restart|tunnel-back`. Run it like the other stages, after the snapshot and the OK.
 
 - `MODE=up` starts a **rehearsal** stack on other ports and its own data folders. On the live ports (any one of them) or
   the live data folders it is refused: the live stack is started by `MODE=cutover` only.
@@ -84,6 +84,8 @@ runner.
 - `MODE=down` stops the stack and leaves the units as they are.
 - `MODE=bot` moves the Discord recorder bot from its systemd unit into the stack (see below). `MODE=bot-restart`
   recreates its container after a token or settings change.
+- `MODE=tunnel` moves the Cloudflare tunnel from its systemd unit into the stack (see "The Cloudflare tunnel as a service"). `MODE=tunnel-restart`
+  recreates the container after a token change, `MODE=tunnel-back` puts only the tunnel back on its unit.
 
 ### Syncthing as a service (defined, not yet moved)
 
@@ -135,12 +137,24 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
   UDP works, and a synthetic recording converts into the recordings folder with group write. `deploy/pi/deployed-state.sh`
   fails when the unit and the container run together.
 
-### The Cloudflare tunnel as a service (defined, not yet moved)
+### The Cloudflare tunnel as a service
 
-`compose.yml` has a sixth service, `tunnel`, behind the compose profile of the same name. **Nothing starts it yet:** the
-tunnel still runs as the host unit `foundry-ai-tool-cloudflared.service`, no stage 24 mode moves it (that is a later
-item), and a rehearsal (`MODE=up`) never starts it, because two connectors on one token both take traffic and both want
+`compose.yml` has a sixth service, `tunnel`, behind the compose profile of the same name. **Nothing starts it by itself:** the
+tunnel runs as the host unit `foundry-ai-tool-cloudflared.service` until `24-compose.sh` `MODE=tunnel` moves it, and a
+rehearsal (`MODE=up`) never starts it, because two connectors on one token both take traffic and both want
 `127.0.0.1:20241`. Do not start it by hand next to the unit.
+
+- **Switch:** `MODE=tunnel` on a cut-over Pi, with a snapshot from today, a quiet table (no players online, no recording)
+  and the token file in the shape of a tunnel token (checked, never printed). It pulls the pinned image first (a failed
+  pull changes nothing), writes the record `compose-tunnel.state`, stops and disables the unit (left installed), adds
+  `tunnel` to `COMPOSE_PROFILES` in `deploy/pi/.env` next to `discord-bot`, starts the container and waits up to
+  `TUNNEL_WAIT` (default 90) seconds for a healthy container and `127.0.0.1:20241/ready` = 200. Otherwise it goes back to the
+  unit by itself. Expect 10 to 20 seconds without the tunnel. A rerun on a Pi where the tunnel already is a container only
+  checks it; one that was cut off after the unit stopped continues from the record.
+- **Back:** `MODE=tunnel-back` puts only the tunnel back on its unit (the other containers keep running); it is also the
+  way out of a cut-off `MODE=tunnel`. `MODE=rollback` brings the whole stack back to units, the cloudflared unit included
+  when the record exists, and takes the profile out of `.env`. `MODE=tunnel-restart` recreates the container (after a token
+  change). `MODE=status` shows the unit and the container and fails when both run (two connectors on one token). **Until `set-tunnel-token.sh` and stage 12 are ported (pi-compose-cloudflared-stages) they start the host unit: do not run them while the tunnel is a container.** Change the token after `MODE=tunnel-back`, or write the file by hand and run `MODE=tunnel-restart`.
 
 - **Image:** official `cloudflare/cloudflared`, pinned by release tag and the multi-arch index digest (`linux/arm64` is in
   it). Bump both together by PR; the container test below follows the pin in the file. The image is distroless (no

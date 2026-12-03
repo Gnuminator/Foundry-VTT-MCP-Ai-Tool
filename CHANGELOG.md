@@ -4,7 +4,7 @@
 
 ## v0.35.0 (released 2026-12-03): tunnel and Syncthing ready as containers, a sturdier stage 5 and local time on the Pi
 
-**Wire contracts:** unchanged. No tool, bridge handler, shared type, module id, socket channel or settings namespace changed; `get-renown` and `plan-renown-change` only answer differently on dnd5e 6.0.x.
+**Wire contracts:** additive only. `RenownState` (shared) gains the optional `available` and `systemVersion`, which `get-renown` returns and `plan-renown-change` refuses on when the world runs dnd5e 6.0.x; an older module leaves them out and counts as available. No tool, bridge handler, module id, socket channel or settings namespace changed.
 
 ### Tooling
 

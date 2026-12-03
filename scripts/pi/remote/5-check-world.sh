@@ -104,9 +104,18 @@ fi
 umask 022
 chown root:root "$assistant_env" "$world_env"
 chmod 600 "$assistant_env" "$world_env"
+# Read, never sourced: Compose env_file style leaves a value with a space unquoted (ASSISTANT_GM_USER=Assistant GM), and
+# sourcing would run its tail as a command. env_file_value (lib.sh) is the reader; checked before anything is stopped.
+gm_user="$(env_file_value "$assistant_env" ASSISTANT_GM_USER)"
+gm_password="$(env_file_value "$assistant_env" ASSISTANT_GM_PASSWORD)"
+pv_user="$(env_file_value "$world_env" PROVISION_GM_USER)"
+pv_new_password="$(env_file_value "$world_env" PROVISION_GM_NEW_PASSWORD)"
+{ [ -n "$gm_user" ] && [ -n "$gm_password" ]; } || die "$assistant_env gives no ASSISTANT_GM_USER or ASSISTANT_GM_PASSWORD. Nothing was provisioned"
+{ [ -n "$pv_user" ] && [ -n "$pv_new_password" ]; } || die "$world_env gives no PROVISION_GM_USER or PROVISION_GM_NEW_PASSWORD. Nothing was provisioned"
 
 say "Foundry launches $world by itself"
 [ -f "$options" ] || die "no $options: has Foundry started once (stage 3)?"
+world_switched_from=""
 current="$(json_get "$options" world)"
 if [ "$current" = "$world" ]; then
   ok "options.json already launches $world"
@@ -125,6 +134,7 @@ else
     die "options.json could not be changed; Foundry was started again on '$current'"
   fi
   ok "options.json launches $world"
+  world_switched_from="$current" # a failure later puts this world back (FORCE_WORLD run over another world)
   if can_run_services; then svc_start foundry; fi
 fi
 if can_run_services; then
@@ -148,22 +158,26 @@ if can_run_services; then
   svc_stop gm-browser 2>/dev/null || true
 fi
 (
-  set -a
-  # shellcheck disable=SC1090
-  . "$assistant_env"
-  # shellcheck disable=SC1090
-  . "$world_env"
-  set +a
   runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" TOOL_APP="$TOOL_DIR/app" \
     FOUNDRY_URL=http://127.0.0.1:30000 CHROMIUM=/usr/bin/chromium \
-    ASSISTANT_GM_USER="$ASSISTANT_GM_USER" ASSISTANT_GM_PASSWORD="$ASSISTANT_GM_PASSWORD" \
-    PROVISION_GM_USER="$PROVISION_GM_USER" PROVISION_GM_PASSWORD="" \
-    PROVISION_GM_NEW_PASSWORD="$PROVISION_GM_NEW_PASSWORD" \
+    ASSISTANT_GM_USER="$gm_user" ASSISTANT_GM_PASSWORD="$gm_password" \
+    PROVISION_GM_USER="$pv_user" PROVISION_GM_PASSWORD="" \
+    PROVISION_GM_NEW_PASSWORD="$pv_new_password" \
     node "$TOOL_DIR/gm-browser/assistant-gm.mjs" provision
 ) || {
   # A failed provisioning must not leave the Assistant GM stopped when it was running: start it again as it was.
   if [ "$gm_was_running" = 1 ]; then
     svc_start gm-browser >/dev/null 2>&1 || warn "could not start the Assistant GM again; see: $(svc_logs_hint gm-browser)"
+  fi
+  # The run switched Foundry off another world: put that world back, so a failed check does not leave the campaign unlaunched.
+  if [ -n "$world_switched_from" ] && can_run_services; then
+    if svc_stop foundry && foundry_edit_json "$options" 'o.world = a[0]' "$world_switched_from"; then
+      svc_start foundry || warn "could not start Foundry again; see: $(svc_logs_hint foundry)"
+      warn "options.json launches '$world_switched_from' again"
+    else
+      svc_start foundry >/dev/null 2>&1 || true
+      warn "could not put '$world_switched_from' back in $options; it still launches $world"
+    fi
   fi
   die "provisioning failed (see the lines above)"
 }

@@ -288,6 +288,27 @@ dstate running discord-bot
 for _ in 1 2 3 4 5; do guard >/dev/null; done
 if [ "$(posts)" -eq 2 ] && grep -q 'discord-bot container is steady again' "$SB/curl.log"; then pass "five good bot minutes post 'steady again'"; else fail "bot recovery: $(cat "$SB/curl.log")"; fi
 
+# 8c. the tunnel (cloudflared) container: absent is skipped, present is watched like the others
+new_pi
+run_stage >/dev/null
+out="$(guard DRY=1)"
+if echo "$out" | grep -q 'containers: checked 4' && ! echo "$out" | grep -q 'tunnel'; then pass "no tunnel container: the guard checks four and says nothing about the tunnel"; else fail "tunnel absent: $out"; fi
+dstate running tunnel
+out="$(guard DRY=1)"
+if echo "$out" | grep -q 'containers: checked 5' && echo "$out" | grep -q 'tunnel status=running'; then pass "tunnel container present: the guard checks it"; else fail "tunnel present: $out"; fi
+dstate restarting tunnel
+for _ in 1 2 3 4; do guard >/dev/null; done
+if [ "$(posts)" -eq 0 ]; then pass "four bad tunnel minutes post nothing"; else fail "tunnel posted early: $(cat "$SB/curl.log")"; fi
+guard >/dev/null
+if [ "$(posts)" -eq 1 ] && grep -q 'tunnel container is not steady' "$SB/curl.log" && grep -q "channels/$channel/messages" "$SB/curl.log"; then
+  pass "the fifth bad minute posts one line for the tunnel container"
+else
+  fail "tunnel post: $(cat "$SB/curl.log")"
+fi
+dstate running tunnel
+for _ in 1 2 3 4 5; do guard >/dev/null; done
+if [ "$(posts)" -eq 2 ] && grep -q 'tunnel container is steady again' "$SB/curl.log"; then pass "five good tunnel minutes post 'steady again'"; else fail "tunnel recovery: $(cat "$SB/curl.log")"; fi
+
 # 9. a silent daemon
 new_pi
 run_stage >/dev/null

@@ -376,6 +376,20 @@ test('buildRecord: a container restart is a unit event; with no container the sy
   assert.equal(Math.round(systemd.foundryCpu ?? -1), 80);
 });
 
+test('buildRecord: a discord-bot container restart is an event next to the units', () => {
+  const sample = (/** @type {number} */ n) =>
+    CONTAINER_SAMPLE(0).replace(
+      'CONTAINER foundry',
+      `CONTAINER discord-bot ${'c'.repeat(64)} running ${n} 700
+CONTAINER foundry`
+    );
+  const first = buildRecord(sample(0), null);
+  const second = buildRecord(sample(2), first.counters);
+  assert.ok(
+    second.unitEvents.some(e => /container:discord-bot restarted \(NRestarts 0 to 2\)/.test(e))
+  );
+});
+
 test('buildRecord: a container with no matching cgroup is not measured, a new pid or a vanished container is an event', () => {
   const none = buildRecord(CONTAINER_SAMPLE(0, 500, 'b'.repeat(64)), null);
   assert.equal(none.foundryCpu, null);

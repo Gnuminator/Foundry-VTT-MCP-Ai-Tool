@@ -288,7 +288,9 @@ services:
           create_host_path: false # a missing folder is an error here, not a root-owned folder
     healthcheck:
       <<: *health
-      test: ["CMD", "node", "/app/healthcheck.mjs", "process", "dist/cli.js run"]
+      # Asks the bot's status endpoint (FOUNDRY_AI_BOT_STATUS_PORT from discord-bot.env, set by stage 27) and falls back to
+      # the process check when the port is unset: a bot with its endpoint off is still judged by its process.
+      test: ["CMD", "node", "/app/healthcheck.mjs", "bot", "dist/cli.js run"]
       start_period: 30s
 
   # The Cloudflare tunnel (backlog pi-compose-cloudflared-service). Behind the profile "tunnel", so nothing starts it until

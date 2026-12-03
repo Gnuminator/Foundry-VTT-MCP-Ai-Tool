@@ -57,6 +57,7 @@ function run({ connected, completion, seen, strict = false }) {
   const put = (name, body) => {
     writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   };
+  put('docker', '[ "$1" = info ] && exit 0\nexit 0'); // a daemon that answers and lists no container: the host's own Docker is never asked
   put('id', 'echo 0');
   put('runuser', 'shift 3; exec "$@"');
   put(
@@ -81,8 +82,9 @@ case "$url" in
 esac`
   );
   const lib = readFileSync(path.join(repo, 'scripts', 'pi', 'remote', 'lib.sh'), 'utf8');
+  const libStack = readFileSync(path.join(repo, 'scripts', 'pi', 'remote', 'lib-stack.sh'), 'utf8');
   const r = spawnSync('bash', ['-s'], {
-    input: `${lib}\n${stage}`,
+    input: `${lib}\n${libStack}\n${stage}`,
     encoding: 'utf8',
     env: {
       ...process.env,

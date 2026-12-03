@@ -125,6 +125,7 @@ side, each only after a `dietpi-backup` snapshot and the user's OK. Since 2026-1
   a plain container named `foundry-ai-tool-kit-gm-browser`, not part of the compose project). They call `use_stack` in `lib-stack.sh` and
   drive the four services through the `svc_*` helpers: the same commands on the units side, `docker stop|start|restart` on the
   existing containers on the stack side, never a recreate except where written above.
+- **Stage 24 moves the Cloudflare tunnel:** `MODE=tunnel` pulls the pinned image, stops the host cloudflared unit, switches the `tunnel` profile on and waits for a healthy container and `/ready` 200 (back to the unit by itself otherwise); `MODE=tunnel-restart` recreates the container, `MODE=tunnel-back` returns only the tunnel to its unit, `MODE=rollback` also starts the unit when `compose-tunnel.state` exists. Details: `deploy/pi/README.md`, "The Cloudflare tunnel as a service". The Pi run is a later sitting (pi-compose-cloudflared-cutover).
 - **Stage 3 (a new Foundry program) works on the containers too:** it stops the foundry container, swaps `/opt/foundry` (the old
   program stays as `.prev`), starts the container through compose and waits for it to be healthy, and puts the old program back
   when Foundry does not come up. It never writes or enables `foundry.service` there, and needs no host Node.
@@ -176,33 +177,33 @@ stage ran before.
 
 ## Where things live on the Pi
 
-| What                                                             | Where                                                                                                                                       |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Foundry program                                                  | `/opt/foundry`                                                                                                                              |
-| Foundry data (worlds, modules, assets)                           | `/var/lib/foundry`                                                                                                                          |
-| Node.js                                                          | `/opt/node24`                                                                                                                               |
-| The tool (release builds)                                        | `/opt/foundry-ai-tool`                                                                                                                      |
-| Settings and secrets for the tool                                | `/etc/foundry-ai-tool/.env` (readable by root and the service only)                                                                         |
-| The tool's storage (bridge vault)                                | `/var/lib/foundry-ai-tool`                                                                                                                  |
-| Backups                                                          | restic repository `/var/lib/foundry-backup/restic` (the PC copy: `E:\PiBackup\restic`)                                                      |
-| Recorder bot                                                     | `/opt/foundry-ai-tool/discord-bot` (service `foundry-ai-tool-discord-bot`)                                                                  |
-| Recordings (until this PC has copied them, then 7 more days)     | `/var/lib/foundry-ai-tool/recordings`                                                                                                       |
-| GM vault (Syncthing shares it)                                   | `/var/lib/foundry-ai-tool/obsidian/gm`                                                                                                      |
-| Player vaults (one folder per player, Send Only; stage 21)       | `/var/lib/foundry-ai-tool/obsidian/players/<Player name>`                                                                                   |
-| Space check status (hourly)                                      | `/var/lib/foundry-ai-tool/space/status.json`                                                                                                |
-| Board status report (stage 16): script, token file, timer        | `/opt/foundry-ai-tool/status/board-status.sh`, `/etc/foundry-ai-tool/board-status.conf`, `foundry-board-status.timer`                       |
-| GitHub runners for the PM board (stage 17): runners, gate        | `/opt/gh-runner/{vault,board}`, `/opt/gh-runner/gate.sh`, `foundry-ai-tool-gh-runner-{vault,board}.service`, `-gate.timer`                  |
-| Game-night watch (stage 29): files, settings, service            | `/opt/foundry-ai-tool/gamenight-watch`, `/etc/foundry-ai-tool/gamenight-watch.env`, `foundry-ai-tool-gamenight-watch.service`               |
-| Who uses what note (stage 35): files, state, timer               | `/opt/foundry-ai-tool/who-uses-what` (no state folder, no key), `foundry-ai-tool-who-uses-what.timer`                                       |
-| Player connector (stage 30): login table, switch file            | `/etc/foundry-ai-tool/player-connector.json` (foundry, 0600), `/etc/foundry-ai-tool/player-connector.env`                                   |
-| Player connector: unit drop-ins, table waiting to be installed   | `/etc/systemd/system/foundry-ai-tool-{dashboard,bridge}.service.d/player-connector.conf`, `/root/player-connector.json.new`                 |
-| Player connector on the stack: the containers' copy of the table | `/var/lib/foundry-ai-tool/player-connector/player-connector.json` (foundry, 0600), the allowed hosts also in `deploy/pi/.env`               |
-| Copy of the allowed hosts before stage 30 changed them           | `/etc/foundry-ai-tool/dashboard-access.env.before-player-connector`                                                                         |
-| Crash guard (stage 32): drop-ins, alert unit, clock timer        | `/etc/systemd/system/<unit>.service.d/10-crash-guard.conf`, `foundry-ai-tool-alert@.service`, `foundry-ai-tool-clock-check.{service,timer}` |
-| Crash guard: scripts, clock state                                | `/opt/foundry-ai-tool/crash-guard`, `/var/lib/foundry-ai-tool-crash-guard`                                                                  |
-| Crash guard on Compose (stage 32): container timer, its state    | `foundry-ai-tool-container-guard.{service,timer}`, `/var/lib/foundry-ai-tool-crash-guard-containers`                                        |
-| When this PC last copied the backups (restic, snapshot)          | `/var/lib/foundry-backup-pulls/<kind>.json`                                                                                                 |
-| A dnd5e trial (the old version, world copies; stage 14)          | `/var/lib/foundry-import/system-trial`                                                                                                      |
+| What                                                             | Where                                                                                                                                          |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Foundry program                                                  | `/opt/foundry`                                                                                                                                 |
+| Foundry data (worlds, modules, assets)                           | `/var/lib/foundry`                                                                                                                             |
+| Node.js                                                          | `/opt/node24`                                                                                                                                  |
+| The tool (release builds)                                        | `/opt/foundry-ai-tool`                                                                                                                         |
+| Settings and secrets for the tool                                | `/etc/foundry-ai-tool/.env` (readable by root and the service only)                                                                            |
+| The tool's storage (bridge vault)                                | `/var/lib/foundry-ai-tool`                                                                                                                     |
+| Backups                                                          | restic repository `/var/lib/foundry-backup/restic` (the PC copy: `E:\PiBackup\restic`)                                                         |
+| Recorder bot                                                     | `/opt/foundry-ai-tool/discord-bot` (container `foundry-ai-tool-pi-discord-bot-1` after `MODE=bot`, else service `foundry-ai-tool-discord-bot`) |
+| Recordings (until this PC has copied them, then 7 more days)     | `/var/lib/foundry-ai-tool/recordings`                                                                                                          |
+| GM vault (Syncthing shares it)                                   | `/var/lib/foundry-ai-tool/obsidian/gm`                                                                                                         |
+| Player vaults (one folder per player, Send Only; stage 21)       | `/var/lib/foundry-ai-tool/obsidian/players/<Player name>`                                                                                      |
+| Space check status (hourly)                                      | `/var/lib/foundry-ai-tool/space/status.json`                                                                                                   |
+| Board status report (stage 16): script, token file, timer        | `/opt/foundry-ai-tool/status/board-status.sh`, `/etc/foundry-ai-tool/board-status.conf`, `foundry-board-status.timer`                          |
+| GitHub runners for the PM board (stage 17): runners, gate        | `/opt/gh-runner/{vault,board}`, `/opt/gh-runner/gate.sh`, `foundry-ai-tool-gh-runner-{vault,board}.service`, `-gate.timer`                     |
+| Game-night watch (stage 29): files, settings, service            | `/opt/foundry-ai-tool/gamenight-watch`, `/etc/foundry-ai-tool/gamenight-watch.env`, `foundry-ai-tool-gamenight-watch.service`                  |
+| Who uses what note (stage 35): files, state, timer               | `/opt/foundry-ai-tool/who-uses-what` (no state folder, no key), `foundry-ai-tool-who-uses-what.timer`                                          |
+| Player connector (stage 30): login table, switch file            | `/etc/foundry-ai-tool/player-connector.json` (foundry, 0600), `/etc/foundry-ai-tool/player-connector.env`                                      |
+| Player connector: unit drop-ins, table waiting to be installed   | `/etc/systemd/system/foundry-ai-tool-{dashboard,bridge}.service.d/player-connector.conf`, `/root/player-connector.json.new`                    |
+| Player connector on the stack: the containers' copy of the table | `/var/lib/foundry-ai-tool/player-connector/player-connector.json` (foundry, 0600), the allowed hosts also in `deploy/pi/.env`                  |
+| Copy of the allowed hosts before stage 30 changed them           | `/etc/foundry-ai-tool/dashboard-access.env.before-player-connector`                                                                            |
+| Crash guard (stage 32): drop-ins, alert unit, clock timer        | `/etc/systemd/system/<unit>.service.d/10-crash-guard.conf`, `foundry-ai-tool-alert@.service`, `foundry-ai-tool-clock-check.{service,timer}`    |
+| Crash guard: scripts, clock state                                | `/opt/foundry-ai-tool/crash-guard`, `/var/lib/foundry-ai-tool-crash-guard`                                                                     |
+| Crash guard on Compose (stage 32): container timer, its state    | `foundry-ai-tool-container-guard.{service,timer}`, `/var/lib/foundry-ai-tool-crash-guard-containers`                                           |
+| When this PC last copied the backups (restic, snapshot)          | `/var/lib/foundry-backup-pulls/<kind>.json`                                                                                                    |
+| A dnd5e trial (the old version, world copies; stage 14)          | `/var/lib/foundry-import/system-trial`                                                                                                         |
 
 ## Sources
 

@@ -126,6 +126,41 @@ else
 fi
 if echo "$out" | grep -q 'WARNING'; then fail "warnings on a clean vault: $out"; else pass "no warning on a clean vault"; fi
 
+# 2b. The same stage, and sync-check.sh, with Syncthing reached the Compose way: the fake docker execs into the real Syncthing
+# (lib-stack.sh st_use finds a syncthing container, st_cli goes through docker exec). Same exit codes and lines as the unit way.
+stbin=/tmp/stbin
+mkdir -p "$stbin"
+cp /repo/scripts/pi/container-test/bin/fake-st-docker "$stbin/docker"
+chmod +x "$stbin/docker"
+rm -f /tmp/st-docker-calls
+out="$(run_stage PATH="$stbin:$PATH")"
+rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'Syncthing runs as the container' && echo "$out" | grep -q 'test-pc is connected' &&
+  echo "$out" | grep -q 'no .sync-conflict-\* files' && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+  pass "stage 20 through the Syncthing container (docker exec)"
+else
+  fail "stage 20 container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
+fi
+run_sync_check() { # env assignments first
+  (
+    for kv in "$@"; do export "${kv?}"; done
+    cat "$LIB" "$LIBSTACK" /repo/scripts/pi/remote/sync-check.sh | bash -s 2>&1
+  )
+}
+out="$(run_sync_check STRICT=1)"
+rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'test-pc: connected now, holds 100'; then pass "sync-check.sh through the unit way"; else fail "sync-check unit (exit $rc): $out"; fi
+rm -f /tmp/st-docker-calls
+out="$(run_sync_check STRICT=1 PATH="$stbin:$PATH")"
+rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'test-pc: connected now, holds 100' && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+  pass "sync-check.sh through the Syncthing container (docker exec)"
+else
+  fail "sync-check container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
+fi
+# (A container next to a running unit is refused: the test container has no systemd, so scripts/pi/syncthing-helpers.test.mjs
+# checks that with stand-ins.)
+
 # 3. Both sides change the note while the PC is stopped; the older change loses and keeps its text in a conflict file.
 printf 'first\n' | runuser -u "$FOUNDRY_USER" -- tee "$gm_dir/shared.md" >/dev/null
 wait_for 60 test -f "$pc_vault/shared.md"

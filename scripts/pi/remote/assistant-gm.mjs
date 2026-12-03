@@ -346,6 +346,50 @@ async function waitForGame(page) {
   await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 120_000 });
 }
 
+/**
+ * Waits for the game to be ready, and joins again when the page lands on the join screen. A reload that
+ * Foundry does by itself (enabling a module) can end a session, so the page comes back at /join and
+ * game.ready never turns true there. rejoin() is called each time the page is seen at /join.
+ */
+export async function waitForGameOrJoin(
+  page,
+  rejoin,
+  { timeoutMs = 120_000, pollMs = 1000, say = log } = {}
+) {
+  let deadline = Date.now() + timeoutMs;
+  let rejoins = 0;
+  let lastError = '';
+  for (;;) {
+    // Raced against the deadline, so a stuck renderer cannot hang the wait.
+    const left = Math.max(0, deadline - Date.now());
+    const ready = await Promise.race([
+      page.evaluate(() => globalThis.game?.ready === true).catch(() => false),
+      sleep(left + pollMs).then(() => false),
+    ]);
+    if (ready) return;
+    const path = new URL(page.url()).pathname;
+    if (path.endsWith('/join') && rejoins < 3) {
+      rejoins++;
+      say(`the page came back at the join screen; joining again (${rejoins}/3)`);
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      try {
+        await rejoin();
+        deadline = Date.now() + timeoutMs; // each join gets the full time for the game to start
+      } catch (err) {
+        lastError = String(err?.message ?? err);
+        say(`joining again failed: ${lastError}`);
+        await sleep(pollMs);
+      }
+    } else if (Date.now() >= deadline) {
+      throw new Error(
+        `the game was not ready after ${timeoutMs / 1000} s (page at ${path})${lastError ? `; last join error: ${lastError}` : ''}`
+      );
+    } else {
+      await sleep(pollMs);
+    }
+  }
+}
+
 const RELOAD_ERROR = /execution context was destroyed|most likely because of a navigation/i;
 const RELOAD_RETRIES = 3;
 
@@ -492,6 +536,16 @@ async function provision() {
       await worldIsActive(page);
       await joinWorld(page, gmUser, gmPassword);
     }
+    // Any reload below can end the session; the wait joins again when the page is back at /join.
+    const joinAgain = async () => {
+      try {
+        await joinWorld(page, gmUser, gmNewPassword || gmPassword);
+      } catch {
+        await worldIsActive(page);
+        await joinWorld(page, gmUser, gmPassword);
+      }
+    };
+    const ready = p => waitForGameOrJoin(p, joinAgain);
     await waitForGame(page);
 
     const enabled = await evaluateAcrossReload(
@@ -502,12 +556,13 @@ async function provision() {
         await game.settings.set('core', 'moduleConfiguration', { ...config, [id]: true });
         return true;
       },
-      MODULE_ID
+      MODULE_ID,
+      { ready }
     );
     if (enabled) {
       log(`enabled ${MODULE_ID}; reloading`);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await waitForGame(page);
+      await ready(page);
     }
 
     const result = await evaluateAcrossReload(
@@ -543,7 +598,8 @@ async function provision() {
         role: ASSISTANT_ROLE,
         gmPassword: gmNewPassword,
         extra,
-      }
+      },
+      { ready }
     );
     log(`module active; bridge user is ${assistant}: ${result.bridgeUser}`);
     log(`users: ${result.users.join(', ')}`);

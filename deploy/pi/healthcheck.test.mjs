@@ -142,6 +142,39 @@ describe('healthcheck', () => {
     }
   });
 
+  test('bot: reads the port and host the way the bot does (IPv6 host, :: and Number()-style ports)', async t => {
+    const empty = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
+    dirs.push(empty);
+    const ok = http.createServer((req, res) => res.end('{}'));
+    const port = await listen(ok);
+    // the bot's parseStatusPort uses Number(): "+port" and "port.0" open the endpoint, so the check must ask it too
+    assert.equal(await botHealthy('x', { FOUNDRY_AI_BOT_STATUS_PORT: `+${port}` }, empty), null);
+    assert.equal(await botHealthy('x', { FOUNDRY_AI_BOT_STATUS_PORT: `${port}.0` }, empty), null);
+    assert.equal(
+      (await botHealthy('x', { FOUNDRY_AI_BOT_STATUS_PORT: '0' }, empty)) === null,
+      false
+    );
+    ok.close();
+
+    const v6 = http.createServer((req, res) => res.end('{}'));
+    const v6port = await new Promise(resolve => {
+      v6.once('error', () => resolve(0));
+      v6.listen(0, '::1', () => resolve(v6.address().port));
+    });
+    if (!v6port) return t.skip('no IPv6 loopback on this machine');
+    for (const host of ['::1', '::']) {
+      assert.equal(
+        await botHealthy(
+          'x',
+          { FOUNDRY_AI_BOT_STATUS_PORT: String(v6port), FOUNDRY_AI_BOT_STATUS_HOST: host },
+          empty
+        ),
+        null
+      );
+    }
+    v6.close();
+  });
+
   test('run: usage errors are unhealthy, and the CLI exits 1 with the reason on stderr', async () => {
     assert.match(await run([]), /usage/);
     assert.match(await run(['control', 'abc']), /usage/);

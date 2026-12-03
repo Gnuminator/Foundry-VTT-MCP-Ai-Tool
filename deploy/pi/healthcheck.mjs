@@ -94,12 +94,17 @@ export function processRunning(text, procDir = '/proc') {
 // is off and the check falls back to the process check on <text>. The host is the bot's FOUNDRY_AI_BOT_STATUS_HOST
 // (default loopback; 0.0.0.0 means "any", asked on loopback).
 export async function botHealthy(text, env = process.env, procDir = '/proc') {
+  // The bot's own rule (parseStatusPort in packages/discord-bot/src/config.ts): empty = off, else Number() must be an integer from 1 to 65535.
   const raw = (env.FOUNDRY_AI_BOT_STATUS_PORT ?? '').trim();
-  const port = /^\d+$/.test(raw) ? Number(raw) : 0;
-  if (port < 1 || port > 65535) return processRunning(text, procDir);
+  const n = raw ? Number(raw) : 0;
+  if (!Number.isInteger(n) || n < 1 || n > 65535) return processRunning(text, procDir);
   const wanted = (env.FOUNDRY_AI_BOT_STATUS_HOST ?? '').trim();
-  const host = /^[\w.-]+$/.test(wanted) && wanted !== '0.0.0.0' ? wanted : '127.0.0.1';
-  return httpOk(`http://${host}:${port}/status`);
+  let host = '127.0.0.1';
+  if (wanted === '::') host = '::1';
+  else if (net.isIP(wanted) === 6) host = wanted;
+  else if (net.isIP(wanted) === 4 && wanted !== '0.0.0.0') host = wanted;
+  else if (net.isIP(wanted) === 0 && /^[\w.-]+$/.test(wanted)) host = wanted;
+  return httpOk(`http://${host.includes(':') ? `[${host}]` : host}:${n}/status`);
 }
 
 export async function run(argv) {

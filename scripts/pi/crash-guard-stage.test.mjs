@@ -93,7 +93,7 @@ describe('stage 32 as text', () => {
   });
 
   test('alert.sh knows the container kinds with fixed words only', () => {
-    assert.match(stage, /\^\(foundry\|bridge\|dashboard\|gm-browser\|discord-bot\)\$/);
+    assert.match(stage, /\^\(foundry\|bridge\|dashboard\|gm-browser\|discord-bot\|tunnel\)\$/);
     assert.match(stage, /restarting\) reason=/);
     assert.match(stage, /container-ok\)/);
   });

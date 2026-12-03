@@ -67,10 +67,7 @@ test(
   }
 );
 
-for (const file of [
-  'scripts/voice-stack.ps1',
-  'scripts/pi/rebuild-drill.ps1',
-]) {
+for (const file of ['scripts/voice-stack.ps1', 'scripts/pi/rebuild-drill.ps1']) {
   test(`${file} reads its forbidden ports from shared/ports.json`, () => {
     assert.match(read(file), /\$ForbiddenPorts\s*=\s*@\(.*shared\/ports\.json/i);
   });
@@ -113,7 +110,6 @@ test('shared/ports.json matches servers.json and forbids every test and live por
     assert.ok(forbidden.has(port), `server ${name} ${key} ${port} is not forbidden`);
   for (const live of [31414, 31415, 31416]) assert.ok(forbidden.has(live), `live ${live}`);
 });
-
 
 /** Get-RootProblems from config.ps1 for one server over a name-to-path table. */
 function rootProblems(name, roots) {
@@ -173,6 +169,11 @@ test(
       mkdirSync(dir, { recursive: true });
       for (const f of ['config.ps1', 'servers.json'])
         copyFileSync(path.join(root, 'scripts', 'test-env', f), path.join(dir, f));
+      // config.ps1 dot-sources scripts/data-folder.ps1 (one level up from its own folder)
+      copyFileSync(
+        path.join(root, 'scripts', 'data-folder.ps1'),
+        path.join(tmp, 'scripts', 'data-folder.ps1')
+      );
       const shared = JSON.stringify({ Root: path.join(tmp, 'shared') });
       writeFileSync(path.join(dir, 'local.B.json'), shared);
       writeFileSync(path.join(dir, 'local.C.json'), shared);

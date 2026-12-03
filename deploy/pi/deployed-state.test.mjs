@@ -103,7 +103,7 @@ function run(opts = {}) {
     const cases = Object.entries(opts.containers)
       .map(
         ([s, c]) =>
-          `p-${s}-1) case "$3" in *Config.Env*) printf '${c.env ?? ''}';; *) echo '${c.state}|${c.restarts}|${c.health}|${c.started ?? '2026-11-20T12:00:00.5Z'}|${c.created ?? '2026-11-01T12:00:00.5Z'}';; esac;;`
+          `p-${s}-1) case "$3" in *Config.Env*) printf '${c.env ?? ''}';; *) echo '${c.state}|${c.restarts}|${c.health}|${c.started ?? '2026-11-20T12:00:00.5Z'}|${c.created ?? '2026-11-01T12:00:00.5Z'}|${c.image ?? ''}';; esac;;`
       )
       .join('\n');
     dockerPath = stub(
@@ -472,6 +472,47 @@ describe('deployed-state.sh', { skip: noBash }, () => {
     assert.match(cut.out, /container discord-bot is running and healthy/);
     // No bot unit installed (a Pi without the recorder) is fine.
     assert.match(run().out, /foundry-ai-tool-discord-bot\.service is not installed/);
+  });
+
+  test('the tunnel: the host cloudflared unit before the cutover, the container (state, health, image tag) after', () => {
+    const unit = 'foundry-ai-tool-cloudflared.service';
+    const image =
+      'cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6';
+    // No tunnel container: the unit is judged as on systemd.
+    const before = run({ units: { [unit]: { active: 'active', sub: 'running', restarts: 0 } } });
+    assert.match(before.out, /foundry-ai-tool-cloudflared\.service is active, no restarts/);
+    assert.match(run().out, /foundry-ai-tool-cloudflared\.service is not installed/);
+    // A tunnel container with the host unit retired.
+    const cut = run({
+      containers: { tunnel: { state: 'running', restarts: 0, health: 'healthy', image } },
+      units: { [unit]: OFF },
+    });
+    assert.match(
+      cut.out,
+      /foundry-ai-tool-cloudflared\.service is inactive \(retired; the tunnel container runs\)/
+    );
+    assert.match(
+      cut.out,
+      /container tunnel is running and healthy, no restarts; image 2026\.11\.2/
+    );
+    assert.doesNotMatch(cut.out, /sha256/);
+    // Both at once: one token, two connectors.
+    const clash = run({
+      containers: { tunnel: { state: 'running', restarts: 0, health: 'healthy', image } },
+      units: { [unit]: { active: 'active', sub: 'running', restarts: 0 } },
+    });
+    assert.equal(clash.code, 1);
+    assert.match(
+      clash.out,
+      /FAIL: foundry-ai-tool-cloudflared\.service is active and the tunnel container is running too/
+    );
+    // An unhealthy tunnel container fails.
+    const sick = run({
+      containers: { tunnel: { state: 'running', restarts: 0, health: 'unhealthy', image } },
+      units: { [unit]: OFF },
+    });
+    assert.equal(sick.code, 1);
+    assert.match(sick.out, /FAIL: container tunnel is unhealthy/);
   });
 
   test('containers outside the compose project are ignored', () => {

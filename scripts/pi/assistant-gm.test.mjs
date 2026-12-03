@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import {
   clearProfileLocks,
   dryRunFrame,
+  evaluateAcrossReload,
   isBridgeUser,
   extraGm,
   installDryRunGuard,
@@ -70,6 +71,64 @@ describe('service mode', () => {
     const res = cli('serve');
     assert.equal(res.status, 2);
     assert.match(res.stderr, /usage: node assistant-gm\.mjs run\|provision\|script/);
+  });
+});
+
+describe('evaluateAcrossReload (a reload mid-provision, stage 5-check-world)', () => {
+  const destroyed = () =>
+    new Error(
+      'page.evaluate: Execution context was destroyed, most likely because of a navigation.'
+    );
+  const fakePage = outcomes => {
+    const calls = { evaluate: 0, load: 0 };
+    return {
+      calls,
+      evaluate: async () => {
+        const next = outcomes[calls.evaluate++];
+        if (next instanceof Error) throw next;
+        return next;
+      },
+      waitForLoadState: async () => {
+        calls.load++;
+      },
+    };
+  };
+  const hooks = () => {
+    const seen = { ready: 0, said: [] };
+    return { seen, ready: async () => void seen.ready++, say: m => seen.said.push(m) };
+  };
+
+  test('a reload mid-evaluate is waited out and the step runs again', async () => {
+    const page = fakePage([destroyed(), 'done']);
+    const h = hooks();
+    assert.equal(await evaluateAcrossReload(page, () => 1, null, h), 'done');
+    assert.equal(page.calls.evaluate, 2);
+    assert.equal(page.calls.load, 1);
+    assert.equal(h.seen.ready, 1);
+    assert.equal(h.seen.said.length, 1);
+  });
+  test('no reload: one evaluate, no waiting', async () => {
+    const page = fakePage([42]);
+    const h = hooks();
+    assert.equal(await evaluateAcrossReload(page, () => 1, null, h), 42);
+    assert.equal(page.calls.evaluate, 1);
+    assert.equal(h.seen.ready, 0);
+  });
+  test('a real failure goes up at once, without a retry', async () => {
+    const page = fakePage([new Error('page.evaluate: TypeError: game is not defined'), 'x']);
+    await assert.rejects(
+      evaluateAcrossReload(page, () => 1, null, hooks()),
+      /game is not defined/
+    );
+    assert.equal(page.calls.evaluate, 1);
+  });
+  test('a page that keeps reloading gives up after the retries, with the error', async () => {
+    const page = fakePage([destroyed(), destroyed(), destroyed(), destroyed(), 'never']);
+    await assert.rejects(
+      evaluateAcrossReload(page, () => 1, null, hooks()),
+      /Execution context was destroyed/
+    );
+    assert.equal(page.calls.evaluate, 4);
   });
 });
 

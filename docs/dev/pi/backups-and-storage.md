@@ -108,7 +108,8 @@ says nothing (a fresh install or a Pi where stage 6 was just rerun never raises 
 DM also shows when each kind was last copied and what to do: turn the PC on, or run the two tasks
 in Task Scheduler. Change the limit with `FOUNDRY_AI_BACKUP_STALE_DAYS` in
 `/etc/foundry-ai-tool/discord-bot.env` (default 3), then restart the bot
-(`systemctl restart foundry-ai-tool-discord-bot`).
+(stage 24 `MODE=bot-restart` when it runs as a container, which is the normal case after `MODE=bot`; the unit path is
+`systemctl restart foundry-ai-tool-discord-bot`, used after `MODE=bot-back` or before the move).
 
 Session-over post (I-111, off by default): when a play session ends the bot posts a link to the
 player page in one channel. Turn it on in the same env file with `DISCORD_SESSION_POST_CHANNEL_ID`

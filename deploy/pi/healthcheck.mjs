@@ -3,6 +3,7 @@
 //   node healthcheck.mjs control <port>    the bridge's control port answers a JSON-lines ping on loopback
 //   node healthcheck.mjs link <port>       the bridge reports the Foundry module's socket connected (Assistant GM)
 //   node healthcheck.mjs process <text>    a running process whose command line contains <text> (the Assistant GM)
+//   node healthcheck.mjs bot <text>        the Discord bot's /status answers (port from its env), else the process check
 // Dependency-free so the same file runs in every image. The reason for a failure goes to stderr (docker inspect
 // shows it in the health log).
 import { readdirSync, readFileSync } from 'node:fs';
@@ -61,7 +62,9 @@ export function linkConnected(port, host = '127.0.0.1') {
     socket.on('data', chunk => {
       buffer += chunk.toString('utf8');
       if (!buffer.includes('\n')) return;
-      done(buffer.includes('"module":"connected"') ? null : 'the bridge has no Foundry module socket');
+      done(
+        buffer.includes('"module":"connected"') ? null : 'the bridge has no Foundry module socket'
+      );
     });
     socket.on('error', e => done(reasonOf(e)));
   });
@@ -86,16 +89,38 @@ export function processRunning(text, procDir = '/proc') {
   return `no process with "${text}" in its command line`;
 }
 
+// The Discord bot: when its status endpoint is on (FOUNDRY_AI_BOT_STATUS_PORT, read from the container's own env, the same
+// value the bot reads), health is "the endpoint answers 2xx on /status"; with the port unset or not a port, the endpoint
+// is off and the check falls back to the process check on <text>. The host is the bot's FOUNDRY_AI_BOT_STATUS_HOST
+// (default loopback; 0.0.0.0 means "any", asked on loopback).
+export async function botHealthy(text, env = process.env, procDir = '/proc') {
+  // The bot's own rule (parseStatusPort in packages/discord-bot/src/config.ts): empty = off, else Number() must be an integer from 1 to 65535.
+  const raw = (env.FOUNDRY_AI_BOT_STATUS_PORT ?? '').trim();
+  const n = raw ? Number(raw) : 0;
+  if (!Number.isInteger(n) || n < 1 || n > 65535) return processRunning(text, procDir);
+  const wanted = (env.FOUNDRY_AI_BOT_STATUS_HOST ?? '').trim();
+  let host = '127.0.0.1';
+  if (wanted === '::') host = '::1';
+  else if (net.isIP(wanted) === 6) host = wanted;
+  else if (net.isIP(wanted) === 4 && wanted !== '0.0.0.0') host = wanted;
+  else if (net.isIP(wanted) === 0 && /^[\w.-]+$/.test(wanted)) host = wanted;
+  return httpOk(`http://${host.includes(':') ? `[${host}]` : host}:${n}/status`);
+}
+
 export async function run(argv) {
   const [kind, arg] = argv;
+  if (kind === 'bot' && arg) return botHealthy(arg);
   if (kind === 'http' && arg) return httpOk(arg);
   if (kind === 'control' && /^\d+$/.test(arg ?? '')) return controlPing(Number(arg));
   if (kind === 'link' && /^\d+$/.test(arg ?? '')) return linkConnected(Number(arg));
   if (kind === 'process' && arg) return processRunning(arg);
-  return 'usage: healthcheck.mjs http <url> | control <port> | link <port> | process <text>';
+  return 'usage: healthcheck.mjs http <url> | control <port> | link <port> | process <text> | bot <text>';
 }
 
-if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || process.argv[1]?.endsWith('healthcheck.mjs')) {
+if (
+  import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` ||
+  process.argv[1]?.endsWith('healthcheck.mjs')
+) {
   const reason = await run(process.argv.slice(2));
   if (reason) {
     process.stderr.write(`unhealthy: ${reason}\n`);

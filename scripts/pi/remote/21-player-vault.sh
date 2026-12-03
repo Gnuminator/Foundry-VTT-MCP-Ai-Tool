@@ -49,7 +49,6 @@ use_stack "stage 21 (player vault)"
 PATH="$PATH:/usr/sbin:/sbin"
 
 players_dir="$TOOL_DATA/obsidian/players"
-st_home="$TOOL_DATA/syncthing"
 dashboard_unit="foundry-ai-tool-dashboard.service"
 dropin_dir="/etc/systemd/system/$dashboard_unit.d"
 dropin="$dropin_dir/player-vault.conf"
@@ -99,7 +98,8 @@ add) [ -n "$player" ] && [ -n "$device_id" ] || die "adding needs both PLAYER=\"
 remove) [ -n "$player" ] || die "REMOVE=1 needs PLAYER=\"<name>\"" ;;
 esac
 
-command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
+st_use
+[ "$ST_MODE" = container ] || command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
 if [ "$mode" != report ]; then
   require_recent_snapshot
@@ -107,8 +107,8 @@ if [ "$mode" != report ]; then
   trap '' HUP PIPE
 fi
 
-st() { runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" syncthing cli --home="$st_home" "$@" </dev/null; }
-st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; run stage 7, or see journalctl -u foundry-ai-tool-syncthing -n 50"
+st() { st_cli "$@"; }
+st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; run stage 7, or see $(st_logs_hint)"
 st config folders list | grep -x "$gm_folder" >/dev/null || die "the folder $gm_folder is missing: run stage 7 first"
 my_id="$(st show system | sed -n 's/.*"myID": "\([A-Z0-9-]*\)".*/\1/p')"
 [ -n "$my_id" ] || die "could not read the Pi's device ID"

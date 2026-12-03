@@ -1,6 +1,6 @@
 {
   "name": "foundry-lane-kit",
-  "version": "0.34.0+70315313",
+  "version": "0.34.0+eede67b0",
   "description": "Foundry AI Tool lane kit: lane, planner, pi-work and foundry-* skills, the guard hooks and the review agents.",
   "author": {
     "name": "Gnuminator"

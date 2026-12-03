@@ -30,12 +30,11 @@
  *     head is already on main (GitHub lost the merge event): `done --sha <main's tip>`, one line.
  *   - the PR head is not the sha of the ready line: a refusal. The gate never judges a head the
  *     ready line did not name.
- *   - else the gate checkout (default: `<main checkout>/.aux/gate`, or the old sibling folder
- *     `<main checkout>-gate` until that is moved; a built worktree outside .claude/worktrees) is checked to be its own top level and clean, the head is checked
+ *   - else the gate checkout (default: gate-checkout.mjs, `.aux/gate`; a built worktree outside
+ *     .claude/worktrees) is checked to be its own top level and clean, the head is checked
  *     out detached, `npm ci` runs when package-lock.json changed since the last install, and main's
  *     copy of scripts/lane-merge.mjs runs there as `<PR> --wait-ci --vault <vault>`, nothing else
- *     (GATE_FLAGS: never a dry run, a force, a skip or a train reset). The gate posts its own
- *     #pr-log line on a merge.
+ *     (GATE_FLAGS: never a dry run, a force, a skip or a train reset); it posts #pr-log itself.
  *       merged (a `lane:merge: merged #<PR>` line, exit 0): `backlog.mjs done <id> <PR> --by
  *         merge-runner` (no --sha: done reads the merge commit from GitHub).
  *       merge train full: that PR waits (its ready line stays, round key `train:<PR>@<sha>`) and the
@@ -95,6 +94,7 @@ import {
 } from './merge-runner/queue.mjs';
 import { makeBaseDeps, runningInfo, skipMainWait } from './merge-runner/base-current.mjs';
 import { openLeft } from './merge-runner/open-steps.mjs';
+import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { commentRefusal, makeRefresh, refreshStep } from './merge-runner/refresh.mjs';
 import { EXIT_RESTART, makeSelfCheck, reexec } from './merge-runner/self-check.mjs';
 import { startLiveness } from './merge-runner/liveness.mjs';
@@ -852,19 +852,6 @@ export function mainCopy(checkout, rel, folder) {
 export const gateArgs = (pr, vault) => [String(pr), ...GATE_FLAGS, '--vault', vault];
 
 export { isRunnerProcess, takeRunnerLock };
-
-/**
- * The gate checkout: `<main checkout>/.aux/gate` (inside the project folder, gitignored); the old
- * sibling `<main checkout>-gate` while that one still exists and the new one does not (not moved
- * yet). A fresh install gets the new place.
- * @param {string} repo the main checkout
- * @param {(p: string) => boolean} [exists]
- */
-export function defaultGateCheckout(repo, exists = fs.existsSync) {
-  const next = path.join(repo, '.aux', 'gate');
-  const old = `${repo}-gate`;
-  return !exists(next) && exists(old) ? old : next;
-}
 
 /**
  * @param {string[]} argv

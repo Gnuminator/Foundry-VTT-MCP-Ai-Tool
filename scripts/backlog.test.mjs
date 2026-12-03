@@ -30,6 +30,8 @@ import {
   progressEdit,
   releaseEdit,
   setFieldEdit,
+  blockFromFlags,
+  moveEdit,
   run,
   statusText,
   piListStatus,
@@ -398,6 +400,51 @@ test('checkEdit refuses a doubled file, a changed neighbour, a Done chapter item
     /line count/
   );
   checkEdit(FIXTURE, FIXTURE, { id: 'x', items: 0, lines: 0 });
+});
+
+test('status counts the free items by how they run: PC only, test server, Pi sitting', () => {
+  assert.match(statusText(FIXTURE), /\nFree by run kind: PC only 3, test server 0, Pi sitting 0$/);
+  const server = setFieldEdit(FIXTURE, { id: 'second', name: 'server', value: 'yes' }).text;
+  assert.match(block(server, 'second') ?? '', /- server: yes/);
+  const pi = setFieldEdit(server, { id: 'fifth', name: 'pi', value: 'yes' }).text;
+  assert.match(statusText(pi), /\nFree by run kind: PC only 1, test server 1, Pi sitting 1$/);
+  const no = setFieldEdit(FIXTURE, { id: 'second', name: 'server', value: 'no' }).text;
+  assert.match(statusText(no), /PC only 3, test server 0, Pi sitting 0$/);
+  // pi wins when both are set; an empty value removes the tag again
+  const both = setFieldEdit(pi, { id: 'fifth', name: 'server', value: 'yes' }).text;
+  assert.match(statusText(both), /PC only 1, test server 1, Pi sitting 1$/);
+  const gone = setFieldEdit(both, { id: 'second', name: 'server', value: '' }).text;
+  assert.match(statusText(gone), /PC only 2, test server 0, Pi sitting 1$/);
+});
+
+test('move puts an item after another or at the end of a chapter and drops its captured line', () => {
+  const ids = (/** @type {string} */ t) => parseBacklog(t).items.map(i => i.id);
+  const after = moveEdit(FIXTURE, { id: 'second', after: 'fourth' }).text;
+  assert.deepEqual(ids(after), ['first', 'third', 'fourth', 'second', 'fifth', 'captured-thing']);
+  assert.equal(block(after, 'second'), block(FIXTURE, 'second'));
+  const tri = moveEdit(FIXTURE, { id: 'captured-thing', chapter: 'Review picks' }).text;
+  // the end of the Review picks chapter is behind the fifth item, so the item lands there
+  assert.deepEqual(ids(tri), ['first', 'second', 'third', 'fourth', 'fifth', 'captured-thing']);
+  const lastLine = parseBacklog(tri).items.at(-1)?.start ?? 0;
+  assert.ok(lastLine < parseBacklog(tri).chapters.find(c => /Captured/.test(c.title))?.start);
+  assert.doesNotMatch(block(tri, 'captured-thing') ?? '', /captured:/);
+  assert.equal(parseBacklog(tri).chapters.length, parseBacklog(FIXTURE).chapters.length);
+  assert.throws(() => moveEdit(FIXTURE, { id: 'second' }), /--after/);
+  assert.throws(() => moveEdit(FIXTURE, { id: 'second', after: 'second' }), /itself/);
+  assert.throws(() => moveEdit(FIXTURE, { id: 'second', chapter: 'nowhere' }), /matches 0/);
+});
+
+test('add --server writes a server: yes line beside pi: yes', () => {
+  const lines = blockFromFlags({
+    id: 'x',
+    size: 's',
+    title: 'T',
+    board: 'CI',
+    'done-when': 'd',
+    server: true,
+  });
+  assert.ok(lines.includes('- server: yes'));
+  assert.ok(!lines.includes('- pi: yes'));
 });
 
 test('status lists claimed items with progress, then free unblocked ones, in about 400 words', () => {

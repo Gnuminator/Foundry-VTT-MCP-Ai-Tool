@@ -2,6 +2,7 @@
 // real git checkout for prepareCheckout. No network, no vault, no merge.
 import { isMerged } from './backlog-items.mjs';
 import { makeBaseDeps, testedOnTip } from './merge-runner/base-current.mjs';
+import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -11,7 +12,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   GATE_FLAGS,
-  defaultGateCheckout,
   TRAIN_FULL_LINE,
   TRAIN_KEY,
   gateArgs,

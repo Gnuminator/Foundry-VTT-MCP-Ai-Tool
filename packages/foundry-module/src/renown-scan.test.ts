@@ -52,6 +52,7 @@ function setup(): void {
   const idle = { id: 'a2', name: 'Bo', type: 'npc', system: {}, items: [] };
   const contents = [faction, hero, idle];
   g.game = {
+    system: { id: 'dnd5e', version: '6.1.1' },
     actors: { contents, get: (id: string): unknown => contents.find(a => a.id === id) },
     settings: { get: (): boolean => true },
     i18n: { localize: (k: string): string => k },
@@ -101,8 +102,24 @@ describe('getRenownState', () => {
     expect(getRenownState().creatures.map(c => c.actorId)).toEqual(['a1', 'a2', 'v1']);
   });
 
+  it('is dark on dnd5e 6.0: nothing scanned, one warning', () => {
+    setup();
+    (g.game as { system: { version: string } }).system.version = '6.0.6';
+    const state = getRenownState();
+    expect(state.available).toBe(false);
+    expect(state.systemVersion).toBe('6.0.6');
+    expect(state.factions).toEqual([]);
+    expect(state.holders).toEqual([]);
+    expect(state.warnings[0]).toMatch(/dnd5e 6\.1 or newer; this world runs 6\.0\.6/);
+  });
+
+  it('reports available on 6.1', () => {
+    setup();
+    expect(getRenownState()).toMatchObject({ available: true, systemVersion: '6.1.1' });
+  });
+
   it('warns when dnd5e is missing', () => {
-    g.game = { actors: { contents: [] } };
+    g.game = { system: { id: 'dnd5e', version: '6.1.1' }, actors: { contents: [] } };
     g.CONFIG = {};
     const state = getRenownState();
     expect(state.enabled).toBe(false);

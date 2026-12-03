@@ -12,6 +12,7 @@ import {
   foundryDataDir,
   testServer,
   testServerName,
+  testObsidianDir,
   TEST_SERVERS,
 } from '../lib/targets.mjs';
 import { KIT_WORLDS, LIVE_BRIDGE_PORTS } from '../lib/contract.mjs';
@@ -237,4 +238,15 @@ test('server-b.ps1 copies every kit world', () => {
   assert.ok(m, 'server-b.ps1 has a $KitWorlds list');
   const listed = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
   assert.deepEqual([...listed].sort(), [...KIT_WORLDS].sort());
+});
+
+test('testObsidianDir follows the test server, A by default', () => {
+  assert.equal(testObsidianDir('A'), 'C:\\FoundryTest\\obsidian');
+  assert.equal(testObsidianDir('b'), 'C:\\FoundryTestB\\obsidian');
+  assert.equal(
+    testObsidianDir(undefined, { FOUNDRY_TEST_SERVER: 'B' }),
+    'C:\\FoundryTestB\\obsidian'
+  );
+  assert.equal(testObsidianDir(undefined, {}), 'C:\\FoundryTest\\obsidian');
+  assert.throws(() => testObsidianDir('Z'), /unknown test server/);
 });

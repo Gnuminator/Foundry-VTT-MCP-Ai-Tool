@@ -31,6 +31,25 @@ export const TEST_SERVERS = JSON.parse(
   readFileSync(path.join(TEST_ENV_DIR, 'servers.json'), 'utf8')
 );
 
+/**
+ * The Obsidian vault folder of one test server: `<Root>\obsidian` from servers.json (what
+ * scripts/test-env/start.ps1 hands the bridge as FOUNDRY_AI_OBSIDIAN_DIR). A is C:\FoundryTest\obsidian,
+ * B C:\FoundryTestB\obsidian.
+ * @param {string} [name] default: the server FOUNDRY_TEST_SERVER names (A when unset)
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function testObsidianDir(name, env = process.env) {
+  const n = String(name || env.FOUNDRY_TEST_SERVER || 'A')
+    .trim()
+    .toUpperCase();
+  const s = TEST_SERVERS[n];
+  if (!s)
+    throw new EnvError(
+      `unknown test server "${n}" (servers.json has ${Object.keys(TEST_SERVERS).join(', ')})`
+    );
+  return path.win32.join(s.Root, 'obsidian');
+}
+
 /** Server A's dashboard port and Foundry URL (the everyday test server). */
 export const TEST_DASHBOARD_PORT = TEST_SERVERS.A.DashboardPort;
 export const TEST_FOUNDRY_URL = `http://127.0.0.1:${TEST_SERVERS.A.FoundryPort}`;

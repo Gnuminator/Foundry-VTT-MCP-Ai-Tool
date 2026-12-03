@@ -101,7 +101,15 @@ case "$1" in
       c=$(($(cat "$F/live-restore-count" 2>/dev/null || echo 0) + 1)); echo "$c" >"$F/live-restore-count"
       if [ "$c" -ge "$(cat "$F/live-restore-after")" ]; then echo true; else echo false; fi
     fi ;;
-  image) [ "$2" = inspect ] && [ -f "$F/images/$3" ] ;;
+  image)
+    # docker image inspect [--format F] REF; a pulled Syncthing image records its index digest in $F/repodigest (a scenario can
+    # write another one or set pull-wrong-digest to fake a re-tagged copy)
+    if [ "$2" = inspect ] && [ "$3" = --format ]; then [ -f "$F/images/$5" ] && printf '["syncthing/syncthing@%s"]\n' "$(cat "$F/repodigest")"; exit; fi
+    [ "$2" = inspect ] && [ -f "$F/images/$3" ] ;;
+  pull)
+    [ ! -f "$F/pull-fail" ] || { echo "pull error: network is unreachable"; exit 1; }
+    mkdir -p "$F/images/syncthing"; touch "$F/images/$2"
+    if [ -f "$F/pull-wrong-digest" ]; then echo "sha256:0000000000000000000000000000000000000000000000000000000000000000" >"$F/repodigest"; else echo "${2#*@}" >"$F/repodigest"; fi ;;
   ps) [ ! -f "$F/containers-up" ] || echo c0ffee123456 ;;
   compose)
     shift
@@ -374,5 +382,35 @@ new_pi
 touch "$FAKE/no-tailscale"
 run_stage
 if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=' "$(envf)" && echo "$OUT" | grep -q 'WARNING: no tailnet name'; then pass "no name anywhere: empty value and a warning"; else fail "none (rc $RC): $OUT"; fi
+
+# 9. the Syncthing image (compose profile syncthing): pulled by its pinned digest, the digest checked, nothing started
+st_digest=sha256:1914deddb3be7808579f3ce0eb4a1c493daa2f01e8953c2d73ba52ee2b1b418a
+st_ref="syncthing/syncthing:1.29.5@$st_digest"
+st_compose() { printf '  syncthing:\n    image: %s\n' "$st_ref" >"$SB/tool/app/deploy/pi/compose.yml"; }
+new_pi
+st_compose
+run_stage
+if [ "$RC" -eq 0 ] && echo "$CALLS" | grep -qxF "docker pull $st_ref" && echo "$OUT" | grep -q "image $st_ref (digest checked)" && ! echo "$CALLS" | grep -qE 'STARTED|compose.* (up|down|start)'; then
+  pass "pulls the pinned Syncthing image, checks the digest and starts nothing"
+else fail "st pull (rc $RC): $OUT; calls: $CALLS"; fi
+run_stage
+if [ "$RC" -eq 0 ] && [ "$(echo "$CALLS" | grep -cF 'docker pull')" = 1 ]; then pass "a rerun pulls nothing again (the image is there with the right digest)"; else fail "st rerun (rc $RC): pulls $(echo "$CALLS" | grep -cF 'docker pull')"; fi
+new_pi
+st_compose
+touch "$FAKE/pull-wrong-digest"
+run_stage
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'recorded digest is not' && echo "$OUT" | grep -q 'nothing was started'; then pass "an image with another digest is refused"; else fail "st wrong digest (rc $RC): $OUT"; fi
+new_pi
+st_compose
+touch "$FAKE/pull-fail"
+run_stage
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'pulling .* failed' && echo "$OUT" | grep -q 'Nothing was started'; then pass "a failing pull stops with a clear line"; else fail "st pull fail (rc $RC): $OUT"; fi
+new_pi
+run_stage
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'no pinned Syncthing image' && ! echo "$CALLS" | grep -qF 'docker pull'; then pass "a checkout from before the service warns and pulls nothing"; else fail "st old checkout (rc $RC): $OUT"; fi
+new_pi
+st_compose
+run_stage DRY_RUN=1
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'would pull the pinned Syncthing image' && ! echo "$CALLS" | grep -qF 'docker pull'; then pass "dry run names the pull and pulls nothing"; else fail "st dry (rc $RC): $OUT"; fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario check(s) FAILED"; exit 1; fi

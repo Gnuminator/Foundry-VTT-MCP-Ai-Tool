@@ -186,6 +186,56 @@ services:
       test: ["CMD", "node", "/opt/gm/healthcheck.mjs", "link", "${BRIDGE_CONTROL_PORT:-31414}"]
       start_period: 60s
 
+  # Syncthing, the GM vault's sync (backlog pi-compose-syncthing-service). Behind the profile "syncthing": nothing starts it
+  # until a later stage 24 mode has stopped the host unit foundry-ai-tool-syncthing.service, and a rehearsal never does. Two
+  # Syncthings on one device ID or one home folder must never run (index corruption, peers flip between them). It is the
+  # unit moved as it is: the same version (1.29.5, the Pi's own, so the index stays valid and the way back is the unit), the
+  # same home (device ID, folders and devices stay), the same flags, the same user, host networking (22000 TCP and QUIC,
+  # 21027 local discovery, the GUI on loopback only). The paths are the same inside and out, so config.xml needs no edit.
+  # Only the two folders it needs are mounted, not the whole $TOOL_DATA_DIR (dashboard tokens, vault data). Both must exist
+  # (stage 7 makes them): create_host_path false makes a missing one a start error, not a root-owned empty folder.
+  # The official image's entrypoint is /bin/entrypoint.sh /bin/syncthing: it runs the binary with the command below as its
+  # arguments, as it is when it does not start as root (it does not here). v2 is its own later item. Not a gate service.
+  syncthing:
+    <<: *defaults
+    profiles: ["syncthing"]
+    # Pinned by tag and the multi-arch index digest (linux/arm64 is in it); stage 23 pulls it and checks the digest.
+    image: syncthing/syncthing:1.29.5@sha256:1914deddb3be7808579f3ce0eb4a1c493daa2f01e8953c2d73ba52ee2b1b418a
+    command:
+      [
+        "serve",
+        "--no-browser",
+        "--no-restart",
+        "--no-default-folder",
+        "--skip-port-probing",
+        "--no-upgrade",
+        "--home=${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/syncthing",
+        "--gui-address=127.0.0.1:8384",
+      ]
+    environment:
+      HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
+      STNOUPGRADE: "1"
+      STGUIADDRESS: 127.0.0.1:8384 # the image defaults to 0.0.0.0:8384; the flag wins, this keeps the default safe too
+    cpu_shares: 256 # the unit's Nice=10: below Foundry (1024), above the Assistant GM (20)
+    stop_grace_period: 30s
+    volumes:
+      - type: bind
+        source: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/syncthing
+        target: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/syncthing
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/obsidian
+        target: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/obsidian
+        bind:
+          create_host_path: false
+      - /etc/localtime:/etc/localtime:ro # conflict file names and log times in the Pi's zone
+    healthcheck:
+      <<: *health
+      # the image ships curl; /rest/noauth/health needs no API key and answers {"status":"OK"}
+      test: ["CMD", "curl", "-fsS", "-m", "5", "http://127.0.0.1:8384/rest/noauth/health"]
+      start_period: 60s
+
   # The Discord recorder bot (backlog pi-discord-bot-compose). Behind the profile "discord-bot", so nothing starts it
   # until stage 24 MODE=bot has stopped the systemd unit and written COMPOSE_PROFILES=discord-bot into deploy/pi/.env; a
   # rehearsal never starts it (two bots on one token would both answer /record). Voice is UDP: host networking, like the

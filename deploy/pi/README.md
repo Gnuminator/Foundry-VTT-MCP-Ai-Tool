@@ -81,6 +81,30 @@ runner.
 - `MODE=bot` moves the Discord recorder bot from its systemd unit into the stack (see below). `MODE=bot-restart`
   recreates its container after a token or settings change.
 
+### Syncthing as a service (defined, not yet moved)
+
+`compose.yml` has a service `syncthing` behind the compose profile of the same name. **Nothing starts it yet:** the GM
+vault's sync still runs as the host unit `foundry-ai-tool-syncthing.service`, no stage 24 mode moves it (a later item), and
+a rehearsal never starts it. Two Syncthings on one device ID or one home folder corrupt the index and make the peers flip
+between them: never start it by hand next to the unit.
+
+- **Image:** official `syncthing/syncthing:1.29.5`, pinned by tag and the multi-arch index digest (`linux/arm64` is in it).
+  1.29.5 is the Pi's own version, so the move changes only where it runs (same index, the way back is the unit); v2 is a
+  later item of its own. Stage 23 pulls it after the build and refuses an image whose recorded digest differs; a checkout
+  from before the service just warns.
+- **As the unit runs it:** the same flags (`serve --no-browser --no-restart --no-default-folder --skip-port-probing
+--no-upgrade`), the home `$TOOL_DATA_DIR/syncthing` and the GUI on `127.0.0.1:8384` only (`STGUIADDRESS` too, the image
+  defaults to all interfaces), the foundry user (`FOUNDRY_UID:FOUNDRY_GID`), host networking (22000 TCP and QUIC, 21027
+  local discovery), `cpu_shares: 256` (the unit's `Nice=10`), 30 s to stop.
+- **Mounts:** only `$TOOL_DATA_DIR/syncthing` and `$TOOL_DATA_DIR/obsidian`, same path inside and out so `config.xml` needs
+  no edit, plus `/etc/localtime` read-only. A missing folder is a start error (`create_host_path: false`).
+- **Health:** `/rest/noauth/health` with the image's own curl. No `depends_on`, no gate service.
+- **Test:** `bash scripts/pi/container-test/syncthing-image.sh` runs the real image as `linux/arm64` with a home the image
+  made and no network (needs a Docker daemon, so not part of the Pi test image): the profile, the pin, uid 988 under
+  `no-new-privileges`, a missing folder, the health endpoint and Docker's verdict, and that a recreated container keeps the
+  device ID, the folder and the GUI address. `pi-images.yml` runs it; the text checks are in
+  `scripts/pi/compose-port-enforcement.test.mjs`, the stage 23 pull in `container-test/stage23-scenarios.sh`.
+
 ### The Discord bot as a container
 
 The bot and voice recorder is the fifth service, `discord-bot`, behind the compose profile of the same name, so nothing

@@ -22,10 +22,11 @@
 #                    when they start: after a change, restart them (or the Pi) before the next session so their notes agree.
 #   TIMEZONE=<zone>  another zone name (a file under /usr/share/zoneinfo)
 # Run from the PC (bash, not PowerShell):
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/20-vault-sync.sh | ssh foundry-pi 'bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/20-vault-sync.sh | ssh foundry-pi 'SET_TIMEZONE=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/20-vault-sync.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/20-vault-sync.sh | ssh foundry-pi 'SET_TIMEZONE=1 bash -s'
 # The report is read-only, so it may run any time, game night included.
 
+need_lib_stack
 require_root
 PATH="$PATH:/usr/sbin:/sbin"
 
@@ -46,17 +47,20 @@ if [ "$set_tz" = 1 ]; then
   require_recent_snapshot
 fi
 
-command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
+st_use
+# The host package is only needed when Syncthing runs as the unit; a container brings its own.
+[ "$ST_MODE" = container ] || command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
-st() { runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" syncthing cli --home="$st_home" "$@" </dev/null; }
+st() { st_cli "$@"; }
 
 say "Syncthing"
-if have_systemd; then
-  state="$(systemctl is-active foundry-ai-tool-syncthing.service 2>/dev/null || true)"
-  [ "$state" = active ] || die "foundry-ai-tool-syncthing is ${state:-unknown}: see journalctl -u foundry-ai-tool-syncthing -n 50"
-  ok "foundry-ai-tool-syncthing is active"
-fi
-st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; see $st_home"
+st_rc=0
+st_active || st_rc=$?
+case "$st_rc" in
+0) ok "Syncthing runs as the $ST_MODE" ;;
+1) die "Syncthing ($ST_MODE) is not running: see $(st_logs_hint)" ;;
+esac
+st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; see $st_home and $(st_logs_hint)"
 st config folders list | grep -x "$folder_id" >/dev/null || die "the folder $folder_id is missing: run stage 7 first"
 my_id="$(st show system | sed -n 's/.*"myID": "\([A-Z0-9-]*\)".*/\1/p')"
 ok "this Pi's device ID: ${my_id:-unknown}"

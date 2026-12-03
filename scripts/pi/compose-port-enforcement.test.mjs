@@ -455,3 +455,48 @@ describe('the scanner itself', () => {
     assert.equal(rawUnitCalls(afterFi).length, 1);
   });
 });
+
+// ---- Syncthing is a unit or a container (backlog pi-compose-syncthing-stages) ----------------------------------------------
+// A stage reaches Syncthing only through st_cli / st_exec / st_active (lib-stack.sh), so it works whether Syncthing is the host
+// unit or the Compose container: no stage runs `syncthing cli` itself or names the unit.
+describe('Syncthing helpers are the only way a stage reaches Syncthing', () => {
+  const ALLOWED = new Set(['lib.sh', 'lib-stack.sh', '24-compose.sh']);
+  const stages = readdirSync(remote).filter(f => f.endsWith('.sh') && !ALLOWED.has(f));
+  const text = f => readFileSync(path.join(remote, f), 'utf8');
+
+  test('no stage runs syncthing cli or names the Syncthing unit outside lib.sh, lib-stack.sh and 24-compose.sh', () => {
+    const bad = [];
+    for (const f of stages)
+      for (const { line, n } of code(text(f))) {
+        if (/\bsyncthing\s+cli\b/.test(line)) bad.push(`${f}:${n} runs syncthing cli: use st_cli`);
+        if (/foundry-ai-tool-syncthing/.test(line))
+          bad.push(`${f}:${n} names the Syncthing unit: use $ST_UNIT or st_active`);
+      }
+    assert.deepEqual(bad, []);
+  });
+
+  test('the Syncthing stages call st_use and reach the CLI through st_cli', () => {
+    for (const f of [
+      '7-vault.sh',
+      '20-vault-sync.sh',
+      '21-player-vault.sh',
+      '31-gm-vault-peers.sh',
+      'sync-check.sh',
+    ]) {
+      const c = code(text(f))
+        .map(l => l.line)
+        .join('\n');
+      assert.match(c, /^st_use$/m, `${f} does not call st_use`);
+      assert.match(c, /st_cli "\$@"/, `${f} does not use st_cli`);
+    }
+  });
+
+  test('stage 7 on a Syncthing container installs no package and writes no unit', () => {
+    const t = text('7-vault.sh');
+    assert.match(t, /if \[ "\$ST_MODE" = container \]; then[\s\S]*?else\s+apt_install syncthing\s/);
+    assert.match(
+      t,
+      /if \[ "\$ST_MODE" != container \]; then\s+write_file "\/etc\/systemd\/system\/\$ST_UNIT"/
+    );
+  });
+});

@@ -81,8 +81,9 @@ case "$url" in
 esac`
   );
   const lib = readFileSync(path.join(repo, 'scripts', 'pi', 'remote', 'lib.sh'), 'utf8');
+  const libStack = readFileSync(path.join(repo, 'scripts', 'pi', 'remote', 'lib-stack.sh'), 'utf8');
   const r = spawnSync('bash', ['-s'], {
-    input: `${lib}\n${stage}`,
+    input: `${lib}\n${libStack}\n${stage}`,
     encoding: 'utf8',
     env: {
       ...process.env,

@@ -1,0 +1,3 @@
+### Orange Pi
+
+- **The Syncthing stages work whether Syncthing is the host unit or a container:** stages 7, 20, 21, 31 and `sync-check.sh` reach Syncthing through one helper in `lib-stack.sh` (`st_use`, `st_cli`, `st_active`). On a Pi where Syncthing is still the unit nothing changes; once it runs as a Compose container the same stages talk to it through `docker exec`. Stage 7 on a container installs no package and writes no unit. Stages 20, 31 and `sync-check.sh` now need `lib-stack.sh` piped after `lib.sh` (the docs show the command). A test fails any stage that runs `syncthing cli` itself or names the Syncthing unit. This is only the stage side: the container and its cutover come in separate changes, so nothing runs differently on the Pi yet.

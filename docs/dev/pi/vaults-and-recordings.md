@@ -127,7 +127,7 @@ Stage 20 (`scripts/pi/remote/20-vault-sync.sh`, Obsidian O8) is the check that i
 
 Without `SET_TIMEZONE=1` the stage only reads: no snapshot, any time, game night included.
 
-- **Report:** `cat scripts/pi/remote/lib.sh scripts/pi/remote/20-vault-sync.sh | ssh foundry-pi 'bash -s'` (warnings are
+- **Report:** `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/20-vault-sync.sh | ssh foundry-pi 'bash -s'` (warnings are
   not failures; it fails when Syncthing, its service, the foundry user or the folder is missing, or `TIMEZONE` is not a zone name).
   `STRICT=1` also fails on a conflict, a wrong zone or a folder shared with no PC. The disk warnings never fail it.
 - **Set the zone** (only if the report says it is wrong): after a `dietpi-backup` snapshot and the user's OK, the same pipe with
@@ -142,7 +142,7 @@ Without `SET_TIMEZONE=1` the stage only reads: no snapshot, any time, game night
 each player vault, when each was last seen, and the last file the Pi received from a PC. A warning means a PC holds less than
 everything (still catching up if it is connected, out of date if it is not) or has never connected (when Syncthing gives no completion figure the warning says unknown, not out of date); how long a PC was away is
 only printed. Read only, no snapshot, any time. Run it with
-`cat scripts/pi/remote/lib.sh scripts/pi/remote/sync-check.sh | ssh foundry-pi 'bash -s'`; `STRICT=1` exits 1 on a warning.
+`cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/sync-check.sh | ssh foundry-pi 'bash -s'`; `STRICT=1` exits 1 on a warning.
 
 ## Who the GM vault is shared with (stage 31)
 
@@ -151,7 +151,7 @@ only Syncthing's device list on the folder `foundry-gm-vault` (stage 7 does the 
 bridge and dashboard settings and cannot remove a PC). It never writes, moves or deletes a vault file.
 
 - **Report** (no settings, read-only, any time): the devices on the vault, which are connected and how much of the vault each
-  holds. `cat scripts/pi/remote/lib.sh scripts/pi/remote/31-gm-vault-peers.sh | ssh foundry-pi 'bash -s'`
+  holds. `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/31-gm-vault-peers.sh | ssh foundry-pi 'bash -s'`
 - **Add:** `ADD=1 DEVICE_ID=<id> DEVICE_NAME=danni-pc`. The device is no introducer and does not auto-accept folders. Refused for
   a device that is on a player folder (D-067). The PC then sees a yellow bar for the Pi and for the folder
   ([the GM's guide](../../gm/setup-obsidian-sync.md)).

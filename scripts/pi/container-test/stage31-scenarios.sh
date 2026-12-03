@@ -123,6 +123,20 @@ rc=$?
 if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'user-pc'; then pass "the report lists pc1 (exit 0)"; else fail "report (exit $rc): $out"; fi
 [ "$before" = "$(vault_sum)" ] && pass "the report changed nothing" || fail "the report changed the vault"
 
+# 1b. The same report with Syncthing reached the Compose way (lib-stack.sh st_use / st_cli): the fake docker execs into the real one.
+stbin=/tmp/stbin
+mkdir -p "$stbin"
+cp /repo/scripts/pi/container-test/bin/fake-st-docker "$stbin/docker"
+chmod +x "$stbin/docker"
+rm -f /tmp/st-docker-calls
+out="$(run_stage PATH="$stbin:$PATH")"
+rc=$?
+if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'user-pc' && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+  pass "the report through the Syncthing container (docker exec)"
+else
+  fail "report container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
+fi
+
 # 2.
 out="$(run_stage REMOVE=1 DEVICE_ID="$pc1_id")"
 rc=$?

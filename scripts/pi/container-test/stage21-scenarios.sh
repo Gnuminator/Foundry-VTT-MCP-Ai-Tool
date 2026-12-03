@@ -137,6 +137,19 @@ out="$(run_stage REMOVE=1)"; rc=$?
 if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'needs PLAYER'; then pass "REMOVE without PLAYER is refused"; else fail "remove without player (exit $rc): $out"; fi
 if [ ! -e "$dropin" ] && [ -z "$(pi config folders list | grep foundry-player-)" ]; then pass "the refusals changed nothing"; else fail "something was written by a refusal"; fi
 
+# 1b. The report with Syncthing reached the Compose way (lib-stack.sh st_use / st_cli): the fake docker execs into the real one.
+stbin=/tmp/stbin
+mkdir -p "$stbin"
+cp /repo/scripts/pi/container-test/bin/fake-st-docker "$stbin/docker"
+chmod +x "$stbin/docker"
+rm -f /tmp/st-docker-calls
+out="$(run_stage PATH="$stbin:$PATH")"; rc=$?
+if [ "$rc" -eq 0 ] && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+  pass "the report through the Syncthing container (docker exec)"
+else
+  fail "report container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
+fi
+
 # 2.
 out="$(run_stage SETUP=1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -d "$players" ] && grep -q "FOUNDRY_AI_PLAYER_VAULTS_DIR=$players" "$dropin" &&

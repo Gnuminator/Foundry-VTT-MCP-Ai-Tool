@@ -157,8 +157,18 @@ else
 fi
 
 say "Syncthing"
-apt_install syncthing
-ok "$(syncthing --version | head -n 1)"
+st_use
+if [ "$ST_MODE" = container ]; then
+  # Syncthing already runs as a container (stage 24 MODE=syncthing): no host package, no unit and no hand start. The options,
+  # the folder, .stignore and the peers below are applied through the container's CLI, the same way.
+  st_rc=0
+  st_active || st_rc=$?
+  [ "$st_rc" = 0 ] || die "the Syncthing container is not running: start it with stage 24 MODE=syncthing (or MODE=syncthing-back for the unit); see $(st_logs_hint). Nothing was changed"
+  ok "Syncthing runs as a container: $(st_exec syncthing --version | head -n 1)"
+else
+  apt_install syncthing
+  ok "$(syncthing --version | head -n 1)"
+fi
 
 # Its own unit, not Debian's syncthing@.service: that one would keep Syncthing's files in the
 # foundry user's home, which is Foundry's data folder. --skip-port-probing keeps the GUI address in
@@ -184,15 +194,18 @@ ReadWritePaths=$TOOL_DATA
 
 [Install]
 WantedBy=multi-user.target"
-unit_changed=0
-if write_file /etc/systemd/system/foundry-ai-tool-syncthing.service 0644 "$syncthing_unit"; then unit_changed=1; fi
+if [ "$ST_MODE" != container ]; then
+  write_file "/etc/systemd/system/$ST_UNIT" 0644 "$syncthing_unit" || true
+fi
 
-# Syncthing as the foundry user, with its files under the tool's storage.
-st() { runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" syncthing cli --home="$st_home" "$@"; }
+# Syncthing as the foundry user (or inside its container), with its files under the tool's storage.
+st() { st_cli "$@"; }
 st_up() { st show system >/dev/null 2>&1; }
 
-if have_systemd; then
-  enable_unit foundry-ai-tool-syncthing.service
+if [ "$ST_MODE" = container ]; then
+  ok "the container is Syncthing's service (no unit is written or enabled)"
+elif have_systemd; then
+  enable_unit "$ST_UNIT"
 elif st_up; then
   ok "Syncthing already runs by hand (no systemd here)"
 else
@@ -207,7 +220,7 @@ for _ in $(seq 1 60); do
   st_up && break
   sleep 1
 done
-st_up || die "Syncthing does not answer; see: journalctl -u foundry-ai-tool-syncthing -n 50 (or $st_log)"
+st_up || die "Syncthing does not answer; see: $(st_logs_hint) (or $st_log)"
 [ "$(st config gui raw-address get)" = "$st_gui" ] ||
   die "Syncthing's GUI address is $(st config gui raw-address get), not $st_gui: fix $st_home/config.xml first"
 

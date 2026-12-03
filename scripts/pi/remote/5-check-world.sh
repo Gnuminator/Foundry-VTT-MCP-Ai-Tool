@@ -104,6 +104,14 @@ fi
 umask 022
 chown root:root "$assistant_env" "$world_env"
 chmod 600 "$assistant_env" "$world_env"
+# Read, never sourced: Compose env_file style leaves a value with a space unquoted (ASSISTANT_GM_USER=Assistant GM), and
+# sourcing would run its tail as a command. env_file_value (lib.sh) is the reader; checked before anything is stopped.
+gm_user="$(env_file_value "$assistant_env" ASSISTANT_GM_USER)"
+gm_password="$(env_file_value "$assistant_env" ASSISTANT_GM_PASSWORD)"
+pv_user="$(env_file_value "$world_env" PROVISION_GM_USER)"
+pv_new_password="$(env_file_value "$world_env" PROVISION_GM_NEW_PASSWORD)"
+{ [ -n "$gm_user" ] && [ -n "$gm_password" ]; } || die "$assistant_env gives no ASSISTANT_GM_USER or ASSISTANT_GM_PASSWORD. Nothing was provisioned"
+{ [ -n "$pv_user" ] && [ -n "$pv_new_password" ]; } || die "$world_env gives no PROVISION_GM_USER or PROVISION_GM_NEW_PASSWORD. Nothing was provisioned"
 
 say "Foundry launches $world by itself"
 [ -f "$options" ] || die "no $options: has Foundry started once (stage 3)?"
@@ -143,14 +151,6 @@ world_up || die "$world is not running on port 30000: Foundry shows no active ga
 ok "$world is running"
 
 say "provision: the module, the Assistant GM user, the bridge user"
-# Read, never sourced: Compose env_file style leaves a value with a space unquoted (ASSISTANT_GM_USER=Assistant GM), and
-# sourcing would run its tail as a command. env_file_value (lib.sh) is the reader; checked before anything is stopped.
-gm_user="$(env_file_value "$assistant_env" ASSISTANT_GM_USER)"
-gm_password="$(env_file_value "$assistant_env" ASSISTANT_GM_PASSWORD)"
-pv_user="$(env_file_value "$world_env" PROVISION_GM_USER)"
-pv_new_password="$(env_file_value "$world_env" PROVISION_GM_NEW_PASSWORD)"
-{ [ -n "$gm_user" ] && [ -n "$gm_password" ]; } || die "$assistant_env gives no ASSISTANT_GM_USER or ASSISTANT_GM_PASSWORD. Nothing was provisioned"
-{ [ -n "$pv_user" ] && [ -n "$pv_new_password" ]; } || die "$world_env gives no PROVISION_GM_USER or PROVISION_GM_NEW_PASSWORD. Nothing was provisioned"
 require_quiet "stopping the Assistant GM browser to provision it"
 gm_was_running=0
 if can_run_services; then

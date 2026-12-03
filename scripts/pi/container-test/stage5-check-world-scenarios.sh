@@ -322,11 +322,11 @@ fi
 
 # 12b. an env file without the user is refused before anything is stopped
 new_pi
-printf '%s
-' 'ASSISTANT_GM_PASSWORD=x' >"$ETC/assistant-gm.env"
-out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'gives no ASSISTANT_GM_USER' && [ "$(count '^stop gm-browser$')" = 0 ] && [ ! -f "$SB/provision.log" ]; then
-  pass "an assistant-gm.env without the user is refused before the Assistant GM is stopped"
+echo '{"world":"curse-of-strahd"}' >"$DATA/Config/options.json"
+echo 'ASSISTANT_GM_PASSWORD=x' >"$ETC/assistant-gm.env"
+out="$(run_stage FORCE_WORLD=1)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'gives no ASSISTANT_GM_USER' && [ -z "$(changes)" ] && [ "$(launched)" = curse-of-strahd ] && [ ! -f "$SB/provision.log" ]; then
+  pass "an assistant-gm.env without the user is refused even under FORCE_WORLD=1: nothing stopped, the other world still launched"
 else
   fail "missing user (exit $rc): events $(events | tr '
 ' ';'); out: $out"

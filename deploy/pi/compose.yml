@@ -60,6 +60,7 @@ services:
     stop_grace_period: 90s # the unit gets 90 s from systemd; a SIGKILL mid LevelDB flush costs data
     command: ["node", "/opt/foundry/main.js", "--dataPath=/var/lib/foundry", "--port=${FOUNDRY_HTTP_PORT:-30000}", "--noupnp"]
     environment:
+      TZ: ${PI_TZ:-Europe/Copenhagen} # Node and Chromium read the zone from TZ first; the mount below is for glibc tools
       HOME: /var/lib/foundry
     volumes:
       - ${FOUNDRY_APP_DIR:-/opt/foundry}:/opt/foundry:ro
@@ -90,6 +91,7 @@ services:
       - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/player-connector.env
         required: false
     environment:
+      TZ: ${PI_TZ:-Europe/Copenhagen} # Node and Chromium read the zone from TZ first; the mount below is for glibc tools
       HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
       NODE_ENV: production
       MCP_CONTROL_HOST: 127.0.0.1
@@ -124,6 +126,7 @@ services:
       - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/player-connector.env
         required: false
     environment:
+      TZ: ${PI_TZ:-Europe/Copenhagen} # Node and Chromium read the zone from TZ first; the mount below is for glibc tools
       HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
       NODE_ENV: production
       PORT: "${DASHBOARD_PORT:-3000}"
@@ -171,6 +174,7 @@ services:
       - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/assistant-gm.env
         required: false # the unit needs it; without it the driver stops with "not set" and restarts
     environment:
+      TZ: ${PI_TZ:-Europe/Copenhagen} # Node and Chromium read the zone from TZ first; the mount below is for glibc tools
       HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
       NODE_ENV: production
       TOOL_APP: /opt/gm
@@ -267,6 +271,7 @@ services:
       - path: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/discord-bot.env
         required: false # the unit needs it; without a token the bot stops with "not set" and restarts
     environment:
+      TZ: ${PI_TZ:-Europe/Copenhagen} # Node and Chromium read the zone from TZ first; the mount below is for glibc tools
       HOME: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}
       NODE_ENV: production
       # Same path inside as outside, so the env file's FVTT_SESSIONS_DIR and the PC's pull agree.

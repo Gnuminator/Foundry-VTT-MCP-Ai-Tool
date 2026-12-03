@@ -631,5 +631,10 @@ describe('the app containers keep the Pi time zone', () => {
     test(`${name} mounts /etc/localtime read-only`, () => {
       assert.match(serviceBlock(name), /^\s+- \/etc\/localtime:\/etc\/localtime:ro(\s+#.*)?$/m);
     });
+    // The mount alone does not move Node or Chromium: the image's /etc/localtime is a link named Etc/UTC and they read
+    // that name, so TZ (checked against the pinned node image: TZ=Europe/Copenhagen gives CET, the mount alone UTC) is what works.
+    test(`${name} sets TZ from PI_TZ, defaulting to the Pi's zone`, () => {
+      assert.match(serviceBlock(name), /^\s+TZ: \$\{PI_TZ:-Europe\/Copenhagen\}(\s+#.*)?$/m);
+    });
   }
 });

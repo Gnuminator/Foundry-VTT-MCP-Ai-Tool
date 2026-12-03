@@ -66,6 +66,7 @@
   "scripts/pi/container-test/stage30-scenarios.sh": 2,
   "scripts/pi/container-test/stage34-scenarios.sh": 1,
   "scripts/pi/container-test/stage7-scenarios.sh": 2,
+  "scripts/pi/container-test/syncthing-image.sh": 1,
   "scripts/pi/container-test/system-trial-scenarios.sh": 2,
   "scripts/pi/container-test/system-trial-stack-scenarios.sh": 5,
   "scripts/pi/drill/check.sh": 9,

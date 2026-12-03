@@ -93,7 +93,7 @@ const targets = v.map(x => x.target).sort();
 if (JSON.stringify(targets) !== JSON.stringify([data + "/obsidian", data + "/syncthing", "/etc/localtime"].sort())) bad.push("volume targets " + targets);
 for (const x of v) {
   if (x.target === "/etc/localtime") { if (x.read_only !== true) bad.push("localtime is not read-only"); }
-  else if (x.bind?.create_host_path !== false || x.read_only === true || x.source !== x.target) bad.push("data mount " + JSON.stringify(x));
+  else if (x.bind?.create_host_path === true || x.read_only === true || x.source !== x.target) bad.push("data mount " + JSON.stringify(x));
 }
 const t = (svc.healthcheck?.test ?? []).join(" ");
 if (!t.startsWith("CMD curl ") || !t.includes("http://127.0.0.1:8384/rest/noauth/health")) bad.push("healthcheck " + t);

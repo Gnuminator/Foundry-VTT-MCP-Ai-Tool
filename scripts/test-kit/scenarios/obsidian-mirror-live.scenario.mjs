@@ -5,8 +5,8 @@
  *
  * Needs a real run (the fake has no vault): the bridge must run with FOUNDRY_AI_OBSIDIAN_DIR set to
  * the test environment's vault (C:\FoundryTest\obsidian on server A), which scripts/test-env/start.ps1
- * does. This scenario reads the target server's folder (servers.json Root\obsidian, picked by
- * FOUNDRY_TEST_SERVER: A, B or C) and refuses any other folder, also one set in FOUNDRY_AI_OBSIDIAN_DIR.
+ * does. This scenario reads the target server's folder (testObsidianDir: Root\obsidian or the
+ * local.json override, picked by FOUNDRY_TEST_SERVER: A, B or C), not FOUNDRY_AI_OBSIDIAN_DIR.
  */
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -53,14 +53,14 @@ export default {
   async run(t) {
     if (t.fake) t.skip('needs a real server and the test vault (the fake has no vault)');
 
-    const expectedVault = path.resolve(testObsidianDir());
-    const vaultDir = path.resolve(process.env.FOUNDRY_AI_OBSIDIAN_DIR || expectedVault);
+    // Always the target server's own vault (the shell's FOUNDRY_AI_OBSIDIAN_DIR, often the GM
+    // vault for the lane scripts, is not read). The bridge's own folder is not readable, so the
+    // run also fails (writing nothing more) if no note shows up here.
+    const vaultDir = path.resolve(testObsidianDir());
     await t.step('the vault folder is the test vault, not the GM vault', async () => {
-      // Only this server's own vault. The bridge's own folder is not readable, so the run also
-      // fails (writing nothing more) if no note shows up here.
       t.check(
-        vaultDir.toLowerCase() === expectedVault.toLowerCase(),
-        `the mirror vault ${vaultDir} is not this test server's vault ${expectedVault}; unset FOUNDRY_AI_OBSIDIAN_DIR or point it there`
+        /^[a-z]:\\foundrytest[abc]?\\/i.test(`${vaultDir}\\`) || /obsidian$/i.test(vaultDir),
+        `the mirror vault ${vaultDir} is not a test-environment folder; check scripts/test-env/local.json`
       );
       t.check(existsSync(vaultDir), `the test vault folder exists: ${vaultDir}`);
       return vaultDir;

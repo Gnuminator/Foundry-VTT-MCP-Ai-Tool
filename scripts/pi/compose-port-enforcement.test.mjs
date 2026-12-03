@@ -614,3 +614,27 @@ describe('the tunnel service in compose.yml', () => {
     assert.doesNotMatch(compose, /COMPOSE_PROFILES/);
   });
 });
+
+describe('the app containers keep the Pi time zone', () => {
+  // The containers run in UTC unless they see the host's zone: a recording started 08:31 CET was named 0731.
+  const compose = readFileSync(path.join(repo, 'deploy', 'pi', 'compose.yml'), 'utf8');
+  const serviceBlock = name => {
+    const lines = compose.split('\n');
+    const start = lines.findIndex(l => l === `  ${name}:`);
+    assert.ok(start > 0, `service ${name} not found`);
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex(l => /^ {0,2}\S/.test(l));
+    return rest.slice(0, end === -1 ? undefined : end).join('\n');
+  };
+
+  for (const name of ['foundry', 'bridge', 'dashboard', 'gm-browser', 'discord-bot']) {
+    test(`${name} mounts /etc/localtime read-only`, () => {
+      assert.match(serviceBlock(name), /^\s+- \/etc\/localtime:\/etc\/localtime:ro(\s+#.*)?$/m);
+    });
+    // The mount alone does not move Node or Chromium: the image's /etc/localtime is a link named Etc/UTC and they read
+    // that name, so TZ (checked against the pinned node image: TZ=Europe/Copenhagen gives CET, the mount alone UTC) is what works.
+    test(`${name} sets TZ from PI_TZ, defaulting to the Pi's zone`, () => {
+      assert.match(serviceBlock(name), /^\s+TZ: \$\{PI_TZ:-Europe\/Copenhagen\}(\s+#.*)?$/m);
+    });
+  }
+});

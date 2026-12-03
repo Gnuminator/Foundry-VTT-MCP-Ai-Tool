@@ -144,12 +144,12 @@ no Opus or sodium library is needed: the bot stores the packets and writes the O
 and encryption uses Node's own AES-256-GCM); the tests pass; a recording converted there is
 byte for byte the same as on the PC.
 
-| What                   | Where                                                                        |
-| ---------------------- | ---------------------------------------------------------------------------- |
-| The bot                | `/opt/foundry-ai-tool/discord-bot` (`dist/`, `package.json`, `node_modules`) |
-| Settings and the token | `/etc/foundry-ai-tool/discord-bot.env` (root:foundry, 0640)                  |
-| The service            | `foundry-ai-tool-discord-bot.service` (runs as `foundry`)                    |
-| Recordings             | `/var/lib/foundry-ai-tool/recordings` (foundry:foundry, 2770)                |
+| What                   | Where                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| The bot                | `/opt/foundry-ai-tool/discord-bot` (`dist/`, `package.json`, `node_modules`)                                                               |
+| Settings and the token | `/etc/foundry-ai-tool/discord-bot.env` (root:foundry, 0640)                                                                                |
+| The service            | the container `foundry-ai-tool-pi-discord-bot-1` after stage 24 `MODE=bot`, else `foundry-ai-tool-discord-bot.service` (runs as `foundry`) |
+| Recordings             | `/var/lib/foundry-ai-tool/recordings` (foundry:foundry, 2770)                                                                              |
 
 Install or update: Pi setup stage 8 (`scripts/pi/remote/8-recorder.sh`, run by Claude over
 `ssh foundry-pi`). It copies the bot from the tool build stage 5 made (same version as the bridge),
@@ -158,10 +158,10 @@ recordings folder, writes `discord-bot.env` from `deploy/discord-bot.env.example
 missing and installs `deploy/foundry-ai-tool-discord-bot.service`. The service stays off until the
 token is in: the user runs `scripts/pi/set-discord-token.ps1` on the PC, which asks for the token
 (and optionally the server id) without showing it, writes it on the Pi and starts the bot. Check:
-`systemctl status foundry-ai-tool-discord-bot`, the journal's "Logged in as" line, and
-`/record status` in Discord. After a new stage 5 build, run stage 8 again.
+`docker logs foundry-ai-tool-pi-discord-bot-1` (or, on the unit path, `systemctl status foundry-ai-tool-discord-bot` and the journal) for the "Logged in as" line, and
+`/record status` in Discord. After a new stage 5 build, run stage 8 again. On a container, `MODE=bot-restart` of stage 24 recreates it after a settings change, and `MODE=bot-back` puts the bot back on its unit.
 
-`systemctl stop` (or a restart for an update) stops a running recording cleanly and converts it.
+`systemctl stop` (or a restart for an update, or `docker stop` / `MODE=bot-restart` on the container) stops a running recording cleanly and converts it.
 
 **Getting the recordings to the PC.** `tools/session-notes/pull.ps1` (step 0 of `auto.ps1` when
 `FVTT_PI_HOST` is set, normally `foundry-pi`) copies every finished session over SSH through

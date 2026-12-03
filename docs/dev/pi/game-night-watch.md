@@ -125,6 +125,10 @@ else: check that the `foundry` user can ask systemd about the recorder, the way 
 ssh foundry-pi 'runuser -u foundry -- systemctl is-active foundry-ai-tool-discord-bot.service; echo exit=$?'
 ```
 
+This is the unit path. Once the bot runs as a container (stage 24 `MODE=bot`) the unit is off and `inactive` is expected; the watch
+then reads the recorder through its status address (`WATCH_RECORDER_STATUS_URL`, which `MODE=bot` adds), and the bot's log is
+`docker logs foundry-ai-tool-pi-discord-bot-1`. `MODE=bot-back` returns the bot to the unit.
+
 `active`/exit 0 or `inactive`/exit 3 are both fine; anything else means the recorder check will report "cannot tell".
 
 ```bash

@@ -86,6 +86,14 @@ export interface RenownFaction {
 }
 
 export interface RenownState {
+  /**
+   * The world runs dnd5e 6.1.0 or newer, where factions and renown exist (built dark, D-146).
+   * `false` on 6.0.x: nothing is scanned and the tools refuse plans. Absent from an older module,
+   * which counts as available.
+   */
+  available?: boolean;
+  /** The dnd5e version the world runs, when known. */
+  systemVersion?: string;
   /** The dnd5e world setting "Renown Scores" is on. */
   enabled: boolean;
   factions: RenownFaction[];

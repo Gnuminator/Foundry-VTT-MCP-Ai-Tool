@@ -104,7 +104,9 @@ describe('stage 30 on the Docker stack', () => {
         timeout: 300000,
       }
     );
-    if (r.error) return t.skip('no bash here');
+    // Only a missing bash skips; a timeout (ETIMEDOUT) or any other spawn error is a failure.
+    if (r.error?.code === 'ENOENT') return t.skip('no bash here');
+    assert.ifError(r.error);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(r.stdout.includes('ALL SCENARIOS OK'), r.stdout);
   });

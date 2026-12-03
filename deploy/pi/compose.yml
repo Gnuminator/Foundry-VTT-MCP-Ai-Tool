@@ -3,8 +3,10 @@
 #
 #   docker compose -f deploy/pi/compose.yml up -d --wait
 #
-# Syncthing is defined below behind its profile but still runs as the host unit. Stays on the host, NOT in this file: cloudflared (the tunnel), Tailscale (serve), the GitHub runner and the
-# stage scripts. The Discord recorder is the profiled service discord-bot below: a systemd unit until stage 24 MODE=bot. Every service uses network_mode: host, so the loopback ports are the
+# Syncthing is the profiled service syncthing below: the host unit until a stage 24 mode moves it. The Cloudflare
+# tunnel is the profiled service tunnel below: the host unit until a stage 24 mode moves it. Stays on the host, NOT in
+# this file: Tailscale (serve), the GitHub runner and the stage scripts. The Discord recorder is the profiled service
+# discord-bot below: a systemd unit until stage 24 MODE=bot. Every service uses network_mode: host, so the loopback ports are the
 # ones the host already uses and Tailscale serve, the tunnel and Plan B need no change.
 #
 # Ports and folders come from the environment (deploy/pi/.env, written by stage 23, or the shell). The defaults are
@@ -277,4 +279,45 @@ services:
     healthcheck:
       <<: *health
       test: ["CMD", "node", "/app/healthcheck.mjs", "process", "dist/cli.js run"]
+      start_period: 30s
+
+  # The Cloudflare tunnel (backlog pi-compose-cloudflared-service). Behind the profile "tunnel", so nothing starts it until
+  # stage 24 has stopped the host unit foundry-ai-tool-cloudflared.service (two connectors on one token both take traffic and
+  # both want 127.0.0.1:20241), and a rehearsal (MODE=up) never starts it. The host network is what makes the tunnel's routes
+  # (http://localhost:30000 and the like, set remotely at Cloudflare) reach the other containers with no Cloudflare change.
+  # The image is distroless: no shell, so the healthcheck is exec form and asks the binary itself (`tunnel ready`).
+  # The token is the existing root-only 0600 file, mounted read-only and read with --token-file: it is never an environment
+  # value (docker inspect and /proc would show it). The container runs as uid 0 with every capability dropped, a read-only
+  # root and no-new-privileges (the user's choice, 2026-12-02). Not a gate service and no depends_on: the tunnel comes up
+  # while Foundry is unhealthy (cogm and the player hosts still answer, a down origin is a 502 at the edge, not a 1033).
+  tunnel:
+    <<: *defaults
+    profiles: ["tunnel"]
+    # Pinned by tag and the multi-arch index digest (linux/arm64 is in it); bump both together by PR.
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    restart: always # like foundry: back after a reboot or a daemon restart, which unless-stopped would not do after a docker stop
+    user: "0:0" # the token file is root-only
+    cap_drop:
+      - ALL
+    read_only: true
+    command:
+      [
+        "--no-autoupdate",
+        "tunnel",
+        "--metrics",
+        "127.0.0.1:20241",
+        "run",
+        "--token-file",
+        "/run/secrets/tunnel-token",
+      ]
+    volumes:
+      - type: bind
+        source: ${TOOL_ETC_DIR:-/etc/foundry-ai-tool}/cloudflared-token
+        target: /run/secrets/tunnel-token
+        read_only: true
+        bind:
+          create_host_path: false # a missing token is an error here, never a root-owned empty folder
+    healthcheck:
+      <<: *health
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
       start_period: 30s

@@ -30,6 +30,7 @@ on:
       - 'shared/**'
       - 'package-lock.json'
       - '.github/workflows/pi-images.yml'
+      - 'scripts/pi/container-test/tunnel-image.sh'
   pull_request:
     branches: [main]
     paths:
@@ -53,6 +54,7 @@ on:
       - 'shared/**'
       - 'package-lock.json'
       - '.github/workflows/pi-images.yml'
+      - 'scripts/pi/container-test/tunnel-image.sh'
   workflow_dispatch:
 
 concurrency:
@@ -170,6 +172,12 @@ jobs:
         run: |
           $COMPOSE --profile discord-bot run --rm --no-deps --entrypoint sh discord-bot \
             -c 'umask 0007 && node /app/bot-container-check.mjs'
+
+      # The tunnel service (compose profile tunnel) against the real pinned cloudflared image with a made-up token and no
+      # network: the profile, the hardening, a missing token, tunnel ready, and the token in no output. The stack above never
+      # starts it (its profile is off).
+      - name: Tunnel image check
+        run: bash scripts/pi/container-test/tunnel-image.sh
 
       - name: Logs and teardown
         if: always()

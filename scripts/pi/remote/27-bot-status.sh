@@ -19,7 +19,7 @@
 # Before it writes anything it checks that the deployed bot build knows the status port and the dashboard build knows the
 # URL setting (an older build ignores both settings: run stage 5, then stage 8 first).
 #
-# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) the dashboard container reads no systemd
+# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib-stack.sh finds out) the dashboard container reads no systemd
 # drop-in, so step 2 and the dashboard half of step 3 become this instead:
 #   - the drop-in is still written (and removed by UNDO) so stage 23 and MODE=rollback agree with deploy/pi/.env;
 #   - deploy/pi/compose.yml passes DASHBOARD_BOT_STATUS_URL from deploy/pi/.env to the dashboard (the stage refuses, nothing changed,

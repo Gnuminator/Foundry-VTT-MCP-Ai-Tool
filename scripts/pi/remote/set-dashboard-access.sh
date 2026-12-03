@@ -8,7 +8,7 @@
 # recording checks and the Compose helpers), so copy all three over and run it with a terminal:
 #   scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-dashboard-access.sh foundry-pi:/tmp/
 #   ssh -t foundry-pi bash /tmp/set-dashboard-access.sh
-# On a Pi that runs the stack as containers (use_stack in lib.sh finds out) the same file is written, the allowed hosts also go
+# On a Pi that runs the stack as containers (use_stack in lib-stack.sh finds out) the same file is written, the allowed hosts also go
 # into deploy/pi/.env (compose's environment: wins over an env_file, so that is the value the container gets), and the dashboard
 # container is RECREATED (a restart would keep the old values); only the dashboard is touched. The token is never printed
 # except once on the terminal, as before.
@@ -206,6 +206,17 @@ else
   fi
   if [ "$STACK" = containers ] && [ "$(svc_env_value dashboard DASHBOARD_ALLOWED_HOSTS)" != "$hosts" ]; then
     die "the new dashboard container does not have DASHBOARD_ALLOWED_HOSTS=$hosts: check that deploy/pi/compose.yml passes it to that service (see $(stack_dir)/.env)"
+  fi
+  # The Access settings and the token reach the container through its env_file, which compose may not have noticed changing:
+  # read each one back from the container (names only in a message, never the token).
+  if [ "$STACK" = containers ]; then
+    for name in CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD GM_DASHBOARD_TOKEN; do
+      want="$(sed -n "s/^$name=//p" "$file" | tail -n 1)"
+      [ "$(svc_env_value dashboard "$name")" = "$want" ] && continue
+      hint=""
+      [ "$new_token" != 1 ] || hint=" The new GM token is in $file (grep GM_DASHBOARD_TOKEN $file); a rerun keeps it and does not show the link again."
+      die "the dashboard container does not have the new $name from $file: compose did not pick up the changed file. Run the script again (it recreates the dashboard container) or check with stage 24 MODE=status.$hint"
+    done
   fi
 fi
 

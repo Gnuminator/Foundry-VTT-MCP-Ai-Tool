@@ -27,7 +27,7 @@
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/12-tunnel.sh | ssh foundry-pi 'bash -s'
 #   (with the public name:  ... | ssh foundry-pi 'FOUNDRY_PUBLIC_HOST=play.example.com bash -s')
 # Safe to run again. Test container: the stage skips what needs systemd.
-# On a Pi that runs the stack as containers (use_stack in lib.sh finds out) the cloudflared service stays a host unit (the tunnel is
+# On a Pi that runs the stack as containers (use_stack in lib-stack.sh finds out) the cloudflared service stays a host unit (the tunnel is
 # no part of the stack); only the Foundry restart for the public hostname uses docker stop and docker start on the Foundry container.
 
 need_lib_stack

@@ -7,13 +7,14 @@ each only with a `dietpi-backup` snapshot and an OK first (see the `pi-work` ski
 
 ## What runs where
 
-| In a container                                                                                               | Stays on the host                             |
-| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| foundry (`node:24-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image)  | Syncthing                                     |
-| bridge (control 31414, Foundry link 31415)                                                                   | cloudflared (the tunnel)                      |
-| dashboard (port 3000)                                                                                        | Tailscale and `tailscale serve`               |
-| gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098) | the GitHub runner, the stage scripts, backups |
-| discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)             |                                               |
+| In a container                                                                                                           | Stays on the host                             |
+| ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| foundry (`node:24-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image)              | Syncthing                                     |
+| bridge (control 31414, Foundry link 31415)                                                                               | cloudflared (the tunnel)                      |
+| dashboard (port 3000)                                                                                                    | Tailscale and `tailscale serve`               |
+| gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098)             | the GitHub runner, the stage scripts, backups |
+| discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)                         |                                               |
+| tunnel (cloudflared; compose profile `tunnel`, defined only: it still runs as the host unit until a later stage 24 mode) |                                               |
 
 Every container uses `network_mode: host`, so the loopback ports are the same ones as under systemd and Tailscale
 serve, the tunnel and Plan B need no change. The env files in `/etc/foundry-ai-tool/` are read as they are.
@@ -130,6 +131,31 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
 - **Check:** `deploy/pi/bot-container-check.mjs` runs in CI (`pi-images.yml`, ARM64 image, no token): the voice libraries load,
   UDP works, and a synthetic recording converts into the recordings folder with group write. `deploy/pi/deployed-state.sh`
   fails when the unit and the container run together.
+
+### The Cloudflare tunnel as a service (defined, not yet moved)
+
+`compose.yml` has a sixth service, `tunnel`, behind the compose profile of the same name. **Nothing starts it yet:** the
+tunnel still runs as the host unit `foundry-ai-tool-cloudflared.service`, no stage 24 mode moves it (that is a later
+item), and a rehearsal (`MODE=up`) never starts it, because two connectors on one token both take traffic and both want
+`127.0.0.1:20241`. Do not start it by hand next to the unit.
+
+- **Image:** official `cloudflare/cloudflared`, pinned by release tag and the multi-arch index digest (`linux/arm64` is in
+  it). Bump both together by PR; the container test below follows the pin in the file. The image is distroless (no
+  shell), so every command is exec form.
+- **Network:** `network_mode: host`, like the rest of the stack, so the routes set at Cloudflare (`http://localhost:30000`,
+  `http://localhost:3000`, `tcp://localhost:31414`) reach the other containers and **nothing changes at Cloudflare**.
+  Metrics on `127.0.0.1:20241` only.
+- **Token:** the file the unit reads, `/etc/foundry-ai-tool/cloudflared-token` (root, 0600), mounted read-only and read
+  with `--token-file`. It is never an environment value, so `docker inspect`, `docker logs` and compose output never hold
+  it. A missing file is a start error (`create_host_path: false`), never an empty root-owned folder. The container runs
+  as uid 0 with every capability dropped, a read-only root and `no-new-privileges`.
+- **Restart and health:** `restart: always` (back after a reboot or a daemon restart, like Foundry), no `depends_on`
+  (cogm and the player hosts must answer while Foundry is down), no gate service. The healthcheck is the binary's own
+  `cloudflared tunnel --metrics 127.0.0.1:20241 ready` (non-zero until connected).
+- **Test:** `bash scripts/pi/container-test/tunnel-image.sh` runs the real pinned image as `linux/arm64` with a made-up
+  token and no network (Docker Desktop with emulation, or an ARM host; it needs a Docker daemon, so it is not part of the
+  Pi test image): the profile, the hardening, the missing token, the root 0600 file, `tunnel ready` exit codes, and the
+  token's absence from every output. `pi-images.yml` runs it. The text checks are in `scripts/pi/compose-port-enforcement.test.mjs`.
 
 ### What changes after the cutover
 

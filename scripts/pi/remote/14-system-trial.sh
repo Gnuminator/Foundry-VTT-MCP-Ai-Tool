@@ -30,7 +30,7 @@
 #                  and puts nothing back. A rollback that stops halfway says so; run
 #                  MODE=rollback again.
 #   MODE=status    read-only: the trial's state, the installed version and each world's system version.
-# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) every mode works the same way: Foundry and
+# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib-stack.sh finds out) every mode works the same way: Foundry and
 # the Assistant GM browser are the two existing containers, stopped with docker stop, started with docker restart (Foundry) and docker start (the Assistant GM) (never recreated,
 # never removed: the dnd5e folder and the worlds are bind mounts of $FOUNDRY_DATA, which this stage swaps while they are stopped).
 # "Joined world" is read from the Assistant GM container's log since the start this run made. MODE=status is read-only there too.
@@ -178,8 +178,17 @@ stop_services() {
     warn "no systemd here (a test container?): nothing to stop"
     return 0
   }
-  svc_active foundry && was_foundry=1
-  svc_active gm-browser && was_gm_browser=1
+  # svc_active answers 2 when the Docker daemon does not answer: unknown is not "not running" (the online check below and the
+  # undo in on_exit depend on these two), so it refuses before anything changes (stage 13 does the same).
+  local s rc
+  for s in foundry gm-browser; do
+    rc=0
+    svc_active "$s" || rc=$?
+    [ "$rc" != 2 ] || die "the Docker daemon does not answer, so whether $s runs is unknown. Nothing was changed"
+    if [ "$rc" = 0 ]; then
+      if [ "$s" = foundry ]; then was_foundry=1; else was_gm_browser=1; fi
+    fi
+  done
   say "stopping the Assistant GM browser and Foundry"
   svc_stop gm-browser 2>/dev/null || true
   if [ "$was_foundry" = 1 ]; then
@@ -306,7 +315,7 @@ modules_to_restore() {
 # built next to Data/modules under a temporary name and moved in whole, so a copy that stops halfway never sits under a
 # module's real name. Safe to run again. Prints one line per change.
 restore_modules() { # $1 the rollback's archive folder
-  local snap="$TRIAL/modules" d id n=0 tmp
+  local snap="$TRIAL/modules" d id n=0 tmp got
   if [ ! -d "$snap" ] || [ ! -f "$TRIAL/modules.list" ]; then
     warn "the trial has no copy of the module set (it began before the stage kept one, or the Pi had no module folder), so the modules are not put back: check them with stage 25 or the Admin set (get-modules). Modules that stage 25 installed during the trial stay: stage 25 UNDO=1 puts them back"
     return 0
@@ -318,7 +327,13 @@ restore_modules() { # $1 the rollback's archive folder
     if same_fs "$IMPORT" "$data"; then cp -al "$snap/$id" "$tmp"; else cp -a "$snap/$id" "$tmp"; fi
     [ ! -d "$moddir/$id" ] || mv "$moddir/$id" "$(free_path "$1/modules/$id")"
     mv "$tmp" "$moddir/$id"
-    ok "module $id back at version $(kept_ver "$id")"
+    # The copy can be a hard-linked one that a write in place changed too, so read what is there now, not just the list.
+    got="$(mod_ver "$moddir/$id")"
+    if [ "$got" = "$(kept_ver "$id" | sed 's/^-$//')" ]; then
+      ok "module $id back at version $(kept_ver "$id")"
+    else
+      warn "module $id was put back from the trial's copy, but it now reads version ${got:-unknown}, not the recorded $(kept_ver "$id"): the copy was changed in place. Check it with stage 25 or the Admin set (get-modules)"
+    fi
     n=$((n + 1))
   done
   for d in "$moddir"/*/; do
@@ -520,7 +535,13 @@ on_exit() {
       # MODE=rollback refuses the phases installing and switching, so the advice depends on which run stopped here.
       local how="stop Foundry, then run MODE=rollback again"
       case "$undo" in
-        undo_trial) how="stop Foundry, move $sysdir aside and put $TRIAL/$SYSTEM-$from back as $sysdir, put $KIT back from $TRIAL/worlds, set the launched world in options.json back, move $TRIAL aside (a new trial refuses an open one); MODE=rollback refuses this phase. Or restore the dietpi-backup snapshot" ;;
+        undo_trial)
+          # Only the steps this run got to: the system swap and the kit world copy are undone only when they happened.
+          how="stop Foundry"
+          [ "$sys_swapped" != 1 ] || how="$how, move $sysdir aside and put $TRIAL/$SYSTEM-$from back as $sysdir"
+          [ "$kit_started" != 1 ] || how="$how, put $KIT back from $TRIAL/worlds"
+          how="$how, set the launched world in options.json back, move $TRIAL aside (a new trial refuses an open one); MODE=rollback refuses this phase. Or restore the dietpi-backup snapshot"
+          ;;
         undo_switch) how="stop Foundry, put $CAMPAIGN back from $TRIAL/worlds only if it was not launched during the trial (the copy would drop that play), set phase=trial in $TRIAL/state and the launched world in options.json back, then MODE=rollback; or restore the dietpi-backup snapshot" ;;
       esac
       warn "Foundry could not be stopped, so nothing was put back and nothing was restarted. The trial folder and its state are kept ($TRIAL). By hand: $how"

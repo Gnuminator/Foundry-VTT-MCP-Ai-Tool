@@ -28,8 +28,10 @@ n=0
 new_pi() { # a cut-over Pi: four running containers
   SB="$root/pi.$((++n))"
   BIN="$SB/bin"
-  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls"
-  mkdir -p "$BIN" "$FAKE_DOCKER_DIR/c" "$SB/app/deploy/pi"
+  # The fake docker's switches (dockerdown, stopfail, ...) live in this sandbox, not in /tmp where a scenario running next to
+  # this one under node --test would read them too.
+  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_SWITCHES="$SB/switches"
+  mkdir -p "$BIN" "$FAKE_DOCKER_DIR/c" "$SB/app/deploy/pi" "$FAKE_DOCKER_SWITCHES"
   cp "$H/bin/fake-docker" "$BIN/docker"
   : >"$FAKE_DOCKER_CALLS"
   : >"$SB/app/deploy/pi/compose.yml"
@@ -158,6 +160,11 @@ out="$(drive "$PRE; echo from-stdin | svc_exec_stdin bridge cat; echo rc=\$?")"
 if echo "$out" | grep -qx 'from-stdin' && echo "$out" | grep -qx 'rc=0' && grep -qE '^docker exec -i cid-bridge cat$' "$SB/calls" && [ "$(events)" = "exec bridge" ]; then
   pass "svc_exec_stdin runs the command in the container, with its stdin"
 else fail "exec: $out"; fi
+# The fake docker itself behaves like the real one: stdin reaches the command only with -i (a stand-in that always passed it
+# on let an exec that eats a piped stage go unnoticed).
+out="$(echo piped | PATH="$BIN:$PATH" docker exec cid-bridge cat; echo "--"; echo piped | PATH="$BIN:$PATH" docker exec -i cid-bridge cat)"
+if [ "$out" = "--
+piped" ]; then pass "fake docker exec: no stdin without -i, stdin with -i"; else fail "fake exec stdin: $out"; fi
 # The stage itself arrives on stdin (ssh host bash -s): svc_exec must leave the lines after it alone, also for a command that
 # reads stdin (cat); a stage that lost its closing lines stopped silently with exit 0 (2026-12-02 sitting).
 out="$(drive "$PRE
@@ -286,8 +293,8 @@ echo unhealthy >"$FAKE_DOCKER_DIR/health-gm-browser"
 out="$(drive "$PRE; svc_up_or_enable gm-browser; echo rc=\$?")"
 if echo "$out" | grep -qx 'rc=0' && [ -z "$(events)" ]; then pass "a running unchanged service that is still unhealthy passes, as enable_unit does"; else fail "up running unhealthy: $out $(events)"; fi
 new_pi
-out="$(drive "$PRE; touch /tmp/dockerdown; stack_env_apply dashboard SWITCH_A /srv/on; echo rc=$?")"
-rm -f /tmp/dockerdown
+out="$(drive "$PRE; touch $FAKE_DOCKER_SWITCHES/dockerdown; stack_env_apply dashboard SWITCH_A /srv/on; echo rc=$?")"
+rm -f "$FAKE_DOCKER_SWITCHES/dockerdown"
 if echo "$out" | grep -q 'is not changed' && ! echo "$out" | grep -qx 'rc=0' && grep -qx 'SWITCH_A=' "$SB/app/deploy/pi/.env" && [ -z "$(events)" ]; then
   pass "a silent Docker daemon stops stack_env_apply before anything is written"
 else fail "env apply daemon down: $out"; fi

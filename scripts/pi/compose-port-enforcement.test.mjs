@@ -544,3 +544,73 @@ describe('the scanner itself', () => {
     assert.equal(rawUnitCalls(afterFi).length, 1);
   });
 });
+
+// The tunnel service (Backlog: pi-compose-cloudflared-service). The real image run is
+// scripts/pi/container-test/tunnel-image.sh (needs Docker); this reads compose.yml as text.
+describe('the tunnel service in compose.yml', () => {
+  // comment lines and trailing " # ..." comments dropped, as Compose reads the file
+  const yamlCode = t =>
+    t
+      .split('\n')
+      .filter(l => !/^\s*#/.test(l))
+      .map(l => l.replace(/\s+#\s.*$/, ''))
+      .join('\n');
+  const compose = yamlCode(readFileSync(path.join(repo, 'deploy', 'pi', 'compose.yml'), 'utf8'));
+  const lines = compose.split('\n');
+  const start = lines.findIndex(l => l === '  tunnel:');
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(l => /^ {0,2}\S/.test(l));
+  const block = rest.slice(0, end === -1 ? undefined : end).join('\n');
+
+  test('is a service of its own behind the tunnel profile only', () => {
+    assert.ok(start > 0, 'service tunnel not found');
+    assert.match(block, /^\s+profiles: \["tunnel"\]$/m);
+  });
+
+  test('pins the image by tag and the multi-arch index digest', () => {
+    assert.match(block, /^\s+image: cloudflare\/cloudflared:\d{4}\.\d+\.\d+@sha256:[0-9a-f]{64}$/m);
+  });
+
+  test('keeps the hardening, the read-only token mount and the exec-form healthcheck of the plan', () => {
+    for (const re of [
+      /<<: \*defaults/,
+      /^\s+restart: always/m,
+      /^\s+user: "0:0"/m,
+      /^\s+read_only: true$/m,
+      /^\s+- ALL$/m,
+      /^\s+create_host_path: false/m,
+      /^\s+target: \/run\/secrets\/tunnel-token$/m,
+      /^\s+source: \$\{TOOL_ETC_DIR:-\/etc\/foundry-ai-tool\}\/cloudflared-token$/m,
+      /"--token-file",\s+"\/run\/secrets\/tunnel-token"/,
+      /"127\.0\.0\.1:20241"/,
+      /test: \["CMD", "cloudflared", "tunnel", "--metrics", "127\.0\.0\.1:20241", "ready"\]/,
+    ]) {
+      assert.match(block, re);
+    }
+    // exactly one volume, mounted read-only
+    assert.equal((block.match(/^\s+- type: bind$/gm) ?? []).length, 1);
+    assert.match(block, /^\s+read_only: true\n\s+bind:/m);
+  });
+
+  test('never carries the token as a value, and has no depends_on, env_file, environment or ports', () => {
+    for (const re of [
+      /depends_on:/,
+      /env_file:/,
+      /environment:/,
+      /^\s+ports:/m,
+      /TUNNEL_TOKEN/i,
+      /--token(?!-file)\b/,
+    ]) {
+      assert.doesNotMatch(block, re);
+    }
+  });
+
+  test('stage 24 keeps it out of the health gate (a tunnel that fails never rolls the stack back)', () => {
+    const s24 = readFileSync(path.join(remote, '24-compose.sh'), 'utf8');
+    for (const m of s24.matchAll(/gate_services="([^"]*)"/g)) assert.doesNotMatch(m[1], /tunnel/);
+  });
+
+  test('no compose default turns the profile on', () => {
+    assert.doesNotMatch(compose, /COMPOSE_PROFILES/);
+  });
+});

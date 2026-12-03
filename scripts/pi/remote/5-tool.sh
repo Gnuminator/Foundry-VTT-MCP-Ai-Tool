@@ -339,6 +339,12 @@ if [ -f "$driver_src" ]; then
   ok "installed $driver_dir/assistant-gm.mjs"
 elif [ -f "$driver_dir/assistant-gm.mjs" ]; then
   ok "driver already installed (no new copy in $driver_src)"
+  if [ "$STACK" = containers ]; then
+    # The Assistant GM container has its own copy in its image, but the stages that provision (5-check-world, 11-world) run this
+    # host copy, and no other stage keeps it current on Compose: say which one it is, so a release that changed the driver is not
+    # missed (deploy/pi/deployed-state.ps1 compares the hash with the repo's).
+    warn "the host copy $driver_dir/assistant-gm.mjs (sha256 $(sha256sum "$driver_dir/assistant-gm.mjs" | awk '{print $1}')) is not updated by anything else on Compose: after a release that changes the driver, scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/ and run this stage again; deploy/pi/deployed-state.ps1 compares it with the repo copy"
+  fi
 elif [ "$STACK" = containers ]; then
   ok "no driver copy needed: the Assistant GM container has it baked into its image"
 else

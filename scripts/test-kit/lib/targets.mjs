@@ -31,6 +31,39 @@ export const TEST_SERVERS = JSON.parse(
   readFileSync(path.join(TEST_ENV_DIR, 'servers.json'), 'utf8')
 );
 
+/**
+ * The Obsidian vault folder of the test server FOUNDRY_TEST_SERVER names, as
+ * scripts/test-env/start.ps1 hands it to the bridge (config.ps1): `ObsidianDir` from local.json
+ * (server A) or local.<name>.json when set, else `<Root>\obsidian` (Root from that file, else
+ * servers.json). A is C:\FoundryTest\obsidian, B C:\FoundryTestB\obsidian. Only Root and
+ * ObsidianDir are read from the file (it also holds an admin password). An empty ObsidianDir
+ * means "mirror off" to start.ps1 but falls back to the default here; the scenario then fails
+ * safely because the bridge reports no vault.
+ * @param {string} [repoRoot]
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function testObsidianDir(
+  repoRoot = path.resolve(here, '..', '..', '..'),
+  env = process.env
+) {
+  const name = testServerName(env);
+  let root = TEST_SERVERS[name].Root;
+  let dir = '';
+  const local = name === 'A' ? 'local.json' : `local.${name}.json`;
+  const file = path.join(repoRoot, 'scripts', 'test-env', local);
+  try {
+    if (existsSync(file)) {
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+      if (parsed && typeof parsed.Root === 'string' && parsed.Root.trim()) root = parsed.Root;
+      if (parsed && typeof parsed.ObsidianDir === 'string' && parsed.ObsidianDir.trim())
+        dir = parsed.ObsidianDir;
+    }
+  } catch {
+    /* unreadable or not JSON: use the default */
+  }
+  return dir || path.win32.join(root, 'obsidian');
+}
+
 /** Server A's dashboard port and Foundry URL (the everyday test server). */
 export const TEST_DASHBOARD_PORT = TEST_SERVERS.A.DashboardPort;
 export const TEST_FOUNDRY_URL = `http://127.0.0.1:${TEST_SERVERS.A.FoundryPort}`;

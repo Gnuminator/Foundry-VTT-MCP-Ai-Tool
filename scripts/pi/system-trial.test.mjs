@@ -700,6 +700,18 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRolledBack(r.state('rerun'));
   });
 
+  test('rollback-modules-in-place: a module copy changed in place is warned about, not reported back at the recorded version', () => {
+    const r = run('rollback-modules-in-place');
+    assert.equal(r.exit('rollback'), '0', r.output('rollback'));
+    const out = r.output('rollback');
+    assert.match(
+      out,
+      /module alpha was put back from the trial's copy, but it now reads version 9\.9\.9, not the recorded 1\.0\.0/
+    );
+    assert.doesNotMatch(out, /module alpha back at version/);
+    assert.match(out, /module beta back at version 1\.0\.0/);
+  });
+
   test('rollback-modules-no-copy,rollback-modules-none: no copy of the module set means a warning and no module is touched', () => {
     const a = run('rollback-modules-no-copy');
     assert.equal(a.exit('rollback'), '0', a.output('rollback'));

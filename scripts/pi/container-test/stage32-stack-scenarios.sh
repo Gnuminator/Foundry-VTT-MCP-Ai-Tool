@@ -9,7 +9,7 @@
 #   2 a real run installs the container guard (script, service, timer) next to the alert and clock pieces; CHECK passes
 #   3 CHECK fails when the guard is missing on a cut-over Pi (the silent pass this port closes), and on a silent Docker daemon
 #   4 a Pi without containers gets no container guard and CHECK asks for none (the units path is unchanged)
-#   5 a restarting container: five bad minutes post once, further bad minutes post nothing, the first good minute posts "steady again"
+#   5 a restarting container: five bad minutes post once, further bad minutes post nothing, five calm minutes post "steady again"
 #   6 a rising restart count, and an unhealthy container, post the same way
 #   7 a container stopped on purpose (exited) and a good container post nothing, for ever
 #   7b an exited container that last reported unhealthy posts nothing; 7c a stopped docker.service means no docker call at all
@@ -172,9 +172,26 @@ fi
 for _ in 1 2 3 4; do guard >/dev/null; done
 if [ "$(posts)" -eq 1 ]; then pass "further bad minutes post nothing"; else fail "reposted: $(posts)"; fi
 dstate running foundry
+for _ in 1 2 3 4; do guard >/dev/null; done
+if [ "$(posts)" -eq 1 ]; then pass "four good minutes post nothing yet"; else fail "early recovery: $(cat "$SB/curl.log")"; fi
 guard >/dev/null
 guard >/dev/null
-if [ "$(posts)" -eq 2 ] && grep -q 'foundry container is steady again' "$SB/curl.log"; then pass "the first good minute posts 'steady again', once"; else fail "recovery: $(cat "$SB/curl.log")"; fi
+if [ "$(posts)" -eq 2 ] && grep -q 'foundry container is steady again' "$SB/curl.log"; then pass "the fifth good minute posts 'steady again', once"; else fail "recovery: $(cat "$SB/curl.log")"; fi
+
+# 5b. a crash every third minute: bad, good, good, bad, ... still reaches the alert, and no 'steady again' in between
+new_pi
+run_stage >/dev/null
+guard >/dev/null # baseline
+for i in 1 2 3 4; do
+  echo "$i" >"$FAKE_DOCKER_DIR/restartcount-bridge"
+  guard >/dev/null
+  guard >/dev/null
+  guard >/dev/null
+done
+if [ "$(posts)" -eq 0 ]; then pass "four slow crashes post nothing yet"; else fail "early slow crash post: $(cat "$SB/curl.log")"; fi
+echo 5 >"$FAKE_DOCKER_DIR/restartcount-bridge"
+guard >/dev/null
+if [ "$(posts)" -eq 1 ] && grep -q 'bridge container is not steady' "$SB/curl.log"; then pass "the fifth slow crash posts once"; else fail "slow crash post: $(cat "$SB/curl.log")"; fi
 
 # 6. a rising restart count, an unhealthy container
 new_pi

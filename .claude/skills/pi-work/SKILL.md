@@ -52,7 +52,7 @@ Plan B (game night on the PC): `docs/dev/PLAN-B.md`.
 
 - Holds in CLAUDE.md "Holds now" apply. The Pi moves to the newest Foundry, dnd5e and tool release
   (D-128, the user, 2026-10-24), in the order written in `docs/dev/pi/worlds-and-trials.md`,
-  "System trial (stage 14)" (trial, stage 3, stage 5, test kit, switch).
+  "The order on the Pi" (trial, PHB through stage 25, test kit, decision, switch, stage 22, stage 13).
 - Updates (D-098, D-110, D-128): newest Foundry, dnd5e and module versions, tested first on the PC test
   server (CI, `live:roundtrip`, `live:sweep`, full kit), then the kit on the Pi's `strahd-kit`
   world, then the real world; never on a game-night day; never a beta on the real world.

@@ -158,19 +158,7 @@ cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/14
   because it may be migrated; `RESTORE_MIGRATED=1` puts it back from the copy too, losing its changes
   since. A rollback that stops halfway says so and saves where it was: run `MODE=rollback` again.
 
-**The order on the Pi for the update to the newest (D-128; the user decides the order, and each step
-is a snapshot, the user's OK and a read of the output first):**
-
-1. `dietpi-backup 1` snapshot, then stage 14 `MODE=trial` (dnd5e 6.1.1 on `strahd-kit`).
-2. Snapshot, then stage 3 with `FOUNDRY_EXPECT_VERSION=14.369` and the zip in place. The trial is
-   open, so Foundry restarts on `strahd-kit`: the new Foundry meets the kit first, not the campaign.
-3. `5-tool.sh` with `TOOL_REF=v0.23.0` (the tool release). `5-check-world.sh` refuses while the trial
-   is open, which is expected here.
-4. The test kit on `strahd-kit`: `kit-session.sh MODE=up`, `npm run kit:run -- --target pi
---not-game-night`, `MODE=down`.
-5. Snapshot, then stage 14 `MODE=switch` (the campaign migrates).
-
-A rollback after step 2 puts dnd5e 6.0.6 back under Foundry 14.369, which 6.0.6 supports.
+The sitting order for the update to dnd5e 6.1.1 and PHB 3.0.0 is [The order on the Pi](#the-order-on-the-pi-dnd5e-611-and-phb-300), below.
 
 **Stage 25 during a trial:** stage 25 runs while a trial is open only with the kit world launched, but the modules go into the one
 folder every world shares, so the campaign gets them too. `MODE=trial` keeps a copy of the module folders (`system-trial/modules`,
@@ -210,6 +198,102 @@ online with and without `FORCE=1`, a trial that fails while the migration or the
 still running (Foundry stops before any world folder moves), and a kit session that is up
 (trial, switch and rollback refused, `status` works). `kit-session-scenarios.sh` adds the kit
 session during a trial. CI runs it on the ARM runner, where a missing Docker fails the step.
+
+## The order on the Pi (dnd5e 6.1.1 and PHB 3.0.0)
+
+This is the order for the Pi as it runs now: Docker Compose since 2026-11-25, tool v0.34.0, Foundry 14.370, dnd5e
+6.0.6 and PHB 2.2.0 under `curse-of-strahd`. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an
+evening, the trial and the switch. Every change is a `dietpi-backup 1` snapshot, the user's OK asked through the question tool,
+and a read of the output for the expected line, not just the exit code. Stages 14, 25, 22, 13 and the kit session all work on the
+stack (`use_stack`); stages 3 and 11 are not part of this order, and stage 5 only comes first, before the trial. The stage
+commands below are the `cat lib.sh lib-stack.sh <stage> | ssh foundry-pi '<env> bash -s'` form shown in each stage's own section
+(stage 13 also pipes `lib-gm-passwords.sh`, stage 22 is piped together with `gm-script.sh`), run from a clean checkout of main on
+this PC. Stage 25, the kit and stage 22 also need nobody online and no recording.
+
+### Before the sitting
+
+- Not a game-night day or the day before, and no Compose cutover in the same sitting. Tell Danni a day ahead: from the trial
+  until the switch (or the rollback) only `strahd-kit` is launched, so the campaign is offline for him. Plan for 3 to 4 hours.
+- PHB 3.0.0 is pinned in the PC's module archive (`pinned.json`, the zip's sha256 matches `Get-FileHash`), and
+  `node scripts/modules/rehearse.mjs pi-plan` prints the scp for the mirror.
+- The tool on the Pi is a release that carries the 6.1 code and the current Assistant GM driver. v0.34.0 does not (the 6.1 work
+  is in Unreleased), so a new tag comes first (the user's call; v0.35.0 in the plan). Stage 5 deploys a tag, never main: snapshot,
+  OK, `scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/` (stage 5 installs the driver only when that file is there), then
+  stage 5 with `TOOL_REF=<tag>`, and stage 33 right after it. This is done before the trial, never during it. Stage 25 needs the
+  new driver (it refuses with "run stage 5 again" when the host copy is too old), and so does stage 22 through `gm-script.sh`.
+  Check the host driver's hash against the driver line of `deployed-state.ps1`, or against that tag's `assistant-gm.mjs`.
+- Read `deploy/pi/deployed-state.ps1` first (read-only, no snapshot). Nobody is online; `FORCE=1` is not used in this order.
+
+### The trial
+
+1. Snapshot: `ssh foundry-pi '/boot/dietpi/dietpi-backup 1'`.
+2. Stage 14 `MODE=status` (read-only). Expect no trial, dnd5e 6.0.6, `curse-of-strahd` launched and the stack read as containers.
+3. Mirror the module archive with the scp `rehearse.mjs pi-plan` prints (into `/home/dietpi/module-archive`, stage 25's `MIRROR`).
+4. Stage 14 `MODE=trial`. It checks the pinned zip (6.1.1, sha256), copies the world and module folders into
+   `/var/lib/foundry-import/system-trial`, installs 6.1.1 and launches only `strahd-kit`. Read the migration line (`trial` waits for
+   `strahd-kit` to reach the new migration version) and `MODE=status`: phase `trial`.
+5. Stage 25 for PHB only, the first live stage 25 run. A dry run first (it needs no snapshot):
+   `cat lib.sh lib-stack.sh 25-modules.sh | ssh foundry-pi 'ONLY=dnd-players-handbook bash -s'`.
+   Then a fresh snapshot, the user's OK and the same with `APPLY=1`. During a trial the stage runs only while Foundry launches
+   `strahd-kit`, which is the case here; the module folder is shared, so the campaign gets PHB 3.0.0 as well. Read that the
+   version reads back as 3.0.0. The stage installs a module, it does not switch it on in a world. `UNDO=1` puts the run back.
+6. Kit session up: `scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/`, then `kit-session.sh MODE=up` (commands in "Kit
+   session"). With a trial open it accepts `strahd-kit` as the launched world, and `MODE=down` leaves Foundry on the kit.
+7. The kit: `pwsh scripts/pi/fetch-kit-login.ps1`, then `npm run kit:run -- --target pi --not-game-night`. Green is a report with
+   no failed scenario; note its path and `run.gitSha`.
+8. Kit session down: `kit-session.sh MODE=down`, then `pwsh scripts/pi/fetch-kit-login.ps1 -Remove`. Stage 14 refuses every
+   mode but `status` while a kit session is up, so this comes before the decision.
+
+### The decision, the user's
+
+Kit green, then on to the switch, or `MODE=rollback` and a new date. A rollback (snapshot, OK) puts dnd5e 6.0.6 back, resets
+`strahd-kit` from the trial's copy, puts the module set from before the trial back (PHB 2.2.0 returns from the copy; what the trial
+replaced is kept in the rollback's archive under `modules/`) and launches the world Foundry ran before, which is
+`curse-of-strahd`. The bridge and `aitool-content` stay as they are. Read it back with `MODE=status` and `get-world-info`.
+
+### The switch
+
+1. A fresh snapshot (the stage refuses one from before the trial began), the user's OK, then stage 14 `MODE=switch`. It launches
+   `curse-of-strahd` on 6.1.1 and waits for the migration setting. After this the stage has no rollback: going back is a
+   restore of that snapshot.
+2. Check the driver stage 22 will use. Stage 22 goes through `gm-script.sh`, which runs the host's
+   `/opt/foundry-ai-tool/gm-browser/assistant-gm.mjs`, not the container image's copy. Compare
+   `ssh foundry-pi 'sha256sum /opt/foundry-ai-tool/gm-browser/assistant-gm.mjs'` with the deployed tag's `assistant-gm.mjs` (or the
+   driver line of `deployed-state.ps1`), not with a newer main. A different hash or a missing file: stop, `scp` the driver to
+   `/root/` and run stage 5 first, as in "Before the sitting". Stage 22 `MODE=baseline`, even as a dry run, needs a snapshot from the
+   same day: take a fresh one if the sitting crossed midnight.
+3. `scp scripts/pi/remote/seven-books-*.js foundry-pi:/root/`, then stage 22 `MODE=baseline` as a dry run (the stage file piped
+   together with `gm-script.sh`, see the stage's header). Compare its counts with those taken on test server B on 2026-11-29 (vault `Design/Audit Compose to G1 2026-12-03.md`): `repoint 17`, and for
+   player-species `copy 3, have 31, refresh 7, orphan 16`. A real run is refused until a dry run of the same file (same sha256)
+   passed, and the trim (`MODE=trim`) must already be applied to the world.
+4. Snapshot, the user's OK, then the real run: `MODE=baseline APPLY=1 OTHER_WORLDS_OK=1`. The old species cleanup only has work to
+   do now that PHB is 3.0.0. Then `MODE=check` (read-only, no OK needed).
+5. Stage 13 after the baseline (snapshot and OK; it picks the Actor Studio sources the baseline moved), as in "Player character
+   creation (stage 13)". It refuses while a trial is open, which is over by now.
+6. The proof: `get-world-info` shows dnd5e 6.1.1 and PHB 3.0.0; every PC sheet opens; the lineage list has no old PHB 2024 species;
+   `get-level-up-options` works for one character; `deployed-state.ps1` is green; the user and Danni each open a sheet; Foundry,
+   the Assistant GM browser and the bridge link are up.
+
+**What must not happen while a trial is open** (from `MODE=trial` until `switch` or `rollback`)
+
+- No stage 5's `5-check-world`, 11, 13 or 19, and no stage 24 cutover; any stage that launches a world refuses
+  (`refuse_during_system_trial`), and that is not worked around. Stage 25 runs only with the kit world launched.
+- No other world launched: not `frostmaiden-training`, `pi-check` or `curse-of-strahd`. A launched world migrates, and a migrated
+  world does not go back.
+- No Docker restart and no reboot while stage 14 holds Foundry stopped: the Foundry container is `restart: always` and would
+  start whatever world `options.json` names. No stage 24 and no Compose cutover in the same sitting.
+- A kit session up while any stage 14 mode but `status` runs.
+
+**PHB 3.0.0 cannot go through stage 11 for this world.** The campaign references about 27 assets under `Data/assets/` (the
+racooze maps, player portraits) outside the bundle roots, and `push-world.ps1` refuses them ([licensed-content.md](licensed-content.md), stage 37). PHB
+goes through stage 25, the module archive.
+
+**The other two worlds.** `frostmaiden-training` and `pi-check` migrate when they are next launched, not at the switch. Launch each
+once after the switch (the user's OK, `switch-world.ps1`, never on a game-night day), open it, and put `curse-of-strahd` back. Until
+then they stay on their old data and only the campaign is on 6.1.1.
+
+If a run stops with the phase at `installing` or `switching`, read `system-trial.log` and restore the snapshot from before it; do
+not rerun.
 
 ## Switching the running world
 

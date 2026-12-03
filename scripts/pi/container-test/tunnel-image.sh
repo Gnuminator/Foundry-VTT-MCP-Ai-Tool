@@ -26,8 +26,9 @@ COMPOSE_FILE="$REPO/deploy/pi/compose.yml"
 command -v docker >/dev/null || { echo "REFUSED: docker is needed"; exit 98; }
 docker info >/dev/null 2>&1 || { echo "REFUSED: the Docker daemon does not answer"; exit 98; }
 # Never on the live Pi: it would pull images and start a container outside a stage script
-if [ -e /etc/foundry-ai-tool/cloudflared-token ] || [ -n "$(docker ps -aq --filter label=com.docker.compose.project=foundry-ai-tool-pi 2>/dev/null)" ]; then
-  echo "REFUSED: this looks like the live Pi (a token file or a foundry-ai-tool-pi container exists here)"
+# (a host check only: CI runs the stack as project foundry-ai-tool-pi beside this test, so a container check would refuse there)
+if [ -e /etc/foundry-ai-tool ] || [ -e /etc/systemd/system/foundry-ai-tool-cloudflared.service ]; then
+  echo "REFUSED: this looks like the live Pi (/etc/foundry-ai-tool or the cloudflared unit exists here)"
   exit 98
 fi
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'

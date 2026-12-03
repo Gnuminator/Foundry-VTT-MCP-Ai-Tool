@@ -103,6 +103,8 @@ write_stubs() {
   cat >"$BIN/systemctl" <<EOF
 #!/usr/bin/env bash
 echo "systemctl \$*" >>"$SB/calls"
+# docker.service is enabled: a silent daemon is "unknown", never "no containers" (docker_cannot_return)
+[ "\${1:-}" = is-enabled ] && { echo enabled; exit 0; }
 exit 3
 EOF
   cat >"$BIN/id" <<'EOF'
@@ -355,5 +357,14 @@ else
   fail "units undo (exit $rc): $out"
 fi
 
+# 11. a silent daemon
+new_pi
+touch "$FAKE_DOCKER_SWITCHES/dockerdown"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ ! -f "$(cfg)" ] && [ ! -f "$ETC/player-connector.env" ] && [ -f "$SB/new.json" ]; then
+  pass "a silent Docker daemon is refused as unknown, nothing written"
+else
+  fail "daemon down (exit $rc): $out"
+fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

@@ -213,7 +213,7 @@ else
     for name in CF_ACCESS_TEAM_DOMAIN CF_ACCESS_AUD GM_DASHBOARD_TOKEN; do
       want="$(sed -n "s/^$name=//p" "$file" | tail -n 1)"
       [ "$(svc_env_value dashboard "$name")" = "$want" ] ||
-        die "the dashboard container does not have the new $name from $file: compose did not pick up the changed file. Recreate it by hand ($(stack_dir): docker compose up -d --force-recreate dashboard) or run stage 24 MODE=status"
+        die "the dashboard container does not have the new $name from $file: compose did not pick up the changed file. Run the script again (it recreates the dashboard container) or check with stage 24 MODE=status"
     done
   fi
 fi

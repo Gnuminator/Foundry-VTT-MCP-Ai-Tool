@@ -19,6 +19,7 @@
 #     cleared still recreates a dashboard that carries the URL
 #   8 a stopped dashboard container is started through compose with the key
 #   9 stage 23 keeps the key in .env (and copies it from the units drop-in)
+#   10 a silent Docker daemon is refused as unknown: nothing written, no container touched
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]:-/nonexistent}")/lib.sh" || { echo "REFUSED: container-test/lib.sh not found"; exit 98; }
 
@@ -86,6 +87,7 @@ EOF
 case "$1" in
   is-active) [ "${2:-}" = --quiet ] && u="$3" || u="$2"; [ "$u" = foundry-ai-tool-discord-bot.service ] && [ -f "$S/active-bot" ]; exit $? ;;
   show) echo "" ;;
+  is-enabled) echo enabled ;; # docker.service is enabled: a silent daemon is "unknown", never "no containers" (docker_cannot_return)
 esac
 exit 0
 EOF
@@ -330,6 +332,16 @@ if echo "$out" | grep -qx 'DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3199/status
   pass "stage 23 copies the URL from the units drop-in"
 else
   fail "stage 23 from drop-in: $out"
+fi
+
+# 10. a silent daemon
+new_pi unit
+touch "$FAKE_DOCKER_SWITCHES/dockerdown"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
+  pass "a silent Docker daemon is refused as unknown, nothing written"
+else
+  fail "daemon down (exit $rc): $out"
 fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

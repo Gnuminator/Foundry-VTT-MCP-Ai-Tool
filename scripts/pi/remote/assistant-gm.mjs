@@ -58,7 +58,8 @@ const LINK_WINDOW_MS = 6 * 3_600_000;
 // link check above never sees it. The driver asks the page for a trivial value every PAGE_POLL_MS; no answer within
 // PAGE_PING_TIMEOUT_MS counts as silent, and PAGE_GRACE_MS of silence restarts the browser. GM_PAGE_WATCH=0 turns it off.
 // The GM_PAGE_*_MS variables exist for the tests (a frozen-page run in seconds); a stage never sets them.
-const envMs = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback);
+const envMs = (name, fallback) =>
+  Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback;
 const PAGE_POLL_MS = envMs('GM_PAGE_POLL_MS', 15_000);
 const PAGE_PING_TIMEOUT_MS = envMs('GM_PAGE_PING_TIMEOUT_MS', 10_000);
 const PAGE_GRACE_MS = envMs('GM_PAGE_GRACE_MS', 120_000);
@@ -113,7 +114,12 @@ export function linkVerdict(state, since, now, graceMs = LINK_GRACE_MS) {
  * Whether another link restart is allowed. `history` is the times (ms) of earlier ones; returns the verdict and the
  * history to store (old entries dropped, `now` added when allowed).
  */
-export function linkRestartBudget(history, now, max = LINK_MAX_RESTARTS, windowMs = LINK_WINDOW_MS) {
+export function linkRestartBudget(
+  history,
+  now,
+  max = LINK_MAX_RESTARTS,
+  windowMs = LINK_WINDOW_MS
+) {
   const recent = (Array.isArray(history) ? history : []).filter(
     t => Number.isFinite(t) && now - t < windowMs
   );
@@ -150,7 +156,9 @@ async function watchLink(port, context, historyFile) {
       } catch {
         // the profile is not writable: restart anyway, the cap then cannot hold
       }
-      log(`the bridge has had no module socket for ${LINK_GRACE_MS / 1000} s; restarting the browser`);
+      log(
+        `the bridge has had no module socket for ${LINK_GRACE_MS / 1000} s; restarting the browser`
+      );
       await context.close().catch(() => {});
       process.exit(1);
     }
@@ -167,7 +175,15 @@ export async function pingPage(page, timeoutMs = PAGE_PING_TIMEOUT_MS) {
     timer = setTimeout(() => resolve(false), timeoutMs);
   });
   try {
-    return await Promise.race([page.evaluate(() => 1).then(v => v === 1, () => false), silent]);
+    return await Promise.race([
+      page
+        .evaluate(() => 1)
+        .then(
+          v => v === 1,
+          () => false
+        ),
+      silent,
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -330,6 +346,31 @@ async function waitForGame(page) {
   await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 120_000 });
 }
 
+const RELOAD_ERROR = /execution context was destroyed|most likely because of a navigation/i;
+const RELOAD_RETRIES = 3;
+
+/**
+ * page.evaluate for a function that is safe to run twice. Foundry reloads the page by itself in places
+ * (a world migration after the first launch, a module or setting change that asks for a reload), and
+ * an evaluate caught in it fails with "Execution context was destroyed". That one error, and only it,
+ * waits for the new page to be ready and runs the function again, at most RELOAD_RETRIES times;
+ * any other error, or the same reload error after the last retry, goes up unchanged.
+ */
+export async function evaluateAcrossReload(page, fn, arg, { ready = waitForGame, say = log } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await page.evaluate(fn, arg);
+    } catch (err) {
+      if (attempt >= RELOAD_RETRIES || !RELOAD_ERROR.test(String(err?.message ?? err))) throw err;
+      say(
+        `the page reloaded during a step; waiting for it and running the step again (${attempt + 1}/${RELOAD_RETRIES})`
+      );
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      await ready(page);
+    }
+  }
+}
+
 // No map canvas in this browser: it saves the Pi's CPU, and the bridge reads documents, not the
 // canvas (it falls back where it would pan or measure). A client setting, so only this browser.
 async function noCanvas(page) {
@@ -371,7 +412,9 @@ async function run() {
       module: game.modules.get(id)?.active ?? false,
       userId: game.user.id,
       // The module dials the bridge only from the browser of the user in its bridgeUserId setting (empty: any GM).
-      bridgeUserSetting: game.modules.get(id)?.active ? game.settings.get(id, 'bridgeUserId') : undefined,
+      bridgeUserSetting: game.modules.get(id)?.active
+        ? game.settings.get(id, 'bridgeUserId')
+        : undefined,
     }),
     MODULE_ID
   );
@@ -390,7 +433,9 @@ async function run() {
   }
   if (process.env.GM_PAGE_WATCH !== '0') {
     // Stage 28 reads this line from the journal to prove the watchdog is armed, not only that the browser joined.
-    log(`page watchdog armed (ping every ${PAGE_POLL_MS / 1000} s, restart after ${PAGE_GRACE_MS / 1000} s of silence)`);
+    log(
+      `page watchdog armed (ping every ${PAGE_POLL_MS / 1000} s, restart after ${PAGE_GRACE_MS / 1000} s of silence)`
+    );
     watchPage(page, context, join(env('GM_BROWSER_PROFILE'), 'page-restarts.json'));
   }
   // Stay. Foundry sends a client back to /join when the world stops or the user is kicked;
@@ -449,19 +494,24 @@ async function provision() {
     }
     await waitForGame(page);
 
-    const enabled = await page.evaluate(async id => {
-      const config = game.settings.get('core', 'moduleConfiguration') ?? {};
-      if (config[id]) return false;
-      await game.settings.set('core', 'moduleConfiguration', { ...config, [id]: true });
-      return true;
-    }, MODULE_ID);
+    const enabled = await evaluateAcrossReload(
+      page,
+      async id => {
+        const config = game.settings.get('core', 'moduleConfiguration') ?? {};
+        if (config[id]) return false;
+        await game.settings.set('core', 'moduleConfiguration', { ...config, [id]: true });
+        return true;
+      },
+      MODULE_ID
+    );
     if (enabled) {
       log(`enabled ${MODULE_ID}; reloading`);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await waitForGame(page);
     }
 
-    const result = await page.evaluate(
+    const result = await evaluateAcrossReload(
+      page,
       async ({ id, name, password, role, gmPassword, extra }) => {
         if (!game.modules.get(id)?.active) throw new Error(`${id} is not active after enabling it`);
         let user = game.users.getName(name);
@@ -806,13 +856,17 @@ async function script(words) {
     if (toEnable.length && options.dryRun)
       log(`dry run: would enable ${toEnable.join(', ')} (the script runs without them)`);
     else if (toEnable.length) {
-      await page.evaluate(async ids => {
-        const config = game.settings.get('core', 'moduleConfiguration') ?? {};
-        await game.settings.set('core', 'moduleConfiguration', {
-          ...config,
-          ...Object.fromEntries(ids.map(id => [id, true])),
-        });
-      }, toEnable);
+      await evaluateAcrossReload(
+        page,
+        async ids => {
+          const config = game.settings.get('core', 'moduleConfiguration') ?? {};
+          await game.settings.set('core', 'moduleConfiguration', {
+            ...config,
+            ...Object.fromEntries(ids.map(id => [id, true])),
+          });
+        },
+        toEnable
+      );
       log(`enabled ${toEnable.join(', ')}; reloading`);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await waitForGame(page);

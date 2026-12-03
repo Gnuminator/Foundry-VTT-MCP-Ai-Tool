@@ -12,6 +12,7 @@ import {
   foundryDataDir,
   testServer,
   testServerName,
+  testObsidianDir,
   TEST_SERVERS,
 } from '../lib/targets.mjs';
 import { KIT_WORLDS, LIVE_BRIDGE_PORTS } from '../lib/contract.mjs';
@@ -237,4 +238,23 @@ test('server-b.ps1 copies every kit world', () => {
   assert.ok(m, 'server-b.ps1 has a $KitWorlds list');
   const listed = [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]);
   assert.deepEqual([...listed].sort(), [...KIT_WORLDS].sort());
+});
+
+test('testObsidianDir follows the test server and the local file override', () => {
+  const repo = mkdtempSync(path.join(tmpdir(), 'kit-obsidian-'));
+  mkdirSync(path.join(repo, 'scripts', 'test-env'), { recursive: true });
+  const B = { FOUNDRY_TEST_SERVER: 'B' };
+  assert.equal(testObsidianDir(repo, {}), 'C:\\FoundryTest\\obsidian');
+  assert.equal(testObsidianDir(repo, B), 'C:\\FoundryTestB\\obsidian');
+  assert.throws(() => testObsidianDir(repo, { FOUNDRY_TEST_SERVER: 'Z' }), EnvError);
+  const localB = path.join(repo, 'scripts', 'test-env', 'local.B.json');
+  writeFileSync(localB, JSON.stringify({ Root: 'D:\\FTB', AdminPassword: 'secret' }));
+  assert.equal(testObsidianDir(repo, B), 'D:\\FTB\\obsidian');
+  writeFileSync(localB, JSON.stringify({ Root: 'D:\\FTB', ObsidianDir: 'D:\\vaults\\b' }));
+  assert.equal(testObsidianDir(repo, B), 'D:\\vaults\\b');
+  writeFileSync(localB, JSON.stringify({ ObsidianDir: '' }));
+  assert.equal(testObsidianDir(repo, B), 'C:\\FoundryTestB\\obsidian');
+  writeFileSync(localB, '{not json');
+  assert.equal(testObsidianDir(repo, B), 'C:\\FoundryTestB\\obsidian');
+  assert.equal(testObsidianDir(repo, {}), 'C:\\FoundryTest\\obsidian');
 });

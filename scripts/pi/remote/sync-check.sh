@@ -15,21 +15,22 @@
 #   (none)           report; exit 0 even with warnings, exit 1 when Syncthing is missing or does not answer
 #   STRICT=1         exit 1 when there is any warning (a check that must be clean)
 # Run from the PC (bash, not PowerShell):
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/sync-check.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/sync-check.sh | ssh foundry-pi 'bash -s'
 
+need_lib_stack
 require_root
 PATH="$PATH:/usr/sbin:/sbin"
 
-st_home="$TOOL_DATA/syncthing"
 st_gui="127.0.0.1:8384"
 strict="${STRICT:-0}"
 problems=0
 
-command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
+st_use
+[ "$ST_MODE" = container ] || command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
 command -v curl >/dev/null 2>&1 || die "curl is missing"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
-st() { runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" syncthing cli --home="$st_home" "$@" </dev/null; }
-st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; run stage 7, or see journalctl -u foundry-ai-tool-syncthing -n 50"
+st() { st_cli "$@"; }
+st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; run stage 7, or see $(st_logs_hint)"
 
 api_key="$(st config gui apikey get 2>/dev/null || true)"
 [ -n "$api_key" ] || die "could not read Syncthing's API key"

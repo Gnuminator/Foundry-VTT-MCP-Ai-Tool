@@ -20,13 +20,13 @@
 #                    removed PC; FORCE=1 skips these checks.
 # Every mode that changes something needs a dietpi-backup snapshot from today and the user's OK. Nothing restarts.
 # Run from the PC (bash, not PowerShell):
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/31-gm-vault-peers.sh | ssh foundry-pi 'bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/31-gm-vault-peers.sh | ssh foundry-pi 'ADD=1 DEVICE_ID=ABCDEFG-... DEVICE_NAME=danni-pc bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/31-gm-vault-peers.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/31-gm-vault-peers.sh | ssh foundry-pi 'ADD=1 DEVICE_ID=ABCDEFG-... DEVICE_NAME=danni-pc bash -s'
 
+need_lib_stack
 require_root
 PATH="$PATH:/usr/sbin:/sbin"
 
-st_home="$TOOL_DATA/syncthing"
 st_gui="127.0.0.1:8384"
 folder_id="foundry-gm-vault"
 device_id="${DEVICE_ID:-}"
@@ -54,7 +54,8 @@ remove) [ -n "$device_id" ] || die "REMOVE=1 needs DEVICE_ID=<the device to take
 report) [ -z "$device_id" ] || die "DEVICE_ID needs ADD=1 or REMOVE=1" ;;
 esac
 
-command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
+st_use
+[ "$ST_MODE" = container ] || command -v syncthing >/dev/null 2>&1 || die "Syncthing is not installed: run stage 7 first"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
 if [ "$mode" != report ]; then
   require_recent_snapshot
@@ -62,8 +63,8 @@ if [ "$mode" != report ]; then
   trap '' HUP PIPE
 fi
 
-st() { runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" syncthing cli --home="$st_home" "$@" </dev/null; }
-st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; run stage 7, or see journalctl -u foundry-ai-tool-syncthing -n 50"
+st() { st_cli "$@"; }
+st show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address; run stage 7, or see $(st_logs_hint)"
 # The folder list is read once; a failed read stops the stage (a swallowed failure would skip the player-device check).
 folders="$(st config folders list)" || die "could not list Syncthing's folders"
 printf '%s\n' "$folders" | grep -x "$folder_id" >/dev/null || die "the folder $folder_id is missing: run stage 7 first"

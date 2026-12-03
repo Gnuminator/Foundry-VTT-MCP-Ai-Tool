@@ -34,12 +34,17 @@ svc_unit() {
 }
 
 use_stack() {
-  local what="$1" ids s
+  local what="$1" ids s st_ids
   STACK=units
   command -v docker >/dev/null 2>&1 || return 0
   if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a)"; then
     docker_cannot_return && return 0
     die "the Docker daemon does not answer, so whether the stack runs as containers is unknown: $what is refused (it could start a systemd unit next to a container). Look at: systemctl status docker. Nothing was changed"
+  fi
+  # A Syncthing container (profile syncthing, st_use) is not a stack container: alone it must not read as "the stack was cut over".
+  if [ -n "$ids" ]; then
+    st_ids="$(containers_of "$COMPOSE_LIVE_PROJECT" syncthing -a 2>/dev/null || true)"
+    [ -z "$st_ids" ] || ids="$(printf '%s\n' "$ids" | grep -vxF -f <(printf '%s\n' "$st_ids") || true)"
   fi
   [ -n "$ids" ] || return 0
   if have_systemd; then
@@ -433,4 +438,82 @@ stack_env_set() {
   chmod --reference="$f" "$tmp"
   mv -f "$tmp" "$f"
   ok "$f: $name set"
+}
+
+# ---- Syncthing: a host unit or a container (backlog pi-compose-syncthing-stages) ---------------------------------------------
+# Syncthing (the GM vault sync) runs as the host unit ST_UNIT, or, after stage 24 MODE=syncthing, as the container of the
+# compose service syncthing (profile syncthing, same home and folder paths inside and out, user 988). It is not one of the
+# STACK_SERVICES: its mode is read on its own. A stage that talks to Syncthing calls st_use once (after require_root), then
+# reaches it only through st_cli, st_exec and st_active, so the same stage text works for both. Nothing outside lib.sh,
+# lib-stack.sh and 24-compose.sh names the unit or runs `syncthing cli` (compose-port-enforcement.test.mjs).
+ST_UNIT=foundry-ai-tool-syncthing.service
+ST_MODE=unit
+
+# st_use: sets ST_MODE to "container" when a container of the service syncthing exists in the live project (running or not),
+# else "unit". Dies when the unit and a container run together (two copies of one device ID and one index), and when the Docker
+# daemon does not answer (unknown: it could be a container). Read-only.
+st_use() {
+  local ids
+  ST_MODE=unit
+  command -v docker >/dev/null 2>&1 || return 0
+  if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" syncthing -a)"; then
+    docker_cannot_return && return 0
+    # A silent daemon with the unit running: the unit holds the GUI port, so the CLI reaches it either way (a report must not
+    # fail because dockerd hangs).
+    if have_systemd && systemctl is-active --quiet "$ST_UNIT" 2>/dev/null; then
+      warn "the Docker daemon does not answer; $ST_UNIT runs, so Syncthing is read as the unit"
+      return 0
+    fi
+    die "the Docker daemon does not answer, so whether Syncthing runs as a container is unknown. Look at: systemctl status docker. Nothing was changed"
+  fi
+  [ -n "$ids" ] || return 0
+  if have_systemd && systemctl is-active --quiet "$ST_UNIT" 2>/dev/null; then
+    die "$ST_UNIT runs next to the Syncthing container (two copies of one device ID and one index): stop one of them. Look: deploy/pi/deployed-state.sh; then stage 24 MODE=syncthing-back. Nothing was changed"
+  fi
+  ST_MODE=container
+}
+
+# st_exec COMMAND [ARG...]: runs a command where Syncthing runs (container: docker exec; unit: on the host). Stdin is closed.
+# Returns the command's status. STACK is put back whatever the command did (the other stack services keep their own mode).
+st_exec() {
+  local saved="$STACK" rc=0
+  if [ "$ST_MODE" = container ]; then
+    STACK=containers
+    svc_exec syncthing "$@" || rc=$?
+    STACK="$saved"
+    return "$rc"
+  fi
+  "$@" </dev/null
+}
+
+# st_cli ARGS...: `syncthing cli` against this Pi's Syncthing and its home. Container: inside it (the image runs as 988 and the
+# home path is the same inside and out). Unit: the host binary as the foundry user. Never reads the caller's stdin.
+st_cli() {
+  if [ "$ST_MODE" = container ]; then
+    st_exec env HOME="$TOOL_DATA" syncthing cli --home="$TOOL_DATA/syncthing" "$@"
+  else
+    runuser -u "$FOUNDRY_USER" -- env HOME="$TOOL_DATA" syncthing cli --home="$TOOL_DATA/syncthing" "$@" </dev/null
+  fi
+}
+
+# st_active: Syncthing runs now. Returns 0 running, 1 not running, 2 unknown (a unit without systemd, a test container; or the
+# Docker daemon does not answer).
+st_active() {
+  local cid
+  if [ "$ST_MODE" = container ]; then
+    cid="$(svc_cid syncthing)" || return 2
+    [ -n "$cid" ] || return 1
+    return 0
+  fi
+  have_systemd || return 2
+  systemctl is-active --quiet "$ST_UNIT" || return 1
+}
+
+# st_logs_hint: where to read Syncthing's log.
+st_logs_hint() {
+  if [ "$ST_MODE" = container ]; then
+    printf 'docker logs %s' "$(svc_cid syncthing -a 2>/dev/null || true)"
+  else
+    printf 'journalctl -u %s -n 50' "$ST_UNIT"
+  fi
 }

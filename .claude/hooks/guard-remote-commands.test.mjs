@@ -125,7 +125,7 @@ test('switch-world.sh (the world switch) passes the guard as documented, dry run
 
 test('sync-check.sh (the read-only Syncthing report) passes the guard as documented, strict or not', () => {
   for (const env of ['bash -s', 'STRICT=1 bash -s']) {
-    const command = `cat scripts/pi/remote/lib.sh scripts/pi/remote/sync-check.sh | ssh foundry-pi '${env}'`;
+    const command = `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/sync-check.sh | ssh foundry-pi '${env}'`;
     assert.equal(kind(command), 'allow', `${env}: ${JSON.stringify(decide(command, repo))}`);
   }
 });

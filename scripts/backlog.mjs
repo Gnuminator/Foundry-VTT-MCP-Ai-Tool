@@ -18,7 +18,7 @@
  *                                         keeps the item's other PRs' lines (one line per PR)
  *   node scripts/backlog.mjs release <id>                  removes the claimed and link lines
  *   node scripts/backlog.mjs set <id> "<field>" "<value>"  replaces one planning field (title, link, board, gate, area,
- *                                         "blocked by", "depends on", touches, source, "done when"); "" removes it
+ *                                         "blocked by", "depends on", touches, source, "done when", pi, server); "" removes it
  *   node scripts/backlog.mjs done <id> <PR> [--sha <sha>] [--summary <text>] [--by <who>] [--pi-run <text>]
  *   node scripts/backlog.mjs done <id> --no-pr --summary <text> [--by <who>]
  *                                         an item finished by a check or a live action: the line
@@ -437,7 +437,7 @@ export function moveEdit(text, o) {
     throw new Usage('move <id> needs --after <id> or --chapter <text>');
   if (o.after === o.id) throw new Usage('an item cannot move after itself');
   const item = findItem(parseBacklog(text), o.id);
-  const block = trimBlock(item).body.filter(l => !/^- captured:/.test(l));
+  const block = trimBlock(item).body.filter(l => !/^-\s*captured\s*:/i.test(l));
   const p = parseBacklog(splice(parseBacklog(text), item.start, item.end, []));
   let at;
   if (o.after) {
@@ -502,7 +502,10 @@ export function statusText(text, o = {}) {
   }
   // How the free items run: a Pi sitting (pi: yes), a live test server A, B or C (server: yes), or on the PC alone.
   const kind = { pi: 0, server: 0, pc: 0 };
-  for (const i of free) kind[field(i, 'pi') ? 'pi' : field(i, 'server') ? 'server' : 'pc']++;
+  for (const i of free)
+    kind[
+      /^yes\b/i.test(field(i, 'pi')) ? 'pi' : /^yes\b/i.test(field(i, 'server')) ? 'server' : 'pc'
+    ]++;
   out.push(
     `Free by run kind: PC only ${kind.pc}, test server ${kind.server}, Pi sitting ${kind.pi}`
   );

@@ -408,6 +408,8 @@ test('status counts the free items by how they run: PC only, test server, Pi sit
   assert.match(block(server, 'second') ?? '', /- server: yes/);
   const pi = setFieldEdit(server, { id: 'fifth', name: 'pi', value: 'yes' }).text;
   assert.match(statusText(pi), /\nFree by run kind: PC only 1, test server 1, Pi sitting 1$/);
+  const no = setFieldEdit(FIXTURE, { id: 'second', name: 'server', value: 'no' }).text;
+  assert.match(statusText(no), /PC only 3, test server 0, Pi sitting 0$/);
   // pi wins when both are set; an empty value removes the tag again
   const both = setFieldEdit(pi, { id: 'fifth', name: 'server', value: 'yes' }).text;
   assert.match(statusText(both), /PC only 1, test server 1, Pi sitting 1$/);

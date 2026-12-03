@@ -39,7 +39,7 @@ D="${FAKE_DOCKER_DIR:-/tmp/dk}"
 # The /tmp switches above live in $FAKE_DOCKER_SWITCHES when it is set (a sandbox scenario that runs next to others sets it to its own folder).
 G="${FAKE_DOCKER_SWITCHES:-/tmp}"
 echo "docker $*" >>"${FAKE_DOCKER_CALLS:-/tmp/calls}"
-svcs="foundry bridge dashboard gm-browser discord-bot"
+svcs="foundry bridge dashboard gm-browser discord-bot tunnel"
 state() { cat "$D/c/$1" 2>/dev/null; }
 event() { echo "$*" >>"$D/events" 2>/dev/null || true; }
 

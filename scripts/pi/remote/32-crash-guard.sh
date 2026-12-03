@@ -28,7 +28,7 @@
 #      so a container that restarts in a loop or stays unhealthy would post nothing. When a container of the live compose project
 #      exists (or the Docker daemon does not answer), the stage also installs foundry-ai-tool-container-guard.service and .timer: every
 #      minute, as root (it reads the Docker socket; read-only: docker inspect, never a stop or a restart), it looks at the foundry,
-#      bridge, dashboard and gm-browser containers, and the discord-bot container when it exists (no container, no check). A minute is bad when the container is restarting, its restart count went up since
+#      bridge, dashboard and gm-browser containers, and the discord-bot and tunnel (cloudflared) containers when they exist (no container, no check). A minute is bad when the container is restarting, its restart count went up since
 #      the last look, or its health check says unhealthy. Five bad minutes in a row post one line to #gm-bot (the same alert.sh,
 #      "container <name> <why>"); five calm minutes after that post "steady again" (a bad minute starts that count again). A container that was stopped on purpose
 #      (the nightly backup stops Foundry) is exited, not restarting, so it posts nothing. No new daemon, no change to a container.
@@ -92,7 +92,7 @@ why="${3:-}"
 case "$kind" in
   container)
     # A container of the compose stack that keeps restarting or stays unhealthy (container-guard.sh): fixed words only.
-    [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser|discord-bot)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
+    [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser|discord-bot|tunnel)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
     case "$why" in
       restarting) reason="it keeps restarting" ;;
       restarts) reason="it keeps being restarted after a crash" ;;
@@ -102,7 +102,7 @@ case "$kind" in
     text="Pi: the $name container is not steady: $reason, for several minutes. Look at: docker ps -a --filter label=com.docker.compose.service=$name and docker logs --tail 50 on the id it shows; on game night with Foundry down, Plan B is the fallback."
     ;;
   container-ok)
-    [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser|discord-bot)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
+    [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser|discord-bot|tunnel)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
     text="Pi: the $name container is steady again."
     ;;
   unit)
@@ -226,7 +226,7 @@ if [ "$dry" != 1 ]; then
 fi
 rc=0
 seen=0
-for s in foundry bridge dashboard gm-browser discord-bot; do
+for s in foundry bridge dashboard gm-browser discord-bot tunnel; do
   cid="$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$s" 2>/dev/null | head -n 1)"
   count="$state_dir/$s.bad"
   last="$state_dir/$s.restarts"

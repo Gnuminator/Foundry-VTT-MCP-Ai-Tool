@@ -269,6 +269,22 @@ describe('status script', () => {
     assert.equal(JSON.parse(broken.stdout).os.upgradable, null);
   });
 
+  test('dry run: the tunnel container is a row of the deployed state like the others', async () => {
+    const r = await run(
+      fakePi({
+        containers: [
+          { service: 'foundry', state: 'running', restarts: 0, health: 'healthy' },
+          { service: 'tunnel', state: 'running', restarts: 1, health: 'healthy' },
+        ],
+      }),
+      { args: ['--dry-run'] }
+    );
+    assert.deepEqual(JSON.parse(r.stdout).deployed.containers, [
+      { service: 'foundry', state: 'running', restarts: 0, health: 'healthy' },
+      { service: 'tunnel', state: 'running', restarts: 1, health: 'healthy' },
+    ]);
+  });
+
   test('dry run: the deployed state carries names and states only', async () => {
     const good = await run(
       fakePi({

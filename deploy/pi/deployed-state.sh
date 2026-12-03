@@ -111,9 +111,15 @@ else
     dash_name=""
     while IFS='|' read -r name service; do
       [ -n "$name" ] || continue
-      line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}|{{.Created}}' "$name" 2>/dev/null)" || line=""
-      IFS='|' read -r state restarts health started created <<<"$line"
+      line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}|{{.Created}}|{{.Config.Image}}' "$name" 2>/dev/null)" || line=""
+      IFS='|' read -r state restarts health started created image <<<"$line"
       [[ "$restarts" =~ ^[0-9]+$ ]] || restarts=0
+      # The tunnel container is pinned by tag and digest in compose.yml: name the tag so a rollback to an older one shows.
+      img_note=""
+      if [ "$service" = tunnel ] && [ -n "$image" ]; then
+        img_tag="${image%%@*}"
+        case "$img_tag" in *:*) img_note="; image ${img_tag##*:}" ;; esac
+      fi
       [ "$state" = running ] && running_services="$running_services$service "
       if [ "$state" = running ] && [ "$service" = dashboard ]; then dash_name="$name"; fi
       # RestartCount only grows. The Assistant GM container exits once a night when the backup stops Foundry and its
@@ -139,9 +145,9 @@ else
       elif [ "$routine" = yes ]; then
         ok "container $service is running and healthy; $restarts restart(s), the last at the nightly backup (routine)"
       elif [ "$restarts" -gt 0 ]; then
-        warn "container $service is healthy but restarted $restarts time(s)"
+        warn "container $service is healthy but restarted $restarts time(s)$img_note"
       else
-        ok "container $service is running and healthy, no restarts"
+        ok "container $service is running and healthy, no restarts$img_note"
       fi
     done <<<"$rows"
     # The Cloudflare hosts live in dashboard-access.env (set-dashboard-access.sh, stage 30). A stage 23 rerun or a rebuild that
@@ -243,6 +249,8 @@ if have "$SYSTEMCTL"; then
   check_unit foundry-ai-tool-dashboard.service dashboard required
   check_unit foundry-ai-tool-gm-browser.service gm-browser optional
   check_unit foundry-ai-tool-discord-bot.service discord-bot optional
+  # The host tunnel until stage 24 moves it into the "tunnel" container; running next to that container is a clash (one token, two connectors).
+  check_unit foundry-ai-tool-cloudflared.service tunnel optional
 else
   warn "no systemctl here: the units were not checked"
 fi

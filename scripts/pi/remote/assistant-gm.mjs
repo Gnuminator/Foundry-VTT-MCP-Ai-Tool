@@ -346,6 +346,37 @@ async function waitForGame(page) {
   await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 120_000 });
 }
 
+/**
+ * Waits for the game to be ready, and joins again when the page lands on the join screen. A reload that
+ * Foundry does by itself (enabling a module) can end a session, so the page comes back at /join and
+ * game.ready never turns true there. rejoin() is called each time the page is seen at /join.
+ */
+export async function waitForGameOrJoin(
+  page,
+  rejoin,
+  { timeoutMs = 120_000, pollMs = 1000, say = log } = {}
+) {
+  const deadline = Date.now() + timeoutMs;
+  let rejoins = 0;
+  for (;;) {
+    const ready = await page.evaluate(() => globalThis.game?.ready === true).catch(() => false);
+    if (ready) return;
+    const onJoin = new URL(page.url()).pathname.endsWith('/join');
+    if (onJoin && rejoins < 3) {
+      rejoins++;
+      say(`the page came back at the join screen; joining again (${rejoins}/3)`);
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      await rejoin();
+    } else if (Date.now() >= deadline) {
+      throw new Error(
+        `the game was not ready after ${timeoutMs / 1000} s (page at ${new URL(page.url()).pathname})`
+      );
+    } else {
+      await sleep(pollMs);
+    }
+  }
+}
+
 const RELOAD_ERROR = /execution context was destroyed|most likely because of a navigation/i;
 const RELOAD_RETRIES = 3;
 
@@ -492,6 +523,16 @@ async function provision() {
       await worldIsActive(page);
       await joinWorld(page, gmUser, gmPassword);
     }
+    // Any reload below can end the session; the wait joins again when the page is back at /join.
+    const joinAgain = async () => {
+      try {
+        await joinWorld(page, gmUser, gmNewPassword || gmPassword);
+      } catch {
+        await worldIsActive(page);
+        await joinWorld(page, gmUser, gmPassword);
+      }
+    };
+    const ready = p => waitForGameOrJoin(p, joinAgain);
     await waitForGame(page);
 
     const enabled = await evaluateAcrossReload(
@@ -502,12 +543,13 @@ async function provision() {
         await game.settings.set('core', 'moduleConfiguration', { ...config, [id]: true });
         return true;
       },
-      MODULE_ID
+      MODULE_ID,
+      { ready }
     );
     if (enabled) {
       log(`enabled ${MODULE_ID}; reloading`);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await waitForGame(page);
+      await ready(page);
     }
 
     const result = await evaluateAcrossReload(
@@ -543,7 +585,8 @@ async function provision() {
         role: ASSISTANT_ROLE,
         gmPassword: gmNewPassword,
         extra,
-      }
+      },
+      { ready }
     );
     log(`module active; bridge user is ${assistant}: ${result.bridgeUser}`);
     log(`users: ${result.users.join(', ')}`);

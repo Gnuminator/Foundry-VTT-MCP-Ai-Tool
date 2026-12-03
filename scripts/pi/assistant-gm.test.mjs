@@ -39,6 +39,7 @@ import {
   readScript,
   runScriptSource,
   summarize,
+  waitForGameOrJoin,
 } from './remote/assistant-gm.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -71,6 +72,54 @@ describe('service mode', () => {
     const res = cli('serve');
     assert.equal(res.status, 2);
     assert.match(res.stderr, /usage: node assistant-gm\.mjs run\|provision\|script/);
+  });
+});
+
+describe('waitForGameOrJoin (the page comes back at the join screen, stage 5-check-world)', () => {
+  // A fake page: game.ready is true only once the page is at /game.
+  const fakePage = (start, { joinTo = '/game' } = {}) => {
+    const state = { path: start, load: 0 };
+    return {
+      state,
+      url: () => `http://127.0.0.1:30000${state.path}`,
+      evaluate: async () => state.path === '/game',
+      waitForLoadState: async () => void state.load++,
+      join: async () => void (state.path = joinTo),
+    };
+  };
+  const opts = say => ({ timeoutMs: 200, pollMs: 5, say });
+
+  test('at /join after a reload: joins again, then sees the game ready', async () => {
+    const page = fakePage('/join');
+    const said = [];
+    await waitForGameOrJoin(
+      page,
+      () => page.join(),
+      opts(m => said.push(m))
+    );
+    assert.equal(page.state.path, '/game');
+    assert.equal(said.length, 1);
+  });
+  test('already ready: no join, no waiting', async () => {
+    const page = fakePage('/game');
+    let joins = 0;
+    await waitForGameOrJoin(
+      page,
+      async () => void joins++,
+      opts(() => {})
+    );
+    assert.equal(joins, 0);
+  });
+  test('a join that never gets to the game gives up with a clear error, not a hang', async () => {
+    const page = fakePage('/join', { joinTo: '/join' });
+    await assert.rejects(
+      waitForGameOrJoin(
+        page,
+        () => page.join(),
+        opts(() => {})
+      ),
+      /game was not ready.*\/join/
+    );
   });
 });
 

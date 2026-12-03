@@ -209,6 +209,8 @@ unit and its container both run.
 - Each container has a health check (`healthcheck.mjs`): Foundry `/api/status`, the bridge control port, the dashboard
   `/api/health`, and for gm-browser the bridge's `link_status` (the module's socket is connected). gm-browser is
   reported but is not part of the gate that decides whether the stack is up: it needs the world, its login and the module.
+  The Discord bot (profile `discord-bot`) asks its own status endpoint, `/status` on `FOUNDRY_AI_BOT_STATUS_PORT` from its
+  env file (host `FOUNDRY_AI_BOT_STATUS_HOST`, default loopback), and checks only the process while that port is unset.
 - `restart: unless-stopped` restarts a container that exits, also after a clean exit; the foundry service uses `restart:
 always`, because the nightly backup stops that container with `docker stop` and a reboot in that window must still bring
   it back (the backup's own exit path starts it again otherwise). If Foundry is ever down after a cutover night:

@@ -510,7 +510,7 @@ describe('the tunnel service in compose.yml', () => {
       /environment:/,
       /^\s+ports:/m,
       /TUNNEL_TOKEN/i,
-      /--token[ =]/,
+      /--token(?!-file)\b/,
     ]) {
       assert.doesNotMatch(block, re);
     }

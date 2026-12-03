@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The cloudflared Compose service (compose.yml, service tunnel, profile tunnel) against the REAL pinned image, ARM64, with
-# a made-up token and no network. Unlike the stage scenarios in this folder it needs a Docker daemon (a Pi, an ARM CI
+# a made-up token and no network. Unlike the stage scenarios in this folder it needs a Docker daemon (an ARM CI
 # runner, or Docker Desktop with emulation) and runs on the host, not inside the Pi test image:
 #   bash scripts/pi/container-test/tunnel-image.sh
 # It uses its own compose project and the compose file's real service with one override (network_mode none, so the sandbox
@@ -25,6 +25,11 @@ REPO="${REPO:-$(cd "$here/../../.." && pwd)}"
 COMPOSE_FILE="$REPO/deploy/pi/compose.yml"
 command -v docker >/dev/null || { echo "REFUSED: docker is needed"; exit 98; }
 docker info >/dev/null 2>&1 || { echo "REFUSED: the Docker daemon does not answer"; exit 98; }
+# Never on the live Pi: it would pull images and start a container outside a stage script
+if [ -e /etc/foundry-ai-tool/cloudflared-token ] || [ -n "$(docker ps -aq --filter label=com.docker.compose.project=foundry-ai-tool-pi 2>/dev/null)" ]; then
+  echo "REFUSED: this looks like the live Pi (a token file or a foundry-ai-tool-pi container exists here)"
+  exit 98
+fi
 export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 PLATFORM=linux/arm64
 export DOCKER_DEFAULT_PLATFORM=$PLATFORM
@@ -99,6 +104,7 @@ if (!(svc.security_opt || []).includes("no-new-privileges:true")) bad.push("no-n
 if (svc.depends_on) bad.push("depends_on");
 if (!(svc.profiles || []).includes("tunnel") || svc.profiles.length !== 1) bad.push("profiles");
 const cmd = svc.command.join(" ");
+if (/(^| )--token( |=|$)/.test(cmd)) bad.push("token on the command line");
 if (!cmd.includes("--token-file /run/secrets/tunnel-token") || !cmd.includes("--metrics 127.0.0.1:20241") || !cmd.includes("--no-autoupdate")) bad.push("command " + cmd);
 if (JSON.stringify(svc.environment ?? {}) !== "{}") bad.push("environment is not empty");
 if (svc.env_file) bad.push("env_file");
@@ -177,7 +183,12 @@ dc --profile tunnel up -d tunnel >/dev/null 2>&1
 sleep 8
 c6="$(cid)"
 st6="$(docker inspect -f '{{.State.Status}} restarts={{.RestartCount}}' "$c6" 2>/dev/null)"
-if [ -n "$c6" ] && { [ "${st6%% *}" != running ] || [ "${st6##*=}" -gt 0 ]; }; then pass "6 a bad token ends the container ($st6): the file is really read"; else fail "6 bad token: container [$c6] state [$st6]"; fi
+docker logs "$c6" >"$root/logs6.txt" 2>&1
+# cloudflared's own complaint about the file's content, and never a tunnel start (a good token logs "Starting tunnel")
+if [ -n "$c6" ] && grep -qiE 'token.*(not valid|invalid)|invalid.*token|cannot (decode|parse)|failed to (decode|parse)' "$root/logs6.txt" \
+  && ! grep -q 'Starting tunnel tunnelID=' "$root/logs6.txt" && { [ "${st6%% *}" != running ] || [ "${st6##*=}" -gt 0 ]; }; then
+  pass "6 a bad token is refused by cloudflared ($st6): the file is really read"
+else fail "6 bad token: container [$c6] state [$st6]: $(head -3 "$root/logs6.txt")"; fi
 
 echo
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "FAILED: $fails"; exit 1; fi

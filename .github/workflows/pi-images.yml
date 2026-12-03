@@ -29,6 +29,7 @@ on:
       - 'shared/**'
       - 'package-lock.json'
       - '.github/workflows/pi-images.yml'
+      - 'scripts/pi/container-test/tunnel-image.sh'
   pull_request:
     branches: [main]
     paths:
@@ -51,6 +52,7 @@ on:
       - 'shared/**'
       - 'package-lock.json'
       - '.github/workflows/pi-images.yml'
+      - 'scripts/pi/container-test/tunnel-image.sh'
   workflow_dispatch:
 
 concurrency:

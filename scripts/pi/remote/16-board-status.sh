@@ -164,6 +164,17 @@ if [ -f "$stage_list" ]; then
       stale_files="$stale_files $(basename "$s_rel")"
     fi
   done <"$stage_list"
+  # This script is written from a here-document in stage 16, so it has no repo file to list above: compare it with that
+  # here-document in the deployed build's copy of the stage (stage 16 is the one to rerun when it differs).
+  self_stage="$tool_dir/app/scripts/pi/remote/16-board-status.sh"
+  if [ -f "$self_stage" ]; then
+    want_self="$(sed -n "/^  cat <<'STATUS_SCRIPT'\$/,/^STATUS_SCRIPT\$/p" "$self_stage" | sed '1d;$d' | sha256sum | cut -d' ' -f1)"
+    have_self="$(sha256sum "${BASH_SOURCE[0]}" | cut -d' ' -f1)"
+    if [ -n "$want_self" ] && [ "$want_self" != "$have_self" ]; then
+      stage_behind=$((stage_behind + 1))
+      stale_files="$stale_files board-status.sh"
+    fi
+  fi
 fi
 # The OS: packages with an update waiting (from apt's cached lists, no `apt update` here), whether a package asked for a reboot,
 # and whether /lib/modules holds the running kernel (a kernel upgrade without a reboot, or a removed kernel, leaves it

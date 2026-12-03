@@ -19,6 +19,8 @@ import type {
   RenownState,
 } from '@gnuminator/shared';
 
+import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
+
 /** Query name (mirror of the shared `RENOWN_STATE_QUERY`). */
 export const RENOWN_STATE_QUERY = 'getRenownState';
 
@@ -176,6 +178,20 @@ function holderOf(actor: Rec, factions: Map<string, RenownFaction>): RenownHolde
 
 export function getRenownState(): RenownState {
   const warnings: string[] = [];
+  if (!isDnd5eAtLeast61()) {
+    const version = str(rec(rec(game)?.system)?.version) ?? undefined;
+    return {
+      available: false,
+      ...(version ? { systemVersion: version } : {}),
+      enabled: false,
+      factions: [],
+      holders: [],
+      creatures: [],
+      warnings: [
+        `Factions and renown need dnd5e 6.1 or newer${version ? `; this world runs ${version}` : ''}.`,
+      ],
+    };
+  }
   const config = rec(rec(CONFIG)?.DND5E);
   if (!config) warnings.push('The dnd5e system is not loaded, so there are no factions.');
   const actors = rec(game)?.actors;
@@ -217,5 +233,14 @@ export function getRenownState(): RenownState {
       typeof flag === 'boolean' ? flag : a?.type === 'character' || a?.type === 'npc';
     return actorId && isCreature ? [{ actorId, name: str(a?.name) ?? '' }] : [];
   });
-  return { enabled: renownEnabled(), factions, holders, creatures, warnings };
+  const systemVersion = str(rec(rec(game)?.system)?.version);
+  return {
+    available: true,
+    ...(systemVersion ? { systemVersion } : {}),
+    enabled: renownEnabled(),
+    factions,
+    holders,
+    creatures,
+    warnings,
+  };
 }

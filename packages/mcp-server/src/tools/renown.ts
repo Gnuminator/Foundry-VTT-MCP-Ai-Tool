@@ -147,6 +147,11 @@ export class RenownTools {
     const params = planParams.parse(args ?? {});
     try {
       const state = await this.readState();
+      if (state.available === false) {
+        throw new Error(
+          `Factions and renown need dnd5e 6.1 or newer${state.systemVersion ? `; this world runs ${state.systemVersion}` : ''}`
+        );
+      }
       const { summary, ops } =
         params.action === 'set-member' ? memberChange(state, params) : scoreChange(state, params);
       return await this.options.guardedWrites.createPlan({

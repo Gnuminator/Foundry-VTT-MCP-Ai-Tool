@@ -88,9 +88,25 @@ test('lib.sh stack_docker and stack_compose are not a way around the container r
     "stack_compose down'",
     "stack_compose up -d --force-recreate dashboard'",
   ]) {
-    const command = `cat scripts/pi/remote/lib.sh - | ssh foundry-pi 'bash -s; ${tail}`;
+    const command = `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh - | ssh foundry-pi 'bash -s; ${tail}`;
     assert.equal(kind(command), 'ask', command);
   }
+  // A fed file that is not a reviewed stage script and spells out the verbs asks too (lib-stack.sh itself is exempt).
+  const dir = mkdtempSync(path.join(tmpdir(), 'guard-stack-'));
+  const file = path.join(dir, 'extra.sh');
+  writeFileSync(file, 'stack_docker rm -f foundry-ai-tool-pi-foundry-1\n');
+  assert.equal(
+    kind(
+      `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh ${file} | ssh foundry-pi 'bash -s'`
+    ),
+    'ask'
+  );
+  assert.equal(
+    kind(
+      `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'bash -s'`
+    ),
+    'allow'
+  );
   // Read-only and start verbs stay free, and a reviewed stage script that uses them still passes.
   assert.equal(
     kind(

@@ -48,8 +48,8 @@ new_pi() { # MODE: containers (default) or units. A Pi with the table waiting at
   DATA="$SB/data"
   APP="$SB/app/deploy/pi"
   UNITS="$SB/units"
-  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls"
-  mkdir -p "$BIN" "$ETC" "$DATA" "$APP" "$UNITS" "$FAKE_DOCKER_DIR/c" "$SB/node/bin"
+  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_SWITCHES="$SB/switches"
+  mkdir -p "$FAKE_DOCKER_SWITCHES" "$BIN" "$ETC" "$DATA" "$APP" "$UNITS" "$FAKE_DOCKER_DIR/c" "$SB/node/bin"
   : >"$FAKE_DOCKER_CALLS"
   : >"$FAKE_DOCKER_DIR/events"
   cp "$H/bin/fake-docker" "$BIN/docker"
@@ -103,6 +103,8 @@ write_stubs() {
   cat >"$BIN/systemctl" <<EOF
 #!/usr/bin/env bash
 echo "systemctl \$*" >>"$SB/calls"
+# docker.service is enabled: a silent daemon is "unknown", never "no containers" (docker_cannot_return)
+[ "\${1:-}" = is-enabled ] && { echo enabled; exit 0; }
 exit 3
 EOF
   cat >"$BIN/id" <<'EOF'
@@ -122,6 +124,9 @@ while [ $# -gt 0 ]; do
 done
 EOF
   printf '#!/usr/bin/env bash\nexit 0\n' >"$BIN/chown"
+  # runuser -u USER -- CMD...: just the command (the sandbox has no foundry user; foundry_copy_file runs through it)
+  printf '%s\n' '#!/usr/bin/env bash' 'while [ "${1:-}" != -- ] && [ $# -gt 0 ]; do shift; done' 'shift' 'exec "$@"' >"$BIN/runuser"
+  chmod +x "$BIN/runuser"
   cat >"$BIN/stat" <<'EOF'
 #!/usr/bin/env bash
 # the mode and owner of the sandbox mean nothing (no foundry user): `stat -c '%a %U'` says what a good install has
@@ -352,5 +357,14 @@ else
   fail "units undo (exit $rc): $out"
 fi
 
+# 11. a silent daemon
+new_pi
+touch "$FAKE_DOCKER_SWITCHES/dockerdown"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ ! -f "$(cfg)" ] && [ ! -f "$ETC/player-connector.env" ] && [ -f "$SB/new.json" ]; then
+  pass "a silent Docker daemon is refused as unknown, nothing written"
+else
+  fail "daemon down (exit $rc): $out"
+fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

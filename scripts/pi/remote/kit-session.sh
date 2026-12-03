@@ -61,7 +61,7 @@
 #   for "joined world"). A state file from before the Kit GM existed (no KIT_GM_BROWSER line) is accepted: there is no
 #   Kit GM file and no browser then, and the teardown finds no Kit GM.
 # Containers (day two, D-149): after the cutover (stage 24) the stack runs as the containers of compose project
-#   foundry-ai-tool-pi, and lib.sh use_stack sets STACK=containers. The stage then does the same steps, with these differences:
+#   foundry-ai-tool-pi, and lib-stack.sh use_stack sets STACK=containers. The stage then does the same steps, with these differences:
 #   Foundry and the Assistant GM browser are stopped and started through the stack helpers on their existing containers (never
 #   recreated, never compose down); the Kit GM browser is not a transient unit but a plain container named
 #   foundry-ai-tool-kit-gm-browser (docker run -d, image foundry-ai-tool-pi/gm-browser:local, host network, the foundry

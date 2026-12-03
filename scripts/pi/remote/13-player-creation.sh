@@ -36,7 +36,7 @@
 #   was stopped, options.json is put back (and the old module, if the install had not finished) and both are put
 #   back the same way. A build newer than the pinned one is never replaced without ALLOW_DOWNGRADE=1. Space is checked first (20%
 #   free warns, under 5% stops). Without systemd (a test container) part B is skipped with a warning.
-#   On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) both parts work the same way: Foundry and
+#   On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib-stack.sh finds out) both parts work the same way: Foundry and
 #   the Assistant GM browser are the two existing containers, stopped with docker stop and started with docker start or docker restart
 #   (never recreated, never removed: the module folder, the worlds and options.json are bind mounts of $FOUNDRY_DATA). The settings
 #   driver still runs on the host (its own Chromium joins the world as the GM while the Assistant GM is stopped). "Joined world" is

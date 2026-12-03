@@ -3,7 +3,7 @@
 # (Foundry, the module, the Assistant GM browser, the bridge, the dashboard). Never the campaign
 # world. Run after 5-tool.sh:  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/5-check-world.sh | ssh foundry-pi 'bash -s'
 # On the Docker stack (a Pi cut over by stage 24, D-153) Foundry and the Assistant GM browser are containers and are driven through
-# the lib.sh svc_* helpers (use_stack); on systemd they are the units, as before. Nothing is recreated or removed except what
+# the lib-stack.sh svc_* helpers (use_stack); on systemd they are the units, as before. Nothing is recreated or removed except what
 # svc_up_or_enable recreates when assistant-gm.env changed.
 # Foundry launches the world by itself (options.json "world"), so no admin password is needed.
 # Passwords are generated here and kept only in root-only files under /etc/foundry-ai-tool:
@@ -142,7 +142,11 @@ ok "$world is running"
 
 say "provision: the module, the Assistant GM user, the bridge user"
 require_quiet "stopping the Assistant GM browser to provision it"
-if can_run_services; then svc_stop gm-browser 2>/dev/null || true; fi
+gm_was_running=0
+if can_run_services; then
+  svc_active gm-browser && gm_was_running=1
+  svc_stop gm-browser 2>/dev/null || true
+fi
 (
   set -a
   # shellcheck disable=SC1090
@@ -156,7 +160,13 @@ if can_run_services; then svc_stop gm-browser 2>/dev/null || true; fi
     PROVISION_GM_USER="$PROVISION_GM_USER" PROVISION_GM_PASSWORD="" \
     PROVISION_GM_NEW_PASSWORD="$PROVISION_GM_NEW_PASSWORD" \
     node "$TOOL_DIR/gm-browser/assistant-gm.mjs" provision
-) || die "provisioning failed (see the lines above)"
+) || {
+  # A failed provisioning must not leave the Assistant GM stopped when it was running: start it again as it was.
+  if [ "$gm_was_running" = 1 ]; then
+    svc_start gm-browser >/dev/null 2>&1 || warn "could not start the Assistant GM again; see: $(svc_logs_hint gm-browser)"
+  fi
+  die "provisioning failed (see the lines above)"
+}
 
 if can_run_services; then
   gm_since="$(date '+%Y-%m-%d %H:%M:%S')" # only a join line of this start counts

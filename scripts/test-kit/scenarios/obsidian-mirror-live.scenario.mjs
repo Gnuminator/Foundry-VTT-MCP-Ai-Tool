@@ -5,13 +5,14 @@
  *
  * Needs a real run (the fake has no vault): the bridge must run with FOUNDRY_AI_OBSIDIAN_DIR set to
  * the test environment's vault (C:\FoundryTest\obsidian on server A), which scripts/test-env/start.ps1
- * does. This scenario reads the same folder: env FOUNDRY_AI_OBSIDIAN_DIR, else the default below.
- * The scenario refuses a vault folder that is not under a test-environment root.
+ * does. This scenario reads the target server's folder (testObsidianDir: Root\obsidian or the
+ * local.json override, picked by FOUNDRY_TEST_SERVER: A, B or C), not FOUNDRY_AI_OBSIDIAN_DIR.
  */
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
+import { testObsidianDir } from '../lib/targets.mjs';
 
-const DEFAULT_TEST_VAULT = 'C:\\FoundryTest\\obsidian';
 const PC_NAME = 'Mirror Check PC';
 const NPC_NAME = 'Mirror Check NPC';
 const RENAMED_PC = 'Mirror Check PC Renamed';
@@ -53,13 +54,20 @@ export default {
   async run(t) {
     if (t.fake) t.skip('needs a real server and the test vault (the fake has no vault)');
 
-    const vaultDir = path.resolve(process.env.FOUNDRY_AI_OBSIDIAN_DIR || DEFAULT_TEST_VAULT);
+    // Always the target server's own vault (the shell's FOUNDRY_AI_OBSIDIAN_DIR, often the GM
+    // vault for the lane scripts, is not read). The bridge's own folder is not readable, so the
+    // run also fails (writing nothing more) if no note shows up here.
+    const vaultDir = path.resolve(testObsidianDir());
     await t.step('the vault folder is the test vault, not the GM vault', async () => {
-      // Only a vault inside a test server's root (C:\FoundryTest, ...B, ...C). The bridge's own
-      // folder is not readable, so the run also fails (writing nothing more) if no note shows up here.
+      // Never the GM's own vault (or a folder inside it), whatever local.json says.
+      const gmVaults = [path.join(homedir(), 'Documents', 'Obsidian', 'vault')].map(v =>
+        path.resolve(v).toLowerCase()
+      );
+      const mine = vaultDir.toLowerCase();
       t.check(
-        /^[a-z]:\\foundrytest[abc]?\\/i.test(`${vaultDir}\\`),
-        `the mirror vault ${vaultDir} is not a test-environment folder; set FOUNDRY_AI_OBSIDIAN_DIR to the test vault`
+        mine === path.resolve(testObsidianDir()).toLowerCase() &&
+          !gmVaults.some(g => mine === g || mine.startsWith(`${g}${path.sep}`)),
+        `the mirror vault ${vaultDir} is not this test server's own vault; check scripts/test-env/local.json (ObsidianDir) against start.ps1`
       );
       t.check(existsSync(vaultDir), `the test vault folder exists: ${vaultDir}`);
       return vaultDir;

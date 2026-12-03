@@ -269,8 +269,9 @@ else
   fail "units (exit $rc), launches $(launched): calls $(tr '\n' ';' <"$SB/calls"); events $(events | tr '\n' ';'); out: $out"
 fi
 
-# 10. provisioning fails
+# 10. provisioning fails (the Assistant GM was not running: it is not started)
 new_pi
+echo exited >"$FAKE_DOCKER_DIR/c/gm-browser"
 : >"$SB/provision-fail"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && ! echo "$out" | grep -q 'check world ready' &&
@@ -278,6 +279,18 @@ if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && ! echo "$ou
   pass "a failed provisioning stops the stage; the Assistant GM container stays stopped"
 else
   fail "provision failure (exit $rc): $out"
+fi
+
+# 10b. provisioning fails while the Assistant GM was running: it is started again, as it was
+new_pi
+echo running >"$FAKE_DOCKER_DIR/c/gm-browser"
+: >"$SB/provision-fail"
+out="$(run_stage)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ] &&
+  [ "$(count '^stop gm-browser$')" = 1 ] && [ "$(count '^start gm-browser$')" = 1 ]; then
+  pass "a failed provisioning starts the Assistant GM again when it was running"
+else
+  fail "provision failure with a running GM (exit $rc): calls $(tr '\n' ';' <"$SB/calls"); out: $out"
 fi
 
 # 11. the Assistant GM's health check is still in its start period (it turns healthy only after the world join): not a failure

@@ -356,4 +356,12 @@ echo "app" >"$FAKE/build-changes"
 run_stage
 if [ "$RC" -eq 0 ] && out_has 'baked into its image'; then pass "no driver copy: not needed on containers"; else fail "no driver (rc $RC): $OUT"; fi
 
+# 10b. an installed driver and no new copy: kept, and the warning names its hash and the way to update it
+new_pi
+echo "app" >"$FAKE/build-changes"
+mkdir -p "$SB/tool/gm-browser"
+echo '// installed driver' >"$SB/tool/gm-browser/assistant-gm.mjs"
+run_stage
+if [ "$RC" -eq 0 ] && out_has 'driver already installed' && out_has "sha256 $(sha256sum "$SB/tool/gm-browser/assistant-gm.mjs" | awk '{print $1}')" && out_has 'not updated by anything else on Compose'; then pass "installed driver, no new copy: kept, with a warning that names its hash"; else fail "installed driver (rc $RC): $OUT"; fi
+
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario(s) failed"; exit 1; fi

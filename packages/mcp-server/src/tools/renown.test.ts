@@ -68,6 +68,23 @@ describe('RenownTools', () => {
     query = harness.query;
   });
 
+  it('refuses to plan on a world older than dnd5e 6.1', async () => {
+    query.mockResolvedValue(
+      state({ available: false, systemVersion: '6.0.6', enabled: false, factions: [], holders: [] })
+    );
+    await expect(
+      tools.handlePlanRenownChange({
+        action: 'adjust',
+        actorId: 'a1',
+        faction: 'Harpers',
+        amount: 1,
+      })
+    ).rejects.toThrow(/need dnd5e 6\.1 or newer; this world runs 6\.0\.6/);
+    expect(createPlan).not.toHaveBeenCalled();
+    const answer = await tools.handleGetRenown({});
+    expect(answer.available).toBe(false);
+  });
+
   it('reads the state through the module query', async () => {
     const answer = await tools.handleGetRenown({});
     expect(answer.factions[0]?.identifier).toBe('harpers');

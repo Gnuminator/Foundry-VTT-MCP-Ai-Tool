@@ -28,7 +28,7 @@
 #                  dependency order (foundry, bridge, dashboard, gm-browser), the ones cutover recorded, else every installed
 #                  one. Needs no quiet table (it is the way out) and only warns without a snapshot from today. Containers are
 #                  found by label, so a missing compose file or .env does not hide them; a bot that MODE=bot moved goes back to its
-#                  unit too (the profile is taken out of .env, the unit enabled and started); with the Docker daemon down it
+#                  unit too (the profile is taken out of .env, the unit enabled and started), and so does a tunnel that MODE=tunnel moved; with the Docker daemon down it
 #                  refuses (the containers come back with the daemon) unless FORCE=1, which first disables docker.service.
 #   MODE=bot       move the Discord recorder bot from its systemd unit into the stack (the fifth service, compose profile
 #                  discord-bot): stop and disable the unit, write COMPOSE_PROFILES=discord-bot into deploy/pi/.env, start the
@@ -43,6 +43,17 @@
 #                  MODE=bot also adds FOUNDRY_AI_BOT_STATUS_PORT (default 3110, BOT_STATUS_PORT) to discord-bot.env and
 #                  WATCH_RECORDER_STATUS_URL to gamenight-watch.env when missing (append only), so the game-night watch sees
 #                  the bot with its unit off, and it continues an earlier MODE=bot that stopped the unit and did not finish.
+#   MODE=tunnel    move the Cloudflare tunnel from its systemd unit (foundry-ai-tool-cloudflared.service) into the stack (the sixth
+#                  service, compose profile tunnel). Needs the stack cut over first, a snapshot from today, a quiet table (no players
+#                  online, no recording) and the token file (cloudflared-token) in the shape of a tunnel token (checked, never printed).
+#                  The pinned image is pulled FIRST: a failed pull changes nothing. Then: record compose-tunnel.state, stop and disable
+#                  the unit, add tunnel to COMPOSE_PROFILES in deploy/pi/.env (next to discord-bot), start the container and wait up to
+#                  TUNNEL_WAIT (90) seconds for healthy and http://127.0.0.1:20241/ready = 200; otherwise it goes back to the unit by
+#                  itself. Expect 10 to 20 seconds without the tunnel. A rerun on a Pi where the tunnel already runs as a container only
+#                  checks it; one that was cut off after the unit was stopped goes on from the record.
+#   MODE=tunnel-restart  recreate the tunnel container (after a token change; set-tunnel-token.sh does the same). Quiet table.
+#   MODE=tunnel-back  only the tunnel goes back to its unit (container removed, profile out of .env, record removed, unit enabled and
+#                  started); the other containers keep running. Also the way out of a MODE=tunnel that was cut off. Quiet table.
 # FOUNDRY_DATA_DIR and TOOL_DATA_DIR must be absolute paths for up and cutover (compose and this script would resolve a
 # relative one against different folders); down, rollback and status ignore the rule so the way out is never blocked.
 # A .env value of FOUNDRY_HTTP_PORT, BRIDGE_CONTROL_PORT, BRIDGE_LINK_PORT, DASHBOARD_PORT, FOUNDRY_DATA_DIR,
@@ -50,7 +61,7 @@
 # (the key is named, not the value): write the plain value. Down, rollback and status ignore that rule as well.
 # Without MODE it is status. DRY_RUN=1 with any other mode checks everything and prints the plan.
 #
-# Not touched in any mode (except MODE=bot, bot-restart, bot-back and rollback, for the bot, and the two status lines above): Syncthing, cloudflared, Tailscale (serve), the GitHub runner, the env files,
+# Not touched in any mode (except MODE=bot, bot-restart, bot-back, tunnel, tunnel-restart, tunnel-back and rollback, for the bot and the tunnel, and the status lines above): Syncthing, Tailscale (serve), the GitHub runner, the env files,
 # Foundry's and the tool's data folders, the images. Nothing is deleted except the containers of `down` and `rollback`.
 # Stages 3, 7 and the others that start or enable one of the four units refuse while the live project has containers (they
 # would start a second copy): MODE=rollback first. Stages 5, 21, 25, switch-world and kit-session work on the containers
@@ -71,6 +82,11 @@ state_file="${CUTOVER_STATE:-$TOOL_DIR/compose-cutover.state}"
 bot_state_file="${BOT_STATE:-$TOOL_DIR/compose-bot.state}" # exists while the bot runs as a container (MODE=bot wrote it)
 bot_unit="$BOT_UNIT"
 bot_image=foundry-ai-tool-pi/discord-bot:local
+tunnel_state_file="${TUNNEL_STATE:-$TOOL_DIR/compose-tunnel.state}" # exists while the tunnel runs as a container (MODE=tunnel wrote it)
+tunnel_unit=foundry-ai-tool-cloudflared.service
+tunnel_token_file="$TOOL_ETC/cloudflared-token"
+tunnel_metrics=127.0.0.1:20241
+tunnel_wait="${TUNNEL_WAIT:-90}"
 backup_pulls_dir="${BACKUP_PULLS_DIR:-/var/lib/foundry-backup-pulls}"
 wait_timeout="${WAIT_TIMEOUT:-300}"
 port_wait="${PORT_WAIT:-30}"
@@ -83,8 +99,8 @@ require_root
 PATH="$PATH:/usr/sbin:/sbin"
 
 case "$mode" in
-  status | up | down | cutover | rollback | bot | bot-restart | bot-back) ;;
-  *) die "MODE must be status, up, down, cutover, rollback, bot, bot-restart or bot-back (got '$mode'). Nothing was changed" ;;
+  status | up | down | cutover | rollback | bot | bot-restart | bot-back | tunnel | tunnel-restart | tunnel-back) ;;
+  *) die "MODE must be status, up, down, cutover, rollback, bot, bot-restart, bot-back, tunnel, tunnel-restart or tunnel-back (got '$mode'). Nothing was changed" ;;
 esac
 # An SSH drop must not leave a switch half done: ignore HUP and a closed stdout from here on and keep the story on the Pi.
 if [ "$mode" != status ]; then
@@ -226,6 +242,11 @@ stack_report() {
       [ "$project" = "$live_project" ] || continue
       gate=0
     fi
+    # The tunnel is no gate either (it has its own way back), and a rehearsal never starts it (two connectors on one token).
+    if [ "$svc" = tunnel ]; then
+      [ "$project" = "$live_project" ] || continue
+      gate=0
+    fi
     [ "$gate" = 0 ] || total=$((total + 1))
     cid="$(svc_container "$svc" -a)" || cid=""
     if [ -z "$cid" ]; then
@@ -238,7 +259,7 @@ stack_report() {
     read -r st h n <<<"$line" || true
     echo "    $svc: ${st:-unknown}, health ${h:-unknown}, restarts ${n:-?}"
     if ! { [ "$st" = running ] && [ "$h" = healthy ]; }; then
-      if [ "$gate" = 1 ]; then bad=1; elif [ "$svc" = discord-bot ]; then warn "$svc is not healthy (journal: docker logs; the token, or Discord itself): not a reason to roll back"; else warn "$svc is not healthy (it needs the world, the Assistant GM login and the module): not a reason to roll back"; fi
+      if [ "$gate" = 1 ]; then bad=1; elif [ "$svc" = discord-bot ]; then warn "$svc is not healthy (journal: docker logs; the token, or Discord itself): not a reason to roll back"; elif [ "$svc" = tunnel ]; then warn "$svc is not healthy (docker logs of the tunnel container; the token, or no outbound access): MODE=tunnel-back puts only the tunnel back on its unit"; else warn "$svc is not healthy (it needs the world, the Assistant GM login and the module): not a reason to roll back"; fi
     fi
   done < <(dc config --services 2>/dev/null || true)
   [ "$total" -gt 0 ] || return 1
@@ -366,12 +387,14 @@ start_stack() {
 # ---- the bot -----------------------------------------------------------------------------------------------------
 # bot_profile on|off: adds or removes discord-bot in COMPOSE_PROFILES of deploy/pi/.env (the other profiles stay). With the
 # profile on, compose knows the bot service: config, up, down and the stage 5 recreate all see it.
-bot_profile() {
+bot_profile() { compose_profile discord-bot "$1"; }
+tunnel_profile() { compose_profile tunnel "$1"; }
+compose_profile() { # NAME on|off: the same for every profile of the stack; the other profiles stay
   local cur new="" p
   [ -f "$env_file" ] || return 1
   cur="$(env_file_value "$env_file" COMPOSE_PROFILES)"
-  for p in ${cur//,/ }; do [ "$p" = discord-bot ] || new="${new:+$new,}$p"; done
-  if [ "$1" = on ]; then new="${new:+$new,}discord-bot"; fi
+  for p in ${cur//,/ }; do [ "$p" = "$1" ] || new="${new:+$new,}$p"; done
+  if [ "$2" = on ]; then new="${new:+$new,}$1"; fi
   stack_env_set COMPOSE_PROFILES "$new" || true
 }
 bot_cid() { svc_container discord-bot "${1:-}" || true; }
@@ -540,6 +563,177 @@ mode_bot_restart() {
   die "the bot container did not log in to Discord in ${BOT_LOGIN_WAIT:-60}s (docker logs of the discord-bot container); MODE=bot-back puts only the bot back on its unit, MODE=rollback takes the whole stack back"
 }
 
+# ---- the tunnel --------------------------------------------------------------------------------------------------
+tunnel_cid() { svc_container tunnel "${1:-}" || true; }
+# True when the token file holds something shaped like a tunnel token: base64 of JSON with the account tag (a), the tunnel id (t)
+# and the secret (s) (the same test as stage 12). Prints nothing, never the token.
+tunnel_token_ok() {
+  local tok json
+  tok="$(tr -d '[:space:]' <"$tunnel_token_file" 2>/dev/null)" || return 1
+  [ -n "$tok" ] || return 1
+  json="$(printf '%s' "$tok" | base64 -d 2>/dev/null)" || return 1
+  printf '%s' "$json" | grep -q '"a"[[:space:]]*:' && printf '%s' "$json" | grep -q '"t"[[:space:]]*:' && printf '%s' "$json" | grep -q '"s"[[:space:]]*:'
+}
+# cloudflared's own readiness answer on its loopback metrics address: {"status":200,...} once it is connected to Cloudflare.
+tunnel_ready() {
+  case "$(curl -fs --max-time 5 "http://$tunnel_metrics/ready" 2>/dev/null || true)" in *'"status":200'*) return 0 ;; esac
+  return 1
+}
+# The container runs and docker calls it healthy.
+tunnel_healthy() {
+  local cid line st="" h="" _rest
+  cid="$(tunnel_cid)"
+  [ -n "$cid" ] || return 1
+  line="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || true)"
+  read -r st h _rest <<<"$line" || true
+  [ "$st" = running ] && [ "$h" = healthy ]
+}
+wait_tunnel() {
+  local i
+  for i in $(seq 1 "$tunnel_wait"); do
+    if tunnel_healthy && tunnel_ready; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+# Back to the unit after a failed MODE=tunnel (or MODE=tunnel-back): no container, no profile, the unit on again, the record gone.
+tunnel_back_to_unit() {
+  local ids left
+  ids="$(containers_of "$project" tunnel -a | tr '\n' ' ')" || ids=""
+  if [ -n "${ids// /}" ]; then
+    # shellcheck disable=SC2086
+    docker update --restart=no $ids >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    docker stop -t 30 $ids >/dev/null 2>&1 || warn "docker stop of the tunnel container reported an error"
+    # shellcheck disable=SC2086
+    docker rm -f $ids >/dev/null 2>&1 || warn "docker rm of the tunnel container reported an error"
+  fi
+  tunnel_profile off || true
+  # Never start the unit next to a container that is still there (two connectors on one token and one metrics port); the record stays so a retry works.
+  left="$(containers_of "$project" tunnel -a | tr '\n' ' ')" || left="unknown"
+  if [ -n "${left// /}" ]; then
+    warn "the tunnel container is still there (docker ps -a): the unit was not started"
+    return 1
+  fi
+  systemctl enable --now "$tunnel_unit" >/dev/null 2>&1 || warn "systemctl enable --now $tunnel_unit failed"
+  if unit_active "$tunnel_unit" && unit_enabled "$tunnel_unit"; then
+    rm -f "${tunnel_state_file:?}"
+    return 0
+  fi
+  return 1
+}
+
+mode_tunnel() {
+  local resume=0 i busy
+  have_systemd || die "systemd is not running here: nothing to move the tunnel from"
+  [ "$project" = "$live_project" ] || die "MODE=tunnel works on the live stack (ports and folders as in deploy/pi/.env), not on rehearsal ports. Nothing was changed"
+  need_daemon "moving the Cloudflare tunnel"
+  preflight_stack
+  stack_running || die "the stack does not run as containers (project $live_project): MODE=cutover first, the tunnel moves after it. Nothing was changed"
+  if [ -n "$(tunnel_cid -a)" ] && ! unit_active "$tunnel_unit"; then
+    say "the tunnel already runs in the stack"
+    if tunnel_healthy && tunnel_ready; then ok "the container is healthy and cloudflared reports a connection: nothing to do"; return 0; fi
+    out "ERROR: the tunnel container exists but is not healthy or not connected to Cloudflare (docker logs of the tunnel container). MODE=tunnel-restart tries again; MODE=tunnel-back puts only the tunnel back on its unit (the stack keeps running); MODE=rollback takes the whole stack back" 1
+    return 1
+  fi
+  [ -z "$(tunnel_cid -a)" ] || die "the cloudflared unit is running next to the tunnel container (two connectors on one token): MODE=tunnel-back, or MODE=rollback. Nothing was changed"
+  unit_installed "$tunnel_unit" || die "$tunnel_unit is not installed: run stage 12 first. Nothing was changed"
+  # An earlier MODE=tunnel that was cut off after it disabled the unit and before the container ran left the record: go on from there.
+  if [ -f "$tunnel_state_file" ] && ! unit_active "$tunnel_unit" && ! unit_enabled "$tunnel_unit"; then
+    resume=1
+    say "an earlier MODE=tunnel stopped the unit and did not finish (record $tunnel_state_file): going on from there"
+  fi
+  if [ "$resume" = 0 ] && ! unit_active "$tunnel_unit" && ! unit_enabled "$tunnel_unit"; then
+    die "$tunnel_unit is neither running nor enabled (no token yet?): there is no tunnel to move. Run stage 12 and set-tunnel-token.ps1 first. Nothing was changed"
+  fi
+  [ -f "$tunnel_token_file" ] || die "$tunnel_token_file is missing: the container would not start. Run set-tunnel-token.ps1 first. Nothing was changed"
+  tunnel_token_ok || die "$tunnel_token_file does not look like a tunnel token (base64 of JSON with a, t and s). Nothing was changed"
+  command -v curl >/dev/null 2>&1 || die "curl is missing, so the tunnel's readiness cannot be read. Nothing was changed"
+  [[ "$tunnel_wait" =~ ^[0-9]+$ ]] && [ "$tunnel_wait" -ge 1 ] || die "TUNNEL_WAIT must be a whole number of seconds. Nothing was changed"
+  if [ "$dry" = 1 ]; then
+    say "dry run: would pull the pinned image (before anything is stopped), stop and disable $tunnel_unit, set COMPOSE_PROFILES to include tunnel in $env_file, start the tunnel container and wait up to ${tunnel_wait}s for healthy and $tunnel_metrics/ready = 200; goes back to the unit by itself when it does not; nothing changed"
+    return 0
+  fi
+  # The pinned image first: a Pi that cannot pull must not have lost its tunnel.
+  say "pulling the pinned cloudflared image (nothing is stopped yet)"
+  dc --profile tunnel pull tunnel >/dev/null 2>&1 || die "docker compose pull of the tunnel image failed (no outbound access to Docker Hub?). Nothing was changed"
+  require_recent_snapshot
+  require_quiet_stack "moving the tunnel (it is down for 10 to 20 seconds)"
+  if [ "$resume" = 0 ]; then
+    printf '%s\n' "$tunnel_unit" >"$tunnel_state_file.new"
+    mv -f "$tunnel_state_file.new" "$tunnel_state_file"
+    ok "recorded that $tunnel_unit was on ($tunnel_state_file)"
+    say "stopping and disabling $tunnel_unit (it stays installed)"
+    systemctl disable --now "$tunnel_unit" >/dev/null 2>&1 || warn "systemctl disable --now $tunnel_unit failed"
+    if unit_active "$tunnel_unit" || unit_enabled "$tunnel_unit"; then
+      systemctl enable --now "$tunnel_unit" >/dev/null 2>&1 || true
+      rm -f "${tunnel_state_file:?}"
+      die "$tunnel_unit is still enabled or active after disable --now; it was left on, nothing else changed"
+    fi
+    ok "$tunnel_unit stopped and disabled"
+  fi
+  # The metrics port is the unit's until it has gone.
+  for i in $(seq 1 "$port_wait"); do
+    port_busy "${tunnel_metrics##*:}" || break
+    sleep 1
+  done
+  if port_busy "${tunnel_metrics##*:}"; then busy=1; else busy=0; fi
+  tunnel_profile on
+  if [ "$busy" = 1 ]; then
+    out "ERROR: port ${tunnel_metrics##*:} is still in use after the unit stopped: going back to the unit" 1
+  else
+    say "starting the tunnel container (up to ${tunnel_wait}s for healthy and ready)"
+    dc up -d --no-build tunnel >/dev/null 2>&1 || warn "docker compose up reported an error"
+    if wait_tunnel; then
+      ok "the tunnel runs as a container: healthy, and cloudflared reports a connection to Cloudflare. Back: MODE=tunnel-back (only the tunnel) or MODE=rollback (the whole stack). Look: deploy/pi/deployed-state.sh"
+      return 0
+    fi
+    out "ERROR: the tunnel container was not healthy and connected within ${tunnel_wait}s: going back to the unit" 1
+  fi
+  if tunnel_back_to_unit; then die "ROLLED BACK: the tunnel runs as its systemd unit again, the container is gone"; fi
+  die "ROLLBACK OF THE TUNNEL FAILED: MODE=tunnel-back tries again; or systemctl enable --now $tunnel_unit by hand, then check docker ps"
+}
+
+# MODE=tunnel-back: only the tunnel goes back to its unit; the other containers keep running. Also the way out of a cut-off MODE=tunnel.
+mode_tunnel_back() {
+  [ "$project" = "$live_project" ] || die "MODE=tunnel-back works on the live stack, not on rehearsal ports. Nothing was changed"
+  have_systemd || die "systemd is not running here: nothing to move the tunnel to"
+  need_daemon "putting the tunnel back on its unit"
+  { [ -n "$(tunnel_cid -a)" ] || [ -f "$tunnel_state_file" ]; } || die "the tunnel is its systemd unit already (no container, no record): nothing to do. Nothing was changed"
+  unit_installed "$tunnel_unit" || die "$tunnel_unit is not installed: run stage 12 first. Nothing was changed"
+  if [ "$dry" = 1 ]; then
+    say "dry run: would stop and remove the tunnel container, take tunnel out of COMPOSE_PROFILES in $env_file, remove the record and enable and start $tunnel_unit; nothing changed"
+    return 0
+  fi
+  ( require_recent_snapshot ) || warn "no snapshot from today; going on (this is the way out)"
+  ( require_quiet_stack "putting the tunnel back on its unit (it is down for 10 to 20 seconds)" ) || warn "the table is not quiet; going on (this is the way out)"
+  if tunnel_back_to_unit; then
+    ok "the tunnel runs as its systemd unit again, the container is gone"
+    if tunnel_ready; then ok "cloudflared reports a connection to Cloudflare"; else warn "cloudflared does not report a connection yet (it can take a few seconds; journalctl -u $tunnel_unit -n 20)"; fi
+    return 0
+  fi
+  die "the unit did not come up: systemctl status $tunnel_unit, journalctl -u $tunnel_unit -n 20"
+}
+
+mode_tunnel_restart() {
+  [ "$project" = "$live_project" ] || die "MODE=tunnel-restart works on the live stack, not on rehearsal ports. Nothing was changed"
+  need_daemon "restarting the tunnel container"
+  [ -n "$(tunnel_cid -a)" ] || die "the tunnel does not run as a container (MODE=tunnel moves it): nothing to restart. Nothing was changed"
+  unit_active "$tunnel_unit" && die "the cloudflared unit is running next to the tunnel container (two connectors on one token): MODE=tunnel-back, or MODE=rollback. Nothing was changed"
+  preflight_stack
+  [ -f "$tunnel_token_file" ] || die "$tunnel_token_file is missing: the container would not start. Nothing was changed"
+  tunnel_token_ok || die "$tunnel_token_file does not look like a tunnel token (base64 of JSON with a, t and s). Nothing was changed"
+  if [ "$dry" = 1 ]; then
+    say "dry run: would recreate the tunnel container so it reads the token file again and wait for healthy and ready; nothing changed"
+    return 0
+  fi
+  require_quiet_stack "restarting the tunnel (it is down for 10 to 20 seconds)"
+  say "recreating the tunnel container (it reads the token file when it starts)"
+  dc up -d --no-build --force-recreate tunnel >/dev/null 2>&1 || warn "docker compose up reported an error"
+  if wait_tunnel; then ok "the tunnel restarted: healthy, and cloudflared reports a connection to Cloudflare"; return 0; fi
+  die "the tunnel container was not healthy and connected within ${tunnel_wait}s (docker logs of the tunnel container; is the token the right one?); MODE=tunnel-back puts only the tunnel back on its unit, MODE=rollback takes the whole stack back"
+}
+
 # ---- rollback --------------------------------------------------------------------------------------------------
 rollback_units_list() { # prints the units to start, one per line
   local u
@@ -550,6 +744,8 @@ rollback_units_list() { # prints the units to start, one per line
   fi
   # The bot unit goes on again when MODE=bot moved it (the record) or when its container still exists.
   if { [ -f "$bot_state_file" ] || [ -n "$(bot_cid -a 2>/dev/null)" ]; } && unit_installed "$bot_unit"; then echo "$bot_unit"; fi
+  # The tunnel unit goes on again when MODE=tunnel moved it (the record) or when its container still exists.
+  if { [ -f "$tunnel_state_file" ] || [ -n "$(tunnel_cid -a 2>/dev/null)" ]; } && unit_installed "$tunnel_unit"; then echo "$tunnel_unit"; fi
   return 0
 }
 
@@ -609,7 +805,7 @@ rollback_now() {
   list="$(rollback_units_list)"
   [ -n "$list" ] || { out "ERROR: no systemd unit to start (none installed, or the record lists none)" 1; return 1; }
   # The containers are gone: the bot's profile goes out of .env, so a later `compose up` does not start it next to its unit.
-  if [ -f "$env_file" ]; then bot_profile off || true; fi
+  if [ -f "$env_file" ]; then bot_profile off || true; tunnel_profile off || true; fi
   say "rollback: enabling and starting the units in dependency order"
   while read -r u; do
     [ -n "$u" ] || continue
@@ -624,7 +820,7 @@ rollback_now() {
   done <<<"$list"
   [ -z "$fail" ] || { out "ERROR: rollback incomplete, unit(s) not running:$fail" 1; return 1; }
   # The record said which units were on before the cutover; after a rollback it is stale.
-  rm -f "${state_file:?}" "${bot_state_file:?}"
+  rm -f "${state_file:?}" "${bot_state_file:?}" "${tunnel_state_file:?}"
   ok "rolled back: the systemd units run, the containers are gone"
 }
 
@@ -642,6 +838,9 @@ mode_status() {
   done
   if unit_installed "$bot_unit"; then
     echo "    $bot_unit: $(systemctl is-enabled "$bot_unit" 2>/dev/null || true), $(systemctl is-active "$bot_unit" 2>/dev/null || true) (the recorder bot; MODE=bot moves it into the stack)"
+  fi
+  if unit_installed "$tunnel_unit"; then
+    echo "    $tunnel_unit: $(systemctl is-enabled "$tunnel_unit" 2>/dev/null || true), $(systemctl is-active "$tunnel_unit" 2>/dev/null || true) (the Cloudflare tunnel; MODE=tunnel moves it into the stack)"
   fi
   say "containers (project $project)"
   if ! daemon_known; then
@@ -662,6 +861,10 @@ mode_status() {
     fi
     if unit_active "$bot_unit" && [ -n "$(bot_cid)" ]; then
       warn "the bot unit and the bot container run at the same time: two bots on one token (MODE=rollback, or stop the unit)"
+      return 1
+    fi
+    if unit_active "$tunnel_unit" && [ -n "$(tunnel_cid)" ]; then
+      warn "the cloudflared unit and the tunnel container run at the same time: two connectors on one token (MODE=tunnel-back, or MODE=rollback)"
       return 1
     fi
     if [ "$project" = "$live_project" ] && stack_running "$live_project-rehearsal"; then
@@ -839,4 +1042,7 @@ case "$mode" in
   bot) mode_bot ;;
   bot-restart) mode_bot_restart ;;
   bot-back) mode_bot_back ;;
+  tunnel) mode_tunnel ;;
+  tunnel-restart) mode_tunnel_restart ;;
+  tunnel-back) mode_tunnel_back ;;
 esac

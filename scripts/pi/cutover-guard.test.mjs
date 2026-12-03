@@ -344,7 +344,7 @@ const NO_GUARD = {
   '23-docker.sh':
     'enables docker.service and builds images; starts no stack unit (docker-compose.test.mjs)',
   '24-compose.sh':
-    'is the cutover and the rollback: it starts and stops the units on purpose, with its own guards',
+    'is the cutover and the rollback (and the bot and tunnel moves): it starts and stops the units on purpose, with its own guards',
   '26-discord-game-server.sh':
     'the Discord bot unit; once the bot runs as a container (bot_mode) it recreates the container (bot_recreate) and never the unit, so it never starts a second bot',
   '29-gamenight-watch.sh':

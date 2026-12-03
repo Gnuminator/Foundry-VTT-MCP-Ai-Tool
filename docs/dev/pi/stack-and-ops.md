@@ -125,6 +125,7 @@ side, each only after a `dietpi-backup` snapshot and the user's OK. Since 2026-1
   a plain container named `foundry-ai-tool-kit-gm-browser`, not part of the compose project). They call `use_stack` in `lib-stack.sh` and
   drive the four services through the `svc_*` helpers: the same commands on the units side, `docker stop|start|restart` on the
   existing containers on the stack side, never a recreate except where written above.
+- **Stage 24 moves the Cloudflare tunnel:** `MODE=tunnel` pulls the pinned image, stops the host cloudflared unit, switches the `tunnel` profile on and waits for a healthy container and `/ready` 200 (back to the unit by itself otherwise); `MODE=tunnel-restart` recreates the container, `MODE=tunnel-back` returns only the tunnel to its unit, `MODE=rollback` also starts the unit when `compose-tunnel.state` exists. Details: `deploy/pi/README.md`, "The Cloudflare tunnel as a service". The Pi run is a later sitting (pi-compose-cloudflared-cutover).
 - **Stage 3 (a new Foundry program) works on the containers too:** it stops the foundry container, swaps `/opt/foundry` (the old
   program stays as `.prev`), starts the container through compose and waits for it to be healthy, and puts the old program back
   when Foundry does not come up. It never writes or enables `foundry.service` there, and needs no host Node.

@@ -25,6 +25,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/32-crash-guard.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 FOUNDRY_USER=foundry
 TOOL_ETC=/etc/foundry-ai-tool
@@ -71,7 +72,7 @@ EOF
 
 run() {
   local code
-  OUT="$(cat "$LIB" "$STAGE" | env UNIT_DIR="$unit_dir" "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env UNIT_DIR="$unit_dir" "$@" bash -s 2>&1)"
   code=$?
   return "$code"
 }

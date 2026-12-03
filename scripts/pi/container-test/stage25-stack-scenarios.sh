@@ -24,6 +24,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/25-modules.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT # nothing outside the sandbox: the fake docker's /tmp switch files live in $SB/t (FAKE_DOCKER_SWITCHES)
@@ -142,7 +143,7 @@ run_stage() { # run_stage VAR=value ...
     export PATH="$BIN:$PATH"
     export NO_SNAPSHOT=1 MIRROR
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$SB/stage25.sh" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$SB/stage25.sh" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

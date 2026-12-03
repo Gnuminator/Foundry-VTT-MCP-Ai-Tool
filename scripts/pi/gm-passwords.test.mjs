@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const lib = path.join(here, 'remote', 'lib.sh');
+const libStack = path.join(here, 'remote', 'lib-stack.sh');
 const gmLib = path.join(here, 'remote', 'lib-gm-passwords.sh');
 const wrapper = path.join(here, 'remote', 'gm-passwords.sh');
 const stage12 = path.join(here, 'remote', '12-tunnel.sh');
@@ -154,6 +155,8 @@ const override = (extra = '') =>
 function runPiped(env, snippet, scriptFile) {
   const input =
     readFileSync(lib, 'utf8') +
+    '\n' +
+    readFileSync(libStack, 'utf8') +
     '\n' +
     readFileSync(gmLib, 'utf8') +
     '\n' +

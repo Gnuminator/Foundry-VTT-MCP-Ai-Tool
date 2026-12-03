@@ -20,6 +20,7 @@ require_test_container
 H=/repo/scripts/pi/container-test
 STAGE="${KIT_STAGE_FILE:-/repo/scripts/pi/remote/kit-session.sh}" # KIT_STAGE_FILE: a test run against another copy of the stage
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 mkdir -p /opt/node24/bin
 ln -sf "$(command -v node)" /opt/node24/bin/node
@@ -264,10 +265,10 @@ scenario() {
     # head quits after N lines; the stage's next write then dies of SIGPIPE, and its handlers must still run.
     # (No copy of the output for the leak check here: a tee in the middle would move the cut by one line.)
     outcopy=0
-    (cd /root && cat "$LIB" "$STAGE" | env "${env_words[@]}" bash "${bash_flags[@]}") 2>&1 | head -n "$pipe_lines"
+    (cd /root && cat "$LIB" "$LIBSTACK" "$STAGE" | env "${env_words[@]}" bash "${bash_flags[@]}") 2>&1 | head -n "$pipe_lines"
     rc=${PIPESTATUS[0]}
   else
-    (cd /root && cat "$LIB" "$STAGE" | env "${env_words[@]}" bash "${bash_flags[@]}") >/tmp/stage-out 2>&1
+    (cd /root && cat "$LIB" "$LIBSTACK" "$STAGE" | env "${env_words[@]}" bash "${bash_flags[@]}") >/tmp/stage-out 2>&1
     rc=$?
     cat /tmp/stage-out
   fi

@@ -51,7 +51,7 @@ fresh_pi() { # $1 the world /api/status reports
 # $1 the environment words (a single string), prints the output and "exit N"
 run_stage() {
   local out rc
-  out="$(cd /root && cat "$R/lib.sh" "$R/22-seven-books.sh" "$R/gm-script.sh" | env NO_SNAPSHOT=1 $1 bash -s 2>&1)"
+  out="$(cd /root && cat "$R/lib.sh" "$R/lib-stack.sh" "$R/22-seven-books.sh" "$R/gm-script.sh" | env NO_SNAPSHOT=1 $1 bash -s 2>&1)"
   rc=$?
   printf '%s\nexit %s\n' "$out" "$rc"
 }

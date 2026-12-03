@@ -14,6 +14,7 @@ set -uo pipefail
 REPO="${REPO:-/repo}"
 REMOTE="$REPO/scripts/pi/remote"
 LIB="$REMOTE/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 # stage file => the WHAT text its guard call carries (a fragment is enough)
 # The refusing stages are the "refuse" lines of the files in scripts/pi/stack-stages.d/ (a port changes its own file to use_stack); the grep of the
@@ -34,7 +35,8 @@ new_box() {
   BIN="$SB/bin"
   # No $SB/dietpi folder: lib.sh then skips the snapshot check ("not DietPi"), which is not what is tested here.
   mkdir -p "$BIN" "$SB/etc" "$SB/data" "$SB/tool"
-  cp "$LIB" "$SB/lib.sh" # set-dashboard-access.sh sources the lib.sh next to it
+  cp "$LIB" "$SB/lib.sh" # set-dashboard-access.sh sources the lib.sh and lib-stack.sh next to it
+  cp "$LIBSTACK" "$SB/lib-stack.sh"
   : >"$SB/calls"
   cat >"$BIN/systemctl" <<EOF
 #!/usr/bin/env bash
@@ -73,7 +75,7 @@ run_stage() {
   local f="$SB/run.sh" file="$1" kv
   shift
   {
-    cat "$LIB"
+    cat "$LIB" "$LIBSTACK"
     printf '%s\n' "have_systemd() { return 1; }" "sleep() { :; }" \
       "TOOL_DIR=$SB/tool" "TOOL_ETC=$SB/etc" "TOOL_DATA=$SB/data" "NODE_DIR=$SB/node24" \
       "FOUNDRY_APP=$SB/foundry-app" "FOUNDRY_DATA=$SB/foundry-data" \

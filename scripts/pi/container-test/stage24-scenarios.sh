@@ -19,6 +19,7 @@ set -uo pipefail
 REPO="${REPO:-/repo}"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/24-compose.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -188,7 +189,7 @@ EOF
 run_stage() { # env assignments as arguments
   local f="$SB/run.sh" kv
   {
-    cat "$LIB"
+    cat "$LIB" "$LIBSTACK"
     printf '%s\n' "have_systemd() { return 0; }" "sleep() { :; }" \
       "TOOL_DIR=$SB/tool" "TOOL_ETC=$SB/etc" "TOOL_DATA=$SB/data" "NODE_DIR=$SB/node24" \
       "FOUNDRY_APP=$SB/foundry-app" "FOUNDRY_DATA=$SB/foundry-data" "SYSTEM_TRIAL_DIR=$SB/system-trial" \
@@ -695,7 +696,7 @@ if [ "$RC" -eq 0 ] && grep -qx 'FOUNDRY_AI_BOT_STATUS_PORT=3110' "$SB/etc/discor
 bot_pi
 guard_run() {
   {
-    cat "$LIB"
+    cat "$LIB" "$LIBSTACK"
     printf '%s\n' "have_systemd() { return 0; }" 'bot_mode "stage 8 (the recorder unit)"' 'echo PASSED $BOT_MODE'
   } >"$SB/guard.sh"
   OUT="$(PATH="$BIN:$PATH" bash "$SB/guard.sh" 2>&1)"

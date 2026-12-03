@@ -2,7 +2,7 @@
 # Stage 13: let players make their own level-1 characters in Actor Studio at session 0 (decisions D-112 and
 # D-113, docs/dev/PI-SETUP.md). Two parts: (A) install our Actor Studio fork build, (B) in each world, set the
 # Foundry and Actor Studio settings that character creation needs.
-#   scp scripts/pi/remote/player-creation-settings.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/13-player-creation.sh | ssh foundry-pi 'bash -s'
+#   scp scripts/pi/remote/player-creation-settings.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/13-player-creation.sh | ssh foundry-pi 'bash -s'
 # The scp copies the in-browser part (the stage installs it into /opt/foundry-ai-tool/gm-browser/ and removes the
 # upload, the same way stage 5 handles assistant-gm.mjs). Environment variables go in front of bash:
 #   ... | ssh foundry-pi 'WORLD=curse-of-strahd bash -s'
@@ -42,6 +42,7 @@
 #   driver still runs on the host (its own Chromium joins the world as the GM while the Assistant GM is stopped). "Joined world" is
 #   read from the Assistant GM container's log since the start this run made.
 
+need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 13 (player creation)"

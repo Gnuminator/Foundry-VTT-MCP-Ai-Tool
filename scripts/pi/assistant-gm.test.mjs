@@ -404,6 +404,8 @@ describe('gm-script.sh', { skip: !hasBash && 'no bash here' }, () => {
     writeFileSync(
       joined,
       readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
+        '\n' +
+        readFileSync(path.join(remote, 'lib-stack.sh'), 'utf8') +
         readFileSync(path.join(remote, 'gm-script.sh'), 'utf8')
     );
     const res = spawnSync('bash', ['-n', joined], { encoding: 'utf8' });
@@ -439,6 +441,8 @@ describe('gm-script.sh', { skip: !hasBash && 'no bash here' }, () => {
   function gmScript(env) {
     const text =
       readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
+      '\n' +
+      readFileSync(path.join(remote, 'lib-stack.sh'), 'utf8') +
       fakes +
       readFileSync(path.join(remote, 'gm-script.sh'), 'utf8');
     writeFileSync(path.join(root, 'joined.sh'), text);

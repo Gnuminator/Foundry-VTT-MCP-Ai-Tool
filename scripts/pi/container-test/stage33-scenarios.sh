@@ -24,8 +24,11 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/33-obsidian-plugin.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 . "$LIB"
+
+. "$LIBSTACK"
 set +e # lib.sh turns -e on; the scenarios count their own failures
 mkdir -p /opt/node24/bin
 ln -sf "$(command -v node)" /opt/node24/bin/node
@@ -113,7 +116,7 @@ cp /tmp/build1/main.js /tmp/build1-main.js
 run_stage() { # env assignments first, as arguments
   (
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$STAGE" | bash -s 2>&1
   )
 }
 sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }

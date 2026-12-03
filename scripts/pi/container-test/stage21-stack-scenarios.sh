@@ -21,6 +21,7 @@ set -uo pipefail
 REPO="${REPO:-/repo}"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/21-player-vault.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -159,7 +160,7 @@ run_stage() { # env assignments first: run_stage VAR=value ...
     cd "$SB" || exit 99
     export PATH="$BIN:$PATH"
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$STAGE" | bash -s 2>&1
   )
 }
 count() { grep -c "$1" "$2" || true; }

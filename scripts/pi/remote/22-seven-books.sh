@@ -21,7 +21,7 @@
 # Copy the GM scripts first, then pipe the stage together with gm-script.sh (the stage only checks and sets GM_SCRIPT
 # and DRY_RUN for it; the order matters, lib.sh first):
 #   scp scripts/pi/remote/seven-books-trim.js scripts/pi/remote/seven-books-baseline.js scripts/pi/remote/seven-books-delete-legacy.js foundry-pi:/root/
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/22-seven-books.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/22-seven-books.sh scripts/pi/remote/gm-script.sh | ssh foundry-pi 'bash -s'
 # Env (in front of bash): WORLD (curse-of-strahd); MODE=trim (default), check (read-only: fails when the world no
 # longer matches the trim and, once the baseline is applied, the baseline; run it after a stage 11 push or a content
 # module update, no OK needed), baseline, baseline-undo or delete; APPLY=1 for a real run (without it

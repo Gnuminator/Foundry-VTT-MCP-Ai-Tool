@@ -11,7 +11,10 @@ import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
-const lib = readFileSync(join(repo, 'scripts', 'pi', 'remote', 'lib.sh'), 'utf8');
+const lib =
+  readFileSync(join(repo, 'scripts', 'pi', 'remote', 'lib.sh'), 'utf8') +
+  '\n' +
+  readFileSync(join(repo, 'scripts', 'pi', 'remote', 'lib-stack.sh'), 'utf8');
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
 const posix = p => p.replace(/\\/g, '/');
 

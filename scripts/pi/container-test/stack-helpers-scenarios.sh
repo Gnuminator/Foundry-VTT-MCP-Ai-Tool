@@ -19,6 +19,7 @@ set -uo pipefail
 REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -68,7 +69,7 @@ drive() {
   out="$(
     cd "$SB" || exit 99
     export PATH="$BIN:$PATH"
-    { cat "$LIB" "$SB/pre.sh"; printf '%s\n' "$1"; } | bash -s 2>&1
+    { cat "$LIB" "$LIBSTACK" "$SB/pre.sh"; printf '%s\n' "$1"; } | bash -s 2>&1
   )"
   DRC=$?
   printf '%s' "$out"

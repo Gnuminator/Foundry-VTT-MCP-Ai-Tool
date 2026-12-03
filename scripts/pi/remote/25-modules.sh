@@ -41,14 +41,15 @@
 # stay under $IMPORT (prev-<time>-modules, failed-<time>-modules) until the user removes them.
 #
 #   scp -r <archive>/modules <archive>/pinned.json foundry-pi:<MIRROR>/     (pi-plan prints the command)
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'bash -s'            a dry run
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'APPLY=1 bash -s'    the real run
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'UNDO=1 bash -s'     the last run back
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'bash -s'            a dry run
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'APPLY=1 bash -s'    the real run
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'UNDO=1 bash -s'     the last run back
 # Env (in front of bash): APPLY=1 (anything else but empty is refused), UNDO=1, MIRROR (default
 # /home/dietpi/module-archive), ONLY (comma separated module ids: install just those), FORCE=1 (players or recording
 # check only, never the snapshot). Take the snapshot (/boot/dietpi/dietpi-backup 1) and get the user's OK before APPLY=1
 # or UNDO=1. The one run at a time is a lock in $IMPORT; in a real run or UNDO every line also goes to $STAGE_LOG.
 
+need_lib_stack
 require_root
 use_stack "stage 25 (modules)"
 MIRROR="${MIRROR:-/home/dietpi/module-archive}"

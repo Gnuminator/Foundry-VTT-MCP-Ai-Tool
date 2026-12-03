@@ -4,7 +4,7 @@
 # Foundry as the "Assistant GM" user, so the module's link to the bridge runs with no human GM
 # online (the module's "bridge user" setting names that user).
 # Claude copies the browser driver first:  scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/
-# then runs:  cat scripts/pi/remote/lib.sh scripts/pi/remote/5-tool.sh | ssh foundry-pi 'bash -s'
+# then runs:  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/5-tool.sh | ssh foundry-pi 'bash -s'
 # TOOL_REF picks the git tag, branch or commit to build. Without it the stage builds the newest release tag
 # (vX.Y.Z, found with git ls-remote), never main: game nights run a known version (D-126; docs/dev/RELEASING.md).
 # Everything listens on loopback only; Tailscale serve shares the control port (31414) and the dashboard (3000) with the
@@ -20,6 +20,7 @@
 # require_quiet; a run that finds everything current recreates nothing and needs no quiet Pi. A new module still needs a
 # Foundry restart: the stage warns and names the container to restart.
 
+need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 5 (the tool)"

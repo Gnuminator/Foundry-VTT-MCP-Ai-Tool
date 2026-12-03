@@ -36,8 +36,8 @@
 #   UNDO=1     remove the bot line and the drop-in again (same restarts and guards; on containers also clears the .env key)
 #   PORT=3110  the status port (1024 to 65535); default 3110
 # A real run (and UNDO) needs a dietpi-backup snapshot from today and the user's OK. These lines are bash:
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'bash -s'
 # A rerun after a cut-off run finishes the job: a service that started before its file changed is restarted, and an UNDO
 # rerun restarts a dashboard whose process still carries DASHBOARD_BOT_STATUS_URL (read from /proc/<MainPID>/environ).
 # RESTART_UNITS=1 (in front of bash) forces both unit restarts (no effect on containers). A dry run also reports a busy port.
@@ -54,6 +54,7 @@ dropin="$dropin_dir/bot-status.conf"
 bot_build="$TOOL_DIR/discord-bot/dist"
 dash_build="$TOOL_DIR/app/packages/cogm-dashboard/dist"
 
+need_lib_stack
 require_root
 use_stack "stage 27 (bot status; it restarts the dashboard)"
 stack_env=""

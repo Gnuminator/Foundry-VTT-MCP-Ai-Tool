@@ -37,6 +37,7 @@ SCENARIOS=(
 H=/repo/scripts/pi/container-test
 STAGE=/repo/scripts/pi/remote/14-system-trial.sh
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 mkdir -p /opt/node24/bin
 ln -sf "$(command -v node)" /opt/node24/bin/node
@@ -180,7 +181,7 @@ run_stage() { # $1 label, then KEY=VALUE words for the stage
   rm -f /tmp/downloads
   (
     set +o pipefail
-    cd /root && cat "$LIB" /tmp/stage14.sh | env "$@" bash -s
+    cd /root && cat "$LIB" "$LIBSTACK" /tmp/stage14.sh | env "$@" bash -s
   ) >/tmp/out.last 2>&1
   rc=$?
   echo "--- $label exit"

@@ -17,6 +17,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/17-gh-runner.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 RUNNER_USER=ghrunner
 dir=/opt/gh-runner/vault
 reg=/tmp/vault.reg
@@ -82,6 +83,7 @@ rm -rf /var/lib/apt/lists/*
 if [ -z "$icu_snippet" ]; then fail "ensure_libicu is not in the stage"; else
   out2="$(
     . "$LIB"
+    . "$LIBSTACK"
     eval "$icu_snippet"
     ensure_libicu 2>&1
   )"
@@ -90,6 +92,7 @@ if [ -z "$icu_snippet" ]; then fail "ensure_libicu is not in the stage"; else
   # 3. a second run installs nothing.
   out3="$(
     . "$LIB"
+    . "$LIBSTACK"
     eval "$icu_snippet"
     apt-get() { echo "APT CALLED" >&2; return 1; }
     ensure_libicu 2>&1

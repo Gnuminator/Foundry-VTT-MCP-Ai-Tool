@@ -15,6 +15,7 @@ require_test_container
 
 STAGE=/repo/scripts/pi/remote/16-board-status.sh
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 only="$*"
 
 mkdir -p /opt/node24/bin /run/systemd/system
@@ -78,7 +79,7 @@ header = \"CF-Access-Client-Secret: $SECRET_VAL\"
 
 # DEBUG_OUT=1 (in the container's environment) prints the stage's output after each run.
 run_stage() {
-  cat "$LIB" "$STAGE" | bash -s >/tmp/out 2>&1
+  cat "$LIB" "$LIBSTACK" "$STAGE" | bash -s >/tmp/out 2>&1
   echo $? >/tmp/rc
   [ -z "${DEBUG_OUT:-}" ] || cat /tmp/out
 }

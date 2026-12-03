@@ -9,9 +9,9 @@
     "packages/foundry-module/src/npc-turn.ts": 1158,
     "packages/foundry-module/src/play-recorder.ts": 2129,
     "packages/foundry-module/src/session-events.ts": 1301,
-    "packages/mcp-server/src/backend.ts": 1024,
+    "packages/mcp-server/src/backend.ts": 1019,
     "packages/mcp-server/src/change-history.ts": 1446,
-    "packages/mcp-server/src/guarded-write/service.ts": 1540,
+    "packages/mcp-server/src/guarded-write/service.ts": 1537,
     "packages/mcp-server/src/handouts/service.ts": 1296,
     "packages/mcp-server/src/obsidian/library-sync.ts": 1240,
     "packages/mcp-server/src/obsidian/mirror-pump.ts": 2170,
@@ -22,12 +22,11 @@
     "packages/mcp-server/src/tools/compendium.ts": 1079,
     "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1123,
     "packages/mcp-server/src/tools/quest-creation.ts": 1346,
-    "scripts/backlog.mjs": 1031,
-    "scripts/green.mjs": 1199,
+    "scripts/backlog.mjs": 1030,
+    "scripts/green.mjs": 1187,
     "scripts/live-write-sweep.mjs": 1863,
     "scripts/merge-runner.mjs": 1069,
     "scripts/pi/remote/kit-session.mjs": 1039,
-    "scripts/pi/remote/lib.sh": 1111,
     "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
@@ -275,42 +274,6 @@
       "file": "scripts/test-kit/lib/origins.mjs",
       "lines": 1050,
       "reason": "multiclass choice counting and the fixed feat ability increase for dnd5e 6.1 sit in checkMulticlass and checkOrigin with the other counting",
-      "pr": ""
-    },
-    {
-      "file": "scripts/pi/remote/lib.sh",
-      "lines": 1010,
-      "reason": "Compose port (D-153) adds svc_ helpers stage by stage; split tracked in Backlog pi-lib-split",
-      "pr": ""
-    },
-    {
-      "file": "scripts/pi/remote/lib.sh",
-      "lines": 1080,
-      "reason": "shared stage helpers; the Discord bot helpers (bot_mode, bot_recreate) for stages 8, 26 and set-discord-token must travel in lib.sh because stages are piped with it",
-      "pr": ""
-    },
-    {
-      "file": "scripts/pi/remote/lib.sh",
-      "lines": 1095,
-      "reason": "shared stage helpers; the Discord bot helpers (bot_mode, bot_recreate) for stages 8, 26 and set-discord-token must travel in lib.sh because stages are piped with it",
-      "pr": ""
-    },
-    {
-      "file": "scripts/pi/remote/lib.sh",
-      "lines": 1101,
-      "reason": "shared stage helpers; the Discord bot helpers (bot_mode, bot_recreate) for stages 8, 26 and set-discord-token must travel in lib.sh because stages are piped with it",
-      "pr": ""
-    },
-    {
-      "file": "scripts/pi/remote/lib.sh",
-      "lines": 1103,
-      "reason": "shared stage helpers; the Discord bot helpers (bot_mode, bot_recreate) for stages 8, 26 and set-discord-token must travel in lib.sh because stages are piped with it",
-      "pr": ""
-    },
-    {
-      "file": "scripts/pi/remote/lib.sh",
-      "lines": 1111,
-      "reason": "pi-lib-split follows in the next PR and brings it below the limit",
       "pr": ""
     }
   ]

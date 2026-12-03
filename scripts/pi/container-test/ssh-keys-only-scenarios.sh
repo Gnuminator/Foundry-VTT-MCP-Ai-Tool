@@ -16,6 +16,7 @@ require_test_container
 
 STAGE=/repo/scripts/pi/remote/15-ssh-keys-only.sh
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 mkdir -p /run/sshd /root/.ssh
 ssh-keygen -A >/dev/null 2>&1
@@ -97,7 +98,7 @@ fresh_pi() {
 
 # run_stage [VAR=value ...]: the stage as the PC pipes it, with the given environment; prints the output and sets RC.
 run_stage() {
-  OUT="$(cat "$LIB" "$STAGE" | env PATH="/usr/local/shim:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin" "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env PATH="/usr/local/shim:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin" "$@" bash -s 2>&1)"
   RC=$?
 }
 

@@ -23,6 +23,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/3-foundry.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -83,7 +84,7 @@ run_stage() { # env assignments first: run_stage VAR=value ...
     export PATH="$BIN:$PATH"
     export DIETPI_DIR="$SB/dietpi" DIETPI_BACKUP_STATS="$SB/stats" FOUNDRY_ZIP="$SB/foundryvtt.zip"
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$STAGE" | bash -s 2>&1
   )
 }
 events() { tr '\n' ',' <"$FAKE_DOCKER_DIR/events"; }

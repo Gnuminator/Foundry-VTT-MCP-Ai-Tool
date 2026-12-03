@@ -23,7 +23,10 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const remote = path.join(repo, 'scripts', 'pi', 'remote');
 const stage = readFileSync(path.join(remote, '19-join-page-look.sh'), 'utf8');
-const lib = readFileSync(path.join(remote, 'lib.sh'), 'utf8');
+const lib =
+  readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
+  '\n' +
+  readFileSync(path.join(remote, 'lib-stack.sh'), 'utf8');
 const posix = p => p.replace(/\\/g, '/');
 const sha = buf => createHash('sha256').update(buf).digest('hex');
 const webp = body =>

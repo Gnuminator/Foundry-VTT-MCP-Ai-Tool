@@ -31,8 +31,8 @@
 # DEST_NAME (join-background.webp). A real run restarts Foundry on the campaign world: the user's OK and a snapshot come first,
 # never on a game-night day. These lines are bash, not PowerShell:
 #   scp join-bg.webp join-desc.html foundry-pi:/root/
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/19-join-page-look.sh | ssh foundry-pi 'IMAGE_SRC=/root/join-bg.webp EXPECT_SHA256=<sha> DESC_FILE=/root/join-desc.html DRY_RUN=1 bash -s'
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/19-join-page-look.sh | ssh foundry-pi 'IMAGE_SRC=... EXPECT_SHA256=... DESC_FILE=... bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/19-join-page-look.sh | ssh foundry-pi 'IMAGE_SRC=/root/join-bg.webp EXPECT_SHA256=<sha> DESC_FILE=/root/join-desc.html DRY_RUN=1 bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/19-join-page-look.sh | ssh foundry-pi 'IMAGE_SRC=... EXPECT_SHA256=... DESC_FILE=... bash -s'
 # Tests only: WORLDS_DIR points at a stand-in for /var/lib/foundry/Data/worlds, JOIN_URL for http://127.0.0.1:30000.
 
 dry="${DRY_RUN:-0}"
@@ -48,6 +48,7 @@ base_url="${JOIN_URL:-http://127.0.0.1:30000}"
 store="$TOOL_DATA/join-page-look"
 node="$NODE_DIR/bin/node"
 
+need_lib_stack
 require_root
 use_stack "stage 19 (join page look)"
 # True when the services can be driven: the containers of the stack, or systemd (a test container has neither).

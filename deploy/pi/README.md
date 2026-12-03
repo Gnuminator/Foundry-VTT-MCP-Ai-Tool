@@ -60,7 +60,7 @@ ssh foundry-pi 'MODE=up FOUNDRY_HTTP_PORT=30100 BRIDGE_CONTROL_PORT=31614 BRIDGE
   FOUNDRY_DATA_DIR=/var/lib/foundry-rehearsal TOOL_DATA_DIR=/var/lib/foundry-ai-tool-rehearsal bash -s' < stage24-with-lib.sh
 ```
 
-(`stage24-with-lib.sh` is `lib.sh` and `24-compose.sh` joined, as in the stage header.) On a PC or laptop without the Pi's
+(`stage24-with-lib.sh` is `lib.sh`, `lib-stack.sh` and `24-compose.sh` joined, as in the stage header.) On a PC or laptop without the Pi's
 folders, plain `docker compose --env-file deploy/pi/test.env -f deploy/pi/compose.yml up -d --build --wait` with the two
 data folders exported works.
 
@@ -136,7 +136,7 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
 ### Two sittings
 
 Never on a game-night day, never with players online, a `dietpi-backup` snapshot first and the OK each time
-(`pi-work`). Commands go over `ssh foundry-pi` with `lib.sh` and `24-compose.sh` joined (see above).
+(`pi-work`). Commands go over `ssh foundry-pi` with `lib.sh`, `lib-stack.sh` and `24-compose.sh` joined (see above).
 
 1. **Rehearsal.** Stage 23 (Docker, `.env`, images), then `MODE=up` on the `test.env`
    ports with its own data folders (command above), then look at `deploy/pi/deployed-state.sh`, open the rehearsal

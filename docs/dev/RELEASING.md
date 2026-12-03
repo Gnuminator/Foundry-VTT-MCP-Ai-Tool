@@ -124,7 +124,7 @@ from GitHub when `TOOL_REF` (`-ToolRef` for the drill) is not set. Release candi
 ignored. To pin a version, or to go back one:
 
 ```bash
-cat scripts/pi/remote/lib.sh scripts/pi/remote/5-tool.sh | ssh foundry-pi 'TOOL_REF=v0.22.0 bash -s'
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/5-tool.sh | ssh foundry-pi 'TOOL_REF=v0.22.0 bash -s'
 ```
 
 Stage 5 prints which tag it chose (`no TOOL_REF: building the newest release tag, vX.Y.Z`), and the build records

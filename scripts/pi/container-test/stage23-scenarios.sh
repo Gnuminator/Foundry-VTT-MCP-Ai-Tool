@@ -15,6 +15,7 @@ set -uo pipefail
 REPO="${REPO:-/repo}"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/23-docker.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -125,7 +126,7 @@ EOF
 run_stage() {
   local f="$SB/run.sh" kv
   {
-    cat "$LIB"
+    cat "$LIB" "$LIBSTACK"
     printf '%s\n' "have_systemd() { return 0; }" "sleep() { :; }" \
       "TOOL_DIR=$SB/tool" "TOOL_ETC=$SB/etc" "TOOL_DATA=$SB/data" "NODE_DIR=$SB/node24"
     cat "$STAGE"

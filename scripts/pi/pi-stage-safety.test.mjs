@@ -23,6 +23,7 @@ const remote = join(repo, 'scripts', 'pi', 'remote');
 const posix = p => p.replace(/\\/g, '/');
 const read = rel => readFileSync(join(repo, rel), 'utf8');
 const lib = posix(join(remote, 'lib.sh'));
+const libStack = posix(join(remote, 'lib-stack.sh'));
 
 const roots = [];
 after(() => roots.forEach(d => rmSync(d, { recursive: true, force: true })));
@@ -36,6 +37,7 @@ const tmp = () => {
 // `users` and `readable` stand in for Foundry's /api/status.
 const stubs = ({ active = '', users = 0, readable = true } = {}) => `
 source "${lib}"
+source "${libStack}"
 CALLS=""
 ACTIVE=" ${active} "
 have_systemd() { return 0; }
@@ -804,7 +806,7 @@ ${failMv}
     // As a file, like stage 3, not a `bash -c` string (no command text is built from the paths).
     const go = (fail, root, prelude) => {
       const scriptFile = join(root, 'stage2.sh');
-      writeFileSync(scriptFile, `source "${lib}"\n${prelude}\n${stage2}`);
+      writeFileSync(scriptFile, `source "${lib}"\nsource "${libStack}"\n${prelude}\n${stage2}`);
       return spawnSync('bash', [posix(scriptFile)], {
         encoding: 'utf8',
         env: { ...process.env, FAIL_MV: fail ? '1' : '0' },
@@ -1713,11 +1715,12 @@ systemctl() {
 curl() { echo '{"active":true,"users":'"$USERS"'}'; }
 `
     );
+    writeFileSync(join(d, 'lib-stack.sh'), read('scripts/pi/remote/lib-stack.sh'));
     let text = read(`scripts/pi/remote/${name}`);
     const args = [];
     if (name === 'set-discord-token.sh') {
-      // The ps1 sends lib.sh, the values and this file in one stream; here lib.sh is sourced the same way.
-      text = `. "${posix(join(d, 'lib.sh'))}"\nTOKEN_IN=${'A'.repeat(60)}\nGUILD_IN=\n${text}`;
+      // The ps1 sends lib.sh, lib-stack.sh, the values and this file in one stream; here they are sourced the same way.
+      text = `. "${posix(join(d, 'lib.sh'))}"\n. "${posix(join(d, 'lib-stack.sh'))}"\nTOKEN_IN=${'A'.repeat(60)}\nGUILD_IN=\n${text}`;
     }
     writeFileSync(join(d, name), text);
     const r = spawnSync('bash', [posix(join(d, name)), ...args], {

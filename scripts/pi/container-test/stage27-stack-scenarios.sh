@@ -26,6 +26,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/27-bot-status.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -108,7 +109,7 @@ run_stage() { # env assignments first: run_stage VAR=value ...
     export PATH="$BIN:$PATH"
     export NO_SNAPSHOT=1
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$STAGE" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }
@@ -295,7 +296,7 @@ run_stage >/dev/null
 s23="$REPO/scripts/pi/remote/23-docker.sh"
 build="$(sed -n '/^bot_status_url()/,/^}/p;/^player_vaults_dir()/,/^}/p;/^build_env_content()/,/^}/p;/^stack_is_containers()/,/^}/p' "$s23")"
 out="$(
-  cd "$SB" && export PATH="$BIN:$PATH" && cat "$LIB" - <<EOF | bash -s 2>&1
+  cd "$SB" && export PATH="$BIN:$PATH" && cat "$LIB" "$LIBSTACK" - <<EOF | bash -s 2>&1
 env_file="$APP/.env"
 botstatus_dropin="$SB/none.conf"
 player_dropin="$SB/none2.conf"
@@ -314,7 +315,7 @@ fi
 mkdir -p "$SB/dropin"
 printf '[Service]\nEnvironment=DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3199/status\n' >"$SB/dropin/bot-status.conf"
 out="$(
-  cd "$SB" && export PATH="$BIN:$PATH" && cat "$LIB" - <<EOF | bash -s 2>&1
+  cd "$SB" && export PATH="$BIN:$PATH" && cat "$LIB" "$LIBSTACK" - <<EOF | bash -s 2>&1
 env_file="$SB/none.env"
 botstatus_dropin="$SB/dropin/bot-status.conf"
 player_dropin="$SB/none2.conf"

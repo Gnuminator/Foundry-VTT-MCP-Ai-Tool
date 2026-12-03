@@ -89,7 +89,7 @@ while players are online.
    the Foundry service. Not `staging/` and not `rehearsals/`.
 2. **Stage 25, `scripts/pi/remote/25-modules.sh`** (container test `scripts/pi/container-test/stage25-scenarios.sh`,
    run by `scripts/pi/modules-stage.test.mjs`; the number follows stages 23 and 24 of the Docker stack, stage 17 is the
-   runner). Run it piped with `lib.sh`, as the header shows. It installs the `modules` of `pinned.json` only: dnd5e is
+   runner). Run it piped with `lib.sh` and `lib-stack.sh`, as the header shows. It installs the `modules` of `pinned.json` only: dnd5e is
    stage 14's, Foundry stage 3's, the bridge stage 5's and `aitool-content` stage 11's (a pin for either is skipped with a
    line). Installing is not activating: switching the modules on in the world is a separate step after it.
    - **Checks first, nothing changed:** the pin's id and version are safe names and `file` is exactly

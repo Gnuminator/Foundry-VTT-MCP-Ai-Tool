@@ -24,6 +24,7 @@ REPO="${REPO:-/repo}"
 H="$REPO/scripts/pi/container-test"
 STAGE="${STAGE:-$REPO/scripts/pi/remote/19-join-page-look.sh}"
 LIB="$REPO/scripts/pi/remote/lib.sh"
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 root="$(mktemp -d)"
 trap 'rm -rf "${root:?}"' EXIT
@@ -95,7 +96,7 @@ run_stage() { # env assignments first: run_stage VAR=value ...
     export WORLDS_DIR="$WORLDS" DIETPI_DIR="$SB/dietpi" DIETPI_BACKUP_STATS="$SB/stats"
     export IMAGE_SRC="$SB/join-bg.webp" EXPECT_SHA256="$SHA" DESC_FILE="$SB/desc.html"
     for kv in "$@"; do export "${kv?}"; done
-    cat "$LIB" "$SB/override.sh" "$STAGE" | bash -s 2>&1
+    cat "$LIB" "$LIBSTACK" "$SB/override.sh" "$STAGE" | bash -s 2>&1
   )
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }

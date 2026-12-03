@@ -26,6 +26,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/29-gamenight-watch.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 LIBGM=/repo/scripts/pi/remote/lib-gm-passwords.sh
 
 FOUNDRY_USER=foundry
@@ -92,7 +93,7 @@ EOF
 # run [VAR=value ...]: the stage as the user runs it (lib.sh and the stage on one stdin); output in OUT, its exit code returned.
 run() {
   local code
-  OUT="$(cat "$LIB" "$LIBGM" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$LIBGM" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" "$@" bash -s 2>&1)"
   code=$?
   return "$code"
 }
@@ -193,7 +194,7 @@ run CHECK=1
 rc=$?
 mv /tmp/admin.txt.gone "$FOUNDRY_DATA/Config/admin.txt"
 if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'FOUND: no administrator password'; then pass "CHECK names a missing administrator password and exits 1"; else fail "pw admin: rc=$rc $OUT"; fi
-OUT="$(cat "$LIB" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" CHECK=1 bash -s 2>&1)"
+OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" CHECK=1 bash -s 2>&1)"
 rc=$?
 if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'pipe lib-gm-passwords.sh'; then pass "CHECK without lib-gm-passwords.sh in the pipe fails and says so"; else fail "pw no lib: rc=$rc $OUT"; fi
 fake_gm_user strahd ""

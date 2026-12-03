@@ -19,6 +19,7 @@ require_test_container
 H=/repo/scripts/pi/container-test
 STAGE=/repo/scripts/pi/remote/11-world.sh
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 LIBGM=/repo/scripts/pi/remote/lib-gm-passwords.sh
 
 mkdir -p /opt/node24/bin
@@ -145,7 +146,7 @@ run_stage() {
   make_bundle "$bw"
   (
     set +o pipefail
-    cd /root && cat "$LIB" "$LIBGM" "$STAGE" | env BUNDLE="$BUNDLE_PATH" "$@" bash -s
+    cd /root && cat "$LIB" "$LIBSTACK" "$LIBGM" "$STAGE" | env BUNDLE="$BUNDLE_PATH" "$@" bash -s
   ) 2>&1
 }
 

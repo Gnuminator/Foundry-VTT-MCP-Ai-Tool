@@ -27,6 +27,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/35-who-uses-what.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 JOB=/repo/scripts/pi/who-uses-what-push.sh
 
 FOUNDRY_USER=foundry
@@ -86,7 +87,7 @@ EOF2
 # run [VAR=value ...]: the stage as the user runs it (lib.sh and the stage on one stdin); output in OUT, its exit code returned.
 run() {
   local code
-  OUT="$(cat "$LIB" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" "$@" bash -s 2>&1)"
   code=$?
   return "$code"
 }

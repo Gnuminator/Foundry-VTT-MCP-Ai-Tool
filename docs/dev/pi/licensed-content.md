@@ -283,7 +283,7 @@ The player-facing content is cut to the seven kept books (PHB 2024, DMG 2024, Co
   re-pointed PHB 2024 links are dead, and the dnd5e packs stay visible because hiding is per world, so the strahd-kit test
   kit does not show the trimmed view. A real run asks for `OTHER_WORLDS_OK=1` while other worlds exist.
 - **Run it:** `scp` the two scripts to `/root/`, then
-  `cat lib.sh 22-seven-books.sh gm-script.sh | ssh foundry-pi 'bash -s'` (a dry run: counts and a list of what stays visible).
+  `cat lib.sh lib-stack.sh 22-seven-books.sh gm-script.sh | ssh foundry-pi 'bash -s'` (a dry run: counts and a list of what stays visible).
   Snapshot first (`/boot/dietpi/dietpi-backup 1`), the user's OK, then the same with `APPLY=1` (and `OTHER_WORLDS_OK=1`). Any
   other `APPLY` value is refused; a `GM_SCRIPT` in the environment is ignored (the script follows `MODE`).
 - **Run it again** after anything that puts the dropped books back: a stage 11 push of `aitool-content`, a content module update.
@@ -353,7 +353,7 @@ Stage 25 (`scripts/pi/remote/25-modules.sh`) installs the module versions pinned
 the undo are in [MODULE-REHEARSAL.md](../MODULE-REHEARSAL.md) ("Pi: install from the archive").
 
 - **Run it:** copy the archive's `modules/` and `pinned.json` to `/home/dietpi/module-archive` (`node scripts/modules/rehearse.mjs pi-plan`
-  prints the `scp`), then `cat lib.sh 25-modules.sh | ssh foundry-pi 'bash -s'` (a dry run). Snapshot first, the user's OK, then the
+  prints the `scp`), then `cat lib.sh lib-stack.sh 25-modules.sh | ssh foundry-pi 'bash -s'` (a dry run). Snapshot first, the user's OK, then the
   same with `APPLY=1`. `ONLY=id1,id2` limits it; `UNDO=1` puts the last run's old folders back. **UNDO reaches only the last run**
   (the state file keeps one run, the one before it is renamed `modules-stage.state.last`): after two runs, the first run's old
   folders are put back by hand from `/var/lib/foundry-import/prev-<time>-modules`. A run that stops half way (power cut, killed)

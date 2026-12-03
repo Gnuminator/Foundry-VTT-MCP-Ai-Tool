@@ -24,6 +24,7 @@ require_test_container
 
 STAGE="${STAGE:-/repo/scripts/pi/remote/30-player-connector.sh}"
 LIB=/repo/scripts/pi/remote/lib.sh
+LIBSTACK="$(dirname "$LIB")/lib-stack.sh" # the Compose helpers, piped after lib.sh (pi-lib-split)
 
 command -v node >/dev/null 2>&1 || {
   echo "FAIL: nodejs could not be installed"
@@ -84,7 +85,7 @@ EOF
 # run [VAR=value ...]: the stage as the user runs it (lib.sh and the stage on one stdin); output in OUT, its exit code returned.
 run() {
   local code
-  OUT="$(cat "$LIB" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" NO_SNAPSHOT=1 "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" NO_SNAPSHOT=1 "$@" bash -s 2>&1)"
   code=$?
   return "$code"
 }
@@ -194,13 +195,13 @@ chmod 0600 "$cfg"
 mkdir -p /tmp/fakedietpi /tmp/stats
 echo "2000-01-01_00:00:00 Backup completed" >/tmp/stats/stats
 table
-OUT="$(cat "$LIB" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats bash -s 2>&1)"
+OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats bash -s 2>&1)"
 rc=$?
 if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot completed today' && [ -f "$src" ]; then pass "a stale snapshot refuses a real run before anything changes"; else fail "stale snapshot: rc=$rc $OUT"; fi
-OUT="$(cat "$LIB" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats DRY_RUN=1 bash -s 2>&1)"
+OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats DRY_RUN=1 bash -s 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then pass "DRY_RUN needs no snapshot"; else fail "dry run snapshot: rc=$rc $OUT"; fi
-OUT="$(cat "$LIB" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats CHECK=1 bash -s 2>&1)"
+OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats CHECK=1 bash -s 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then pass "CHECK needs no snapshot"; else fail "check snapshot: rc=$rc $OUT"; fi
 rm -f "$src"
@@ -269,7 +270,7 @@ sd_fresh() {
 }
 sd_run() {
   local code
-  OUT="$(cat "$LIB" "$STAGE" | env PATH="$stubs:$PATH" SRC_FILE="$src" UNIT_DIR="$sdunits" NO_SNAPSHOT=1 "$@" bash -s 2>&1)"
+  OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env PATH="$stubs:$PATH" SRC_FILE="$src" UNIT_DIR="$sdunits" NO_SNAPSHOT=1 "$@" bash -s 2>&1)"
   code=$?
   return "$code"
 }

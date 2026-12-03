@@ -3,9 +3,9 @@
 # (never curse-of-strahd), and then everything put back (docs/dev/PI-SETUP.md, "Kit session"). Modelled on stage 13.
 # The test kit also gets a GM there: the user "Kit GM" (made for the session, with a password made for the run) whose
 # headless browser holds the module's bridge link, so the kit can run tools against strahd-kit.
-#   scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=up bash -s'
+#   scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=up bash -s'
 # ...the player makes a character at http://foundry-pi:30000/join as "Kit Player", then:
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=down bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=down bash -s'
 # The scp copies the in-browser part (the stage installs it into /opt/foundry-ai-tool/gm-browser/ and removes the
 # upload, the same way stage 13 handles player-creation-settings.mjs). Environment variables go in front of bash.
 # Take a snapshot first (dietpi-backup 1) and get the user's OK: this stops Foundry for a few minutes.
@@ -72,6 +72,7 @@
 #   No systemd-run, systemctl start or unit of the four stack services is used. The bridge must exist as a container, and
 #   the gm-browser image must be there, before anything stops.
 
+need_lib_stack
 require_root
 use_stack "the kit session"
 require_arm64

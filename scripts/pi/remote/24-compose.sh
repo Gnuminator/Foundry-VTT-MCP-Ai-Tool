@@ -78,6 +78,7 @@ port_wait="${PORT_WAIT:-30}"
 units=(foundry.service foundry-ai-tool-bridge.service foundry-ai-tool-dashboard.service foundry-ai-tool-gm-browser.service)
 live_foundry_data="$FOUNDRY_DATA"
 
+need_lib_stack
 require_root
 PATH="$PATH:/usr/sbin:/sbin"
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Switch the world the Pi's Foundry runs (backlog pi-world-switch; the user, 2026-11-02: no second Foundry instance, so
 # tests move between worlds instead). Run from the PC by scripts/pi/switch-world.ps1 -World <id>, or by hand (bash, not PowerShell):
-#   cat scripts/pi/remote/lib.sh scripts/pi/remote/switch-world.sh | ssh foundry-pi 'WORLD=frostmaiden-training bash -s'
+#   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/switch-world.sh | ssh foundry-pi 'WORLD=frostmaiden-training bash -s'
 # WORLD is one of curse-of-strahd (the campaign), frostmaiden-training and strahd-kit (the campaign's test copy). Nothing else.
 #
 # What it changes: the "world" line in options.json (so a reboot keeps the choice) and which services run. It never edits
@@ -39,6 +39,7 @@
 #   same rollback when Foundry does not come up. The kit refusal also notices the Kit GM browser container
 #   (foundry-ai-tool-kit-gm-browser). No systemctl start, restart or enable is used. The bridge link check is unchanged.
 
+need_lib_stack
 require_root
 use_stack "switch-world"
 

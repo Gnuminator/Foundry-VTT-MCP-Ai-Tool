@@ -79,7 +79,7 @@ unit is restarted as before; a bot container is left alone (a restart would end 
 `discord-bot.env` only when created), so the stage ends by telling you to run stage 24 with `MODE=bot-restart`, and
 the endpoint check runs once the container has the port (run stage 27 again). `UNDO=1` works the same way.
 
-- **Look first:** `cat scripts/pi/remote/lib.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'`
+- **Look first:** `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'`
   (the dry run also refuses a port that is already in use, so the plan does not look fine on a busy port)
 - **Run:** after a `dietpi-backup` snapshot and the user's OK, the same pipe with `bash -s`. Then look at the GM
   health line with a recording running: the Recorder dot shows only when something is wrong, grey "unknown" means
@@ -99,7 +99,7 @@ and every other line stay as they are and are never printed. The first real run 
 recording, so it refuses while players are online or a recording runs. `/record` registered in the old server stays
 there until the bot leaves it.
 
-- **Look first (changes nothing):** `cat scripts/pi/remote/lib.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'`
+- **Look first (changes nothing):** `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/26-discord-game-server.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'`
 - **Run:** after a `dietpi-backup` snapshot and the user's OK, the same pipe with `'bash -s'`. The session-over post
   also needs the player page link, which the Pi's file does not have: add `PLAYER_PAGE_URL=https://<player page>` (no
   `?token=`; it also sets `FOUNDRY_AI_DASHBOARD_URL=http://127.0.0.1:3000`, the Pi's dashboard port). Without it the
@@ -229,7 +229,7 @@ is `docs/player/obsidian.md`.
   dashboard once, and leaves a stopped one stopped; the report compares the running process with the drop-in.
 - **Only a folder the dashboard wrote is shared** (it must hold `.aitool-player.json`, and must not be a link). The stage never
   writes, moves or deletes a vault note; its only file in a player folder is Syncthing's `.stignore` (temp files and the marker).
-- **Report** (read-only, any time): `cat scripts/pi/remote/lib.sh scripts/pi/remote/21-player-vault.sh | ssh foundry-pi 'bash -s'`.
+- **Report** (read-only, any time): `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/21-player-vault.sh | ssh foundry-pi 'bash -s'`.
   `STRICT=1` fails on a folder that is not Send Only, a device on two players or on the GM vault, a missing folder.
 - **Pi sitting, after the O8 run of stage 20** (snapshot `/boot/dietpi/dietpi-backup 1` and the user's OK first):
   1. `SETUP=1` switches the dashboard's player vaults on and restarts the dashboard once; wait a minute and run the report to see

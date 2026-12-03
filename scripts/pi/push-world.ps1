@@ -356,18 +356,18 @@ Write-Host 'uploaded. Stage 11 has NOT been run. After a snapshot (dietpi-backup
 if ($PushBack) {
   # A world other than the campaign needs LAUNCH (stage 11 refuses it without), the world Foundry keeps launching.
   $launchWord = if ($World -ne 'curse-of-strahd') { ' LAUNCH=curse-of-strahd' } else { '' }
-  Write-Host "  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh $PiHost 'BUNDLE=/var/lib/foundry-import/$remoteName WORLD=$World REPLACE_WORLD=1 KIT_WORLD=$launchWord bash -s'"
+  Write-Host "  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh $PiHost 'BUNDLE=/var/lib/foundry-import/$remoteName WORLD=$World REPLACE_WORLD=1 KIT_WORLD=$launchWord bash -s'"
   Write-Host "It refuses if the Pi's world changed after $basedOn (it lists what changed). Only with your OK to lose those"
   Write-Host 'Pi-side changes: add REPLACE_NEWER=1. The Pi''s old copy is kept in /var/lib/foundry-import/prev-<time> either way.'
 } elseif ($World -ne 'curse-of-strahd') {
   # A second world beside the campaign: stage 11 wants KIT_WORLD and LAUNCH set explicitly for it.
   Write-Host "  scp scripts/pi/remote/world-switches.mjs ${PiHost}:/root/   (the world switches; or add WORLD_SWITCHES=0 and skip this)"
-  Write-Host "  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh $PiHost 'BUNDLE=/var/lib/foundry-import/$remoteName WORLD=$World KIT_WORLD= LAUNCH=curse-of-strahd bash -s'"
+  Write-Host "  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh $PiHost 'BUNDLE=/var/lib/foundry-import/$remoteName WORLD=$World KIT_WORLD= LAUNCH=curse-of-strahd bash -s'"
   Write-Host '  EXTRA_GM_USER=<name> is optional: put it before bash -s for a second full GM with its own password.'
   if ($Modules.Count) { Write-Host "  The bundle ships modules ($($Modules -join ', ')): stage 11 refuses that for a second world unless SHIP_MODULES=1, because it replaces the campaign's copies. Better build the bundle again with -Modules '' -PiModules <ids>." }
 } else {
   Write-Host "  scp scripts/pi/remote/world-switches.mjs ${PiHost}:/root/   (the world switches; or add WORLD_SWITCHES=0 and skip this)"
-  Write-Host "  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh $PiHost 'BUNDLE=/var/lib/foundry-import/$remoteName WORLD=$World bash -s'"
+  Write-Host "  cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/11-world.sh | ssh $PiHost 'BUNDLE=/var/lib/foundry-import/$remoteName WORLD=$World bash -s'"
   if ($NewerThanSnapshot) {
     Write-Host "To replace the Pi's $World with this copy, add REPLACE_WORLD=1 (before bash -s). Stage 11 then stops when the Pi's world changed after $basedOn"
     Write-Host '(it lists what changed); only with your OK to lose those changes add REPLACE_NEWER=1. The Pi''s old copy is kept in /var/lib/foundry-import/prev-<time> either way.'

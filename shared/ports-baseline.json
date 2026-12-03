@@ -1,7 +1,7 @@
 {
   ".env.example": 4,
   "deploy/Dockerfile": 14,
-  "deploy/pi/compose.yml": 4,
+  "deploy/pi/compose.yml": 5,
   "deploy/pi/deployed-state.sh": 1,
   "deploy/pi/stand-in-foundry.mjs": 2,
   "deploy/windows/start-bridge.cmd": 2,
@@ -68,6 +68,7 @@
   "scripts/pi/container-test/stage7-scenarios.sh": 2,
   "scripts/pi/container-test/system-trial-scenarios.sh": 2,
   "scripts/pi/container-test/system-trial-stack-scenarios.sh": 5,
+  "scripts/pi/container-test/tunnel-image.sh": 2,
   "scripts/pi/drill/check.sh": 9,
   "scripts/pi/player-connector-cloudflare.mjs": 1,
   "scripts/pi/push-world.ps1": 2,

@@ -90,7 +90,7 @@ between them: never start it by hand next to the unit.
 
 - **Image:** official `syncthing/syncthing:1.29.5`, pinned by tag and the multi-arch index digest (`linux/arm64` is in it).
   1.29.5 is the Pi's own version, so the move changes only where it runs (same index, the way back is the unit); v2 is a
-  later item of its own. Stage 23 pulls it after the build and refuses an image whose recorded digest differs; a checkout
+  later item of its own. Stage 23 pulls it by digest after the build, so a re-tagged copy is never used; a checkout
   from before the service just warns.
 - **As the unit runs it:** the same flags (`serve --no-browser --no-restart --no-default-folder --skip-port-probing
 --no-upgrade`), the home `$TOOL_DATA_DIR/syncthing` and the GUI on `127.0.0.1:8384` only (`STGUIADDRESS` too, the image

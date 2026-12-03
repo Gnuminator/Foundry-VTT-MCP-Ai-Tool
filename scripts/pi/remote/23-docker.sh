@@ -316,8 +316,8 @@ for img in $images; do
   ok "image $img"
 done
 # The Syncthing image (compose profile syncthing) is pulled, not built: pinned in compose.yml by tag and the multi-arch index
-# digest. Docker verifies a pull by digest itself; the check below also refuses a local image whose recorded digest is not the
-# pinned one (a re-tagged or hand-loaded copy), so the service never starts from an image nobody pinned. Nothing is started.
+# digest. The image is looked up and pulled by digest, so a re-tagged or hand-loaded copy is never used; the RepoDigests
+# read-back below is belt and braces. Nothing is started.
 st_ref="$(grep -oE 'syncthing/syncthing:[0-9][0-9.]*@sha256:[0-9a-f]{64}' "$checkout/deploy/pi/compose.yml" | head -1 || true)"
 if [ -z "$st_ref" ]; then
   # a checkout from before the Syncthing service (stage 23 can run ahead of a new release): nothing to pull yet

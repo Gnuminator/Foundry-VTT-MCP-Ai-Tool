@@ -267,6 +267,27 @@ dstate running gm-browser
 out="$(guard DRY=1)"; rc=$?
 if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'containers: checked 4'; then pass "DRY=1: exit 0 when all four are fine"; else fail "dry guard ok (exit $rc): $out"; fi
 
+# 8b. the Discord bot container: present is watched like the other four, absent is skipped
+new_pi
+run_stage >/dev/null
+out="$(guard DRY=1)"
+if echo "$out" | grep -q 'containers: checked 4' && ! echo "$out" | grep -q 'discord-bot'; then pass "no bot container: the guard checks four and says nothing about the bot"; else fail "bot absent: $out"; fi
+dstate running discord-bot
+out="$(guard DRY=1)"
+if echo "$out" | grep -q 'containers: checked 5' && echo "$out" | grep -q 'discord-bot status=running'; then pass "bot container present: the guard checks five"; else fail "bot present: $out"; fi
+dstate restarting discord-bot
+for _ in 1 2 3 4; do guard >/dev/null; done
+if [ "$(posts)" -eq 0 ]; then pass "four bad bot minutes post nothing"; else fail "bot posted early: $(cat "$SB/curl.log")"; fi
+guard >/dev/null
+if [ "$(posts)" -eq 1 ] && grep -q 'discord-bot container is not steady' "$SB/curl.log" && grep -q "channels/$channel/messages" "$SB/curl.log"; then
+  pass "the fifth bad minute posts one line for the discord-bot container"
+else
+  fail "bot post: $(cat "$SB/curl.log")"
+fi
+dstate running discord-bot
+for _ in 1 2 3 4 5; do guard >/dev/null; done
+if [ "$(posts)" -eq 2 ] && grep -q 'discord-bot container is steady again' "$SB/curl.log"; then pass "five good bot minutes post 'steady again'"; else fail "bot recovery: $(cat "$SB/curl.log")"; fi
+
 # 9. a silent daemon
 new_pi
 run_stage >/dev/null

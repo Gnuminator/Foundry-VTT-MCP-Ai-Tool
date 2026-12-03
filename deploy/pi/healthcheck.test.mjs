@@ -10,14 +10,23 @@ import path from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { controlPing, httpOk, linkConnected, processRunning, run } from './healthcheck.mjs';
+import {
+  botHealthy,
+  controlPing,
+  httpOk,
+  linkConnected,
+  processRunning,
+  run,
+} from './healthcheck.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dirs = [];
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })));
 
 function listen(server) {
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  return new Promise(resolve =>
+    server.listen(0, '127.0.0.1', () => resolve(server.address().port))
+  );
 }
 
 describe('healthcheck', () => {
@@ -46,7 +55,10 @@ describe('healthcheck', () => {
   });
 
   test('link: healthy only when the bridge reports the module socket connected', async () => {
-    const answer = module => net.createServer(s => s.on('data', () => s.write(`{"id":"link","result":{"ok":true,"module":"${module}"}}\n`)));
+    const answer = module =>
+      net.createServer(s =>
+        s.on('data', () => s.write(`{"id":"link","result":{"ok":true,"module":"${module}"}}\n`))
+      );
     const up = answer('connected');
     const down = answer('disconnected');
     const upPort = await listen(up);
@@ -62,18 +74,117 @@ describe('healthcheck', () => {
     const proc = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
     dirs.push(proc);
     mkdirSync(path.join(proc, '41'));
-    writeFileSync(path.join(proc, '41', 'cmdline'), 'node\0/app/gm-browser/assistant-gm.mjs\0run\0');
+    writeFileSync(
+      path.join(proc, '41', 'cmdline'),
+      'node\0/app/gm-browser/assistant-gm.mjs\0run\0'
+    );
     mkdirSync(path.join(proc, 'self'));
     assert.equal(processRunning('assistant-gm.mjs', proc), null);
     assert.match(processRunning('nothing-like-this', proc), /no process/);
   });
 
+  test('bot: the status endpoint decides when its port is set; the process check decides when it is not', async () => {
+    const proc = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
+    dirs.push(proc);
+    mkdirSync(path.join(proc, '7'));
+    writeFileSync(path.join(proc, '7', 'cmdline'), 'node\0dist/cli.js\0run\0');
+    const empty = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
+    dirs.push(empty);
+
+    const seen = [];
+    const server = http.createServer((req, res) => {
+      seen.push(req.url);
+      res.statusCode = req.url === '/status' ? 200 : 404;
+      res.end('{}');
+    });
+    const port = await listen(server);
+
+    // answer: healthy through the endpoint, even though no process is visible (the endpoint is the evidence)
+    assert.equal(
+      await botHealthy('dist/cli.js run', { FOUNDRY_AI_BOT_STATUS_PORT: String(port) }, empty),
+      null
+    );
+    assert.deepEqual(seen, ['/status']);
+    // 0.0.0.0 and a host with odd characters are asked on loopback
+    assert.equal(
+      await botHealthy(
+        'x',
+        { FOUNDRY_AI_BOT_STATUS_PORT: String(port), FOUNDRY_AI_BOT_STATUS_HOST: '0.0.0.0' },
+        empty
+      ),
+      null
+    );
+    assert.equal(
+      await botHealthy(
+        'x',
+        { FOUNDRY_AI_BOT_STATUS_PORT: String(port), FOUNDRY_AI_BOT_STATUS_HOST: 'a b/c' },
+        empty
+      ),
+      null
+    );
+
+    // no answer: a process is running but the endpoint is not, so the bot is unhealthy
+    server.close();
+    assert.match(
+      await botHealthy('dist/cli.js run', { FOUNDRY_AI_BOT_STATUS_PORT: String(port) }, proc),
+      /ECONN/
+    );
+
+    // unset or not a port: the process check, both ways
+    for (const env of [
+      {},
+      { FOUNDRY_AI_BOT_STATUS_PORT: '' },
+      { FOUNDRY_AI_BOT_STATUS_PORT: 'abc' },
+      { FOUNDRY_AI_BOT_STATUS_PORT: '70000' },
+    ]) {
+      assert.equal(await botHealthy('dist/cli.js run', env, proc), null);
+      assert.match(await botHealthy('dist/cli.js run', env, empty), /no process/);
+    }
+  });
+
+  test('bot: reads the port and host the way the bot does (IPv6 host, :: and Number()-style ports)', async t => {
+    const empty = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
+    dirs.push(empty);
+    const ok = http.createServer((req, res) => res.end('{}'));
+    const port = await listen(ok);
+    // the bot's parseStatusPort uses Number(): "+port" and "port.0" open the endpoint, so the check must ask it too
+    assert.equal(await botHealthy('x', { FOUNDRY_AI_BOT_STATUS_PORT: `+${port}` }, empty), null);
+    assert.equal(await botHealthy('x', { FOUNDRY_AI_BOT_STATUS_PORT: `${port}.0` }, empty), null);
+    assert.equal(
+      (await botHealthy('x', { FOUNDRY_AI_BOT_STATUS_PORT: '0' }, empty)) === null,
+      false
+    );
+    ok.close();
+
+    const v6 = http.createServer((req, res) => res.end('{}'));
+    const v6port = await new Promise(resolve => {
+      v6.once('error', () => resolve(0));
+      v6.listen(0, '::1', () => resolve(v6.address().port));
+    });
+    if (!v6port) return t.skip('no IPv6 loopback on this machine');
+    for (const host of ['::1', '::']) {
+      assert.equal(
+        await botHealthy(
+          'x',
+          { FOUNDRY_AI_BOT_STATUS_PORT: String(v6port), FOUNDRY_AI_BOT_STATUS_HOST: host },
+          empty
+        ),
+        null
+      );
+    }
+    v6.close();
+  });
+
   test('run: usage errors are unhealthy, and the CLI exits 1 with the reason on stderr', async () => {
     assert.match(await run([]), /usage/);
     assert.match(await run(['control', 'abc']), /usage/);
-    const r = spawnSync(process.execPath, [path.join(here, 'healthcheck.mjs'), 'http', 'http://127.0.0.1:1/'], {
-      encoding: 'utf8',
-    });
+    const r = spawnSync(
+      process.execPath,
+      [path.join(here, 'healthcheck.mjs'), 'http', 'http://127.0.0.1:1/'],
+      {
+        encoding: 'utf8',
+      }
+    );
     assert.equal(r.status, 1);
     assert.match(r.stderr, /^unhealthy: /);
   });

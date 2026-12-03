@@ -41,7 +41,8 @@
 #      DASHBOARD_BOT_STATUS_URL (from stage 27's dashboard drop-in, else the value already in the file, which stage 27 wrote on
 #      containers; the line is left out when there is none).
 #      Other lines already in the file (a rehearsal's ports, say) are kept; the managed names are rewritten;
-#   5. builds the images: `docker compose -f deploy/pi/compose.yml build` in the checkout (log: $TOOL_DIR/docker-build.log).
+#   5. builds the images: `docker compose -f deploy/pi/compose.yml build` in the checkout (log: $TOOL_DIR/docker-build.log),
+#      then pulls the pinned Syncthing image (profile syncthing, nothing starts it) and refuses one whose digest differs.
 # Safe to run again: the packages are checked first, an unchanged .env is left alone, and a build that finds its layers
 # cached takes seconds. On a cut-over Pi stage 5 carries this .env into the new checkout and builds the images itself (day
 # two, D-149). On a Pi on the units a new stage 5 build replaces the checkout and with it the .env: run this stage again
@@ -211,7 +212,7 @@ if [ "$dry" = 1 ]; then
   if [ ! -e "$daemon_json" ]; then echo "    would write $daemon_json: live-restore true"; else echo "    $daemon_json exists: checked, not rewritten"; fi
   echo "    would write $env_file:"
   printf '%s\n' "$env_content" | sed 's/^/      /'
-  if [ "$skip_build" = 1 ]; then echo "    SKIP_BUILD=1: no build"; else echo "    would build: docker compose -f deploy/pi/compose.yml build (in $checkout)"; fi
+  if [ "$skip_build" = 1 ]; then echo "    SKIP_BUILD=1: no build"; else echo "    would build: docker compose -f deploy/pi/compose.yml build (in $checkout)"; echo "    would pull the pinned Syncthing image (compose.yml) and check its digest"; fi
   exit 0
 fi
 
@@ -314,4 +315,26 @@ for img in $images; do
   docker image inspect "$img" >/dev/null 2>&1 || die "image $img is missing after the build (log: $build_log)"
   ok "image $img"
 done
+# The Syncthing image (compose profile syncthing) is pulled, not built: pinned in compose.yml by tag and the multi-arch index
+# digest. The image is looked up and pulled by digest, so a re-tagged or hand-loaded copy is never used; the RepoDigests
+# read-back below is belt and braces. Nothing is started.
+st_ref="$(grep -oE 'syncthing/syncthing:[0-9][0-9.]*@sha256:[0-9a-f]{64}' "$checkout/deploy/pi/compose.yml" | head -1 || true)"
+if [ -z "$st_ref" ]; then
+  # a checkout from before the Syncthing service (stage 23 can run ahead of a new release): nothing to pull yet
+  warn "no pinned Syncthing image (tag@sha256 digest) in $checkout/deploy/pi/compose.yml: not pulled (this checkout predates the service)"
+else
+  st_digest="${st_ref#*@}"
+  if ! docker image inspect "$st_ref" >/dev/null 2>&1; then
+    say "the Syncthing image $st_ref"
+    docker pull "$st_ref" >"$TOOL_DIR/docker-pull-syncthing.log" 2>&1 || {
+      tail -n 20 "$TOOL_DIR/docker-pull-syncthing.log" >&2
+      die "pulling $st_ref failed (network? log: $TOOL_DIR/docker-pull-syncthing.log). Nothing was started; the systemd units are as they were"
+    }
+  fi
+  st_have="$(docker image inspect --format '{{json .RepoDigests}}' "$st_ref" 2>/dev/null || true)"
+  case "$st_have" in
+    *"@$st_digest\""*) ok "image $st_ref (digest checked)" ;;
+    *) die "image $st_ref is present but its recorded digest is not $st_digest (got: ${st_have:-none}). Look at where it came from, remove that image by hand and run this stage again; nothing was started" ;;
+  esac
+fi
 ok "stage 23 done; nothing was started. Next: stage 24 (MODE=up on rehearsal ports first, then MODE=cutover; deploy/pi/README.md, Cutover and rollback)"

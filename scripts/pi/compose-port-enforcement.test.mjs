@@ -366,6 +366,95 @@ describe('no unit call outside a units branch', () => {
   });
 });
 
+// The Syncthing service (Backlog: pi-compose-syncthing-service). The real image run is
+// scripts/pi/container-test/syncthing-image.sh (needs Docker); this reads compose.yml as text.
+describe('the syncthing service in compose.yml', () => {
+  // comment lines and trailing " # ..." comments dropped, as Compose reads the file
+  const yamlCode = t =>
+    t
+      .split('\n')
+      .filter(l => !/^\s*#/.test(l))
+      .map(l => l.replace(/\s+#\s.*$/, ''))
+      .join('\n');
+  const compose = yamlCode(readFileSync(path.join(repo, 'deploy', 'pi', 'compose.yml'), 'utf8'));
+  const lines = compose.split('\n');
+  const start = lines.findIndex(l => l === '  syncthing:');
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(l => /^ {0,2}\S/.test(l));
+  const block = rest.slice(0, end === -1 ? undefined : end).join('\n');
+
+  test('is a service of its own behind the syncthing profile only', () => {
+    assert.ok(start > 0, 'service syncthing not found');
+    assert.match(block, /^\s+profiles: \["syncthing"\]$/m);
+    assert.doesNotMatch(compose, /COMPOSE_PROFILES/);
+  });
+
+  test('pins syncthing/syncthing 1.29.5 by tag and the multi-arch index digest', () => {
+    assert.match(
+      block,
+      /^\s+image: syncthing\/syncthing:1\.29\.5@sha256:1914deddb3be7808579f3ce0eb4a1c493daa2f01e8953c2d73ba52ee2b1b418a$/m
+    );
+  });
+
+  test("keeps the unit's flags, home and loopback GUI, and the stack defaults", () => {
+    for (const re of [
+      /<<: \*defaults/,
+      /^\s+"serve",$/m,
+      /^\s+"--no-browser",$/m,
+      /^\s+"--no-restart",$/m,
+      /^\s+"--no-default-folder",$/m,
+      /^\s+"--skip-port-probing",$/m,
+      /^\s+"--no-upgrade",$/m,
+      /^\s+"--home=\$\{TOOL_DATA_DIR:-\/var\/lib\/foundry-ai-tool\}\/syncthing",$/m,
+      /^\s+"--gui-address=127\.0\.0\.1:8384",$/m,
+      /^\s+STNOUPGRADE: "1"$/m,
+      /^\s+cpu_shares: 256$/m,
+    ]) {
+      assert.match(block, re);
+    }
+    // the default is host networking; a service-level override would break local discovery and the ports
+    assert.doesNotMatch(block, /network_mode:/);
+    assert.doesNotMatch(block, /\n\s+user:/);
+  });
+
+  test('mounts only the home and the vault folder (same path inside and out) plus /etc/localtime read-only', () => {
+    assert.equal((block.match(/^\s+- type: bind$/gm) ?? []).length, 2);
+    assert.equal((block.match(/^\s+create_host_path: false$/gm) ?? []).length, 2);
+    assert.match(
+      block,
+      /source: \$\{TOOL_DATA_DIR:-\/var\/lib\/foundry-ai-tool\}\/syncthing\n\s+target: \$\{TOOL_DATA_DIR:-\/var\/lib\/foundry-ai-tool\}\/syncthing$/m
+    );
+    assert.match(
+      block,
+      /source: \$\{TOOL_DATA_DIR:-\/var\/lib\/foundry-ai-tool\}\/obsidian\n\s+target: \$\{TOOL_DATA_DIR:-\/var\/lib\/foundry-ai-tool\}\/obsidian$/m
+    );
+    assert.match(block, /^\s+- \/etc\/localtime:\/etc\/localtime:ro$/m);
+    // never the whole data folder (dashboard tokens, vault data)
+    assert.doesNotMatch(block, /target: \$\{TOOL_DATA_DIR:-\/var\/lib\/foundry-ai-tool\}$/m);
+  });
+
+  test('asks the health endpoint with the curl of the image, and has no depends_on, ports or env_file', () => {
+    assert.match(
+      block,
+      /test: \["CMD", "curl", "-fsS", "-m", "5", "http:\/\/127\.0\.0\.1:8384\/rest\/noauth\/health"\]/
+    );
+    for (const re of [/depends_on:/, /env_file:/, /^\s+ports:/m]) assert.doesNotMatch(block, re);
+  });
+
+  test('stage 24 keeps it out of the health gate', () => {
+    const s24 = readFileSync(path.join(remote, '24-compose.sh'), 'utf8');
+    for (const m of s24.matchAll(/gate_services="([^"]*)"/g))
+      assert.doesNotMatch(m[1], /syncthing/);
+  });
+
+  test('stage 23 pulls the pinned image and checks the digest, and starts nothing', () => {
+    const s23 = readFileSync(path.join(remote, '23-docker.sh'), 'utf8').replace(/^\s*#.*$/gm, '');
+    assert.match(s23, /docker pull "\$st_ref"/);
+    assert.match(s23, /recorded digest is not \$st_digest/);
+    assert.doesNotMatch(s23, /docker (run|start)\b|compose[^\n]* (up|start)\b/);
+  });
+});
+
 describe('the scanner itself', () => {
   test('a new unit call in a stage file is caught, a units branch and a svc_ call are not', () => {
     const bad = 'use_stack "x"\nsystemctl restart foundry-ai-tool-bridge.service\n';

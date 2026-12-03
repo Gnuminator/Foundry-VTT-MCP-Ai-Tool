@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/usage-catalog.mjs'
+      - 'scripts/pi/container-test/syncthing-image.sh'
       - 'packages/foundry-module/src/**'
       - 'deploy/pi/**'
       - 'scripts/pi/remote/assistant-gm.mjs'
@@ -34,6 +35,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/usage-catalog.mjs'
+      - 'scripts/pi/container-test/syncthing-image.sh'
       - 'packages/foundry-module/src/**'
       - 'deploy/pi/**'
       - 'scripts/pi/remote/assistant-gm.mjs'
@@ -156,6 +158,12 @@ jobs:
         env:
           PI_STAGE23_CONTAINER: 1
         run: node --test scripts/pi/docker-compose.test.mjs deploy/pi/healthcheck.test.mjs
+
+      # The Syncthing service (compose profile syncthing) against the real pinned 1.29.5 image with a home the image made and no
+      # network: the profile, the pin, uid 988 under no-new-privileges, a missing folder, the health endpoint, and that a
+      # recreated container keeps the device ID, folder and GUI address. The stack above never starts it (its profile is off).
+      - name: Syncthing image check
+        run: bash scripts/pi/container-test/syncthing-image.sh
 
       # The Discord bot container (compose profile discord-bot) without a token: its libraries load on ARM64, UDP works, and a
       # synthetic recording is converted into FVTT_SESSIONS_DIR ($TOOL_DATA_DIR/recordings, owned by the runner user) with the

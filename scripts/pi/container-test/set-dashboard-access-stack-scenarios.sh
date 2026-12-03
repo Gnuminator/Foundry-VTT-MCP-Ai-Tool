@@ -245,4 +245,15 @@ else
   fail "units run (exit $rc): $out"
 fi
 
+# 9. compose did not pick up the changed access file: the container does not have the token or the AUD, and the helper says so
+new_pi
+rm -f "$FAKE_DOCKER_DIR/files-dashboard" # the container is created without the access file's lines
+out="$(run_helper)"; rc=$?
+tok="$(access GM_DASHBOARD_TOKEN)"
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not have the new CF_ACCESS_TEAM_DOMAIN' && ! printf '%s' "$out" | grep -qF "$tok"; then
+  pass "a container that did not pick up the access file fails the readback, without printing the token"
+else
+  fail "access file not picked up (exit $rc): $out"
+fi
+
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

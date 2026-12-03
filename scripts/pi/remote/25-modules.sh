@@ -21,7 +21,7 @@
 # then run this stage once on the Pi (a kit session must be down, see the refusal below). A snapshot before it. Stage 22
 # (seven books) runs after the content modules changed.
 #
-# Containers (day two): after the Docker cutover (stage 24) the stage works on the stack as it stands (use_stack in lib.sh).
+# Containers (day two): after the Docker cutover (stage 24) the stage works on the stack as it stands (use_stack in lib-stack.sh).
 # The module folders sit in $FOUNDRY_DATA/Data/modules, which the foundry container mounts, so the folder moves are the same.
 # Only the service handling changes: the Assistant GM browser container and then the foundry container are stopped with
 # stopped through the stack helpers, Foundry is brought back by a restart and the browser by a start (the existing containers: nothing

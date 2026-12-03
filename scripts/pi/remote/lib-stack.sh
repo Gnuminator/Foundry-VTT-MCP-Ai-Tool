@@ -182,7 +182,7 @@ svc_gm_joined() {
 # A stage that still calls refuse_when_cut_over is ported by replacing that line with `use_stack "<what>"` and its systemctl
 # and journalctl calls on the four services (and the Discord bot, once it is a container) with the helpers here. Every helper
 # has a units path that runs the very systemctl commands the stage ran before, so a Pi on systemd behaves as it did, and a
-# containers path. Write NO stage-local docker code: only lib.sh calls stack_docker and stack_compose (cutover-guard.test.mjs).
+# containers path. Write NO stage-local docker code: only lib-stack.sh calls stack_docker and stack_compose (cutover-guard.test.mjs).
 # After the port change that stage's file in scripts/pi/stack-stages.d/ from `refuse` to `use_stack`; add a containers
 # scenario next to the units one (container-test/bin/fake-docker is the one stand-in for docker, see its header).
 #

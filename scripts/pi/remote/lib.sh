@@ -69,7 +69,8 @@ have_systemd() {
 # ---- The Docker stack (stage 24) ------------------------------------------------------------------------------
 # After the cutover (stage 24 MODE=cutover) Foundry, the bridge, the dashboard and the Assistant GM browser run as the
 # containers of compose project foundry-ai-tool-pi and their systemd units are disabled. A stage that starts, restarts or
-# enables one of those units would start a second copy next to the container, so it calls refuse_when_cut_over first.
+# enables one of those units would start a second copy next to the container, so it calls use_stack (lib-stack.sh) first;
+# refuse_when_cut_over below is the older refusal, kept for the stages not ported yet.
 # Containers are found by label: that needs neither the compose file nor deploy/pi/.env.
 COMPOSE_LIVE_PROJECT=foundry-ai-tool-pi
 

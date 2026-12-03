@@ -231,8 +231,9 @@ for s in foundry bridge dashboard gm-browser; do
   count="$state_dir/$s.bad"
   last="$state_dir/$s.restarts"
   posted="$state_dir/$s.posted"
+  calm="$state_dir/$s.calm"
   if [ -z "$cid" ]; then
-    [ "$dry" = 1 ] || rm -f "${count:?}" "${last:?}" "${posted:?}" 2>/dev/null || true
+    [ "$dry" = 1 ] || rm -f "${count:?}" "${last:?}" "${posted:?}" "${calm:?}" 2>/dev/null || true
     continue
   fi
   status="$(docker inspect --format '{{.State.Status}}' "$cid" 2>/dev/null)" || continue
@@ -260,17 +261,27 @@ for s in foundry bridge dashboard gm-browser; do
   n=0
   [ -f "$count" ] && n="$(cat "$count" 2>/dev/null || echo 0)"
   [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  # A loop slower than one restart a minute has calm minutes between its bad ones: the bad count only starts over (and "steady
+  # again" only goes out) after $limit calm minutes in a row, so a crash every few minutes still reaches the alert.
   if [ -n "$why" ]; then
     n=$((n + 1))
     echo "$n" >"$count" 2>/dev/null || true
+    echo 0 >"$calm" 2>/dev/null || true
     # "posted" is set only on success, so a lost post is retried at every further bad minute until it goes out.
     if [ "$n" -ge "$limit" ] && [ ! -f "$posted" ]; then
       if "$here/alert.sh" container "$s" "$why"; then : >"$posted" 2>/dev/null || true; fi
     fi
   else
-    echo 0 >"$count" 2>/dev/null || true
-    if [ -f "$posted" ]; then
-      if "$here/alert.sh" container-ok "$s"; then rm -f "${posted:?}" 2>/dev/null || true; fi
+    g=0
+    [ -f "$calm" ] && g="$(cat "$calm" 2>/dev/null || echo 0)"
+    [[ "$g" =~ ^[0-9]+$ ]] || g=0
+    g=$((g + 1))
+    echo "$g" >"$calm" 2>/dev/null || true
+    if [ "$g" -ge "$limit" ]; then
+      echo 0 >"$count" 2>/dev/null || true
+      if [ -f "$posted" ]; then
+        if "$here/alert.sh" container-ok "$s"; then rm -f "${posted:?}" 2>/dev/null || true; fi
+      fi
     fi
   fi
 done

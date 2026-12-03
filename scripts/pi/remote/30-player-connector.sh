@@ -26,7 +26,7 @@
 # email login: an older dashboard build answers 401 there too, so deploy only after the dashboard with the app login is on the Pi.
 # It changes no port, no firewall, no tunnel setting and no GM connector. The tunnel route lives in Cloudflare (remotely managed).
 #
-# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib.sh finds out) the same table, env file and allowed hosts
+# On a Pi that runs the stack as containers (D-142, D-153; use_stack in lib-stack.sh finds out) the same table, env file and allowed hosts
 # apply, but the services read them differently, so the stage does this instead of the drop-ins and restarts:
 #   - deploy/pi/compose.yml gives the bridge and the dashboard $TOOL_ETC/player-connector.env as an optional env_file; the stage
 #     refuses (nothing changed) while the deployed compose.yml does not have that line: deploy the newest release first;
@@ -250,16 +250,12 @@ sync_run_copy() {
   [ "$STACK" = containers ] || return 0
   [ ! -L "$run_dir" ] || die "$run_dir is a link: refused"
   install -d -m 0700 -o "$FOUNDRY_USER" -g "$FOUNDRY_USER" "$run_dir"
-  local t
-  t="$(mktemp "$run_dir/.player-connector.json.XXXXXX")"
-  cat "$cfg" >"$t"
-  chown "$FOUNDRY_USER:$FOUNDRY_USER" "$t"
-  chmod 0600 "$t"
-  if [ -f "$cfg_run" ] && cmp -s "$t" "$cfg_run"; then
-    rm -f "${t:?}"
+  if [ -f "$cfg_run" ] && cmp -s "$cfg" "$cfg_run"; then
     ok "$cfg_run unchanged"
   else
-    mv "$t" "$cfg_run"
+    # The copy is made by the foundry user itself (foundry_copy_file: temp file, rename; $cfg is foundry 0600, cp -a keeps the
+    # mode), so nothing root-owned ever lands in the foundry-owned folder.
+    foundry_copy_file "$cfg" "$cfg_run" || die "could not copy the table to $cfg_run"
     mark_changed "$cfg_run"
     ok "$cfg_run installed (the containers' copy, foundry, 0600)"
   fi

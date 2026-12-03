@@ -48,8 +48,8 @@ new_pi() { # MODE: containers (default) or units. A Pi with the table waiting at
   DATA="$SB/data"
   APP="$SB/app/deploy/pi"
   UNITS="$SB/units"
-  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls"
-  mkdir -p "$BIN" "$ETC" "$DATA" "$APP" "$UNITS" "$FAKE_DOCKER_DIR/c" "$SB/node/bin"
+  export FAKE_DOCKER_DIR="$SB/dk" FAKE_DOCKER_CALLS="$SB/calls" FAKE_DOCKER_SWITCHES="$SB/switches"
+  mkdir -p "$FAKE_DOCKER_SWITCHES" "$BIN" "$ETC" "$DATA" "$APP" "$UNITS" "$FAKE_DOCKER_DIR/c" "$SB/node/bin"
   : >"$FAKE_DOCKER_CALLS"
   : >"$FAKE_DOCKER_DIR/events"
   cp "$H/bin/fake-docker" "$BIN/docker"
@@ -122,6 +122,9 @@ while [ $# -gt 0 ]; do
 done
 EOF
   printf '#!/usr/bin/env bash\nexit 0\n' >"$BIN/chown"
+  # runuser -u USER -- CMD...: just the command (the sandbox has no foundry user; foundry_copy_file runs through it)
+  printf '%s\n' '#!/usr/bin/env bash' 'while [ "${1:-}" != -- ] && [ $# -gt 0 ]; do shift; done' 'shift' 'exec "$@"' >"$BIN/runuser"
+  chmod +x "$BIN/runuser"
   cat >"$BIN/stat" <<'EOF'
 #!/usr/bin/env bash
 # the mode and owner of the sandbox mean nothing (no foundry user): `stat -c '%a %U'` says what a good install has

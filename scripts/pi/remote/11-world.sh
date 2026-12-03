@@ -527,8 +527,16 @@ if can_run_services; then
   # Remember what ran, so a failed run starts only that again.
   was_foundry=0
   was_gm_browser=0
-  svc_active foundry && was_foundry=1
-  svc_active gm-browser && was_gm_browser=1
+  # svc_active answers 2 when the Docker daemon does not answer: unknown is not "not running" (a failed run starts only what
+  # ran, and the quiet check below follows), so it refuses before anything changes (stage 13 does the same).
+  for s in foundry gm-browser; do
+    rc=0
+    svc_active "$s" || rc=$?
+    [ "$rc" != 2 ] || die "the Docker daemon does not answer, so whether $s runs is unknown. Nothing was changed"
+    if [ "$rc" = 0 ]; then
+      if [ "$s" = foundry ]; then was_foundry=1; else was_gm_browser=1; fi
+    fi
+  done
   require_quiet "installing the world (it stops Foundry)"
   say "stopping the Assistant GM browser and Foundry"
   # stopped=1 before the stops: a stop that fails halfway still puts back what ran (the on-exit restart below).

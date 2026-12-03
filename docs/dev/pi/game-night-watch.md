@@ -171,8 +171,9 @@ are then disabled, so the stage skips them. When a container of the live project
 answer), it installs `foundry-ai-tool-container-guard.timer` instead: every minute, as root, it reads `docker inspect`
 (read-only, never a stop or a restart) for the foundry, bridge, dashboard and gm-browser containers. A minute is bad when
 the container is restarting, its restart count went up since the last look, or its health check says unhealthy. Five bad
-minutes in a row post one line to #gm-bot ("the bridge container is not steady: ...", with the `docker ps` and `docker logs`
-lines to look at), the same alert script and channel as the units path; the first good minute after that posts "steady
+minutes post one line to #gm-bot ("the bridge container is not steady: ...", with the `docker ps` and `docker logs`
+lines to look at), the same alert script and channel as the units path; the count starts over only after five good minutes
+in a row, so a crash every few minutes still reaches the alert, and those five good minutes are also when it posts "steady
 again". A container stopped on purpose (the nightly backup stops Foundry) is exited, not restarting, and its health check is
 not read, so it posts nothing. A Docker daemon that is stopped or silent is not judged here, and the guard never asks a stopped
 `docker.service` (that would wake it through its socket and bring the stack back); the game-night watch on the PC covers a

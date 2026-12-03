@@ -16,7 +16,7 @@
 # `assistant-gm.mjs script` as the foundry user in a transient systemd unit, so the file, its
 # sha256, the mode and the result land in the journal, prints that log, and starts the service
 # again, also when the script fails.
-# On a Pi that runs the stack as containers (D-153; use_stack in lib.sh finds out) the Assistant GM is the gm-browser
+# On a Pi that runs the stack as containers (D-153; use_stack in lib-stack.sh finds out) the Assistant GM is the gm-browser
 # container: it is stopped and started with docker stop and docker start (svc_stop, svc_start; never recreated), and the
 # script still runs with the host's Chromium and checkout in the transient systemd unit, so the journal record, the
 # dry-run marker and the sha256 check are the same on both paths. Foundry's container is left running (the script talks to

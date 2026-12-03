@@ -33,6 +33,8 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $LivePorts = @(31414, 31415, 31416)
+# servers.json names C:\FoundryTest...; Resolve-RootPath follows a server folder moved under FVTT_DATA_DIR.
+. (Join-Path $PSScriptRoot '..\data-folder.ps1')
 
 $TestServers = Get-Content (Join-Path $PSScriptRoot 'servers.json') -Raw | ConvertFrom-Json
 $TestServerName = 'A'
@@ -74,6 +76,7 @@ function Get-TestServerSettings([string]$Name) {
       $s[$p.Name] = $p.Value
     }
   }
+  if ($IsWindows) { $s.Root = Resolve-RootPath ([string]$s.Root) }
   return $s
 }
 

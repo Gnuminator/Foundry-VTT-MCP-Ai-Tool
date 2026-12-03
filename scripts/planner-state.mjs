@@ -10,6 +10,7 @@
  */
 
 import { parseWaiting } from '../.claude/hooks/start-alerts.mjs';
+import { resolveRootPath } from './data-folder.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -362,7 +363,9 @@ export function plannerSections(o) {
         try {
           return fs.readFileSync(
             path.join(
-              o.kitHome ?? process.env.TEST_KIT_HOME ?? 'C:\\FoundryTest\\test-kit',
+              o.kitHome ??
+                process.env.TEST_KIT_HOME ??
+                resolveRootPath('C:\\FoundryTest\\test-kit'),
               'last-run.json'
             ),
             'utf8'

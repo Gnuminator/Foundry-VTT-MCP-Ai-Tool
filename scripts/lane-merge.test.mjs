@@ -2875,9 +2875,15 @@ const NOTE_FILE = (/** @type {string} */ vault) => path.join(vault, ...TRAIN_NOT
 
 /** The PM board's parser (a sibling checkout), or null where it is not there. */
 async function boardParser() {
+  // The board clone: inside the project folder (.aux/pm-board) or, until it is moved, beside it.
+  const projects = path.join(os.homedir(), 'Documents', 'Claude Code', 'Projects');
   const dir =
     process.env.PM_BOARD_DIR ??
-    path.join(os.homedir(), 'Documents', 'Claude Code', 'Projects', 'foundry-ai-tool-pm-board');
+    [
+      path.join(projects, 'Foundry VTT AI Tool', '.aux', 'pm-board'),
+      path.join(projects, 'foundry-ai-tool-pm-board'),
+    ].find(d => fs.existsSync(d)) ??
+    path.join(projects, 'foundry-ai-tool-pm-board');
   const target = path.join(dir, 'public', 'merge-train.mjs');
   return fs.existsSync(target) ? import(pathToFileURL(target).href) : null;
 }

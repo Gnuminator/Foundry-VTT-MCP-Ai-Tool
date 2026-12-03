@@ -118,6 +118,10 @@ scripts/test-env/local.*.json
 # Git worktrees for parallel Claude sessions and worker agents
 .claude/worktrees/
 
+# Other clones, worktrees and the merge runner's gate checkout that belong to this project and live
+# inside its folder (the plan: vault Dev/Foundry AI Tool/Design/Disk cleanup plan 2026-12-03.md).
+.aux/
+
 # Python wheels (a stray one was committed once)
 *.whl
 

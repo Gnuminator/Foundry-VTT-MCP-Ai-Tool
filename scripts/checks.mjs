@@ -81,7 +81,7 @@ const npmRun = (
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** Folders the `*.test.mjs` walk never enters. */
-const WALK_SKIP = new Set(['node_modules', 'dist', '.git', 'worktrees']);
+const WALK_SKIP = new Set(['node_modules', 'dist', '.git', 'worktrees', '.aux']);
 
 /**
  * Every `*.test.mjs` under a folder of the repo, as forward-slash paths relative to the root, sorted.

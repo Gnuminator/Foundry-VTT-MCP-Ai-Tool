@@ -34,35 +34,88 @@ test('a root folder follows the move, and the old place answers until then', () 
   }
 });
 
-test('Get-DataFolder (data-folder.ps1) follows the same rule as dataFolder()', { skip: process.platform !== 'win32' }, () => {
-  const root = mkdtempSync(path.join(tmpdir(), 'dataf-'));
-  const ps1 = path.join(import.meta.dirname, 'data-folder.ps1');
-  const run = (/** @type {string} */ dataDir, /** @type {string} */ home) => {
-    const r = spawnSync(
-      'powershell',
-      ['-NoProfile', '-Command', `. '${ps1}'; Get-DataFolder 'FoundrySessions'`],
-      { encoding: 'utf8', env: { ...process.env, USERPROFILE: home, FVTT_DATA_DIR: dataDir } }
-    );
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout.trim();
-  };
+test(
+  'Get-DataFolder (data-folder.ps1) follows the same rule as dataFolder()',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'dataf-'));
+    const ps1 = path.join(import.meta.dirname, 'data-folder.ps1');
+    const run = (/** @type {string} */ dataDir, /** @type {string} */ home) => {
+      const r = spawnSync(
+        'powershell',
+        ['-NoProfile', '-Command', `. '${ps1}'; Get-DataFolder 'FoundrySessions'`],
+        { encoding: 'utf8', env: { ...process.env, USERPROFILE: home, FVTT_DATA_DIR: dataDir } }
+      );
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    try {
+      const home = path.join(root, 'home');
+      const data = path.join(root, 'data');
+      const legacy = path.join(home, 'Documents', 'FoundrySessions');
+      assert.equal(run('', home), legacy, 'no data folder: the old place');
+      assert.equal(
+        run(data, home),
+        path.join(data, 'FoundrySessions'),
+        'nothing exists: the new place'
+      );
+      mkdirSync(legacy, { recursive: true });
+      assert.equal(run(data, home), legacy, 'old folder exists, not moved yet: the old place');
+      mkdirSync(path.join(data, 'FoundrySessions'), { recursive: true });
+      assert.equal(run(data, home), path.join(data, 'FoundrySessions'), 'moved: the new place');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+);
+
+test('the test servers and the campaign copies follow the data folder too', () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'rootf-'));
   try {
-    const home = path.join(root, 'home');
+    const drive = path.join(root, 'drive');
     const data = path.join(root, 'data');
-    const legacy = path.join(home, 'Documents', 'FoundrySessions');
-    assert.equal(run('', home), legacy, 'no data folder: the old place');
-    assert.equal(run(data, home), path.join(data, 'FoundrySessions'), 'nothing exists: the new place');
-    mkdirSync(legacy, { recursive: true });
-    assert.equal(run(data, home), legacy, 'old folder exists, not moved yet: the old place');
-    mkdirSync(path.join(data, 'FoundrySessions'), { recursive: true });
-    assert.equal(run(data, home), path.join(data, 'FoundrySessions'), 'moved: the new place');
+    for (const name of [
+      'FoundryTest',
+      'FoundryTestB',
+      'FoundryTestC',
+      'FoundryTest-archive',
+      'FoundryCampaign611',
+      'FoundryCampaignKit',
+    ]) {
+      mkdirSync(path.join(drive, name), { recursive: true });
+      assert.equal(
+        resolveRootPath(`C:\\${name}\\data`, data, drive),
+        path.join(drive, name, 'data'),
+        `${name}: not moved yet`
+      );
+      mkdirSync(path.join(data, name), { recursive: true });
+      assert.equal(
+        resolveRootPath(`C:\\${name}\\data`, data, drive),
+        path.join(data, name, 'data'),
+        `${name}: moved`
+      );
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
+test('without a data folder a path comes back exactly as written', () => {
+  for (const d of ['', undefined, 'relative']) {
+    assert.equal(
+      resolveRootPath('C:\\FoundryTest\\obsidian', d ?? '', '/drive'),
+      'C:\\FoundryTest\\obsidian'
+    );
+  }
+});
+
 test('other paths come back unchanged', () => {
-  for (const p of ['C:\\FoundryTest\\app', 'E:\\PiBackup', 'C:\\FoundryAIX\\x', '/tmp/FoundryAI']) {
+  for (const p of [
+    'C:\\FoundryTestX\\app',
+    'E:\\PiBackup',
+    'C:\\FoundryAIX\\x',
+    '/tmp/FoundryAI',
+  ]) {
     assert.equal(resolveRootPath(p, 'D:\\data', '/drive'), p);
   }
 });

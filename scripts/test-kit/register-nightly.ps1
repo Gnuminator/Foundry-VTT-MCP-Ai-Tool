@@ -39,7 +39,7 @@ $repo = $RepoRoot -replace '[\\/]\.claude[\\/]worktrees[\\/].*$', ''
 $script = Join-Path $repo 'scripts' 'test-kit' 'kit-run.mjs'
 if (-not (Test-Path $script)) { throw "No $script in the main checkout; merge the kit run command first." }
 $node = Get-NodeExe
-$kitHome = if ($env:TEST_KIT_HOME) { $env:TEST_KIT_HOME } else { 'C:\FoundryTest\test-kit' }
+$kitHome = if ($env:TEST_KIT_HOME) { $env:TEST_KIT_HOME } else { Join-Path (Get-RootFolder 'FoundryTest') 'test-kit' }
 $log = Join-Path $kitHome 'nightly.log'
 # conhost --headless: the console exists (the kit run still gets Ctrl+Break and close signals)
 # but no window opens.

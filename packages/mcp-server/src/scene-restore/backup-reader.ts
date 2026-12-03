@@ -68,7 +68,7 @@ export function defaultFoundryAppDirs(env: NodeJS.ProcessEnv = process.env): str
   return [
     env.FOUNDRY_AI_FOUNDRY_APP_DIR,
     join(rootFolder('FoundryPlanB'), 'app'),
-    'C:\\FoundryTest\\app',
+    join(rootFolder('FoundryTest'), 'app'),
   ].filter((d): d is string => typeof d === 'string' && d.length > 0);
 }
 

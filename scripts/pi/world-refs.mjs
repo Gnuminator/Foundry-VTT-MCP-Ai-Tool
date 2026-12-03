@@ -33,6 +33,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { resolveRootPath } from '../data-folder.mjs';
 
 export const ASSET_EXT = /\.(?:webp|png|jpe?g|gif|svg|avif|mp3|ogg|wav|m4a|flac|webm|mp4|m4v)$/i;
 const CORE_ROOTS = new Set([
@@ -391,7 +392,7 @@ async function readDb(ClassicLevel, src, tmpRoot, fn) {
 
 export function parseArgs(argv) {
   const o = {
-    data: 'C:/FoundryTest/data/Data',
+    data: resolveRootPath('C:/FoundryTest/data/Data'),
     world: '',
     modules: [],
     piModules: [],
@@ -433,7 +434,8 @@ export function parseArgs(argv) {
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
-  const levelPath = o.levelModule || 'C:/FoundryTest/app/node_modules/classic-level';
+  const levelPath =
+    o.levelModule || resolveRootPath('C:/FoundryTest/app/node_modules/classic-level');
   const { ClassicLevel } = createRequire(import.meta.url)(levelPath);
   const worldDir = path.join(o.data, 'worlds', o.world);
   if (!existsSync(path.join(worldDir, 'world.json')))

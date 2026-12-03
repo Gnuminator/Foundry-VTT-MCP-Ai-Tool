@@ -85,6 +85,9 @@ function main() {
 }
 
 const self = fileURLToPath(import.meta.url);
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(self).href) {
+if (
+  process.argv[1] &&
+  pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(self).href
+) {
   main();
 }

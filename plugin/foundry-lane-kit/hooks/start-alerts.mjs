@@ -28,6 +28,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveRootPath } from '../../scripts/data-folder.mjs';
 import { runnerFiles, runnerLivenessLine } from '../../scripts/merge-runner/liveness.mjs';
 
 export const MAX_LINES = 10;
@@ -92,7 +93,9 @@ export function testEnvRootFor(repoRoot, env = process.env) {
   } catch {
     // no local.json: the default
   }
-  return process.platform === 'win32' ? 'C:\\FoundryTest' : path.join(os.homedir(), 'foundry-test');
+  return process.platform === 'win32'
+    ? resolveRootPath('C:\\FoundryTest')
+    : path.join(os.homedir(), 'foundry-test');
 }
 
 // Root of test server B or C: START_ALERTS_TEST_ROOT_<name>, else none when START_ALERTS_TEST_ROOT
@@ -110,7 +113,7 @@ function testEnvRootOf(name, repoRoot, env) {
     // no local file: the default
   }
   return process.platform === 'win32'
-    ? `C:\\FoundryTest${name}`
+    ? resolveRootPath(`C:\\FoundryTest${name}`)
     : path.join(os.homedir(), `foundry-test-${name.toLowerCase()}`);
 }
 

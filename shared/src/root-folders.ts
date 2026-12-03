@@ -1,6 +1,7 @@
 /**
- * The machine folders at the root of the drive: FoundryAI, FoundryCampaign, FoundryPlanB and
- * FoundryPlanB-drill2. `C:\<name>` while a folder has not been moved, `<FVTT_DATA_DIR>\<name>` once
+ * The machine folders at the root of the drive: FoundryAI, FoundryCampaign (also 611 and Kit),
+ * FoundryPlanB, FoundryPlanB-drill2 and the test servers FoundryTest, FoundryTestB, FoundryTestC
+ * (also FoundryTest-archive). `C:\<name>` while a folder has not been moved, `<FVTT_DATA_DIR>\<name>` once
  * it has: the same rule as `dataFolder` in sessions-dir.ts, with the drive root as the old place.
  * scripts/data-folder.ps1 (Get-RootFolder) and scripts/data-folder.mjs say it in their own language.
  *

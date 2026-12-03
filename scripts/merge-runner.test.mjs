@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   GATE_FLAGS,
+  defaultGateCheckout,
   TRAIN_FULL_LINE,
   TRAIN_KEY,
   gateArgs,
@@ -1015,9 +1016,30 @@ test('gateOutcome: every real passing reason is transient, a review refusal is n
   }
 });
 
-test('parseArgs: the gate checkout defaults to the sibling -gate folder of the main checkout', () => {
+test('defaultGateCheckout: .aux/gate in the project folder, the old -gate sibling until it is moved', () => {
+  const repo = path.join('x', 'Foundry VTT AI Tool');
+  const next = path.join(repo, '.aux', 'gate');
+  const old = `${repo}-gate`;
+  assert.equal(
+    defaultGateCheckout(repo, () => false),
+    next,
+    'a fresh install gets the new place'
+  );
+  assert.equal(
+    defaultGateCheckout(repo, p => p === old),
+    old,
+    'not moved yet: the old sibling'
+  );
+  assert.equal(
+    defaultGateCheckout(repo, () => true),
+    next,
+    'both there: the new place'
+  );
+});
+
+test('parseArgs: the gate checkout defaults to the project folder .aux/gate, or the old sibling -gate', () => {
   const o = parseArgs([]);
-  assert.match(o.checkout, /-gate$/);
+  assert.match(o.checkout, /(-gate|[\\/]\.aux[\\/]gate)$/);
   assert.doesNotMatch(o.checkout, /[\\/]\.claude[\\/]worktrees[\\/]/);
   assert.equal(parseArgs(['--once', '--interval', '30']).interval, 30);
   assert.throws(() => parseArgs(['--interval', '1']), /at least 10/);

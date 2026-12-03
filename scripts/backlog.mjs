@@ -25,7 +25,7 @@
  *                                         says "done without a PR", never a merged PR
  *   node scripts/backlog.mjs add --id <slug> --size S|M|L --title <t> --board <area>
  *        --done-when <t> [--area --gate --blocked-by --touches --depends-on --source <t>]
- *        [--pi] [--private] [--after <id> | --chapter <heading text>]   or   add --file <block.md>
+ *        [--pi] [--server] [--private] [--after <id> | --chapter <heading text>]   or   add --file <block.md>
  *   node scripts/backlog.mjs waiting <key> --title <t> --text <t> [--due YYYY-MM-DD]
  *                                         adds a Waiting.md item above Someday (once per key)
  *   node scripts/backlog.mjs low <area> <text>             appends to Lows/<area>.md
@@ -206,6 +206,8 @@ export const SETTABLE = [
   'touches',
   'source',
   'done when',
+  'pi',
+  'server',
 ];
 
 /**
@@ -341,6 +343,7 @@ export function blockFromFlags(f) {
   for (const [flag, name] of ADD_FIELDS)
     if (typeof f[flag] === 'string') lines.push(`- ${name}: ${oneLine(f[flag])}`);
   if (f.pi) lines.push('- pi: yes');
+  if (f.server) lines.push('- server: yes');
   if (f.private) lines.push('- private: yes');
   return lines;
 }
@@ -462,6 +465,12 @@ export function statusText(text, o = {}) {
       `- ${i.id} (${i.size}): ${cut(i.title, 12)}${blocked ? ` [blocked by ${cut(blocked, 6)}]` : ''}`
     );
   }
+  // How the free items run: a Pi sitting (pi: yes), a live test server A, B or C (server: yes), or on the PC alone.
+  const kind = { pi: 0, server: 0, pc: 0 };
+  for (const i of free) kind[field(i, 'pi') ? 'pi' : field(i, 'server') ? 'server' : 'pc']++;
+  out.push(
+    `Free by run kind: PC only ${kind.pc}, test server ${kind.server}, Pi sitting ${kind.pi}`
+  );
   return out.join('\n');
 }
 
@@ -706,7 +715,7 @@ function writeLocked(o, must, marker) {
 
 // ---- CLI -------------------------------------------------------------------------------------------
 
-const BOOLEAN = new Set(['dry-run', 'pi', 'planner', 'private', 'no-pr']);
+const BOOLEAN = new Set(['dry-run', 'pi', 'server', 'planner', 'private', 'no-pr']);
 
 /** @param {string[]} argv */
 export function parseArgs(argv) {

@@ -30,6 +30,7 @@ import {
   progressEdit,
   releaseEdit,
   setFieldEdit,
+  blockFromFlags,
   run,
   statusText,
   piListStatus,
@@ -398,6 +399,32 @@ test('checkEdit refuses a doubled file, a changed neighbour, a Done chapter item
     /line count/
   );
   checkEdit(FIXTURE, FIXTURE, { id: 'x', items: 0, lines: 0 });
+});
+
+test('status counts the free items by how they run: PC only, test server, Pi sitting', () => {
+  assert.match(statusText(FIXTURE), /\nFree by run kind: PC only 3, test server 0, Pi sitting 0$/);
+  const server = setFieldEdit(FIXTURE, { id: 'second', name: 'server', value: 'yes' }).text;
+  assert.match(block(server, 'second') ?? '', /- server: yes/);
+  const pi = setFieldEdit(server, { id: 'fifth', name: 'pi', value: 'yes' }).text;
+  assert.match(statusText(pi), /\nFree by run kind: PC only 1, test server 1, Pi sitting 1$/);
+  // pi wins when both are set; an empty value removes the tag again
+  const both = setFieldEdit(pi, { id: 'fifth', name: 'server', value: 'yes' }).text;
+  assert.match(statusText(both), /PC only 1, test server 1, Pi sitting 1$/);
+  const gone = setFieldEdit(both, { id: 'second', name: 'server', value: '' }).text;
+  assert.match(statusText(gone), /PC only 2, test server 0, Pi sitting 1$/);
+});
+
+test('add --server writes a server: yes line beside pi: yes', () => {
+  const lines = blockFromFlags({
+    id: 'x',
+    size: 's',
+    title: 'T',
+    board: 'CI',
+    'done-when': 'd',
+    server: true,
+  });
+  assert.ok(lines.includes('- server: yes'));
+  assert.ok(!lines.includes('- pi: yes'));
 });
 
 test('status lists claimed items with progress, then free unblocked ones, in about 400 words', () => {

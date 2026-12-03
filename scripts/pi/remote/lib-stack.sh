@@ -34,12 +34,17 @@ svc_unit() {
 }
 
 use_stack() {
-  local what="$1" ids s
+  local what="$1" ids s st_ids
   STACK=units
   command -v docker >/dev/null 2>&1 || return 0
   if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" "" -a)"; then
     docker_cannot_return && return 0
     die "the Docker daemon does not answer, so whether the stack runs as containers is unknown: $what is refused (it could start a systemd unit next to a container). Look at: systemctl status docker. Nothing was changed"
+  fi
+  # A Syncthing container (profile syncthing, st_use) is not a stack container: alone it must not read as "the stack was cut over".
+  if [ -n "$ids" ]; then
+    st_ids="$(containers_of "$COMPOSE_LIVE_PROJECT" syncthing -a 2>/dev/null || true)"
+    [ -z "$st_ids" ] || ids="$(printf '%s\n' "$ids" | grep -vxF -f <(printf '%s\n' "$st_ids") || true)"
   fi
   [ -n "$ids" ] || return 0
   if have_systemd; then
@@ -453,6 +458,12 @@ st_use() {
   command -v docker >/dev/null 2>&1 || return 0
   if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" syncthing -a)"; then
     docker_cannot_return && return 0
+    # A silent daemon with the unit running: the unit holds the GUI port, so the CLI reaches it either way (a report must not
+    # fail because dockerd hangs).
+    if have_systemd && systemctl is-active --quiet "$ST_UNIT" 2>/dev/null; then
+      warn "the Docker daemon does not answer; $ST_UNIT runs, so Syncthing is read as the unit"
+      return 0
+    fi
     die "the Docker daemon does not answer, so whether Syncthing runs as a container is unknown. Look at: systemctl status docker. Nothing was changed"
   fi
   [ -n "$ids" ] || return 0

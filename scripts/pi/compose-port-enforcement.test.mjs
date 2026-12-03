@@ -491,6 +491,15 @@ describe('Syncthing helpers are the only way a stage reaches Syncthing', () => {
     }
   });
 
+  test('stage 7 reads Syncthing’s mode and state before it writes anything', () => {
+    const t = text('7-vault.sh');
+    const at = re => t.search(re);
+    assert.ok(at(/^st_use$/m) > 0, 'no st_use');
+    for (const first of [/^install -d /m, /^mkdir -p /m, /write_file /]) {
+      assert.ok(at(/^st_use$/m) < at(first), `st_use comes after ${first}`);
+    }
+  });
+
   test('stage 7 on a Syncthing container installs no package and writes no unit', () => {
     const t = text('7-vault.sh');
     assert.match(t, /if \[ "\$ST_MODE" = container \]; then[\s\S]*?else\s+apt_install syncthing\s/);

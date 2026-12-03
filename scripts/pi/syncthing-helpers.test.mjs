@@ -80,6 +80,44 @@ docker_cannot_return() { return 1; }`,
   });
 });
 
+describe('Syncthing and the rest of the stack', { skip: !hasBash && 'no bash here' }, () => {
+  test('a silent Docker daemon with the unit running reads as the unit, with a warning', () => {
+    const r = run(
+      `
+command() { if [ "$1" = -v ] && [ "$2" = docker ]; then return 0; fi; builtin command "$@"; }
+containers_of() { return 1; }
+docker_cannot_return() { return 1; }
+have_systemd() { return 0; }
+systemctl() { return 0; }`,
+      'st_use; echo "mode=$ST_MODE"'
+    );
+    assert.match(r.text, /mode=unit/, r.text);
+    assert.match(r.text, /Docker daemon does not answer/);
+  });
+
+  test('a Syncthing container alone does not make use_stack read the stack as cut over', () => {
+    const r = run(
+      `
+command() { if [ "$1" = -v ] && [ "$2" = docker ]; then return 0; fi; builtin command "$@"; }
+containers_of() { case "$2" in syncthing | "") printf 'abc123\\n' ;; esac; }
+have_systemd() { return 1; }`,
+      'use_stack "test"; echo "STACK=$STACK"'
+    );
+    assert.match(r.text, /STACK=units/, r.text);
+  });
+
+  test('a stack container next to the Syncthing container still reads as cut over', () => {
+    const r = run(
+      `
+command() { if [ "$1" = -v ] && [ "$2" = docker ]; then return 0; fi; builtin command "$@"; }
+containers_of() { case "$2" in syncthing) printf 'abc123\\n' ;; "") printf 'abc123\\nfff999\\n' ;; esac; }
+have_systemd() { return 1; }`,
+      'use_stack "test"; echo "STACK=$STACK"'
+    );
+    assert.match(r.text, /STACK=containers/, r.text);
+  });
+});
+
 describe('st_cli, st_exec and st_active', { skip: !hasBash && 'no bash here' }, () => {
   test('the unit way runs the host binary as the foundry user, stdin closed', () => {
     const r = run(

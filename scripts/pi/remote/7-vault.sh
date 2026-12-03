@@ -19,6 +19,13 @@ need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 7 (vault)"
+# Syncthing's mode and state are read before anything is written: a refusal here must leave the env files and the services as they were.
+st_use
+if [ "$ST_MODE" = container ]; then
+  st_rc=0
+  st_active || st_rc=$?
+  [ "$st_rc" = 0 ] || die "the Syncthing container is not running: start it with stage 24 MODE=syncthing (or MODE=syncthing-back for the unit); see $(st_logs_hint). Nothing was changed"
+fi
 [ -d "$TOOL_DIR/app" ] || die "the tool is missing: run stage 5 first"
 id "$FOUNDRY_USER" >/dev/null 2>&1 || die "the $FOUNDRY_USER user is missing: run stage 1 first"
 
@@ -157,13 +164,9 @@ else
 fi
 
 say "Syncthing"
-st_use
 if [ "$ST_MODE" = container ]; then
-  # Syncthing already runs as a container (stage 24 MODE=syncthing): no host package, no unit and no hand start. The options,
-  # the folder, .stignore and the peers below are applied through the container's CLI, the same way.
-  st_rc=0
-  st_active || st_rc=$?
-  [ "$st_rc" = 0 ] || die "the Syncthing container is not running: start it with stage 24 MODE=syncthing (or MODE=syncthing-back for the unit); see $(st_logs_hint). Nothing was changed"
+  # Syncthing already runs as a container (stage 24 MODE=syncthing, checked at the top): no host package, no unit and no hand
+  # start. The options, the folder, .stignore and the peers below are applied through the container's CLI, the same way.
   ok "Syncthing runs as a container: $(st_exec syncthing --version | head -n 1)"
 else
   apt_install syncthing

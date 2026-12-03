@@ -3,16 +3,21 @@
 # Syncthing it "runs in" is the real one the scenario started on this machine as the foundry user (the image's own user is 988,
 # so `docker exec` runs as foundry here too). Install it as docker on a PATH folder of its own:
 #   mkdir /tmp/stbin && cp fake-st-docker /tmp/stbin/docker && PATH=/tmp/stbin:$PATH bash -s < stage
-# Answers: info (daemon up); ps with the service label syncthing: the container id cid-syncthing (no other service and no
-# project-wide listing has a container, so use_stack still reads "units"); exec -i CID CMD...: CMD as the foundry user, in this
+# Answers: info (daemon up); ps with the service label syncthing, or the project label alone: the container id cid-syncthing (no
+# other service has a container; use_stack leaves a Syncthing container out, so it still reads "units"); exec -i CID CMD...: CMD as the foundry user, in this
 # machine. Every call is logged to $FAKE_ST_DOCKER_CALLS (default /tmp/st-docker-calls). Nothing else is faked: any other verb
 # fails, so a stage that stops or removes a container through it fails loudly.
 echo "docker $*" >>"${FAKE_ST_DOCKER_CALLS:-/tmp/st-docker-calls}"
 case "$1" in
 info) exit 0 ;;
 ps)
+  # Real docker lists the Syncthing container for the service filter and for the project-wide listing alike, and nothing for
+  # another service (the four stack services have no container here).
   case "$*" in
-  *com.docker.compose.service=syncthing*) echo cid-syncthing ;;
+  *com.docker.compose.service=*)
+    case "$*" in *com.docker.compose.service=syncthing*) echo cid-syncthing ;; esac
+    ;;
+  *com.docker.compose.project=*) echo cid-syncthing ;;
   esac
   exit 0
   ;;

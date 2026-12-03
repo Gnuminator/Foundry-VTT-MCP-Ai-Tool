@@ -57,6 +57,7 @@ function run({ connected, completion, seen, strict = false }) {
   const put = (name, body) => {
     writeFileSync(path.join(bin, name), `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
   };
+  put('docker', '[ "$1" = info ] && exit 0\nexit 0'); // a daemon that answers and lists no container: the host's own Docker is never asked
   put('id', 'echo 0');
   put('runuser', 'shift 3; exec "$@"');
   put(

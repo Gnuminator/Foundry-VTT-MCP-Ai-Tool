@@ -356,20 +356,33 @@ export async function waitForGameOrJoin(
   rejoin,
   { timeoutMs = 120_000, pollMs = 1000, say = log } = {}
 ) {
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + timeoutMs;
   let rejoins = 0;
+  let lastError = '';
   for (;;) {
-    const ready = await page.evaluate(() => globalThis.game?.ready === true).catch(() => false);
+    // Raced against the deadline, so a stuck renderer cannot hang the wait.
+    const left = Math.max(0, deadline - Date.now());
+    const ready = await Promise.race([
+      page.evaluate(() => globalThis.game?.ready === true).catch(() => false),
+      sleep(left + pollMs).then(() => false),
+    ]);
     if (ready) return;
-    const onJoin = new URL(page.url()).pathname.endsWith('/join');
-    if (onJoin && rejoins < 3) {
+    const path = new URL(page.url()).pathname;
+    if (path.endsWith('/join') && rejoins < 3) {
       rejoins++;
       say(`the page came back at the join screen; joining again (${rejoins}/3)`);
       await page.waitForLoadState('domcontentloaded').catch(() => {});
-      await rejoin();
+      try {
+        await rejoin();
+        deadline = Date.now() + timeoutMs; // each join gets the full time for the game to start
+      } catch (err) {
+        lastError = String(err?.message ?? err);
+        say(`joining again failed: ${lastError}`);
+        await sleep(pollMs);
+      }
     } else if (Date.now() >= deadline) {
       throw new Error(
-        `the game was not ready after ${timeoutMs / 1000} s (page at ${new URL(page.url()).pathname})`
+        `the game was not ready after ${timeoutMs / 1000} s (page at ${path})${lastError ? `; last join error: ${lastError}` : ''}`
       );
     } else {
       await sleep(pollMs);

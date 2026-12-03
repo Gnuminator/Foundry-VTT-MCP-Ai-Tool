@@ -110,6 +110,62 @@ describe('waitForGameOrJoin (the page comes back at the join screen, stage 5-che
     );
     assert.equal(joins, 0);
   });
+  test('a join that throws is tried again, up to three times, and the last error is named', async () => {
+    const page = fakePage('/join');
+    let calls = 0;
+    await assert.rejects(
+      waitForGameOrJoin(
+        page,
+        async () => {
+          calls++;
+          throw new Error('could not join as Gamemaster: that user is already online');
+        },
+        opts(() => {})
+      ),
+      /last join error: could not join/
+    );
+    assert.equal(calls, 3);
+  });
+  test('a join that throws once, then works, gets the game ready', async () => {
+    const page = fakePage('/join');
+    let calls = 0;
+    await waitForGameOrJoin(
+      page,
+      async () => {
+        if (calls++ === 0) throw new Error('online');
+        await page.join();
+      },
+      opts(() => {})
+    );
+    assert.equal(calls, 2);
+    assert.equal(page.state.path, '/game');
+  });
+  test('a slow join does not use up the time the game needs to start', async () => {
+    const page = fakePage('/join');
+    let slept = false;
+    await waitForGameOrJoin(
+      page,
+      async () => {
+        await new Promise(r => setTimeout(r, 150));
+        page.state.path = '/game-loading';
+        setTimeout(() => (page.state.path = '/game'), 100);
+        slept = true;
+      },
+      opts(() => {})
+    );
+    assert.ok(slept);
+  });
+  test('an evaluate that never settles still ends at the deadline', async () => {
+    const page = { ...fakePage('/game'), evaluate: () => new Promise(() => {}) };
+    await assert.rejects(
+      waitForGameOrJoin(
+        page,
+        async () => {},
+        opts(() => {})
+      ),
+      /game was not ready/
+    );
+  });
   test('a join that never gets to the game gives up with a clear error, not a hang', async () => {
     const page = fakePage('/join', { joinTo: '/join' });
     await assert.rejects(

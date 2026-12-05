@@ -20,6 +20,11 @@
 #               EXPECT_STAGE_MAIN_SHAS_B64 (main's copies: stages 29 and 35 install from main, so a match is "ahead", not behind); on the Pi alone the list comes from the deployed
 #               build ($TOOL_DIR/app/deploy/pi/stage-files.txt) and the expected copy is that build's own file.
 #
+#   game night  (containers only) what a game night needs: Foundry's /api/status active on the expected world (EXPECT_WORLD,
+#               curse-of-strahd; another world is a warning naming it), the bridge's Foundry module link connected, free space on
+#               the data disk (a warning under DISK_WARN_GB, 10), the bot's status endpoint answering and logged in, and an
+#               expected service with no container at all (its compose profile never created) as a FAIL. GAME_NIGHT_CHECKS=0 skips it.
+#
 # Paths and commands can be overridden by environment for the tests: TOOL_DIR, TOOL_ETC, COMPOSE_PROJECT, and
 # SYSTEMCTL, DOCKER, LDCONFIG (command names looked up on PATH).
 
@@ -80,6 +85,7 @@ have() { command -v "$1" >/dev/null 2>&1; }
 # (a GitHub runner's job containers must not show up here).
 mode=systemd
 running_services=" "
+all_services=" " # every service that has a container, running or not (the game night section needs both lists)
 
 say "containers"
 # Ask docker only while its service runs: with docker.socket enabled and docker.service stopped, `docker ps` would
@@ -120,6 +126,7 @@ else
         img_tag="${image%%@*}"
         case "$img_tag" in *:*) img_note="; image ${img_tag##*:}" ;; esac
       fi
+      all_services="$all_services$service "
       [ "$state" = running ] && running_services="$running_services$service "
       if [ "$state" = running ] && [ "$service" = dashboard ]; then dash_name="$name"; fi
       # RestartCount only grows. The Assistant GM container exits once a night when the backup stops Foundry and its
@@ -256,6 +263,150 @@ if have "$SYSTEMCTL"; then
   check_unit foundry-ai-tool-syncthing.service syncthing optional
 else
   warn "no systemctl here: the units were not checked"
+fi
+
+# ---- game night ----------------------------------------------------------------------------------------------
+# What a game night needs, read from the running stack (backlog deployed-state-game-night; audit G1 readiness 12). Only on
+# the containers path, and read-only: GETs on loopback, one link_status line to the bridge, df. GAME_NIGHT_CHECKS=0 skips it.
+# Paths, ports and commands can be overridden for the tests (CURL, DF, FOUNDRY_STATUS_URL, BRIDGE_CONTROL_HOST/PORT, ...).
+CURL="${CURL:-curl}"
+DF="${DF:-df}"
+GAME_NIGHT_CHECKS="${GAME_NIGHT_CHECKS:-1}"
+EXPECT_SERVICES="${EXPECT_SERVICES:-foundry bridge dashboard gm-browser}"
+EXPECT_WORLD="${EXPECT_WORLD:-curse-of-strahd}"
+FOUNDRY_STATUS_URL="${FOUNDRY_STATUS_URL:-http://127.0.0.1:30000/api/status}"
+BRIDGE_CONTROL_HOST="${BRIDGE_CONTROL_HOST:-127.0.0.1}"
+BRIDGE_CONTROL_PORT="${BRIDGE_CONTROL_PORT:-31414}"
+DATA_DISK_PATH="${DATA_DISK_PATH:-/var/lib/foundry}"
+DISK_WARN_GB="${DISK_WARN_GB:-10}"
+
+json_string() { # $1 json text, $2 key: the first string value of that key, or nothing
+  printf '%s' "$1" | sed -n "s/.*\"$2\" *: *\"\\([^\"]*\\)\".*/\\1/p" | head -n 1
+}
+
+# The bridge answers one JSON line to link_status; the Foundry module's socket is "module":"connected" (the same test as
+# healthcheck.mjs link). Exit 0 connected, 1 answered without a module, 2 no answer. A subshell, so a refused
+# connection cannot end this script.
+bridge_link() (
+  exec 3<>"/dev/tcp/$BRIDGE_CONTROL_HOST/$BRIDGE_CONTROL_PORT" 2>/dev/null || exit 2
+  printf '{"id":"link","method":"link_status"}\n' >&3
+  line=""
+  IFS= read -r -t 5 line <&3 || true
+  [ -n "$line" ] || exit 2
+  grep -Eq '"module" *: *"connected"' <<<"$line"
+)
+
+# Does something run this service without a container? Its unit is loaded and active.
+unit_runs() { # $1 unit
+  local props
+  props="$("$SYSTEMCTL" show "$1" -p LoadState -p ActiveState 2>/dev/null)" || return 1
+  printf '%s\n' "$props" | grep -q '^LoadState=loaded' && printf '%s\n' "$props" | grep -q '^ActiveState=active'
+}
+unit_loaded() { # $1 unit
+  "$SYSTEMCTL" show "$1" -p LoadState 2>/dev/null | grep -q '^LoadState=loaded'
+}
+
+if [ "$mode" = containers ] && [ "$GAME_NIGHT_CHECKS" != 0 ]; then
+  say "game night"
+  # An expected service with no container at all (its compose profile was never created) runs nothing: FAIL. The
+  # profile services (bot, tunnel, Syncthing) count only when their host unit is installed but not the one running them.
+  for service in $EXPECT_SERVICES; do
+    case "$all_services" in
+      *" $service "*) ;;
+      *) fail "service $service has no container (its compose profile was never created): nothing runs it" ;;
+    esac
+  done
+  if have "$SYSTEMCTL"; then
+    for pair in discord-bot:foundry-ai-tool-discord-bot.service tunnel:foundry-ai-tool-cloudflared.service syncthing:foundry-ai-tool-syncthing.service; do
+      service="${pair%%:*}"
+      unit="${pair#*:}"
+      case "$all_services" in *" $service "*) continue ;; esac
+      if unit_loaded "$unit" && ! unit_runs "$unit"; then
+        fail "service $service has no container and $unit is not running: nothing runs it"
+      fi
+    done
+  fi
+
+  # Foundry: /api/status says whether a world is active and which. A trial or kit world is a warning that names it.
+  case "$all_services" in
+    *" foundry "*)
+      body="$("$CURL" -fsS -m 5 "$FOUNDRY_STATUS_URL" 2>/dev/null)" || body=""
+      if [ -z "$body" ]; then
+        fail "Foundry's /api/status does not answer ($FOUNDRY_STATUS_URL)"
+      elif ! printf '%s' "$body" | grep -Eq '"active" *: *true'; then
+        fail "Foundry answers but no world is active (the setup screen shows); the players cannot join"
+      else
+        world="$(json_string "$body" world)"
+        if [ "$world" = "$EXPECT_WORLD" ]; then
+          ok "Foundry is active on world $EXPECT_WORLD"
+        elif [ -n "$world" ]; then
+          warn "Foundry is active on world $world, not $EXPECT_WORLD (a trial or kit session open?)"
+        else
+          warn "Foundry is active but /api/status names no world (expected $EXPECT_WORLD)"
+        fi
+      fi
+      ;;
+  esac
+
+  # The bridge's module link: the Assistant GM browser (or a GM tab) holds the Foundry module's socket. Without it no tool
+  # reaches the world. FAIL when the Assistant GM container runs and has no link; a warning otherwise (a kit session, a
+  # stack without the Assistant GM, a stack that has just started).
+  case "$all_services" in
+    *" bridge "*)
+      bridge_link
+      rc=$?
+      gm_runs=no
+      case "$running_services" in *" gm-browser "*) gm_runs=yes ;; esac
+      case "$rc" in
+        0) ok "the bridge's Foundry module link is connected" ;;
+        1)
+          if [ "$gm_runs" = yes ]; then
+            fail "the bridge has no Foundry module link although the Assistant GM container runs"
+          else
+            warn "the bridge has no Foundry module link (the Assistant GM container is not running)"
+          fi
+          ;;
+        *) fail "the bridge's control port does not answer on $BRIDGE_CONTROL_HOST:$BRIDGE_CONTROL_PORT (link_status)" ;;
+      esac
+      ;;
+  esac
+
+  # Free space on the data disk.
+  df_path="$DATA_DISK_PATH"
+  [ -d "$df_path" ] || df_path=/
+  free_kb="$("$DF" -Pk "$df_path" 2>/dev/null | awk 'NR==2 {print $4}')"
+  if [[ "$free_kb" =~ ^[0-9]+$ ]]; then
+    free_gb=$((free_kb / 1048576))
+    if [ "$free_gb" -lt "$DISK_WARN_GB" ]; then
+      warn "only $free_gb GB free on the data disk ($df_path); under $DISK_WARN_GB GB a recording or a backup may not fit"
+    else
+      ok "$free_gb GB free on the data disk ($df_path)"
+    fi
+  else
+    warn "free space on the data disk could not be read ($df_path)"
+  fi
+
+  # The Discord bot: the status endpoint (port from discord-bot.env, set by stage 27) answers and says it is logged in.
+  bot_runs=no
+  case "$running_services" in *" discord-bot "*) bot_runs=yes ;; esac
+  if [ "$bot_runs" = no ] && have "$SYSTEMCTL" && unit_runs foundry-ai-tool-discord-bot.service; then bot_runs=yes; fi
+  if [ "$bot_runs" = yes ]; then
+    bot_port="$(sed -n 's/^FOUNDRY_AI_BOT_STATUS_PORT=//p' "$TOOL_ETC/discord-bot.env" 2>/dev/null | tail -n 1 | tr -d "\"' ")"
+    if ! [[ "$bot_port" =~ ^[0-9]+$ ]]; then
+      warn "the bot's status endpoint is off (no FOUNDRY_AI_BOT_STATUS_PORT in discord-bot.env; stage 27): the recorder's health is not read"
+    else
+      bot_body="$("$CURL" -fsS -m 5 "http://127.0.0.1:$bot_port/status" 2>/dev/null)" || bot_body=""
+      if [ -z "$bot_body" ]; then
+        fail "the bot's status endpoint does not answer on port $bot_port"
+      elif printf '%s' "$bot_body" | grep -Eq '"loggedIn" *: *true'; then
+        ok "the bot's status endpoint answers and the bot is logged in"
+      elif printf '%s' "$bot_body" | grep -Eq '"loggedIn" *: *false'; then
+        fail "the bot's status endpoint answers but the bot is not logged in to Discord"
+      else
+        warn "the bot's status endpoint answers, but this bot build does not say whether it is logged in (deploy the newest release)"
+      fi
+    fi
+  fi
 fi
 
 # ---- env names -----------------------------------------------------------------------------------------------

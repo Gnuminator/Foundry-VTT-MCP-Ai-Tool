@@ -266,6 +266,7 @@ export class RecorderBot {
       () => {
         const snap = this.recording.healthSnapshot(Date.now());
         return {
+          loggedIn: this.client.isReady(),
           recording: this.recording.isRecording,
           problems: [
             ...snap.problems,

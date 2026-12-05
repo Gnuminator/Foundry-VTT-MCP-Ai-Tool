@@ -89,6 +89,11 @@ jobs:
             echo "TOOL_DATA_DIR=$data"
             echo "TOOL_ETC_DIR=$RUNNER_TEMP/tool-etc"
             echo "BACKUP_PULLS_DIR=$RUNNER_TEMP/backup-pulls"
+            # deployed-state.sh's game night section reads the stack on the test ports (test.env), and this stack has
+            # no Assistant GM container (its profile is not started), so that service is not expected.
+            echo "EXPECT_SERVICES=foundry bridge dashboard"
+            echo "FOUNDRY_STATUS_URL=http://127.0.0.1:30100/api/status"
+            echo "BRIDGE_CONTROL_PORT=31614"
           } >> "$GITHUB_ENV"
 
       - name: Compose file is valid

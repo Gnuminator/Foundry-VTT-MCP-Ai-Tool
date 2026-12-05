@@ -59,7 +59,9 @@ You do not need a Client ID, a Client Secret or any file.
    permission the first time it uses a tool: click **Allow**.
 
 To check it works, open a new chat and click the **+** near the message box, then **Plugins** (or
-**Connectors**). You should see the Foundry connector listed with eight tools. If you do, you are
+**Connectors**). You should see the Foundry connector listed with eight tools (**get-my-character**, **get-my-level-up-options**, **search-books**,
+**find-book-entries**, **get-book-entry**, **get-my-handouts**, **get-my-play-stats** and
+**get-player-skill-guide**). If you do, you are
 in.
 
 Cloudflare checks your email again every few minutes, so if the person who runs the tool takes you
@@ -322,7 +324,8 @@ The table may not allow that book for players, or the entry's name may differ. T
 word ("grapple" and "grappled"), or ask for a search by what the thing does.
 
 **It does not follow the helper's steps (a build card, a sheet check).**
-Ask: "Read the Foundry helper guide first, then answer." Claude then opens the guide through the
+On the web address way, say what you want in plain words, for example "Plan my character step by
+step". On the extension way, ask: "Read the Foundry helper guide first, then answer." Claude then opens the guide through the
 **get-helper-guide** tool. If it still does not, the extension may be an old version: download your
 helper again from your **My character** page and install it over the old one.
 

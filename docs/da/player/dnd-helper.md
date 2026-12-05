@@ -1,6 +1,6 @@
 ---
 source: player/dnd-helper.md
-sourceHash: 99d45ba091b6
+sourceHash: 8a645c9b9f5c
 title: D&D-hjælperen til spillere
 description: Forbind Claude til din Foundry-spillerconnector med dens webadresse (eller som extension), og lav, level op og tjek så din egen karakter og slå regler op, trin for trin.
 ---
@@ -61,7 +61,9 @@ Du behøver ikke noget Client ID, ingen Client Secret og ingen fil.
    lov første gang, den bruger et værktøj: tryk **Allow**.
 
 For at tjekke, at det virker, så åbn en ny chat og klik på **+** ved beskedfeltet, så **Plugins**
-(eller **Connectors**). Du skulle gerne se Foundry-connectoren med otte tools. Gør du det, er du
+(eller **Connectors**). Du skulle gerne se Foundry-connectoren med otte tools (**get-my-character**, **get-my-level-up-options**, **search-books**,
+**find-book-entries**, **get-book-entry**, **get-my-handouts**, **get-my-play-stats** og
+**get-player-skill-guide**). Gør du det, er du
 inde.
 
 Cloudflare tjekker din e-mail igen med få minutters mellemrum, så hvis den, der kører værktøjet,
@@ -323,7 +325,8 @@ Bordet lader måske ikke spillere se den bog, eller indlæggets navn er anderled
 ("grapple" og "grappled"), eller bed om en søgning efter, hvad tingen gør.
 
 **Den følger ikke hjælperens trin (et build card, et arktjek).**
-Skriv: "Læs Foundry-hjælperguiden først, og svar så." Så åbner Claude guiden gennem tool'et
+På webadresse-vejen: skriv, hvad du vil have, med almindelige ord, fx "Planlæg min karakter trin for
+trin". På extension-vejen: skriv "Læs Foundry-hjælperguiden først, og svar så." Så åbner Claude guiden gennem tool'et
 **get-helper-guide**. Gør den det stadig ikke, kan din extension være en gammel version: hent din
 hjælper igen fra din **My character**-side og installer den oven på den gamle.
 

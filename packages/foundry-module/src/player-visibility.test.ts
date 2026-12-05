@@ -24,6 +24,7 @@ import {
   playerFacingEnvironment,
   timeOfDayForDarkness,
 } from './player-visibility.js';
+import { showJournalPage } from './data-access/journal-show.js';
 import { UNKNOWN_CREATURE, UNKNOWN_SCENE } from '@gnuminator/shared';
 
 let world: TestWorld;
@@ -536,5 +537,75 @@ describe('pagesForPlayers', () => {
       (_, i) => `JournalEntry.j${i}.JournalEntryPage.p${i}`
     );
     expect(pagesForPlayers(uuids).pages).toHaveLength(100);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Real ownership maps: LIMITED and OBSERVER are not a player character
+// ---------------------------------------------------------------------------
+
+describe('ownership levels below OWNER', () => {
+  it('a LIMITED owner does not make an actor a player character', () => {
+    world.addUser({ id: 'p1', name: 'Alice', isGM: false });
+    world.addActor({ id: 'hero', name: 'Silvera', type: 'character', ownership: { p1: 3 } });
+    world.addActor({ id: 'pet', name: 'Smoke', type: 'npc', ownership: { default: 0, p1: 1 } });
+
+    expect(computePlayerVisibility().pcActorIds).toEqual(['hero']);
+    expect(eventVisibilityFor(world.actors.get('pet')).subject).toBe('npc');
+  });
+
+  it('with default NONE and one player at OBSERVER, only an OWNER counts as a PC', () => {
+    world.addUser({ id: 'p1', name: 'Alice', isGM: false });
+    world.addUser({ id: 'p2', name: 'Bob', isGM: false });
+    world.addActor({ id: 'seen', name: 'Seen', type: 'npc', ownership: { default: 0, p1: 2 } });
+    world.addActor({
+      id: 'mine',
+      name: 'Mine',
+      type: 'character',
+      ownership: { default: 0, p2: 3 },
+    });
+    world.addActor({ id: 'secret', name: 'Secret', type: 'npc', ownership: { default: 0 } });
+
+    expect(computePlayerVisibility().pcActorIds).toEqual(['mine']);
+    expect(eventVisibilityFor(world.actors.get('seen')).subject).toBe('npc');
+    expect(eventVisibilityFor(world.actors.get('mine')).subject).toBe('pc');
+    expect(eventVisibilityFor(world.actors.get('secret')).subject).toBe('npc');
+  });
+
+  it('a player with LIMITED on a page does not make it observable', () => {
+    world.addUser({ id: 'p1', name: 'Alice', isGM: false });
+    const page = makeJournalPage({
+      id: 'pg1',
+      name: 'Letter',
+      type: 'text',
+      ownership: { default: 0, p1: 1 },
+    });
+    world.addJournal({ id: 'j1', name: 'Handouts', pages: [page], ownership: { p1: 2 } });
+
+    const [out] = pagesForPlayers(['JournalEntry.j1.JournalEntryPage.pg1']).pages;
+    expect(out.journalObservable).toBe(true);
+    expect(out.observable).toBe(false);
+  });
+});
+
+describe('showJournalPage for a player below OBSERVER on the page', () => {
+  it('is not refused: it asks Foundry to show with force false, and the page stays not observable', async () => {
+    world.addUser({ id: 'p1', name: 'Alice', isGM: false });
+    const page = makeJournalPage({
+      id: 'pg1',
+      name: 'Letter',
+      type: 'text',
+      ownership: { default: 0, p1: 1 },
+    });
+    world.addJournal({ id: 'j1', name: 'Handouts', pages: [page], ownership: { p1: 2 } });
+    const uuid = 'JournalEntry.j1.JournalEntryPage.pg1';
+
+    // The code does not check the player's level; `force: false` is the guard, because a client
+    // only renders a shown page it can see (journal-show.ts). Pinned so a change shows.
+    const reply = await showJournalPage({ uuid, userIds: ['p1'] });
+    expect(reply).toEqual({ shown: true, uuid, users: ['p1'] });
+    expect(world.journalShows).toHaveLength(1);
+    expect(world.journalShows[0].options).toEqual({ force: false, users: ['p1'] });
+    expect(pagesForPlayers([uuid]).pages[0].observable).toBe(false);
   });
 });

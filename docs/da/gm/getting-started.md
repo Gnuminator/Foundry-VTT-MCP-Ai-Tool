@@ -1,6 +1,6 @@
 ---
 source: gm/getting-started.md
-sourceHash: 4e91926df7bf
+sourceHash: ffd30d4317ef
 title: Kom i gang
 description: Hvad Foundry AI Tool er, dets dele i almindeligt sprog, hvordan de hænger sammen og hvordan det sættes op.
 ---
@@ -85,10 +85,12 @@ To ting, du skal vide fra start:
 - **Handouts.** Afslør en journal-side for spillerne. Den vises på spillersiden, og de kan
   åbne den i Foundry.
 
-Tarokka- og handout-funktionerne er slået fra, indtil du slår dem til i Game Settings (se
-[turen rundt i dashboardet](dashboard.md)).
+Tarokka- og handout-funktionerne er slået fra, indtil du trykker på **Turn on for tonight** i
+dashboardets header; **End session** slår dem fra igen (se [Før hver session](before-session.md)).
 
 > **Usikker? Spørg Claude.** Spørg GM coach: "Hvordan virker Tarokka-læsningen og handouts, og hvordan holder jeg dem skjult for spillerne?"
+
+## Ordliste
 
 Ordlisten med Foundry-ordene og værktøjsordene i guiderne ligger på siden [Ordliste](glossary.md).
 

@@ -1,6 +1,6 @@
 ---
 source: gm/asking-claude.md
-sourceHash: 9e9f477db135
+sourceHash: 72013d2a760d
 title: Spørg Claude
 description: Sådan bruger du Claude Desktop med værktøjet, gode forespørgsler, de færdige prompts, hvordan Claudes ændringer godkendes, og hvad Claude ikke kan.
 ---
@@ -73,8 +73,11 @@ chats.
 | `foundry-mcp-play`  | play  | Lade Claude køre tingene ved bordet: tokens, combat, rolls, damage, chat.          |
 | `foundry-mcp-admin` | admin | Tjekke modules og fejl, ændre hvem der ejer en actor, Obsidian mirror.             |
 
-En god standard: core og prep tændt, resten slukket. Hvis du beder om noget, der kræver et set, som er
-slukket, siger Claude, hvilket du skal tænde.
+**Til en spilaften skal du tænde Core, Play og Prep** (Play kører combat og rolls og markerer
+sessionen; Prep afslører handouts og fører session log). **Til prep skal du tænde Core og Prep**, og
+Build også, når du laver NPC'er eller items. Admin er kun til opsætning og fejlretning; lad det
+være slukket. Hvis du beder om noget, der kræver et set, som er slukket, siger Claude, hvilket du
+skal tænde.
 
 > **Usikker? Spørg Claude.** Spørg GM coach: "Hvilke tool sets skal jeg tænde til forberedelse, og hvilke til spilaftenen?"
 

@@ -7,6 +7,7 @@ import {
   entryRules,
   selectContent,
   selectMonsters,
+  pickPlayerHero,
 } from '../lib/builder.mjs';
 
 /** One index row. @param {{name: string, type: string, cls?: string, rules?: string, pack?: string, id?: string, identifier?: string}} o */
@@ -295,6 +296,13 @@ test('heroAbilities: the primary ability gets 15, Constitution stays 13', () => 
   assert.equal(heroAbilities({ primaryAbility: ['str', 'dex'] }).str, 15);
 });
 
+test('heroAbilities: a Paladin with no primary ability in its data still gets Charisma 14', () => {
+  const paladin = heroAbilities({ primaryAbility: [] }, 'Paladin');
+  assert.equal(paladin.str, 15);
+  assert.equal(paladin.cha, 14);
+  assert.equal(heroAbilities({ primaryAbility: [] }, 'Fighter').cha, 8);
+});
+
 test('heroAbilities: a class that needs two abilities gets 15 and 14', () => {
   const monk = heroAbilities({ primaryAbility: ['dex', 'wis'], primaryAll: true });
   assert.equal(monk.dex, 15);
@@ -311,9 +319,30 @@ test('heroAbilities: no primary ability falls back to the spellcasting ability, 
 
 test('selectMonsters: a matrix with rules skips the other version of the same monster', async () => {
   const creatures = [
-    { id: 'a2014', name: 'Aboleth', pack: { id: 'c.m' }, challengeRating: 10, creatureType: 'aberration', size: 'lg' },
-    { id: 'b2024', name: 'Aboleth', pack: { id: 'c.m' }, challengeRating: 10, creatureType: 'aberration', size: 'lg' },
-    { id: 'x', name: 'Aboleth', pack: { id: 'other.pack' }, challengeRating: 10, creatureType: 'aberration', size: 'lg' },
+    {
+      id: 'a2014',
+      name: 'Aboleth',
+      pack: { id: 'c.m' },
+      challengeRating: 10,
+      creatureType: 'aberration',
+      size: 'lg',
+    },
+    {
+      id: 'b2024',
+      name: 'Aboleth',
+      pack: { id: 'c.m' },
+      challengeRating: 10,
+      creatureType: 'aberration',
+      size: 'lg',
+    },
+    {
+      id: 'x',
+      name: 'Aboleth',
+      pack: { id: 'other.pack' },
+      challengeRating: 10,
+      creatureType: 'aberration',
+      size: 'lg',
+    },
   ];
   const rules = { a2014: '2014', b2024: '2024', x: '2024' };
   const asked = [];
@@ -325,7 +354,12 @@ test('selectMonsters: a matrix with rules skips the other version of the same mo
     },
   };
   const cells = [{ cell: 'legendary', criteria: { hasLegendaryActions: true } }];
-  const picked = await selectMonsters(dashboard, { pack: 'c.m', excludeIdPattern: '(?!)', rules: '2024', cells });
+  const picked = await selectMonsters(dashboard, {
+    pack: 'c.m',
+    excludeIdPattern: '(?!)',
+    rules: '2024',
+    cells,
+  });
   assert.deepEqual(
     picked.map(p => [p.cell, p.packId, p.itemId, p.name]),
     [['legendary', 'c.m', 'b2024', 'Aboleth']]
@@ -337,4 +371,18 @@ test('selectMonsters: a matrix with rules skips the other version of the same mo
   assert.deepEqual(asked, [['list-creatures-by-criteria', null]]);
   assert.equal(entryRules({ system: { source: { rules: '2014' } } }), '2014');
   assert.equal(entryRules(null), '');
+});
+
+test('pickPlayerHero: the first hero with an Unarmed Strike wins, else the first hero', async () => {
+  const heroes = [{ name: 'Artificer' }, { name: 'Barbarian' }, { name: 'Bard' }];
+  const strikes = new Set(['Barbarian', 'Bard']);
+  const asked = [];
+  const pick = await pickPlayerHero(heroes, async h => {
+    asked.push(h.name);
+    return strikes.has(h.name);
+  });
+  assert.equal(pick.name, 'Barbarian');
+  assert.deepEqual(asked, ['Artificer', 'Barbarian']);
+  assert.equal((await pickPlayerHero(heroes, async () => false)).name, 'Artificer');
+  assert.equal(await pickPlayerHero([], async () => true), null);
 });

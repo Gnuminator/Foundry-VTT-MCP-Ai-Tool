@@ -847,7 +847,7 @@ async function createHero(args) {
         const title = `${root.name}: ${adv.name || adv.title}`;
         warnings.push(
           keys.length
-            ? `${title} level ${lvl}: ${total - made} of ${total} choice(s) left, ${keys.length} option(s) were still open`
+            ? `${title} level ${lvl}: ${total - made} of ${total} choice(s) left, ${keys.length} option(s) were still open${traitMade.has(adv.id) ? '' : '; dnd5e never offered the step'}`
             : `${title} level ${lvl}: ${total - made} of ${total} choice(s) left, every option is already taken`
         );
       }

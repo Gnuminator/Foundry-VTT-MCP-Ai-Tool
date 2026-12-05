@@ -102,7 +102,8 @@ export default {
       t.skip('neither Automated Animations (with Sequencer and JB2A) nor Calendaria is active');
     }
 
-    const hero = tokenHeroes(t.kit)[0];
+    // The player's hero is the one the builder chose because it can attack (not the first token).
+    const hero = tokenHeroes(t.kit).find(h => h.owner);
     const targetId = t.kit.monsters.find(m => m.tokenId)?.tokenId;
     if (active.animations && !(hero && targetId)) {
       t.log('animation step left out: the kit scene needs a hero token and a monster token');

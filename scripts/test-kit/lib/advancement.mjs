@@ -219,7 +219,7 @@ export function checkHero({ hero, expected, actor }) {
       /** @type {FailureKind} */
       let kind = 'KIT';
       if (related.some(w => /no options offered/.test(w))) kind = 'CONTENT';
-      else if (related.some(w => /refused/.test(w))) kind = 'SYSTEM';
+      else if (related.some(w => /refused|dnd5e never offered the step/.test(w))) kind = 'SYSTEM';
       bad(
         kind,
         `${advancement} at level ${row.level}`,

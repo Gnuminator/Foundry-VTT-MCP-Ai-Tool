@@ -2,7 +2,7 @@
 title: Dine noter i Obsidian
 description: Valgfrit. Få dine handouts, recaps, din karakter og session-loggen som noter i Obsidian på din egen computer, skrivebeskyttet, med Syncthing. Opsætning, indhold og hvordan du stopper.
 source: player/obsidian.md
-sourceHash: d828d4066b0c
+sourceHash: 602ca4b784c8
 ---
 
 # Dine noter i Obsidian
@@ -39,10 +39,12 @@ som før.
    under i Foundry. (ID'et er ikke en adgangskode; det fortæller bare serveren, hvem den skal tilbyde
    mappen til.)
 3. **Vent på at GM'en siger, den er tilføjet.** GM'en får Claude til at tilføje dit ID på serveren.
-   Det tager lidt tid og sker, når serveren er rolig, så det kan blive dagen efter.
+   Det tager lidt tid og sker, når serveren er rolig, så det kan blive dagen efter. GM'en (eller den,
+   der kører værktøjet) svarer dig, og svaret indeholder **serverens device ID**. Gem det svar til
+   næste trin.
 4. **Godkend serveren.** Syncthing viser en besked om, at en enhed vil forbinde (serverens navn er
-   det, den hedder på Pi'en, ofte _dietpi_). Klik **Add Device**. Tjek at device ID'et passer med det,
-   GM'en sendte dig. Passer det ikke, så tryk **Ignore** og sig det til GM'en. Ret ikke andre
+   det, den hedder på Pi'en, ofte _dietpi_). Klik **Add Device**. Tjek at device ID'et passer med serverens
+   device ID i det svar. Passer det ikke, så tryk **Ignore** og sig det til GM'en. Ret ikke andre
    indstillinger.
 5. **Godkend mappen.** En anden besked siger, at serveren vil dele en mappe, der hedder noget i
    retning af _Foundry vault Mira_. Klik **Add**, vælg hvor den skal ligge på din computer (for

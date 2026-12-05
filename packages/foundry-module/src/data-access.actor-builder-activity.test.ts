@@ -16,7 +16,7 @@
  *     item's own `use` stub for the no-activity path).
  *   - `game.user.targets` is set locally to exercise targeted-token AC resolution.
  *   - `game.system.id` is overridden to a non-dnd5e value to hit the guard.
- *   - The default harness system version (4.0.0) drives the dnd5e v4+ branch.
+ *   - The default harness system version (the tested dnd5e 6) drives the dnd5e v4+ branch.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

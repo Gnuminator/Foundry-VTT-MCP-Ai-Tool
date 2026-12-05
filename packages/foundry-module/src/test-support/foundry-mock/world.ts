@@ -11,6 +11,7 @@
  * Test-only: excluded from the shipped build (see `tsconfig.json`).
  */
 
+import { TESTED_DND5E_VERSION } from '@gnuminator/shared';
 import { MockCollection, type Identified } from './collection.js';
 import {
   makeActor,
@@ -244,7 +245,7 @@ export function createTestWorld(opts: TestWorldOptions = {}): TestWorld {
   });
   return new TestWorld({
     systemId: opts.systemId ?? 'dnd5e',
-    systemVersion: opts.systemVersion ?? '4.0.0',
+    systemVersion: opts.systemVersion ?? TESTED_DND5E_VERSION,
     foundryVersion: opts.foundryVersion ?? '13.331',
     worldId: opts.worldId ?? 'test-world',
     worldTitle: opts.worldTitle ?? 'Test World',

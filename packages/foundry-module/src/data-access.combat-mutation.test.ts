@@ -374,7 +374,7 @@ describe('FoundryDataAccess: rollSavingThrows', () => {
   });
 
   it('dnd5e v4+ save: dispatches rollSavingThrow(config, dialog, message) and reads isSuccess', async () => {
-    // default harness systemVersion is 4.0.0 → major 4
+    // default harness systemVersion is the tested dnd5e version → major 6
     const actor = addActorWithHp('Hero', { value: 20 });
     actor.rollSavingThrow = vi.fn(() => Promise.resolve({ total: 18, isSuccess: true }));
 

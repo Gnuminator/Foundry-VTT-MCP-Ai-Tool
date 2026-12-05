@@ -8,6 +8,7 @@
  * methods end-to-end.
  */
 
+import { TESTED_DND5E_VERSION } from '@gnuminator/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ERROR_MESSAGES } from './constants.js';
 import {
@@ -67,7 +68,7 @@ describe('FoundryDataAccess: getWorldInfo', () => {
       id: 'test-world',
       title: 'Test World',
       system: 'dnd5e',
-      systemVersion: '4.0.0',
+      systemVersion: TESTED_DND5E_VERSION,
       foundryVersion: '13.331',
     });
     expect(info.users).toEqual([

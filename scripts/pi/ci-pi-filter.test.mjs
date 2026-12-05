@@ -235,3 +235,22 @@ test('a container test mounts the whole repo read-only, nothing wider', () => {
     }
   }
 });
+
+test('stages 23 and 24 (cutover, rollback) are a matrix shard that the required checks wait for', () => {
+  const shard = matrix.find(e => e.test === 'docker-compose.test.mjs');
+  assert.ok(shard, 'the stage 23 and 24 scenarios left PI_CONTAINER_MATRIX');
+  assert.equal(shard.env, 'PI_STAGE23_CONTAINER');
+  // The shard feeds build-test-arm-summary (required name) and that feeds ci-all-green.
+  assert.ok(doc.jobs['build-test-arm-summary'].needs.includes('pi-container'));
+  assert.ok(doc.jobs['ci-all-green'].needs.includes('build-test-arm-summary'));
+  for (const rel of [
+    'scripts/pi/remote/23-docker.sh',
+    'scripts/pi/remote/24-compose.sh',
+    'scripts/pi/remote/lib.sh',
+    'scripts/pi/remote/lib-stack.sh',
+    'deploy/pi/compose.yml',
+  ])
+    assert.ok(matches(rel), `the pi-changes filter misses ${rel}`);
+  // pi-images.yml no longer runs the container scenarios itself.
+  assert.doesNotMatch(read('.github/workflows/pi-images.yml'), /PI_STAGE23_CONTAINER/);
+});

@@ -17,6 +17,9 @@ import { describe, expect, it } from 'vitest';
 import {
   makeActor,
   makeEffect,
+  makeCombat,
+  makeCombatant,
+  makeDocument,
   makeItem,
   makeJournal,
   makeJournalPage,
@@ -68,8 +71,110 @@ const ITEM_MISSING = ['_stats', 'effects', 'folder', 'img', 'ownership', 'sort']
 const CASES: Case[] = [
   { kind: 'Actor.character', make: () => makeActor({ type: 'character' }), missing: ACTOR_MISSING },
   { kind: 'Actor.npc', make: () => makeActor({ type: 'npc' }), missing: ACTOR_MISSING },
+  { kind: 'Actor.group', make: () => makeActor({ type: 'group' }), missing: ACTOR_MISSING },
   { kind: 'Actor.Item.weapon', make: () => makeItem({ type: 'weapon' }), missing: ITEM_MISSING },
   { kind: 'Actor.Item.spell', make: () => makeItem({ type: 'spell' }), missing: ITEM_MISSING },
+  ...[
+    'background',
+    'class',
+    'consumable',
+    'container',
+    'equipment',
+    'feat',
+    'loot',
+    'race',
+    'subclass',
+    'tool',
+  ].map(type => ({
+    kind: `Actor.Item.${type}`,
+    make: () => makeItem({ type }),
+    missing: ITEM_MISSING,
+  })),
+  // The mock has no default maker for these three: a bare world document. The lists pin that gap;
+  // a test that needs one of them sets the fields it reads.
+  {
+    kind: 'Folder',
+    make: () => makeDocument({}),
+    missing: ['_stats', 'color', 'description', 'folder', 'name', 'sort', 'sorting', 'type'],
+  },
+  {
+    kind: 'Playlist',
+    make: () => makeDocument({}),
+    missing: [
+      '_stats',
+      'channel',
+      'description',
+      'fade',
+      'folder',
+      'mode',
+      'name',
+      'ownership',
+      'playing',
+      'seed',
+      'sort',
+      'sorting',
+      'sounds',
+    ],
+  },
+  {
+    kind: 'ChatMessage',
+    make: () => makeDocument({}),
+    missing: [
+      '_stats',
+      'author',
+      'blind',
+      'content',
+      'emote',
+      'flavor',
+      'rolls',
+      'sound',
+      'speaker',
+      'style',
+      'system',
+      'timestamp',
+      'title',
+      'type',
+      'whisper',
+    ],
+  },
+  // The combat fakes carry only what the read paths use (`turns`, `started`).
+  {
+    kind: 'Combat',
+    make: () => makeCombat(),
+    fakeOnly: ['started', 'turns'],
+    missing: [
+      '_id',
+      '_stats',
+      'active',
+      'combatants',
+      'flags',
+      'groups',
+      'name',
+      'scene',
+      'sort',
+      'system',
+      'type',
+    ],
+  },
+  {
+    kind: 'Combat.Combatant',
+    make: () => makeCombatant(),
+    missing: [
+      '_id',
+      '_stats',
+      'actorId',
+      'defeated',
+      'flags',
+      'group',
+      'hidden',
+      'img',
+      'roundJoined',
+      'sceneId',
+      'system',
+      'tokenId',
+      'type',
+    ],
+  },
   {
     kind: 'Actor.ActiveEffect',
     make: () => makeEffect(),
@@ -187,6 +292,8 @@ describe('captured shapes', () => {
   it('has a capture for every kind in the contract and is from the supported versions', () => {
     const files = new Set(readdirSync(DIR).map(f => f.replace(/\.json$/, '')));
     for (const c of CASES) expect(files.has(c.kind), `captured/${c.kind}.json`).toBe(true);
+    // And the other way: a newly captured kind needs a case here.
+    expect([...files].sort()).toEqual(CASES.map(c => c.kind).sort());
     for (const kind of files) {
       const cap = load(kind);
       expect(cap.kind).toBe(kind);

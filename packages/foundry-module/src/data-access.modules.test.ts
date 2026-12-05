@@ -7,6 +7,7 @@
  * Foundry-mock harness provides the in-memory `game.modules` Map.
  */
 
+import { TESTED_DND5E_VERSION } from '@gnuminator/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestWorld, type TestWorld } from './test-support/foundry-mock/index.js';
 import { FoundryDataAccess } from './data-access.js';
@@ -41,7 +42,7 @@ describe('FoundryDataAccess: getModules basic envelope', () => {
 
     expect(result.success).toBe(true);
     expect(result.foundryVersion).toBe('13.331');
-    expect(result.system).toEqual({ id: 'dnd5e', version: '4.0.0' });
+    expect(result.system).toEqual({ id: 'dnd5e', version: TESTED_DND5E_VERSION });
     expect(Array.isArray(result.modules)).toBe(true);
     expect(typeof result.moduleCount).toBe('number');
     expect(typeof result.activeCount).toBe('number');
@@ -203,7 +204,7 @@ describe('FoundryDataAccess: getModules dependency resolution', () => {
 
     // system dep: installed=true (sys object exists), active=true (hardcoded for system)
     expect(mod.requires).toEqual([
-      { id: 'dnd5e', installed: true, active: true, version: '4.0.0' },
+      { id: 'dnd5e', installed: true, active: true, version: TESTED_DND5E_VERSION },
     ]);
     expect(mod.issues).toEqual([]);
   });

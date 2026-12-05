@@ -1,10 +1,11 @@
 /**
  * Scripted live round trip of a guarded write (PB-24). Talks ONLY to the local TEST
- * dashboard (http://127.0.0.1:3100, see scripts/test-env) and refuses every other port,
- * in particular the live bridge ports 31414-31416. Run it before merging anything that
- * touches the Foundry link or guarded writes.
+ * dashboard (http://127.0.0.1:3100 on server A, 3101 on B, 3102 on C; see scripts/test-env) and
+ * refuses every other port, in particular the live bridge ports 31414-31416. Run it before merging
+ * anything that touches the Foundry link or guarded writes.
  *
  *   node scripts/live-roundtrip.mjs            (or: npm run live:roundtrip)
+ *   node scripts/live-roundtrip.mjs --server B (the same on test server B, control 31524)
  *   node scripts/live-roundtrip.mjs --help
  *
  * Needs the test environment running: `pwsh scripts/test-env/start.ps1`, then a GM
@@ -44,8 +45,8 @@
  *     between runs on purpose. Delete it by hand in Foundry whenever you like; the next run
  *     creates it again.
  *
- * Environment: COGM_BASE (default http://127.0.0.1:3100; only port 3100 on this machine is
- * accepted), COGM_TOKEN (GM token, only when the test dashboard was started with the
+ * Environment: COGM_BASE (default http://127.0.0.1:3100; only the chosen server's dashboard port
+ * is accepted), COGM_TOKEN (GM token, only when the test dashboard was started with the
  * player/GM split on).
  *
  * Exit codes: 0 all steps passed, 1 a step failed, 2 environment not running or not set up.
@@ -53,27 +54,25 @@
 
 import net from 'node:net';
 
+import { resolveRoundtripTarget } from './roundtrip-target.mjs';
 import { parseWorldArg, TEST_WORLDS } from './test-worlds.mjs';
 
-const TEST_DASHBOARD_PORT = 3100;
 let EXPECTED_WORLD;
+let TARGET;
 try {
   EXPECTED_WORLD = parseWorldArg(process.argv.slice(2));
+  TARGET = resolveRoundtripTarget(process.argv.slice(2));
 } catch (err) {
   console.error(String(err.message ?? err));
   process.exit(2);
 }
-const LIVE_BRIDGE_PORTS = [31414, 31415, 31416];
+const TEST_DASHBOARD_PORT = TARGET.dashboardPort;
 const JOURNAL_NAME = 'AI Tool Roundtrip Test (safe to delete)';
 const PAGE_NAME = 'Roundtrip Handout';
 const NOTES_SESSION_ID = 'roundtrip-test';
 const NOTES_TITLE = 'AI Tool Roundtrip Session (safe to delete)';
 // The test bridge's control port (stage is a pipeline-only control method, not a dashboard route).
-const TEST_CONTROL_PORT = Number(process.env.ROUNDTRIP_CONTROL_PORT || 31514);
-if (LIVE_BRIDGE_PORTS.includes(TEST_CONTROL_PORT)) {
-  console.error(`REFUSED: port ${TEST_CONTROL_PORT} is the live bridge.`);
-  process.exit(2);
-}
+const TEST_CONTROL_PORT = TARGET.controlPort;
 
 const EXIT_FAIL = 1;
 const EXIT_ENV = 2;
@@ -81,12 +80,14 @@ const EXIT_ENV = 2;
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log(`live-roundtrip: plan -> confirm -> verify -> undo -> verify gone, on the TEST world.
 
-Usage: node scripts/live-roundtrip.mjs [--world <id>] [--help]
+Usage: node scripts/live-roundtrip.mjs [--server A|B|C] [--world <id>] [--help]
 
-  --world <id>   the test world to run in: ${TEST_WORLDS.join(', ')} (default ai-tool-test)
+  --server <name>  the test server to use (scripts/test-env/servers.json), default A
+  --world <id>     the test world to run in: ${TEST_WORLDS.join(', ')} (default ai-tool-test)
 
-Only talks to the test dashboard on 127.0.0.1:${TEST_DASHBOARD_PORT} (COGM_BASE may name
-localhost, 127.0.0.1 or [::1], but only port ${TEST_DASHBOARD_PORT}). Never the live bridge (31414-31416).
+Server ${TARGET.server}: only talks to the test dashboard on 127.0.0.1:${TEST_DASHBOARD_PORT} and the bridge
+control port ${TEST_CONTROL_PORT} (COGM_BASE may name localhost, 127.0.0.1 or [::1], but only port
+${TEST_DASHBOARD_PORT}). Never the live bridge (31414-31416) and no other port.
 Start the test environment first: pwsh scripts/test-env/start.ps1 (see the foundry-test-env skill).
 One-time setup: switch on "AI Tool: Handouts (writes)" in the test world's module settings.
 
@@ -95,36 +96,9 @@ Read the header of this file for the full step list.`);
   process.exit(0);
 }
 
-// --- Port guard -------------------------------------------------------------
-
-function resolveBase() {
-  const raw = process.env.COGM_BASE || `http://127.0.0.1:${TEST_DASHBOARD_PORT}`;
-  let url;
-  try {
-    url = new URL(raw);
-  } catch {
-    console.error(`REFUSED: COGM_BASE "${raw}" is not a URL.`);
-    process.exit(EXIT_ENV);
-  }
-  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-  const localHost = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-  if (LIVE_BRIDGE_PORTS.includes(port)) {
-    console.error(
-      `REFUSED: port ${port} is the live bridge. This script only uses the test dashboard.`
-    );
-    process.exit(EXIT_ENV);
-  }
-  if (!localHost || port !== TEST_DASHBOARD_PORT) {
-    console.error(
-      `REFUSED: ${url.host} is not the test dashboard. Only 127.0.0.1:${TEST_DASHBOARD_PORT} (or localhost) is allowed.`
-    );
-    process.exit(EXIT_ENV);
-  }
-  // 127.0.0.1 rather than localhost: localhost tries IPv6 first and is slow on Windows.
-  return `http://${url.hostname === 'localhost' ? '127.0.0.1' : url.hostname}:${port}`;
-}
-
-const BASE = resolveBase();
+// The port guard lives in roundtrip-target.mjs (it has a unit test): only the chosen server's
+// dashboard and control port, never the live bridge.
+const BASE = TARGET.base;
 const TOKEN = process.env.COGM_TOKEN || '';
 
 // --- HTTP helpers -----------------------------------------------------------

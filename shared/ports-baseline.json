@@ -50,7 +50,7 @@
   "scripts/gamenight-watch.mjs": 3,
   "scripts/green.mjs": 3,
   "scripts/live-read-sweep.mjs": 2,
-  "scripts/live-roundtrip.mjs": 10,
+  "scripts/live-roundtrip.mjs": 9,
   "scripts/live-write-sweep.mjs": 6,
   "scripts/modules/ops.mjs": 3,
   "scripts/modules/rehearse.mjs": 2,

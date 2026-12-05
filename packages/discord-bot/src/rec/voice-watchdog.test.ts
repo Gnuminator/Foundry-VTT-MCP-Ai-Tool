@@ -65,7 +65,11 @@ vi.mock('./rtp-tap.js', () => ({
 
 import { READY_WATCHDOG_MS, VoiceRecorder } from './voice.js';
 
-function make(): { rec: VoiceRecorder; alerts: string[]; events: string[] } {
+function make(bots: string[] = []): {
+  rec: VoiceRecorder;
+  alerts: string[];
+  events: string[];
+} {
   const alerts: string[] = [];
   const events: string[] = [];
   const rec = new VoiceRecorder({
@@ -75,13 +79,39 @@ function make(): { rec: VoiceRecorder; alerts: string[]; events: string[] } {
       debug: (): undefined => undefined,
       packet: (): undefined => undefined,
     } as never,
-    resolveSpeaker: (): never => ({ username: 'u', displayName: 'U' }) as never,
+    resolveSpeaker: ((id: string): unknown => ({
+      userId: id,
+      username: id,
+      displayName: id,
+      bot: bots.includes(id),
+    })) as never,
     alert: (m): void => {
       alerts.push(m);
     },
   });
   return { rec, alerts, events };
 }
+
+describe('bot accounts', () => {
+  beforeEach(() => {
+    made.length = 0;
+  });
+
+  it('never get a track: a speaking bot is not subscribed, a human is', async () => {
+    const h = make(['musicbot']);
+    const p = h.rec.start();
+    made[0].set('ready');
+    await p;
+    const subscribe = vi.fn(() => new EventEmitter());
+    made[0].receiver.subscribe = subscribe;
+    made[0].receiver.speaking.emit('start', 'musicbot');
+    made[0].receiver.speaking.emit('start', 'anna');
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledWith('anna', expect.anything());
+    expect(h.events).toContain('skip_bot');
+    h.rec.stop();
+  });
+});
 
 describe('connection watchdog', () => {
   beforeEach(() => {

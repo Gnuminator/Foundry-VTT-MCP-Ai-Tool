@@ -6,7 +6,7 @@
  */
 
 import { ChannelType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { statusText } from './bot-health.js';
@@ -15,6 +15,16 @@ import * as log from './log.js';
 import { MAX_MEMO_BYTES } from './memo.js';
 import { RecorderHealth } from './rec/health.js';
 import { RecordingSession } from './rec/session.js';
+import {
+  NO_TRACKS_ALERT,
+  NO_TRACKS_REPLY,
+  UnattendedGuard,
+  freeBytes,
+  limitsFrom,
+  lowSpaceMessage,
+  type AutoStop,
+  type UnattendedLimits,
+} from './rec/unattended.js';
 
 export const RECORD_COMMAND = new SlashCommandBuilder()
   .setName('record')
@@ -139,6 +149,10 @@ export interface RecordDeps {
   convert(dir: string): ConvertResult;
   /** Bind the clock the session uses (`hrtimeClock` in production). */
   makeClock(): ConstructorParameters<typeof RecordingSession>[1];
+  /** Stop and space limits; the defaults when absent. */
+  limits?: UnattendedLimits;
+  /** Free bytes where recordings go (a test passes a fake); the real disk when absent. */
+  freeBytes?: (dir: string) => number | undefined;
   now?: () => Date;
   setIntervalFn?: (fn: () => void, ms: number) => NodeJS.Timeout;
 }
@@ -255,6 +269,16 @@ export class RecordHandlers {
       });
       return;
     }
+    const limits = this.deps.limits ?? limitsFrom(undefined, undefined, undefined);
+    const free = (this.deps.freeBytes ?? freeBytes)(this.deps.sessionsDir);
+    if (free !== undefined && free < limits.minFreeBytes) {
+      log.error(`/record start refused: ${free} bytes free, minimum ${limits.minFreeBytes}`);
+      await i.reply({
+        content: lowSpaceMessage(free, limits.minFreeBytes),
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
     await i.deferReply();
     const now = this.deps.now ?? ((): Date => new Date());
     mkdirSync(this.deps.sessionsDir, { recursive: true });
@@ -283,14 +307,20 @@ export class RecordHandlers {
         health.join(id, m.displayName, Boolean(m.voice.selfMute || m.voice.serverMute), startedAt);
       }
     }
+    // Built before the timer, so a recorder that cannot be made leaves no timer running.
+    const recorder = this.deps.createRecorder({ guildId: guild.id, channel, session, health });
+    const guard = new UnattendedGuard(
+      this.deps.limits ?? limitsFrom(undefined, undefined, undefined),
+      startedAt
+    );
     const every = this.deps.setIntervalFn ?? setInterval;
     const healthTimer = every(() => {
-      // `recorder` is assigned below, before the first tick.
       const up = recorder.connectionStatus === 'ready';
       for (const line of health.silent(Date.now(), up)) void this.deps.alertGm(line, channel);
+      const auto = guard.check(Date.now(), health.humanCount());
+      if (auto) void this.autoStop(auto, channel);
     }, HEALTH_CHECK_INTERVAL_MS);
     healthTimer.unref();
-    const recorder = this.deps.createRecorder({ guildId: guild.id, channel, session, health });
     this.active = { session, recorder, channel, health, healthTimer };
     try {
       await recorder.start();
@@ -308,6 +338,33 @@ export class RecordHandlers {
     await i.editReply(NOTICE);
   }
 
+  /** A guard stopped the recording (nobody there, or the length cap): stop it and say why in the channel. */
+  private async autoStop(auto: AutoStop, channel: VoiceChannelLike): Promise<void> {
+    log.info(`Recording stopped by itself: ${auto.reason}`);
+    const summary = await this.stop(auto.reason);
+    await this.deps.alertGm(`${auto.text}\n\n${summary}`, channel);
+  }
+
+  /**
+   * People were in the channel but not one track exists: tell the owner and the GM channel, and
+   * leave a convert report so the pull and the unpulled-recordings DM see the folder.
+   */
+  private noTracks(a: Active): string {
+    log.error(`Recording produced no tracks although people were present: ${a.session.dir}`);
+    try {
+      writeFileSync(
+        join(a.session.dir, 'raw', 'convert-report.json'),
+        `${JSON.stringify({ v: 1, tracks: [], noTracks: true }, null, 2)}\n`
+      );
+    } catch (err) {
+      log.error('Could not write the empty convert report', err);
+    }
+    void this.deps.alertGm(NO_TRACKS_ALERT, a.channel);
+    const notify = this.deps.notifyOwner();
+    if (notify) void notify(`${NO_TRACKS_ALERT}\n${a.session.dir}`);
+    return NO_TRACKS_REPLY;
+  }
+
   /** Stop the active recording, convert it and return a short summary. */
   async stop(reason: string): Promise<string> {
     const a = this.active;
@@ -317,6 +374,9 @@ export class RecordHandlers {
     clearInterval(a.healthTimer);
     a.recorder.stop();
     const tracks = await a.session.stop(reason);
+    if (tracks.length === 0 && a.health.hadHumans() && reason !== 'join failed') {
+      return this.noTracks(a);
+    }
     if (tracks.length === 0)
       return bi(
         'Optagelsen er stoppet. Ingen sagde noget, så der er intet at konvertere.',

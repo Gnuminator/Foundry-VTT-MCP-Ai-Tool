@@ -25,6 +25,8 @@ export interface SpeakerInfo {
   userId: string;
   username: string;
   displayName: string;
+  /** A bot account: it never gets a track (the voice recorder skips it). */
+  bot?: boolean;
 }
 
 export interface TrackSummary extends SpeakerInfo {

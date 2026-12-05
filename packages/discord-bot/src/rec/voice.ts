@@ -160,6 +160,11 @@ export class VoiceRecorder {
     if (!connection || this.stopping || this.subscribed.has(userId)) return;
     const { receiver } = connection;
     const speaker = this.opts.resolveSpeaker(userId);
+    if (speaker.bot) {
+      // Another bot (music, a dice bot) is not a player: no track, no consent question.
+      this.opts.session.log({ type: 'skip_bot', userId, username: speaker.username });
+      return;
+    }
     const stream = receiver.subscribe(userId, { end: { behavior: EndBehaviorType.Manual } });
     this.subscribed.add(userId);
     this.opts.session.log({ type: 'subscribe', userId, username: speaker.username });

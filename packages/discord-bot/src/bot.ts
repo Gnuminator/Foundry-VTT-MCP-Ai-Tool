@@ -26,6 +26,7 @@ import * as log from './log.js';
 import { convertSession } from './convert/convert.js';
 import { hrtimeClock, type Clock, type SpeakerInfo } from './rec/session.js';
 import { VoiceRecorder } from './rec/voice.js';
+import { limitsFrom } from './rec/unattended.js';
 import { RecordNudge } from './rec/record-nudge.js';
 import { startStatusServer } from './status-server.js';
 import { LOOKUP_COMMANDS, LOOKUP_NAMES } from './lookup-commands.js';
@@ -126,6 +127,7 @@ export class RecorderBot {
       },
       convert: (dir): ReturnType<typeof convertSession> => convertSession(dir),
       makeClock: (): Clock => hrtimeClock(),
+      limits: limitsFrom(config.recEmptyMinutes, config.recMaxHours, config.recMinFreeGb),
     });
   }
 
@@ -373,6 +375,7 @@ export class RecorderBot {
         userId,
         username: user?.username ?? userId,
         displayName: member?.displayName ?? user?.globalName ?? user?.username ?? userId,
+        bot: user?.bot === true,
       };
     };
   }

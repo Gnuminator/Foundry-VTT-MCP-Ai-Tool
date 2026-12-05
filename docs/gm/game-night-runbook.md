@@ -89,9 +89,9 @@ If the buttons stay grey, keep playing in Foundry and tell the tool admin at the
 
 ## An "update available" banner shows up
 
-Ignore it tonight. Updates are not for game night: the tool admin does it the day before, or you
-do it after the session. Open the dashboard's **Versions** panel to see **Update available**, and
-the pre-flight row **Claude Desktop connectors are up to date** tells you if your own client is
+You may see it on the dashboard (a banner at the top, or **Update available** in the **Versions**
+panel) or at the end of a Claude answer. Ignore it tonight. Updates are not for game night: the
+tool admin does it the day before, or you do it after the session. The pre-flight row **Claude Desktop connectors are up to date** tells you if your own client is
 old. The steps are in [Update the client](connect-claude-desktop.md#update-the-client).
 
 ## Foundry shows a setup or admin screen

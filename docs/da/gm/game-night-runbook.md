@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: 45a1dde9df5b
+sourceHash: d11587865971
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -92,9 +92,10 @@ med at være grå, så spil videre i Foundry og sig det til værktøjsadministra
 
 ## Et banner om "update available" dukker op
 
-Se bort fra det i aften. Opdateringer hører ikke til på spilaftenen: værktøjsadministratoren gør det
-dagen før, eller du gør det efter sessionen. Åbn dashboardets **Versions**-panel for at se **Update
-available**, og pre-flight-rækken **Claude Desktop connectors are up to date** viser, om din egen
+Du kan se det på dashboardet (et banner øverst, eller **Update available** i **Versions**-panelet)
+eller til sidst i et Claude-svar. Se bort fra det i aften. Opdateringer hører ikke til på
+spilaftenen: værktøjsadministratoren gør det dagen før, eller du gør det efter sessionen.
+Pre-flight-rækken **Claude Desktop connectors are up to date** viser, om din egen
 klient er gammel. Trinene står i [Opdater klienten](connect-claude-desktop.md#opdater-klienten).
 
 ## Foundry viser en setup- eller admin-skærm

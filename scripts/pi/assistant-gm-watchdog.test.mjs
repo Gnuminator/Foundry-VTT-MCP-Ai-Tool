@@ -240,8 +240,12 @@ describe('the cap alert marker', () => {
 
   test('the link watcher clears it only for a live module socket, never for an unreachable bridge', () => {
     const src = readFileSync(driver, 'utf8');
-    assert.match(src, /if \(state === 'connected'\) clearCapMarker\(marker\);/);
-    assert.doesNotMatch(src, /if \(since === null\) clearCapMarker/);
+    const link = src.slice(
+      src.indexOf('async function watchLink'),
+      src.indexOf('async function watchPage')
+    );
+    assert.match(link, /if \(state === 'connected'\) clearCapMarker\(marker\);/);
+    assert.doesNotMatch(link, /since === null\) clearCapMarker/);
   });
 
   test('an unwritable profile does not throw', () => {

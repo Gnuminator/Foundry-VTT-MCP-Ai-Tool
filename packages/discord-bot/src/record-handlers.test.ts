@@ -388,14 +388,16 @@ describe('a stream error for one speaker', () => {
 });
 
 describe('the memo download', () => {
-  const ok = (bytes: number): ReturnType<typeof vi.fn> =>
-    vi.fn(() =>
+  type FetchLike = NonNullable<Parameters<typeof memoDownloader>[0]>;
+  const reply =
+    (okFlag: boolean, status: number, bytes: number): FetchLike =>
+    () =>
       Promise.resolve({
-        ok: true,
-        status: 200,
+        ok: okFlag,
+        status,
         arrayBuffer: () => Promise.resolve(new ArrayBuffer(bytes)),
-      })
-    );
+      });
+  const ok = (bytes: number): FetchLike => reply(true, 200, bytes);
 
   it('returns the bytes of a small file', async () => {
     const bytes = await memoDownloader(ok(10))('https://cdn.example/a.ogg');
@@ -403,14 +405,7 @@ describe('the memo download', () => {
   });
 
   it('fails on an HTTP error and on a file over the memo limit', async () => {
-    const notFound = vi.fn(() =>
-      Promise.resolve({
-        ok: false,
-        status: 404,
-        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
-      })
-    );
-    await expect(memoDownloader(notFound)('u')).rejects.toThrow('HTTP 404');
+    await expect(memoDownloader(reply(false, 404, 0))('u')).rejects.toThrow('HTTP 404');
     await expect(memoDownloader(ok(MAX_MEMO_BYTES + 1))('u')).rejects.toThrow('bigger than a memo');
   });
 

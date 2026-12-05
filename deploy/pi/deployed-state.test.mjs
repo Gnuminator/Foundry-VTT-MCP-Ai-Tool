@@ -153,7 +153,7 @@ function run(opts = {}) {
       CURL: stub(
         bin,
         'curl',
-        `for a; do u="$a"; done\ncase "$u" in\n*/api/status) ${body(g.foundry)};;\n*/status) ${body(g.bot)};;\n*) exit 22;;\nesac`
+        `for a; do u="$a"; done\necho "curl $u" >> "$CALL_LOG"\ncase "$u" in\n*/api/status) ${body(g.foundry)};;\n*/status) ${body(g.bot)};;\n*) exit 22;;\nesac`
       ),
       DF: stub(
         bin,
@@ -1076,6 +1076,30 @@ describe('deployed-state.sh game night section', { skip: noBash }, () => {
       game: game({ linkPort }),
     });
     assert.match(off.out, /WARNING: the bot's status endpoint is off/);
+  });
+
+  test('the bot is asked on FOUNDRY_AI_BOT_STATUS_HOST like the container health check does', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const ask = host => {
+      const r = run({
+        containers: { ...ALL, 'discord-bot': healthy },
+        units: { ...UNITS_OFF, 'foundry-ai-tool-discord-bot.service': OFF },
+        env: {
+          'dashboard.env':
+            'OBSIDIAN_VAULT_NAME="v"\nDASHBOARD_FOUNDRY_URL=https://play.example.com\n',
+          'bridge.env': 'FOUNDRY_AI_OBSIDIAN_DIR=/x\nFOUNDRY_AI_OPEN_BASE=http://pi:3000\n',
+          'dashboard-access.env': 'GM_DASHBOARD_TOKEN=abc\n',
+          'assistant-gm.env': 'ASSISTANT_GM_PASSWORD="pw"\n',
+          'discord-bot.env': `FOUNDRY_AI_BOT_STATUS_PORT=3110\nFOUNDRY_AI_BOT_STATUS_HOST=${host}\n`,
+        },
+        game: game({ linkPort, bot: '{"loggedIn":true}' }),
+      });
+      assert.equal(r.code, 0, r.out);
+      return r.calls.filter(c => c.includes(':3110/status'));
+    };
+    assert.deepEqual(ask('192.168.1.50'), ['curl http://192.168.1.50:3110/status']);
+    assert.deepEqual(ask('0.0.0.0'), ['curl http://127.0.0.1:3110/status']);
+    assert.deepEqual(ask('::'), ['curl http://[::1]:3110/status']);
   });
 
   test('on systemd units the section does not run', () => {

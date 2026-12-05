@@ -288,7 +288,7 @@ json_string() { # $1 json text, $2 key: the first string value of that key, or n
 # healthcheck.mjs link). Exit 0 connected, 1 answered without a module, 2 no answer. A subshell, so a refused
 # connection cannot end this script.
 bridge_link() (
-  exec 3<>"/dev/tcp/$BRIDGE_CONTROL_HOST/$BRIDGE_CONTROL_PORT" 2>/dev/null || exit 2
+  { exec 3<>"/dev/tcp/$BRIDGE_CONTROL_HOST/$BRIDGE_CONTROL_PORT"; } 2>/dev/null || exit 2
   printf '{"id":"link","method":"link_status"}\n' >&3
   line=""
   IFS= read -r -t 5 line <&3 || true
@@ -395,7 +395,15 @@ if [ "$mode" = containers ] && [ "$GAME_NIGHT_CHECKS" != 0 ]; then
     if ! [[ "$bot_port" =~ ^[0-9]+$ ]]; then
       warn "the bot's status endpoint is off (no FOUNDRY_AI_BOT_STATUS_PORT in discord-bot.env; stage 27): the recorder's health is not read"
     else
-      bot_body="$("$CURL" -fsS -m 5 "http://127.0.0.1:$bot_port/status" 2>/dev/null)" || bot_body=""
+      # The host the bot listens on, read the way healthcheck.mjs botHealthy does: empty or 0.0.0.0 is loopback, :: is ::1.
+      bot_host="$(sed -n 's/^FOUNDRY_AI_BOT_STATUS_HOST=//p' "$TOOL_ETC/discord-bot.env" 2>/dev/null | tail -n 1 | tr -d "\"' ")"
+      case "$bot_host" in
+        '' | 0.0.0.0) bot_host=127.0.0.1 ;;
+        '::') bot_host='[::1]' ;;
+        *:*) bot_host="[$bot_host]" ;;
+      esac
+      [[ "$bot_host" =~ ^[][A-Za-z0-9.:_-]+$ ]] || bot_host=127.0.0.1
+      bot_body="$("$CURL" -fsS -m 5 "http://$bot_host:$bot_port/status" 2>/dev/null)" || bot_body=""
       if [ -z "$bot_body" ]; then
         fail "the bot's status endpoint does not answer on port $bot_port"
       elif printf '%s' "$bot_body" | grep -Eq '"loggedIn" *: *true'; then

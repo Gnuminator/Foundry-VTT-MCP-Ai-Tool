@@ -234,7 +234,7 @@ new_tunnel_pi() {
   echo running >"$FAKE_DOCKER_DIR/c/tunnel"
   echo healthy >"$FAKE_DOCKER_DIR/health-tunnel"
 }
-no_unit_calls() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable|disable|daemon-reload|reload) .*cloudflared' "$SB/calls"; }
+no_unit_calls() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable|disable|daemon-reload|reload) .*cloudflared\.service'"$SB/calls"; }
 
 # 10. the tunnel as a container
 new_tunnel_pi

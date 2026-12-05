@@ -78,7 +78,10 @@ echo "systemctl \$*" >>"$SB/calls"
 case "\$1" in
   enable | restart | start) touch "$SB/unit-active" ;;
   is-active) [ -f "$SB/unit-active" ] && exit 0; exit 3 ;;
-  is-enabled) if [ -f "$SB/unit-active" ]; then echo enabled; else echo disabled; exit 1; fi ;;
+  is-enabled)
+    # docker.service and docker.socket are enabled: a silent daemon is "unknown", not "cannot come back" (docker_cannot_return)
+    case "\${2:-}" in docker.service | docker.socket) echo enabled; exit 0 ;; esac
+    if [ -f "$SB/unit-active" ]; then echo enabled; else echo disabled; exit 1; fi ;;
 esac
 exit 0
 EOF

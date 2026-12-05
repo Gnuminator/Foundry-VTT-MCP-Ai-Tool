@@ -80,6 +80,8 @@ trap - EXIT
 ok "token written to $token_file (root only, not shown)"
 
 say "the tunnel"
+# A dropped SSH link must not cut the recreate halfway (the old container gone, the new one never started): ignored signals carry over to compose.
+trap '' HUP PIPE
 if [ "$CFTUNNEL_MODE" = container ]; then
   # The container reads the file when it starts: recreate it now and wait for healthy and connected (the token is never printed).
   cftunnel_recreate "the new token"

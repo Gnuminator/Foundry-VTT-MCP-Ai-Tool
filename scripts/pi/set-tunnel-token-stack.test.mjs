@@ -33,6 +33,12 @@ describe('set-tunnel-token.sh with the tunnel container', () => {
     assert.ok(recreate > 0 && exit0 > recreate && exit0 < firstUnitCall);
   });
 
+  test('a dropped ssh link cannot cut the recreate: HUP and PIPE are ignored after the token file is written, before the recreate', () => {
+    const trap = c.search(/^trap '' HUP PIPE$/m);
+    assert.ok(trap > c.indexOf('mv "$tmp" "$token_file"'));
+    assert.ok(trap < c.indexOf('cftunnel_recreate'));
+  });
+
   test('the scp line in the header sends lib-stack.sh too', () => {
     assert.match(helper, /scp .*lib\.sh .*lib-stack\.sh .*set-tunnel-token\.sh foundry-pi:\/tmp\//);
   });

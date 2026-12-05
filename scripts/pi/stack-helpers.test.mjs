@@ -75,10 +75,15 @@ describe('the helpers as text', () => {
     // The one exception: bot_recreate forces a recreate once when compose saw no change and the bot container is still older
     // than discord-bot.env (the same values written again); bot-stack-stage.test.mjs pins it there.
     const forced = code.match(/--force-recreate/g) ?? [];
-    assert.equal(forced.length, 1);
+    // The other: cftunnel_recreate (the tunnel container reads its token file only when it starts); set-tunnel-token-stack.test.mjs pins it.
+    assert.equal(forced.length, 2);
     assert.match(
       code.slice(code.indexOf('bot_recreate() {')),
       /stack_compose up -d --no-deps --force-recreate discord-bot/
+    );
+    assert.match(
+      code.slice(code.indexOf('cftunnel_recreate() {')),
+      /stack_compose up -d --no-build --no-deps --force-recreate tunnel/
     );
     assert.doesNotMatch(code, /stack_compose\s+(config|down|kill)/);
   });

@@ -487,7 +487,7 @@ cftunnel_mode() {
   fi
   if [ -z "$ids" ]; then
     [ ! -f "${TUNNEL_STATE:-$TOOL_DIR/compose-tunnel.state}" ] ||
-      die "an earlier stage 24 MODE=tunnel stopped the cloudflared unit and did not finish (record ${TUNNEL_STATE:-$TOOL_DIR/compose-tunnel.state}, no tunnel container): $1 is refused. Run stage 24 with MODE=tunnel again (it goes on from there) or MODE=tunnel-back. Nothing was changed"
+      die "an earlier stage 24 MODE=tunnel stopped the cloudflared unit and did not finish, or a tunnel recreate was cut off (record ${TUNNEL_STATE:-$TOOL_DIR/compose-tunnel.state}, no tunnel container): $1 is refused. Run stage 24 with MODE=tunnel again (it goes on from there) or MODE=tunnel-back. Nothing was changed"
     return 0
   fi
   CFTUNNEL_MODE=container

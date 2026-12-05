@@ -465,3 +465,199 @@ describe('canary suite: nothing GM-only reaches a player', () => {
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
   });
 });
+
+// --- My character: a player's private link, the stash, the party sheets and the party print ---
+
+const P1 = 'player0000000001';
+const P2 = 'tamsin0000000002';
+
+/** Player 2's private sheet fields: none may reach player 1, or anyone without the GM token. */
+const P2_PRIVATE = {
+  bio: 'CANARY-P2-BIOGRAPHY',
+  notes: 'CANARY-P2-PRIVATE-NOTES',
+  secretItem: 'CANARY-P2-SECRET-ITEM',
+  unidentifiedItem: 'CANARY-P2-UNIDENTIFIED-ITEM',
+  itemText: 'CANARY-P2-ITEM-DESCRIPTION',
+} as const;
+
+function p2Leaks(text: string): string[] {
+  return Object.values(P2_PRIVATE).filter(s => text.includes(s));
+}
+
+/** The bridge answers `character_sheet` per user: only the characters that user owns. */
+function sheetOf(userId: string): unknown {
+  if (userId === P1) {
+    return {
+      userId,
+      sheets: [
+        {
+          id: 'sheet-p1',
+          name: 'Brenna',
+          currency: { gp: 12 },
+          inventory: [{ id: 'i1', name: 'Rope', type: 'loot', quantity: 2 }],
+        },
+      ],
+      rollRequests: [],
+    };
+  }
+  return {
+    userId,
+    sheets: [
+      {
+        id: 'sheet-p2',
+        name: 'Tamsin Vale',
+        biography: P2_PRIVATE.bio,
+        notes: P2_PRIVATE.notes,
+        currency: { gp: 30 },
+        inventory: [
+          { id: 'i2', name: P2_PRIVATE.secretItem, type: 'equipment', quantity: 1, secret: true },
+          {
+            id: 'i3',
+            name: P2_PRIVATE.unidentifiedItem,
+            type: 'weapon',
+            quantity: 1,
+            identified: false,
+            description: P2_PRIVATE.itemText,
+          },
+        ],
+      },
+    ],
+    rollRequests: [],
+  };
+}
+
+describe('canary suite: My character, the stash, party sheets and party print', () => {
+  let meDashboard: Dashboard;
+  let meServer: Server;
+  let meBase = '';
+  let keyP1 = '';
+  let keyP2 = '';
+
+  const keyOf = (link: string): string => new URL(link, 'http://x').searchParams.get('k') ?? '';
+  const getAs = async (
+    path: string,
+    headers: Record<string, string>
+  ): Promise<{ status: number; text: string }> => {
+    const res = await fetch(`${meBase}${path}`, { headers });
+    return { status: res.status, text: await res.text() };
+  };
+  const asP1 = { 'X-CoGM-Me': '' };
+
+  beforeAll(async () => {
+    const client = {
+      ...fakeClient,
+      callTool: <T>(name: string, args: Record<string, unknown> = {}): Promise<T> =>
+        name === 'get-world-info'
+          ? fakeClient.callTool<T>(name, args).then(
+              world =>
+                ({
+                  ...(world as object),
+                  playerUsers: [
+                    { id: P1, name: 'Brenna player', isGM: false },
+                    { id: P2, name: 'Tamsin player', isGM: false },
+                  ],
+                }) as T
+            )
+          : fakeClient.callTool<T>(name, args),
+      characterSheet: (userId: string): Promise<unknown> => Promise.resolve(sheetOf(userId)),
+    };
+    const cfg: Config = {
+      ...config,
+      stateDir: undefined,
+      auth: { ...config.auth, splitEnabled: true, gmToken: GM_TOKEN, playerToken: '' },
+    };
+    meDashboard = createDashboard({
+      config: cfg,
+      logger: new Logger('error', 'canary-me'),
+      client,
+    });
+    meServer = meDashboard.app.listen(0, '127.0.0.1');
+    await new Promise<void>(resolve => meServer.once('listening', () => resolve()));
+    meBase = `http://127.0.0.1:${(meServer.address() as AddressInfo).port}`;
+    meDashboard.handlers.onStatus({
+      controlChannel: 'connected',
+      foundry: 'reachable',
+      lastError: null,
+      lastPollAt: null,
+      foundryDownSince: null,
+    });
+    await vi.waitFor(
+      async () => {
+        const res = await fetch(`${meBase}/api/state`, { headers: { 'X-CoGM-Token': GM_TOKEN } });
+        const state = (await res.json()) as { world: { id: string } | null };
+        expect(state.world?.id).toBe(CANARY.worldId);
+      },
+      { timeout: 5000 }
+    );
+    const make = async (userId: string): Promise<string> => {
+      const res = await fetch(`${meBase}/api/player-links/${userId}`, {
+        method: 'POST',
+        headers: { 'X-CoGM-Token': GM_TOKEN },
+      });
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { link: string }).link;
+    };
+    keyP1 = keyOf(await make(P1));
+    keyP2 = keyOf(await make(P2));
+    asP1['X-CoGM-Me'] = keyP1;
+  });
+
+  afterAll(async () => {
+    meDashboard.close();
+    await new Promise<void>(resolve => meServer.close(() => resolve()));
+  });
+
+  it('control: the GM party print answer does carry player 2 private fields', async () => {
+    const res = await getAs('/api/party-sheets', { 'X-CoGM-Token': GM_TOKEN });
+    expect(res.status).toBe(200);
+    expect(res.text).toContain(P2_PRIVATE.bio);
+    expect(res.text).toContain(P2_PRIVATE.secretItem);
+  });
+
+  it('/api/me as player 1 carries no GM secret and nothing of player 2', async () => {
+    const res = await getAs('/api/me', asP1);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Brenna');
+    expect(leaks(res.text)).toEqual([]);
+    expect(p2Leaks(res.text)).toEqual([]);
+    expect(res.text).not.toContain('Tamsin');
+  });
+
+  it('/api/me/stash as player 1 shows the party but hides secret and unidentified items', async () => {
+    const res = await getAs('/api/me/stash', asP1);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Tamsin Vale'); // the stash is party-wide by design
+    expect(res.text).toContain('Unidentified item');
+    expect(leaks(res.text)).toEqual([]);
+    expect(p2Leaks(res.text)).toEqual([]);
+  });
+
+  it('/api/party-sheets and the party print page give a player nothing', async () => {
+    for (const headers of [{}, asP1, { 'X-CoGM-Me': keyP2 }]) {
+      const res = await getAs('/api/party-sheets', headers);
+      expect([401, 403]).toContain(res.status);
+      expect(leaks(res.text)).toEqual([]);
+      expect(p2Leaks(res.text)).toEqual([]);
+      expect(res.text).not.toContain('Brenna');
+    }
+    for (const path of ['/party-print.html', '/party-print.js']) {
+      const res = await getAs(path, asP1);
+      expect(leaks(res.text)).toEqual([]);
+      expect(p2Leaks(res.text)).toEqual([]);
+    }
+  });
+
+  it("player 2 cannot ask for player 1's link", async () => {
+    const asP2 = { 'X-CoGM-Me': keyP2 };
+    const list = await getAs('/api/player-links', asP2);
+    expect([401, 403]).toContain(list.status);
+    expect(list.text).not.toContain(keyP1);
+    const make = await fetch(`${meBase}/api/player-links/${P1}`, { method: 'POST', headers: asP2 });
+    expect([401, 403]).toContain(make.status);
+    expect(await make.text()).not.toContain(keyP1);
+    // The key is still player 1's: player 2's own key opens only player 2's sheet.
+    const mine = await getAs('/api/me', asP2);
+    expect(mine.text).toContain('Tamsin Vale');
+    expect(mine.text).not.toContain('Brenna');
+  });
+});

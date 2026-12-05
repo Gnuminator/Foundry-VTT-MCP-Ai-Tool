@@ -244,7 +244,7 @@ describe('draft tray routes', () => {
     expect(res.status).toBe(200);
     expect(drafts).toHaveBeenCalledTimes(1);
     expect(drafts.mock.calls[0]?.[0]).toBe(action);
-    expect(drafts.mock.calls[0]?.[1]).toMatchObject({ id: 'd1' });
+    expect(drafts.mock.calls[0]?.[1]).toMatchObject(body);
   });
 });
 
@@ -263,6 +263,7 @@ describe('omens routes', () => {
     expect(res.status).toBe(200);
     expect(omens).toHaveBeenCalledTimes(1);
     expect(omens.mock.calls[0]?.[0]).toBe(action);
+    expect(omens.mock.calls[0]?.[1]).toMatchObject(body);
   });
 });
 
@@ -293,6 +294,7 @@ describe('tool permissions and /api/control switches', () => {
     ).toBe(403);
     const ok = await post(h, '/api/control', { action: 'set-theme', value: theme });
     expect(ok.status).toBe(200);
+    expect(ok.json.theme).toBe(theme);
   });
 
   it('toggle-gm-actions flips the switch, GM only', async () => {

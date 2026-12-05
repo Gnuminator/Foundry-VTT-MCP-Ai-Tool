@@ -564,7 +564,7 @@ describe('canary suite: My character, the stash, party sheets and party print', 
     };
     const cfg: Config = {
       ...config,
-      stateDir: undefined,
+      stateDir: '',
       auth: { ...config.auth, splitEnabled: true, gmToken: GM_TOKEN, playerToken: '' },
     };
     meDashboard = createDashboard({

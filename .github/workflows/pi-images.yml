@@ -92,8 +92,9 @@ jobs:
             # deployed-state.sh's game night section reads the stack on the test ports (test.env), and this stack has
             # no Assistant GM container (its profile is not started), so that service is not expected.
             echo "EXPECT_SERVICES=foundry bridge dashboard"
-            echo "FOUNDRY_STATUS_URL=http://127.0.0.1:30100/api/status"
-            echo "BRIDGE_CONTROL_PORT=31614"
+            # the ports come from test.env, the one place that names them
+            echo "FOUNDRY_STATUS_URL=http://127.0.0.1:$(sed -n 's/^FOUNDRY_HTTP_PORT=//p' deploy/pi/test.env)/api/status"
+            echo "BRIDGE_CONTROL_PORT=$(sed -n 's/^BRIDGE_CONTROL_PORT=//p' deploy/pi/test.env)"
           } >> "$GITHUB_ENV"
 
       - name: Compose file is valid

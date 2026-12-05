@@ -268,13 +268,16 @@ export function main(o = {}) {
     return 1;
   }
   const note = reviewNotePath(vault, n, head);
-  if (trainFull) {
-    log(
-      `lane:ready: the merge train is full; the merge runner runs live:roundtrip and --train-reset on main before it merges #${n}`
-    );
-  }
+  const trainNote = () => {
+    if (trainFull) {
+      log(
+        `lane:ready: the merge train is full; the merge runner runs live:roundtrip and --train-reset on main before it merges #${n}`
+      );
+    }
+  };
   if (check) {
     log(`lane:ready: ready #${n} at ${head.slice(0, 7)} (--check: no line written)`);
+    trainNote();
     return 0;
   }
   const args = [
@@ -297,6 +300,7 @@ export function main(o = {}) {
   log(
     `lane:ready: ready #${n} at ${head.slice(0, 7)}; progress line written on ${id}${note ? ` (review ${note})` : ''}; keep the branch pushed and stop`
   );
+  trainNote();
   return 0;
 }
 

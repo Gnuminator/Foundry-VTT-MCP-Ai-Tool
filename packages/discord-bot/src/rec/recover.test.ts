@@ -1,8 +1,17 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sessionFolderName, uniqueSessionDir } from '../bot.js';
+import { convertSession } from '../convert/convert.js';
 import { RecordingSession, type Clock } from './session.js';
 import { findOrphans, recoverMessage, recoverOrphans, startRecoverRetry } from './recover.js';
 
@@ -59,6 +68,36 @@ describe('orphan recovery', () => {
     const outcomes = await recoverOrphans(parent, { now: later });
     expect(outcomes).toEqual([{ dir, ok: true, tracks: 1 }]);
     expect(recoverMessage(outcomes)).toContain('converted 1 track');
+  });
+
+  it('writes a session.json for a recovered session, with what the consent step reads', async () => {
+    const parent = tempDir();
+    const dir = await crashedSession(parent, '2026-10-04_1930-discord');
+    expect(existsSync(join(dir, 'raw', 'session.json'))).toBe(false);
+    await recoverOrphans(parent, { now: Date.now() + 11 * 60 * 1000 });
+    const meta = JSON.parse(readFileSync(join(dir, 'raw', 'session.json'), 'utf8')) as {
+      stopReason: string;
+      startedAt: string;
+      sampleRate: number;
+      tracks: { userId: string; username: string; displayName: string; file: string }[];
+    };
+    expect(meta.stopReason).toBe('recovered');
+    expect(meta.startedAt).toBe('2026-10-04T17:30:00.000Z');
+    expect(meta.sampleRate).toBe(48000);
+    expect(meta.tracks).toMatchObject([
+      { userId: '111', username: 'anna', displayName: 'anna', file: '1-anna.rec', track: 1 },
+    ]);
+  });
+
+  it('keeps the session.json of a session that was stopped cleanly', async () => {
+    const parent = tempDir();
+    const dir = join(parent, '2026-10-04_2000-discord');
+    const s = new RecordingSession(dir, clock, {}, new Date('2026-10-04T18:00:00Z'));
+    s.packet(anna, Buffer.from([0xfc, 1, 0, 0]), undefined);
+    await s.stop('command');
+    const before = readFileSync(join(dir, 'raw', 'session.json'), 'utf8');
+    convertSession(dir);
+    expect(readFileSync(join(dir, 'raw', 'session.json'), 'utf8')).toBe(before);
   });
 
   it('startRecoverRetry runs the pass on every tick, never twice at once, until stopped', async () => {

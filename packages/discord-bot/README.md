@@ -188,6 +188,12 @@ too: set `MCP_CONTROL_HOST` to the Pi's Tailscale name for `session-notes publis
 Convert again (after a crash, or with a newer converter):
 `node packages/discord-bot/dist/cli.js convert <session folder>`.
 
+A recording the bot never got to stop (a crash, a power cut) has no `raw/session.json`. When the
+recorder converts it on the next start, it writes one from the `.rec` headers and `events.jsonl`
+(tracks, user ids, names, start time, `stopReason: "recovered"`), so the consent step and the notes
+run treat it like any stopped session. If someone typed `/record start` again after the crash, the
+night is two folders, one recovered and one new; both are used.
+
 ## How it works
 
 - One `Manual` subscription per user for the whole session (not `AfterSilence`, which loses the

@@ -1,26 +1,37 @@
 /**
  * Which test server `live-roundtrip.mjs` talks to, and the guard that keeps it off everything else.
- * The servers come from scripts/test-env/servers.json (A, B, C); `--server B` picks one, A is the
+ * The servers come from shared/ports.json (testA, testB, testC); `--server B` picks one, A is the
  * default. Only that server's dashboard port and its bridge control port are ever allowed: the live
  * bridge (31414 to 31416) and any other port are refused.
  */
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-export const LIVE_BRIDGE_PORTS = Object.freeze([31414, 31415, 31416]);
+const PORTS_FILE = new URL('../shared/ports.json', import.meta.url);
+
+/** The live bridge's control, link and reserved ports, from the ports file. */
+export function liveBridgePorts(file = PORTS_FILE) {
+  const { ports, extra } = JSON.parse(readFileSync(file, 'utf8'));
+  return [ports.live.control, ports.live.link, extra.liveReserved];
+}
+
+export const LIVE_BRIDGE_PORTS = Object.freeze(liveBridgePorts());
 export const LOOPBACK_HOSTS = Object.freeze(['127.0.0.1', 'localhost', '[::1]']);
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-
-/** Ports of every test server, as servers.json names them. */
-export function readServers(file = path.join(here, 'test-env', 'servers.json')) {
-  return JSON.parse(readFileSync(file, 'utf8'));
+/** Ports of every test server, as {A: {DashboardPort, ControlPort, LinkPort, FoundryPort}, B, C}. */
+export function readServers(file = PORTS_FILE) {
+  const { ports } = JSON.parse(readFileSync(file, 'utf8'));
+  const one = p => ({
+    FoundryPort: p.foundry,
+    ControlPort: p.control,
+    LinkPort: p.link,
+    DashboardPort: p.dashboard,
+  });
+  return { A: one(ports.testA), B: one(ports.testB), C: one(ports.testC) };
 }
 
 /**
  * The server named by `--server <name>` (or `--server=<name>`) in `argv`, "A" when absent.
- * Throws for a name servers.json does not have, or for `--server` without a value.
+ * Throws for a name the ports file does not have, or for `--server` without a value.
  */
 export function parseServerArg(argv, servers = readServers()) {
   let value = null;
@@ -71,7 +82,8 @@ export function resolveRoundtripTarget(argv, env = process.env, servers = readSe
   } catch {
     throw new Error(`REFUSED: COGM_BASE "${raw}" is not a URL.`);
   }
-  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  // No explicit port means the scheme's default, which is never a test server's dashboard: 0 is refused.
+  const port = Number(url.port || 0);
   if (LIVE_BRIDGE_PORTS.includes(port)) {
     throw new Error(
       `REFUSED: port ${port} is the live bridge. This script only uses the test dashboard.`

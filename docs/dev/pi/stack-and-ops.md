@@ -138,7 +138,7 @@ side, each only after a `dietpi-backup` snapshot and the user's OK. Since 2026-1
   before restic copies the worlds, and reports an error when the daemon is silent and `foundry.service` is not running either. Run
   stage 6 again before the cutover so the Pi has the new script; `MODE=cutover` refuses until it does.
 - Tests: `scripts/pi/docker-compose.test.mjs` (both stages as text; with `PI_STAGE23_CONTAINER=1` the scenario scripts
-  `scripts/pi/container-test/stage23-scenarios.sh` and `stage24-scenarios.sh` in an ARM64 container). The scenarios use stand-ins
+  `scripts/pi/container-test/stage23-scenarios.sh` and `stage24-scenarios.sh` in an ARM64 container; CI runs them as the required `pi-container` shard "stage 23 and 24"). The scenarios use stand-ins
   for apt, docker, systemctl and ss, so they also run in Git Bash. The guard in the other stages has `scripts/pi/cutover-guard.test.mjs`
   and, with `PI_CUTOVER_CONTAINER=1`, `cutover-guard-container.test.mjs` (`container-test/cutover-guard-scenarios.sh`: each guarded
   stage refuses next to a running or stopped container, a silent daemon and `FORCE=1`); CI runs it on ARM.

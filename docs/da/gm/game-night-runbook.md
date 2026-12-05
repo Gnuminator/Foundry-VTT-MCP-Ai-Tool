@@ -107,7 +107,7 @@ værktøjsadministratoren med det samme, og følg [Serveren er nede](#serveren-e
 ## Spillet er sat på pause
 
 Et "game paused"-banner på skærmen betyder, at nogen trykkede på mellemrum. Intet er i stykker. Spillerne kan
-ikke flytte deres tokens, før du trykker på mellemrum igen. Se [Foundry-rundturen](../foundry/screen-tour.md#pause).
+ikke flytte deres tokens, før du trykker på mellemrum igen. Se [Foundry-rundturen](../../foundry/screen-tour.md#pause).
 
 ## Optagelsesbotten forsvandt eller stoppede
 

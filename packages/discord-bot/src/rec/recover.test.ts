@@ -1,8 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sessionFolderName, uniqueSessionDir } from '../bot.js';
+import { convertSession } from '../convert/convert.js';
 import { RecordingSession, type Clock } from './session.js';
 import { findOrphans, recoverMessage, recoverOrphans, startRecoverRetry } from './recover.js';
 
@@ -59,6 +69,63 @@ describe('orphan recovery', () => {
     const outcomes = await recoverOrphans(parent, { now: later });
     expect(outcomes).toEqual([{ dir, ok: true, tracks: 1 }]);
     expect(recoverMessage(outcomes)).toContain('converted 1 track');
+  });
+
+  it('writes a session.json for a recovered session, with what the consent step reads', async () => {
+    const parent = tempDir();
+    const dir = await crashedSession(parent, '2026-10-04_1930-discord');
+    expect(existsSync(join(dir, 'raw', 'session.json'))).toBe(false);
+    // what the live recorder logged, plus a last line cut off by the crash
+    appendFileSync(
+      join(dir, 'raw', 'events.jsonl'),
+      `${JSON.stringify({ t: 1, type: 'session_start', guildId: 'g1', channelId: 'c1', channelName: 'Table', startedBy: '111' })}\n` +
+        `${JSON.stringify({ t: 2, type: 'subscribe', userId: '111', username: 'Anna_Real' })}\n{"t":3,"ty`
+    );
+    await recoverOrphans(parent, { now: Date.now() + 11 * 60 * 1000 });
+    const path = join(dir, 'raw', 'session.json');
+    const text = readFileSync(path, 'utf8');
+    const meta = JSON.parse(text) as {
+      stopReason: string;
+      startedAt: string;
+      sampleRate: number;
+      guildId: string;
+      channelName: string;
+      tracks: { userId: string; username: string; displayName: string; file: string }[];
+    };
+    expect(meta.stopReason).toBe('recovered');
+    expect(meta.startedAt).toBe('2026-10-04T17:30:00.000Z');
+    expect(meta.sampleRate).toBe(48000);
+    expect(meta).toMatchObject({ guildId: 'g1', channelName: 'Table' });
+    expect(meta.tracks).toMatchObject([
+      {
+        userId: '111',
+        username: 'Anna_Real',
+        displayName: 'Anna_Real',
+        file: '1-anna.rec',
+        track: 1,
+      },
+    ]);
+    // converting again leaves the recovered file alone
+    convertSession(dir);
+    expect(readFileSync(path, 'utf8')).toBe(text);
+  });
+
+  it('writes no session.json for a folder without tracks', () => {
+    const dir = join(tempDir(), '2026-10-04_2100-discord');
+    mkdirSync(join(dir, 'raw'), { recursive: true });
+    convertSession(dir);
+    expect(existsSync(join(dir, 'raw', 'session.json'))).toBe(false);
+  });
+
+  it('keeps the session.json of a session that was stopped cleanly', async () => {
+    const parent = tempDir();
+    const dir = join(parent, '2026-10-04_2000-discord');
+    const s = new RecordingSession(dir, clock, {}, new Date('2026-10-04T18:00:00Z'));
+    s.packet(anna, Buffer.from([0xfc, 1, 0, 0]), undefined);
+    await s.stop('command');
+    const before = readFileSync(join(dir, 'raw', 'session.json'), 'utf8');
+    convertSession(dir);
+    expect(readFileSync(join(dir, 'raw', 'session.json'), 'utf8')).toBe(before);
   });
 
   it('startRecoverRetry runs the pass on every tick, never twice at once, until stopped', async () => {

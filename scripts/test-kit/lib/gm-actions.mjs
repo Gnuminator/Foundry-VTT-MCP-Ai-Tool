@@ -448,6 +448,8 @@ async function createHero(args) {
   const STEP_TIMEOUT = 30000;
   const picks = [];
   const traitMade = new Map();
+  // Trait advancements the manager asked the builder about; one it never asked is dnd5e's skip.
+  const traitAsked = new Set();
   const warnings = [];
   let k = 0;
   // The subclass the next Subclass advancement takes: the hero's own, or the one of the extra item being added.
@@ -601,6 +603,7 @@ async function createHero(args) {
         await flow.render();
       }
       traitMade.set(adv.id, (traitMade.get(adv.id) ?? 0) + chosen.length);
+      traitAsked.add(adv.id);
     },
 
     async ItemChoice(flow, adv, lvl, title) {
@@ -847,7 +850,8 @@ async function createHero(args) {
         const title = `${root.name}: ${adv.name || adv.title}`;
         warnings.push(
           keys.length
-            ? `${title} level ${lvl}: ${total - made} of ${total} choice(s) left, ${keys.length} option(s) were still open`
+            ? `${title} level ${lvl}: ${total - made} of ${total} choice(s) left, ${keys.length} option(s) were still open` +
+                (traitAsked.has(adv.id) ? '' : '; dnd5e never offered the step')
             : `${title} level ${lvl}: ${total - made} of ${total} choice(s) left, every option is already taken`
         );
       }

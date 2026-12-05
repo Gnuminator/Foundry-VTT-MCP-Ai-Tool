@@ -901,7 +901,7 @@ sth_back_to_unit() {
 }
 
 mode_syncthing() {
-  local resume=0 i busy why
+  local resume=0 i busy why=""
   have_systemd || die "systemd is not running here: nothing to move Syncthing from"
   [ "$project" = "$live_project" ] || die "MODE=syncthing works on the live stack (ports and folders as in deploy/pi/.env), not on rehearsal ports. Nothing was changed"
   need_daemon "moving Syncthing"
@@ -912,7 +912,16 @@ mode_syncthing() {
       die "$sth_unit is active or enabled next to the Syncthing container (two copies of one device ID and one index): MODE=syncthing-back, or MODE=rollback. Nothing was changed"
     fi
     say "Syncthing already runs in the stack"
-    if sth_healthy; then ok "the container is healthy: nothing to do"; return 0; fi
+    if sth_healthy; then
+      # With the record of the unit's settings at hand, the container must still answer the same (a rerun is a check, not a free pass).
+      if [ -f "$sth_state_file" ] && ! why="$(sth_verify)"; then
+        out "ERROR: Syncthing as a container did not hold ($why): going back to the unit" 1
+        if sth_back_to_unit; then die "ROLLED BACK: Syncthing runs as its systemd unit again, the container is gone"; fi
+        die "ROLLBACK OF SYNCTHING FAILED: MODE=syncthing-back tries again; or systemctl enable --now $sth_unit by hand (after docker ps shows no syncthing container), then check docker ps"
+      fi
+      ok "the container is healthy: nothing to do"
+      return 0
+    fi
     out "ERROR: the Syncthing container exists but is not healthy (docker logs of the syncthing container). MODE=syncthing-back puts only Syncthing back on its unit (the stack keeps running); MODE=rollback takes the whole stack back" 1
     return 1
   fi
@@ -1151,6 +1160,23 @@ mode_status() {
   return 0
 }
 
+# A profile left in COMPOSE_PROFILES (MODE=down keeps it) next to its unit would start the container next to the unit when the
+# live project starts (cutover, up): two copies of one bot token, one tunnel token or one Syncthing device ID. Refuses before any change.
+refuse_profile_next_to_unit() {
+  local pair p u profiles
+  profiles=",$(effective COMPOSE_PROFILES ''),"
+  profiles="${profiles// /}"
+  for pair in "discord-bot:$bot_unit:MODE=bot-back" "tunnel:$tunnel_unit:MODE=tunnel-back" "syncthing:$sth_unit:MODE=syncthing-back"; do
+    p="${pair%%:*}"
+    u="${pair#*:}"
+    u="${u%%:*}"
+    case "$profiles" in *",$p,"*) ;; *) continue ;; esac
+    if unit_active "$u" || unit_enabled "$u"; then
+      die "COMPOSE_PROFILES in $env_file includes $p while $u is active or enabled: starting the stack would start the $p container next to it (two copies). ${pair##*:} first (it puts the unit back and takes the profile out), or MODE=rollback. Nothing was changed"
+    fi
+  done
+}
+
 mode_up() {
   # The live project next to the stock units is the cutover (MODE=cutover does it safely); MODE=up is for rehearsal ports.
   if [ "$project" = "$live_project" ] && [ "${TEST_ALLOW_CUTOVER:-0}" != 1 ]; then
@@ -1162,6 +1188,7 @@ mode_up() {
   fi
   need_daemon "starting the stack"
   preflight_stack
+  if [ "$project" = "$live_project" ]; then refuse_profile_next_to_unit; fi
   conflict_guard
   if [ "$dry" = 1 ]; then
     say "dry run: would run  docker compose -f $compose_file -p $project up -d --no-build, then wait for $gate_services  (ports $http_port $control_port $link_port $dash_port); nothing changed"
@@ -1214,6 +1241,7 @@ mode_cutover() {
   local u existing=() was=() i
   have_systemd || die "systemd is not running here: nothing to cut over from"
   preflight_stack
+  if [ "$project" = "$live_project" ]; then refuse_profile_next_to_unit; fi
   for u in "${units[@]}"; do
     if unit_installed "$u"; then existing+=("$u"); fi
   done

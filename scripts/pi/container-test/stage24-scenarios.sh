@@ -277,6 +277,10 @@ d="$F/st/${ST_FAKE_WHO:-unit}"
 shift
 case "$1" in --home=*) shift ;; esac
 [ -d "$d" ] && [ ! -f "$d/down" ] || exit 1
+# the unit answers only while it is active (and not while a scenario says its CLI is down); the container is checked by docker exec
+if [ "${ST_FAKE_WHO:-unit}" = unit ]; then
+  [ -f "$F/active-foundry-ai-tool-syncthing.service" ] && [ ! -f "$F/st-unit-down" ] || exit 1
+fi
 echo "syncthing cli $*" >>"$F/calls"
 case "$*" in
   "show system") printf '{\n  "myID": "%s",\n  "uptime": 5\n}\n' "$(cat "$d/id")" ;;
@@ -1111,5 +1115,38 @@ printf 'COMPOSE_PROFILES=syncthing\n' >>"$SB/tool/app/deploy/pi/.env"
 mkdir -p "$SB/rfdata" "$SB/rdata"
 run_stage MODE=up $reh FOUNDRY_DATA_DIR="$SB/rfdata" TOOL_DATA_DIR="$SB/rdata"
 if echo "$CALLS" | grep -qE 'compose.* -p [^ ]*rehearsal.* up' && ! echo "$CALLS" | grep -E 'rehearsal.* up' | grep -q syncthing && ! st_c; then pass "a rehearsal never starts Syncthing"; else fail "syncthing rehearsal up (rc $RC): $OUT"; fi
+
+# review round: a rerun is a check against the record, a left-over profile next to its unit is refused, a unit that does not answer
+sth_pi
+run_stage MODE=syncthing
+echo OTHERDEVICE-AAAAAAA >"$FAKE/st/container/id"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && echo "$OUT" | grep -q 'differs from the unit' && unit_on "$stu" && ! st_c && ! st_profile_on && ! st_rec && [ ! -f "$FAKE/two-copies" ]; then
+  pass "a rerun of MODE=syncthing checks the container against the record and goes back when it differs"
+else fail "syncthing rerun mismatch (rc $RC): $OUT"; fi
+sth_pi
+run_stage MODE=syncthing
+run_stage MODE=down
+touch "$FAKE/active-$stu" "$FAKE/enabled-$stu"
+: >"$FAKE/calls"
+run_stage MODE=cutover
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'includes syncthing while' && echo "$OUT" | grep -q 'MODE=syncthing-back' && ! st_c && [ ! -f "$FAKE/two-copies" ] && unit_on "$stu" && [ "$(echo "$CALLS" | grep -c 'compose.* up')" -eq 0 ] && [ "$(echo "$CALLS" | grep -c "disable --now")" -eq 0 ]; then
+  pass "MODE=cutover refuses a left-over syncthing profile next to the unit, before anything changes"
+else fail "cutover profile+unit (rc $RC): $OUT"; fi
+run_stage MODE=up
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'includes syncthing while' && ! st_c; then pass "MODE=up on the live ports refuses it too"; else fail "up profile+unit (rc $RC): $OUT"; fi
+sth_pi
+rm -f "$FAKE/active-$stu"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'Syncthing does not answer' && ! st_c && ! st_profile_on && ! st_rec && ! echo "$CALLS" | grep -qE "disable --now $stu|compose.* up"; then
+  pass "a unit whose CLI does not answer refuses before anything changes"
+else fail "syncthing unit silent (rc $RC): $OUT"; fi
+sth_pi
+run_stage MODE=syncthing
+touch "$FAKE/st-unit-down"
+run_stage MODE=syncthing-back
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'does not answer through its CLI' && st_rec && ! st_c && ! st_profile_on; then
+  pass "syncthing-back with the unit's CLI silent fails, keeps the record and leaves no container"
+else fail "syncthing-back silent unit (rc $RC): $OUT"; fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario check(s) FAILED"; exit 1; fi

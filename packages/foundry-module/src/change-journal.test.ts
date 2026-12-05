@@ -1091,3 +1091,128 @@ describe('robustness', () => {
     expect(records()).toHaveLength(1);
   });
 });
+
+// --- Scene contents: a create, an update and a delete of each kind -------------
+
+describe('scene contents record a create, update and delete', () => {
+  // One path each is enough to see the before and after values; Level has a name, the rest none.
+  const KINDS: Array<{
+    documentName: string;
+    source: Record<string, any>;
+    path: string;
+    from: unknown;
+    to: unknown;
+    named?: string;
+  }> = [
+    {
+      documentName: 'AmbientLight',
+      source: { x: 100, y: 100, config: { dim: 20 } },
+      path: 'config.dim',
+      from: 20,
+      to: 40,
+    },
+    {
+      documentName: 'AmbientSound',
+      source: { x: 50, y: 50, radius: 10, path: 'sound/rain.ogg' },
+      path: 'radius',
+      from: 10,
+      to: 25,
+    },
+    {
+      documentName: 'Tile',
+      source: { x: 0, y: 0, width: 200, height: 200, hidden: false },
+      path: 'hidden',
+      from: false,
+      to: true,
+    },
+    {
+      documentName: 'Drawing',
+      source: { x: 10, y: 10, shape: { type: 'r', width: 50, height: 50 } },
+      path: 'shape.width',
+      from: 50,
+      to: 80,
+    },
+    {
+      documentName: 'Region',
+      source: { name: 'Trap room', color: '#ff0000', visibility: 0 },
+      path: 'visibility',
+      from: 0,
+      to: 2,
+      named: 'Trap room',
+    },
+    {
+      documentName: 'Level',
+      source: { name: 'Cellar', elevation: { bottom: 0, top: 10 } },
+      path: 'elevation.top',
+      from: 10,
+      to: 15,
+      named: 'Cellar',
+    },
+    {
+      documentName: 'MeasuredTemplate',
+      source: { t: 'circle', x: 5, y: 5, distance: 20 },
+      path: 'distance',
+      from: 20,
+      to: 30,
+    },
+  ];
+
+  describe.each(KINDS)('$documentName', kind => {
+    const make = (): any => {
+      const scene = fixture({ documentName: 'Scene', id: 'sc1', name: 'Courtyard' });
+      return fixture({
+        documentName: kind.documentName,
+        id: 'x1',
+        ...(kind.named === undefined ? {} : { name: kind.named }),
+        parent: scene,
+        source: structuredClone(kind.source),
+      });
+    };
+    const uuid = `Scene.sc1.${kind.documentName}.x1`;
+
+    it('records a create with its parent scene', () => {
+      simulateCreate(make());
+      expect(records()).toHaveLength(1);
+      expect(records()[0]).toMatchObject({
+        op: 'create',
+        documentName: kind.documentName,
+        uuid,
+        parentUuid: 'Scene.sc1',
+        sceneId: 'sc1',
+        rootUuid: uuid,
+        userId: 'gm',
+      });
+    });
+
+    it('records an update with the value before and after', () => {
+      const doc = make();
+      simulateUpdate(doc, { [kind.path]: kind.to });
+      expect(records()).toHaveLength(1);
+      const [r] = records();
+      expect(r).toMatchObject({ op: 'update', documentName: kind.documentName, uuid });
+      expect(r.before).toEqual([{ path: kind.path, present: true, value: kind.from }]);
+      expect(r.after).toEqual([{ path: kind.path, present: true, value: kind.to }]);
+    });
+
+    it('records a delete with the whole source, so it can be put back', () => {
+      const doc = make();
+      simulateDelete(doc);
+      expect(records()).toHaveLength(1);
+      const [r] = records();
+      expect(r).toMatchObject({ op: 'delete', documentName: kind.documentName, uuid });
+      expect(r.data).toMatchObject(kind.source);
+      expect(r.data).toEqual(doc.toObject());
+    });
+
+    it('returns all three, oldest first, through getChangeJournal', () => {
+      const doc = make();
+      simulateCreate(doc);
+      simulateUpdate(doc, { [kind.path]: kind.to });
+      simulateDelete(doc);
+      const played = journal.getChangeJournal({}).records;
+      expect(played.map(r => r.op)).toEqual(['create', 'update', 'delete']);
+      expect(played.map(r => r.seq)).toEqual([1, 2, 3]);
+      expect(new Set(played.map(r => r.uuid))).toEqual(new Set([uuid]));
+    });
+  });
+});

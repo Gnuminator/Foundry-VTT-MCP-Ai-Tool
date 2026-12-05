@@ -70,7 +70,6 @@ import {
 
 // Re-exported: other files and tests import these from here.
 export {
-  HEALTH_CHECK_INTERVAL_MS,
   RECORD_COMMAND,
   sessionFolderName,
   stopSummary,

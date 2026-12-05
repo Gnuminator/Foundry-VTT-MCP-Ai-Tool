@@ -60,7 +60,7 @@ export const NOTICE = bi(
 export const NOT_RECORDING = bi('Der optages ikke.', 'Not recording.');
 
 /** How often the recorder checks for members it has heard nothing from. */
-export const HEALTH_CHECK_INTERVAL_MS = 30_000;
+const HEALTH_CHECK_INTERVAL_MS = 30_000;
 
 /** `2026-10-04_1930-discord` in local time. */
 export function sessionFolderName(d: Date): string {

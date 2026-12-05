@@ -9,9 +9,9 @@ import { dirname } from 'node:path';
 
 import { bi } from '../i18n.js';
 
-export const DEFAULT_EMPTY_MINUTES = 20;
-export const DEFAULT_MAX_HOURS = 8;
-export const DEFAULT_MIN_FREE_GB = 2;
+const DEFAULT_EMPTY_MINUTES = 20;
+const DEFAULT_MAX_HOURS = 8;
+const DEFAULT_MIN_FREE_GB = 2;
 
 export interface UnattendedLimits {
   /** Stop after this long with no human in the voice channel. */

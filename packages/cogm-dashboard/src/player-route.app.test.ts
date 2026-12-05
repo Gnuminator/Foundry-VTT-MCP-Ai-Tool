@@ -475,16 +475,63 @@ describe('/mcp/player: remote connector (Access Managed OAuth)', () => {
     expect(calls.map(c => c.userId)).toEqual([ALICE]);
   });
 
-  it('refuses a GM email and an email that is not listed (403, no body)', async () => {
+  it('refuses an email that is not listed with a bare 403, no body', async () => {
     const { base, calls } = await start({ file: remoteFile() });
-    for (const email of ['gm@example.com', 'stranger@example.com', 'ghost@example.com']) {
-      const res = await rpc(base, call('get-my-character'), {
+    const res = await rpc(base, call('get-my-character'), {
+      'cf-access-jwt-assertion': person('stranger@example.com'),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.text()).toBe('');
+    expect(calls).toEqual([]);
+  });
+
+  it('tells a verified login that is not a player at this table, in one plain sentence', async () => {
+    const { base, calls } = await start({ file: remoteFile() });
+    for (const email of ['gm@example.com', 'ghost@example.com']) {
+      const res = await rpc(base, call('get-my-character', {}, 7), {
         'cf-access-jwt-assertion': person(email),
       });
       expect(res.status).toBe(403);
-      expect(await res.text()).toBe('');
+      expect(await res.json()).toEqual({
+        jsonrpc: '2.0',
+        id: 7,
+        error: {
+          code: -32000,
+          message: 'This login is not set up as a player at this table. Ask your GM to check it.',
+        },
+      });
     }
     expect(calls).toEqual([]);
+  });
+
+  it('tells a verified player the table is offline in one plain sentence, with the request id', async () => {
+    const { base, calls } = await start({ file: remoteFile(), noUsers: true });
+    const res = await rpc(base, call('get-my-character', {}, 9), {
+      'cf-access-jwt-assertion': person('alice@example.com'),
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      jsonrpc: '2.0',
+      id: 9,
+      error: {
+        code: -32000,
+        message: 'The table is not open right now. Try again in a little while.',
+      },
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('keeps every answer before a verified login bare (no body)', async () => {
+    const noKeys = await start({ file: remoteFile(), keyFetchFails: true });
+    const res = await rpc(noKeys.base, init, {
+      'cf-access-jwt-assertion': person('alice@example.com'),
+    });
+    expect(res.status).toBe(503);
+    expect(await res.text()).toBe('');
+    const { base } = await start({ file: remoteFile() });
+    const anonymous = await rpc(base, init);
+    expect([401, 403]).toContain(anonymous.status);
+    expect(await anonymous.text()).toBe('');
   });
 
   it('refuses a token with no email, a service token and a wrong application (401 or 403)', async () => {
@@ -505,7 +552,7 @@ describe('/mcp/player: remote connector (Access Managed OAuth)', () => {
     expect(calls).toEqual([]);
   });
 
-  it('is off while the file names no appAudience, and the same five tools only', async () => {
+  it('is off while the file names no appAudience, and the same eight tools only', async () => {
     const off = await start({
       file: configFile({ emailPlayers: [{ email: 'alice@example.com', userId: ALICE }] }),
     });

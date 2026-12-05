@@ -3,7 +3,7 @@
  * through the player connector (tools/player-connector), a stdio-to-HTTPS forwarder that adds the
  * player's Cloudflare Access service-token headers. Access checks the token and signs a JWT;
  * this route checks the JWT again, maps its Client ID to one Foundry user and runs one of the
- * five player tools for that user through the backend's `player_tool` control message.
+ * eight player tools for that user through the backend's `player_tool` control message.
  *
  * - Off unless `FOUNDRY_AI_PLAYER_CONNECTOR=on`: nothing is mounted.
  * - Who: only the `Cf-Access-Jwt-Assertion` header (never the cookie), verified against the
@@ -15,10 +15,14 @@
  *   or that maps to a GM (the directory never holds one), gets a bare 403.
  * - The user comes from the config file only. Never from the request body. The user must also be
  *   a non-GM user Foundry lists; anything else gets nothing.
- * - Only `initialize`, `ping`, `tools/list` and `tools/call` of the five player tools. No batches.
- * - A refusal is a bare 401 or 403: no body, so nothing to learn from it. A bare 503 means the
- *   table is not ready (no config file or audience, no key fetched from Cloudflare, the bridge or
- *   the user list is off, or the player tools are not available): try again, not "check your login".
+ * - Only `initialize`, `ping`, `tools/list` and `tools/call` of the eight player tools. No batches.
+ * - A refusal before the login is verified is a bare 401 or 403: no body, so nothing to learn from
+ *   it. A bare 503 there means the table is not ready (no config file or audience, no key fetched
+ *   from Cloudflare): try again, not "check your login".
+ * - After a verified login, the two answers a player can act on carry one plain sentence in a
+ *   JSON-RPC error body, with the same status: the table is offline (503, try again) and the
+ *   login is not a player of this table (403, ask the GM). The sentence names no user, id or
+ *   port, so it tells nothing the login did not already prove.
  */
 import { readFileSync } from 'fs';
 
@@ -109,6 +113,18 @@ function withNotice(result: unknown, text: string): unknown {
 
 function rpcError(id: JsonRpcId, code: number, message: string): object {
   return { jsonrpc: '2.0', id, error: { code, message } };
+}
+
+/** Shown to a verified player when the table cannot answer right now. */
+const TABLE_OFFLINE_SENTENCE = 'The table is not open right now. Try again in a little while.';
+/** Shown to a verified login that is not a player of this table (a GM, or not in Foundry). */
+const NOT_A_PLAYER_SENTENCE =
+  'This login is not set up as a player at this table. Ask your GM to check it.';
+
+/** The id of the request body when it is a JSON-RPC request, else null. */
+function bodyId(body: unknown): JsonRpcId {
+  const id = (body as { id?: unknown } | null)?.id;
+  return typeof id === 'string' || typeof id === 'number' ? id : null;
 }
 
 /** A token with the shape of an Access JWT: three parts and a header naming RS256 and a key id. */
@@ -298,7 +314,16 @@ export function mountPlayerRoute(app: Express, options: PlayerRouteOptions): voi
     }
     const state = await playerStatus(who.userId);
     if (state !== 'ok') {
-      res.status(state === 'offline' ? 503 : 403).end();
+      const offline = state === 'offline';
+      res
+        .status(offline ? 503 : 403)
+        .json(
+          rpcError(
+            bodyId(req.body),
+            -32000,
+            offline ? TABLE_OFFLINE_SENTENCE : NOT_A_PLAYER_SENTENCE
+          )
+        );
       return;
     }
 
@@ -379,7 +404,7 @@ export function mountPlayerRoute(app: Express, options: PlayerRouteOptions): voi
     }
     if (method === 'tools/list') {
       if (typeof client.listPlayerTools !== 'function') {
-        res.status(503).end();
+        res.status(503).json(rpcError(id, -32000, TABLE_OFFLINE_SENTENCE));
         return;
       }
       try {
@@ -404,7 +429,7 @@ export function mountPlayerRoute(app: Express, options: PlayerRouteOptions): voi
       }
       const isLocal = PLAYER_LOCAL_TOOLS.includes(p.name);
       if (isLocal ? !options.local : typeof client.playerTool !== 'function') {
-        res.status(503).end();
+        res.status(503).json(rpcError(id, -32000, TABLE_OFFLINE_SENTENCE));
         return;
       }
       const args =

@@ -114,10 +114,10 @@ async function render(entry: ReturnType<typeof journal>, toggles: FakeToggle[]):
   await vi.advanceTimersByTimeAsync(60);
 }
 
-function click(toggle: FakeToggle): Promise<void> {
+async function click(toggle: FakeToggle): Promise<void> {
   const event = { preventDefault: vi.fn(), stopPropagation: vi.fn(), currentTarget: toggle };
   toggle.clickHandler!(event);
-  return vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 describe('CampaignHooks.register', () => {

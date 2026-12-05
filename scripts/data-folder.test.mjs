@@ -100,6 +100,40 @@ test('the test servers and the campaign copies follow the data folder too', () =
   }
 });
 
+test(
+  'Resolve-RootPath (data-folder.ps1) follows the moved test servers like resolveRootPath()',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'rootp-'));
+    const ps1 = path.join(import.meta.dirname, 'data-folder.ps1');
+    const names = [
+      'FoundryTest',
+      'FoundryTestB',
+      'FoundryTestC',
+      'FoundryTest-archive',
+      'FoundryCampaign611',
+      'FoundryCampaignKit',
+    ];
+    try {
+      const data = path.join(root, 'data');
+      mkdirSync(data, { recursive: true });
+      for (const name of names) {
+        const r = spawnSync(
+          'powershell',
+          ['-NoProfile', '-Command', `. '${ps1}'; Resolve-RootPath 'C:\\${name}\\data'`],
+          { encoding: 'utf8', env: { ...process.env, FVTT_DATA_DIR: data } }
+        );
+        assert.equal(r.status, 0, r.stderr);
+        // Nothing at C:\<name>\ moved yet on a machine without it: both resolvers say the new place.
+        const expected = resolveRootPath(`C:\\${name}\\data`, data);
+        assert.equal(r.stdout.trim(), expected, name);
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+);
+
 test('without a data folder a path comes back exactly as written', () => {
   for (const d of ['', undefined, 'relative']) {
     assert.equal(

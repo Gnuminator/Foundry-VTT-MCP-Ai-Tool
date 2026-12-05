@@ -52,6 +52,12 @@ if ($isGpu -and $IsWindows -and -not $Root -and -not (Test-Path -LiteralPath (Sp
   Write-Host "refused: the FoundryAI folder is not at $(Split-Path $gpuRoot) (moved? FVTT_DATA_DIR not set in this shell?). The GPU lock is not created here."
   exit 1
 }
+# Same for servers A, B and C: a process that does not see FVTT_DATA_DIR after the move would
+# resolve the old C:\ folder, recreate it and take a second, free lock.
+if (-not $isGpu -and $IsWindows -and -not $Root -and -not (Test-Path -LiteralPath $lockRoot)) {
+  Write-Host "refused: the test server folder is not at $lockRoot (moved? FVTT_DATA_DIR not set in this shell?). The lock is not created here."
+  exit 1
+}
 $lockFile = Join-Path $lockRoot 'lock.json'
 $label = if ($isGpu) { 'GPU lock' } elseif ($TestEnv.Server -eq 'A') { 'Test server lock' } else { "Test server $($TestEnv.Server) lock" }
 $cmd = "pwsh scripts/test-env/lock.ps1"

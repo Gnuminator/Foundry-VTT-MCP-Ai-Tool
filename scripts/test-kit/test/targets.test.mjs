@@ -163,15 +163,15 @@ test('kitHome honours TEST_KIT_HOME', () => {
 
 test('foundryDataDir reads Root from local.json and nothing else', () => {
   const repo = mkdtempSync(path.join(tmpdir(), 'kit-targets-'));
-  assert.equal(foundryDataDir(repo), path.join('C:\\FoundryTest', 'data'));
+  assert.equal(foundryDataDir(repo, {}), path.join('C:\\FoundryTest', 'data'));
   mkdirSync(path.join(repo, 'scripts', 'test-env'), { recursive: true });
   writeFileSync(
     path.join(repo, 'scripts', 'test-env', 'local.json'),
     JSON.stringify({ Root: 'D:\\FT', AdminPassword: 'secret' })
   );
-  assert.equal(foundryDataDir(repo), path.join('D:\\FT', 'data'));
+  assert.equal(foundryDataDir(repo, {}), path.join('D:\\FT', 'data'));
   writeFileSync(path.join(repo, 'scripts', 'test-env', 'local.json'), '{not json');
-  assert.equal(foundryDataDir(repo), path.join('C:\\FoundryTest', 'data'));
+  assert.equal(foundryDataDir(repo, {}), path.join('C:\\FoundryTest', 'data'));
 });
 
 test('FOUNDRY_TEST_SERVER=B points the kit at server B; an unknown server is refused', () => {

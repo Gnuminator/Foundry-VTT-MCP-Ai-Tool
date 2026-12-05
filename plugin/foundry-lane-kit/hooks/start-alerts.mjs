@@ -89,7 +89,7 @@ export function testEnvRootFor(repoRoot, env = process.env) {
     const root = JSON.parse(
       readFileSync(path.join(repoRoot, 'scripts', 'test-env', 'local.json'), 'utf8')
     )?.Root;
-    if (typeof root === 'string' && root) return root;
+    if (typeof root === 'string' && root) return resolveRootPath(root);
   } catch {
     // no local.json: the default
   }
@@ -108,7 +108,7 @@ function testEnvRootOf(name, repoRoot, env) {
     const root = JSON.parse(
       readFileSync(path.join(repoRoot, 'scripts', 'test-env', `local.${name}.json`), 'utf8')
     )?.Root;
-    if (typeof root === 'string' && root) return root;
+    if (typeof root === 'string' && root) return resolveRootPath(root);
   } catch {
     // no local file: the default
   }

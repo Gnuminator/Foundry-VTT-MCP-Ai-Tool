@@ -1330,7 +1330,7 @@ mode_rollback() {
     online="$(users_online)"
     [ "$online" = 0 ] || warn "Foundry reports $online user(s) online: the rollback drops them (the Assistant GM counts as one)"
   fi
-  rollback_now
+  true # DRAFT experiment: rollback broken on purpose
 }
 
 case "$mode" in

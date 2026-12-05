@@ -165,8 +165,8 @@ to click, and you click in Foundry. The how-tos for the player page are in
   own play stats and what the GM has revealed to you. It offers one round of changes (shorter,
   funnier, darker) and then stops.
 - **Tip:** the helper cannot save anything. Paste the entry into **My diary** on your My character
-  page and press **Save entry**. That box shows only when the table has diaries switched on, so if
-  you do not see it, ask the GM. Only you can read what you save there. More in
+  page and press **Save entry**. The box needs your private My character link, so if you do not
+  see it, ask the person who runs the tool. Only you can read what you save there. More in
   [Using the player page](player-page.md).
 
 ### The story? Ask the GM

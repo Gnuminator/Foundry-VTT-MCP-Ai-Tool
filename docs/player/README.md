@@ -90,22 +90,25 @@ Besides the play log, the tool keeps a few other things about you. Each line say
 and how it goes away:
 
 - **Which buttons you press.** The player page, My character and Foundry's own roll buttons note
-  which control was used and how long a view was open, under your name when you picked it. It never
+  which control was used and how long a view was open. On the player page and My character it is
+  filed under the name you picked; for Foundry's roll buttons it is your Foundry user. It never
   keeps what you type, only which button. The GM sees it as totals in the GM's Obsidian notes
   (most used, never used, per person). Nobody else can read it. To have it removed, ask the GM
   (see "Having your data removed").
 - **That you opened a handout.** The first time you open a handout on the player page, the tool
   notes that you did, which handout and when, so the GM can see who has read it. The GM can read
-  that; other players cannot. To have it removed, ask the GM.
+  that; other players cannot. To have it removed, ask the GM, who passes it on to whoever runs the tool.
+  It is removed by hand, not by the command that clears the play log.
 - **Your downtime.** What you write in the Downtime box on My character. You and the GM can read it.
   You can delete your own entries yourself.
 - **Your diary.** What you save in My diary on My character. Only you can read it, not the GM and
   not the other players. You can edit or delete your own entries. If the page says diaries are kept
   in memory only, they are lost when the dashboard restarts.
 - **Your portrait.** If you upload a picture on My character, the file is kept in your own folder on
-  the table's server and used as your character's portrait, and as your token if you chose that.
-  The GM can see it in Foundry, and so can everyone who sees your character. The GM can undo or
-  change it.
+  the table's server and used as your character's portrait, and as your token too, unless you
+  pick "Portrait only". The upload button is there only when the GM has the feature switched on.
+  The GM can see it in Foundry, and so can everyone who sees your character. You can replace it
+  with a new upload, and the GM can undo it from Recent Changes.
 - **Your chats with your own helper.** What you say to the D&D helper goes to Anthropic under your
   own Claude account, like any chat. The tool does not keep a copy and the GM cannot read them. You
   delete them in Claude yourself.
@@ -158,7 +161,8 @@ The transcript and the notes stay with the rest of the campaign notes.
 
 Ask the GM at any time, for example for the chat you wrote or everything recorded under your user
 name. The GM passes it on to whoever runs the tool, and one command removes it from the play log;
-the session notes are then rebuilt without it. The button and handout records are removed the same
-way, and your downtime, diary and portrait you can also delete or replace yourself on My character. For a recorded session, the GM can delete your audio track and have the transcript and notes
+the session notes are then rebuilt without it. The button records are removed the same
+way; the handout record is removed by hand. Your downtime and diary you can delete yourself on My
+character, and you can replace your portrait with a new upload. For a recorded session, the GM can delete your audio track and have the transcript and notes
 written again without it. What Claude already read when the GM asked it something has gone to Anthropic and cannot be
 pulled back by the GM.

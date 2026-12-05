@@ -1,6 +1,6 @@
 ---
 source: player/cookbook.md
-sourceHash: 96180e9e3730
+sourceHash: a08277882f9e
 title: D&D-hjælperens kogebog
 description: Færdige forespørgsler til D&D-hjælperen, samlet efter hvornår du har brug for dem (planlæg en karakter, level op, tjek dit ark, regelspørgsmål), med hvad hjælperen gør og ét tip til hver.
 ---
@@ -168,8 +168,8 @@ Den fortæller dig, hvad du skal klikke på, og du klikker i Foundry. How-tos ti
   dit ark, dine egne play stats og det, GM'en har vist dig. Den tilbyder én omgang rettelser
   (kortere, sjovere, mørkere) og stopper så.
 - **Tip:** hjælperen kan ikke gemme noget. Indsæt indlægget i **My diary** på din My
-  character-side og tryk **Save entry**. Feltet vises kun, når bordet har dagbøger slået til, så
-  ser du det ikke, så spørg GM'en. Kun du kan læse det, du gemmer der. Mere i
+  character-side og tryk **Save entry**. Feltet kræver dit private My character-link, så
+  ser du det ikke, så spørg den, der kører værktøjet. Kun du kan læse det, du gemmer der. Mere i
   [Brug spillersiden](player-page.md).
 
 ### Historien? Spørg GM'en

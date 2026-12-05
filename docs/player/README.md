@@ -47,7 +47,7 @@ The page is built only from what players are allowed to see. Hidden creatures, t
 not learned, enemy HP, GM notes and secrets never reach it.
 
 **My character.** Your own character sheet on your phone or laptop, read-only, and up to date
-during play. Gnuminator sends you a private link; open it once and the page remembers it on that
+during play. The person who runs the tool sends you a private link; open it once and the page remembers it on that
 device (bookmark it or add it to your home screen). Keep the link to yourself: anyone with it can
 read your sheet. It shows only the characters your Foundry user owns. Pick a view at the top:
 **At the table** (HP, AC, slots, conditions and resources at a glance), **Paper 2024** or
@@ -85,6 +85,30 @@ of whoever caused them, when Foundry says who. It records:
 The GM uses it for session notes and stats (for example damage dealt and healing received per
 character). The play log stays on the machine that runs the tool; the session notes and stats made
 from it are in the GM's Obsidian notes. None of it is stored in the Foundry world.
+
+Besides the play log, the tool keeps a few other things about you. Each line says who can read it
+and how it goes away:
+
+- **Which buttons you press.** The player page, My character and Foundry's own roll buttons note
+  which control was used and how long a view was open, under your name when you picked it. It never
+  keeps what you type, only which button. The GM sees it as totals in the GM's Obsidian notes
+  (most used, never used, per person). Nobody else can read it. To have it removed, ask the GM
+  (see "Having your data removed").
+- **That you opened a handout.** The first time you open a handout on the player page, the tool
+  notes that you did, which handout and when, so the GM can see who has read it. The GM can read
+  that; other players cannot. To have it removed, ask the GM.
+- **Your downtime.** What you write in the Downtime box on My character. You and the GM can read it.
+  You can delete your own entries yourself.
+- **Your diary.** What you save in My diary on My character. Only you can read it, not the GM and
+  not the other players. You can edit or delete your own entries. If the page says diaries are kept
+  in memory only, they are lost when the dashboard restarts.
+- **Your portrait.** If you upload a picture on My character, the file is kept in your own folder on
+  the table's server and used as your character's portrait, and as your token if you chose that.
+  The GM can see it in Foundry, and so can everyone who sees your character. The GM can undo or
+  change it.
+- **Your chats with your own helper.** What you say to the D&D helper goes to Anthropic under your
+  own Claude account, like any chat. The tool does not keep a copy and the GM cannot read them. You
+  delete them in Claude yourself.
 
 ## Which parts reach an AI
 
@@ -134,6 +158,7 @@ The transcript and the notes stay with the rest of the campaign notes.
 
 Ask the GM at any time, for example for the chat you wrote or everything recorded under your user
 name. The GM passes it on to whoever runs the tool, and one command removes it from the play log;
-the session notes are then rebuilt without it. For a recorded session, the GM can delete your audio track and have the transcript and notes
+the session notes are then rebuilt without it. The button and handout records are removed the same
+way, and your downtime, diary and portrait you can also delete or replace yourself on My character. For a recorded session, the GM can delete your audio track and have the transcript and notes
 written again without it. What Claude already read when the GM asked it something has gone to Anthropic and cannot be
 pulled back by the GM.

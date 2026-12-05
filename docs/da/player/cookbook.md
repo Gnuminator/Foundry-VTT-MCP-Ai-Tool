@@ -1,6 +1,6 @@
 ---
 source: player/cookbook.md
-sourceHash: 3cfe0fd79bce
+sourceHash: 96180e9e3730
 title: D&D-hjælperens kogebog
 description: Færdige forespørgsler til D&D-hjælperen, samlet efter hvornår du har brug for dem (planlæg en karakter, level op, tjek dit ark, regelspørgsmål), med hvad hjælperen gør og ét tip til hver.
 ---
@@ -25,7 +25,7 @@ Den fortæller dig, hvad du skal klikke på, og du klikker i Foundry. How-tos ti
 4. **Bed den nævne opslaget.** "Sig, hvilken bog og hvilket opslag det er fra." Finder den ikke et,
    siger den det og mærker resten som ikke fra bøgerne.
 
-## Før session 0: planlæg en karakter
+## Planlæg en karakter
 
 ### Planlæg en karakter ud fra en stemning
 
@@ -159,6 +159,18 @@ Den fortæller dig, hvad du skal klikke på, og du klikker i Foundry. How-tos ti
   kampe, runder). Kun offentlige slag tæller med.
 - **Tip:** bed om en sammenligning mellem sessioner eller et sjovt faktum til recappet. Tallene er
   de samme, som dit bords spillervault viser, hvis det har en.
+
+### Skriv et dagbogsindlæg
+
+- **Skriv:** "Hjælp mig med at skrive et dagbogsindlæg til min karakter om sidste session."
+- **Hvad der sker:** hjælperen stiller først ét spørgsmål: hvordan din karakter havde det ved
+  sessionens slutning. Så skriver den et udkast på cirka 150 ord i din karakters stemme, kun ud fra
+  dit ark, dine egne play stats og det, GM'en har vist dig. Den tilbyder én omgang rettelser
+  (kortere, sjovere, mørkere) og stopper så.
+- **Tip:** hjælperen kan ikke gemme noget. Indsæt indlægget i **My diary** på din My
+  character-side og tryk **Save entry**. Feltet vises kun, når bordet har dagbøger slået til, så
+  ser du det ikke, så spørg GM'en. Kun du kan læse det, du gemmer der. Mere i
+  [Brug spillersiden](player-page.md).
 
 ### Historien? Spørg GM'en
 

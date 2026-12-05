@@ -1,6 +1,6 @@
 ---
 source: player/README.md
-sourceHash: 59ff6fc5a3b0
+sourceHash: 1c6ab8243948
 title: Spillerguide
 description: Hvad spillere kan se, hvad værktøjet optager under spillet, hvilke dele der når en AI, og hvordan du får dine data slettet.
 ---
@@ -52,7 +52,7 @@ Siden er bygget alene af det, spillere må se. Skjulte skabninger, sande navne, 
 fjendens HP, GM-noter og hemmeligheder når aldrig frem til den.
 
 **My character.** Dit eget karakterark på din telefon eller laptop, skrivebeskyttet og opdateret under
-spillet. Gnuminator sender dig et privat link. Åbn det én gang, så husker siden det på den enhed
+spillet. Den, der kører værktøjet, sender dig et privat link. Åbn det én gang, så husker siden det på den enhed
 (lav et bogmærke eller læg det på din startskærm). Hold linket for dig selv: alle, der har det, kan
 læse dit ark. Det viser kun de karakterer, som din Foundry-bruger ejer. Vælg en visning øverst:
 **At the table** (HP, AC, slots, conditions og ressourcer med et blik), **Paper 2024** eller
@@ -91,6 +91,29 @@ den, der udløste den, når Foundry oplyser hvem. Den optager:
 GM'en bruger den til session notes og statistik (for eksempel damage givet og healing modtaget
 pr. karakter). Play log bliver på den maskine, der kører værktøjet. De session notes og den
 statistik, der laves ud fra den, ligger i GM'ens Obsidian-noter. Intet af det gemmes i Foundry-worlden.
+
+Ud over play log gemmer værktøjet nogle få andre ting om dig. Hver linje siger, hvem der kan læse
+det, og hvordan det forsvinder:
+
+- **Hvilke knapper du trykker på.** Spillersiden, My character og Foundrys egne roll-knapper noterer,
+  hvilken knap der blev brugt, og hvor længe en visning var åben, under dit navn, når du har valgt
+  det. Det gemmer aldrig, hvad du skriver, kun hvilken knap. GM'en ser det som totaler i GM'ens
+  Obsidian-noter (mest brugt, aldrig brugt, pr. person). Ingen andre kan læse det. Vil du have det
+  fjernet, så spørg GM'en (se "Få dine data slettet").
+- **At du har åbnet en handout.** Første gang du åbner en handout på spillersiden, noterer værktøjet,
+  at du gjorde det, hvilken handout og hvornår, så GM'en kan se, hvem der har læst den. GM'en kan
+  læse det, de andre spillere kan ikke. Vil du have det fjernet, så spørg GM'en.
+- **Din downtime.** Det, du skriver i Downtime-feltet på My character. Du og GM'en kan læse det. Du
+  kan selv slette dine egne indlæg.
+- **Din dagbog.** Det, du gemmer i My diary på My character. Kun du kan læse den, ikke GM'en og ikke
+  de andre spillere. Du kan selv rette eller slette dine egne indlæg. Siger siden, at dagbøger kun
+  ligger i hukommelsen, forsvinder de, når dashboardet genstarter.
+- **Dit portræt.** Uploader du et billede på My character, ligger filen i din egen mappe på bordets
+  server og bruges som din karakters portræt, og som din token, hvis du valgte det. GM'en kan se det
+  i Foundry, og det kan alle, der ser din karakter. GM'en kan fortryde eller ændre det.
+- **Dine chats med din egen hjælper.** Det, du siger til D&D-hjælperen, går til Anthropic under din
+  egen Claude-konto, som enhver anden chat. Værktøjet gemmer ikke en kopi, og GM'en kan ikke læse
+  dem. Du sletter dem selv i Claude.
 
 ## Hvad der når en AI
 
@@ -141,6 +164,7 @@ Transcriptet og noterne bliver hos resten af kampagnens noter.
 
 Spørg GM'en når som helst, for eksempel om den chat, du har skrevet, eller alt, der er optaget under
 dit brugernavn. GM'en giver det videre til den, der kører værktøjet, og én kommando fjerner det fra
-play log. Session notes bliver så bygget op igen uden det. Ved en optaget session kan GM'en slette dit
+play log. Session notes bliver så bygget op igen uden det. Knap- og handout-noterne fjernes på samme måde, og
+din downtime, dagbog og portræt kan du også selv slette eller erstatte på My character. Ved en optaget session kan GM'en slette dit
 lydspor og få transcriptet og noterne skrevet igen uden det. Det, Claude allerede har læst, da GM'en
 spurgte den om noget, er gået til Anthropic og kan ikke trækkes tilbage af GM'en.

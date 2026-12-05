@@ -23,7 +23,7 @@ to click, and you click in Foundry. The how-tos for the player page are in
 4. **Ask it to name the entry.** "Say which book and entry that is from." If it cannot find one, it
    says so and labels the rest as not from the books.
 
-## Before session 0: planning a character
+## Planning a character
 
 ### Plan a character from a vibe
 
@@ -156,6 +156,18 @@ to click, and you click in Foundry. The how-tos for the player page are in
   combats, rounds). It counts public rolls only.
 - **Tip:** ask for a comparison between sessions or a fun fact for the recap. The numbers are the
   same ones your table's player vault shows, if it has one.
+
+### Write a diary entry
+
+- **Type:** "Help me write a diary entry for my character about the last session."
+- **What happens:** the helper first asks one question: how your character felt at the end of the
+  session. Then it drafts about 150 words in your character's voice, using only your sheet, your
+  own play stats and what the GM has revealed to you. It offers one round of changes (shorter,
+  funnier, darker) and then stops.
+- **Tip:** the helper cannot save anything. Paste the entry into **My diary** on your My character
+  page and press **Save entry**. That box shows only when the table has diaries switched on, so if
+  you do not see it, ask the GM. Only you can read what you save there. More in
+  [Using the player page](player-page.md).
 
 ### The story? Ask the GM
 

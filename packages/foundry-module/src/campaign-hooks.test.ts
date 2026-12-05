@@ -140,16 +140,13 @@ describe('campaign status toggle', () => {
     expect(toggle.htmlText).toContain('Completed');
   });
 
-  it('does nothing on a journal that is not a campaign dashboard', async () => {
+  it('reads no saved status and writes nothing on an ordinary journal page with no toggles', async () => {
     const entry = journal({ 'c1-p1': 'completed' });
     entry.name = 'Chapter 1';
-    const toggle = new FakeToggle(dataset);
-    // No .campaign-status-toggle in the page either: the find stub is empty.
-    new CampaignHooks(null).register();
-    handlers[0]({ object: entry }, { ...(renderedHtml([]) as object) }, {});
-    await vi.advanceTimersByTimeAsync(60);
-    expect(toggle.hasClass('not-started')).toBe(true);
-    expect(toggle.clickHandler).toBeNull();
+    await render(entry, []);
+    // The dashboard guard and the empty-list return both end here, so this pins the outcome only.
+    expect(entry.getFlag).not.toHaveBeenCalled();
+    expect(entry.setFlag).not.toHaveBeenCalled();
   });
 
   it('a GM click moves to the next status and writes the flag', async () => {
@@ -169,6 +166,7 @@ describe('campaign status toggle', () => {
     const toggle = new FakeToggle(dataset);
     await render(entry, [toggle]);
     const seen: string[] = [];
+    // Read after each click: the flag map is one object the code mutates in place.
     for (let i = 0; i < 4; i += 1) {
       await click(toggle);
       seen.push((entry.setFlag.mock.calls.at(-1)![2] as Record<string, string>)['c1-p1']);

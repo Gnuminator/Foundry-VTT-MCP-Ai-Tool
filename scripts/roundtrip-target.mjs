@@ -2,7 +2,7 @@
  * Which test server `live-roundtrip.mjs` talks to, and the guard that keeps it off everything else.
  * The servers come from shared/ports.json (testA, testB, testC); `--server B` picks one, A is the
  * default. Only that server's dashboard port and its bridge control port are ever allowed: the live
- * bridge (31414 to 31416) and any other port are refused.
+ * bridge (its ports are in shared/ports.json) and any other port are refused.
  */
 import { readFileSync } from 'node:fs';
 

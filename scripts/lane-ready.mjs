@@ -73,6 +73,9 @@ export const DRIFT_BY_HAND = [
   ],
 ];
 
+/** The gate's full-train refusal (`train: merge train full (n/m): ...`). */
+const TRAIN_FULL = /^train: merge train full\b/;
+
 /**
  * Failing guard names from a gate refusal, or from raw drift-check output (`raw`, `  FAIL <guard>` lines).
  * @param {string} output @param {boolean} [raw] @returns {string[]}
@@ -224,13 +227,19 @@ export function main(o = {}) {
   // The gate's own dry run: relaunches main's copy, so this branch cannot change what it judges.
   const gateArgs = [path.join(repoRoot, 'scripts', 'lane-merge.mjs'), String(n), '--dry-run'];
   if (vaultArg) gateArgs.push('--vault', vaultArg);
+  let trainFull = false;
   const gate = run('node', gateArgs);
   const output = `${gate.stdout}\n${gate.stderr}`;
   const passed = gate.status === 0 && new RegExp(`^lane:merge: OK #${n}\\b`, 'm').test(output);
   if (!passed) {
-    const found = gateProblems(output);
+    // A full merge train is not the lane's to fix: the runner runs live:roundtrip and --train-reset
+    // itself before it merges, and only clears a full train when it skips a ready PR, so refusing
+    // here would deadlock. Everything else the gate says still counts.
+    const all = gateProblems(output);
+    const found = all.filter(p => !TRAIN_FULL.test(p));
+    trainFull = all.length > found.length;
     missing.push(
-      ...(found.length
+      ...(found.length || trainFull
         ? found
         : [`gate: the dry run ended with exit ${gate.status} and no reason; run it by hand`])
     );
@@ -259,6 +268,11 @@ export function main(o = {}) {
     return 1;
   }
   const note = reviewNotePath(vault, n, head);
+  if (trainFull) {
+    log(
+      `lane:ready: the merge train is full; the merge runner runs live:roundtrip and --train-reset on main before it merges #${n}`
+    );
+  }
   if (check) {
     log(`lane:ready: ready #${n} at ${head.slice(0, 7)} (--check: no line written)`);
     return 0;

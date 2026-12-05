@@ -1,10 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { MAX_MEMO_BYTES, saveMemos } from './memo.js';
+import { NO_TRACKS_ALERT, NO_TRACKS_REPLY, limitsFrom } from './rec/unattended.js';
+import { findUnpulled } from './unpulled-notify.js';
 import {
   NOT_RECORDING,
   NOTICE,
@@ -26,6 +28,7 @@ function tempDir(): string {
   return d;
 }
 afterEach(() => {
+  vi.useRealTimers();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -88,7 +91,9 @@ function setup(
   notify: ReturnType<typeof vi.fn>;
   alertGm: ReturnType<typeof vi.fn>;
   convert: ReturnType<typeof vi.fn>;
+  ticks: (() => void)[];
 } {
+  const ticks: (() => void)[] = [];
   const sessionsDir = join(tempDir(), 'sessions');
   const channel = fakeChannel();
   const rec: RecorderLike = {
@@ -109,9 +114,14 @@ function setup(
     createRecorder: (): RecorderLike => rec,
     convert,
     makeClock: (): { now(): number } => ({ now: (): number => 0 }),
+    freeBytes: (): number => 100 * 1024 ** 3,
+    setIntervalFn: (fn): NodeJS.Timeout => {
+      ticks.push(fn);
+      return setInterval(() => undefined, 1_000_000);
+    },
     ...over,
   });
-  return { handlers, sessionsDir, channel, rec, notify, alertGm, convert };
+  return { handlers, sessionsDir, channel, rec, notify, alertGm, convert, ticks };
 }
 
 describe('/record command', () => {
@@ -227,13 +237,136 @@ describe('/record stop', () => {
     expect(stop.edits[0]).toContain('raw files are kept');
   });
 
-  it('reports a recording nobody spoke in without converting', async () => {
-    const { handlers, convert } = setup();
+  it('tells the owner and the GM channel when people were there but no track exists', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
+    const { handlers, convert, alertGm, notify } = setup();
+    await handlers.onRecord(fakeInteraction('start'));
+    const dir = handlers.current!.session.dir;
+    vi.setSystemTime(3 * 60_000);
+    const stop = fakeInteraction('stop');
+    await handlers.onRecord(stop);
+    expect(stop.edits[0]).toBe(NO_TRACKS_REPLY);
+    expect(alertGm).toHaveBeenCalledWith(NO_TRACKS_ALERT, expect.anything());
+    expect(notify).toHaveBeenCalledOnce();
+    expect(convert).not.toHaveBeenCalled();
+    // the folder carries a convert report, so the pull and the unpulled-recordings DM see it
+    const report = JSON.parse(readFileSync(join(dir, 'raw', 'convert-report.json'), 'utf8')) as {
+      tracks: unknown[];
+      noTracks: boolean;
+    };
+    expect(report).toMatchObject({ tracks: [], noTracks: true });
+    expect(findUnpulled(join(dir, '..')).map(s => s.name)).toEqual([basename(dir)]);
+  });
+
+  it('keeps the plain message for a recording stopped within two minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
+    const { handlers, alertGm, notify } = setup();
+    await handlers.onRecord(fakeInteraction('start'));
+    vi.setSystemTime(60_000);
+    const stop = fakeInteraction('stop');
+    await handlers.onRecord(stop);
+    expect(stop.edits[0]).toContain('Nobody spoke');
+    expect(alertGm).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('keeps the plain message when nobody was ever in the channel', async () => {
+    const channel = fakeChannel();
+    (channel as { members: unknown }).members = new Map();
+    const { handlers, alertGm, notify } = setup({ voiceChannelOf: () => Promise.resolve(channel) });
     await handlers.onRecord(fakeInteraction('start'));
     const stop = fakeInteraction('stop');
     await handlers.onRecord(stop);
     expect(stop.edits[0]).toContain('Nobody spoke');
-    expect(convert).not.toHaveBeenCalled();
+    expect(alertGm).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('does not raise the no-track alarm when the voice join failed', async () => {
+    const { handlers, alertGm } = setup({}, { start: vi.fn(() => Promise.reject(new Error('x'))) });
+    await handlers.onRecord(fakeInteraction('start'));
+    expect(alertGm).not.toHaveBeenCalled();
+  });
+});
+
+describe('the unattended guards', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('refuses /record start below the free space minimum and says how much is free', async () => {
+    const { handlers, rec } = setup({ freeBytes: () => 0.5 * 1024 ** 3 });
+    const start = fakeInteraction('start');
+    await handlers.onRecord(start);
+    expect(start.replies[0]).toContain('0.5 GB');
+    expect(start.deferred).toBe(false);
+    expect(rec.start).not.toHaveBeenCalled();
+    expect(handlers.isRecording).toBe(false);
+  });
+
+  it('starts when the free space is unknown', async () => {
+    const { handlers } = setup({ freeBytes: () => undefined });
+    await handlers.onRecord(fakeInteraction('start'));
+    expect(handlers.isRecording).toBe(true);
+  });
+
+  it('stops by itself when the channel stays empty and posts why', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
+    const { handlers, ticks, alertGm, convert } = setup();
+    await handlers.onRecord(fakeInteraction('start'));
+    handlers.current!.session.packet(anna, frame(1), undefined);
+    handlers.current!.health.leave('111');
+    const tick = ticks[0];
+    vi.setSystemTime(5 * 60_000);
+    tick();
+    expect(handlers.isRecording).toBe(true);
+    vi.setSystemTime(26 * 60_000);
+    tick();
+    await vi.waitFor(() => expect(handlers.isRecording).toBe(false), { timeout: 5000 });
+    await vi.waitFor(() => expect(alertGm).toHaveBeenCalled(), { timeout: 5000 });
+    const text = (alertGm.mock.calls.at(-1) as unknown as [string])[0];
+    expect(text).toContain('stops by itself');
+    expect(text).toContain('20 minutes');
+    expect(convert).toHaveBeenCalledOnce();
+    const meta = JSON.parse(
+      readFileSync(
+        join(handlers.stoppedDirs.values().next().value as string, 'raw', 'session.json'),
+        'utf8'
+      )
+    ) as { stopReason: string };
+    expect(meta.stopReason).toBe('auto-empty');
+  });
+
+  it('stops at the hard cap with people still there', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
+    const { handlers, ticks, alertGm } = setup({
+      limits: limitsFrom(20, 1, 2),
+    });
+    await handlers.onRecord(fakeInteraction('start'));
+    handlers.current!.session.packet(anna, frame(1), undefined);
+    vi.setSystemTime(3_600_000);
+    ticks[0]();
+    await vi.waitFor(() => expect(handlers.isRecording).toBe(false), { timeout: 5000 });
+    await vi.waitFor(
+      () => {
+        const texts = alertGm.mock.calls.map(c => String((c as unknown[])[0]));
+        expect(texts.some(t => t.includes('1 hours') && t.includes('stops by itself'))).toBe(true);
+      },
+      { timeout: 5000 }
+    );
+  });
+
+  it('leaves no timer when the recorder cannot be made', async () => {
+    const { handlers, ticks } = setup({
+      createRecorder: () => {
+        throw new Error('not in server');
+      },
+    });
+    await expect(handlers.onRecord(fakeInteraction('start'))).rejects.toThrow('not in server');
+    expect(ticks).toHaveLength(0);
+    expect(handlers.isRecording).toBe(false);
   });
 });
 

@@ -20,6 +20,9 @@
  * | `FOUNDRY_AI_PLAYER_TOKEN` | the dashboard's player token, if the deployment sets one |
  * | `DISCORD_OMENS` | `1` sends the omens the GM approved in the dashboard as private messages (I-181); unset = off |
  * | `FOUNDRY_AI_GM_TOKEN` | the dashboard's GM token, for the omens (blank when the dashboard has no token split) |
+ * | `FOUNDRY_AI_REC_EMPTY_MINUTES` | stop a recording after this long with nobody in the voice channel; default 20 |
+ * | `FOUNDRY_AI_REC_MAX_HOURS` | stop a recording at this length; default 8                |
+ * | `FOUNDRY_AI_REC_MIN_FREE_GB` | `/record start` refuses below this much free disk; default 2 |
  * | `FVTT_MEMOS_DIR`     | where voice memos sent to the bot in a DM are saved; default `FoundryMemos` in `FVTT_DATA_DIR`, else `Documents` |
  * | `DISCORD_MEMO_USER_IDS` | comma separated user ids allowed to send memos; default the owner only |
  * | `REHEARSAL_TOKEN_1` to `_3` | speaker bot tokens for `rehearse` (one bot application each) |
@@ -32,6 +35,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { parseStaleDays } from './backup-pull-status.js';
+import { parsePositive } from './rec/unattended.js';
 import { dataFolder, sessionsDirFrom } from './sessions-dir.js';
 
 export interface BotConfig {
@@ -75,6 +79,12 @@ export interface BotConfig {
   memosDir?: string | undefined;
   /** Voice memos: who may send them in a DM; empty means the owner only. */
   memoUserIds?: string[] | undefined;
+  /** Stop a recording after this many minutes with nobody in the voice channel; unset means 20. */
+  recEmptyMinutes?: number | undefined;
+  /** Stop a recording at this many hours whatever happens; unset means 8. */
+  recMaxHours?: number | undefined;
+  /** /record start refuses below this many GB free; unset means 2. */
+  recMinFreeGb?: number | undefined;
 }
 
 export interface RehearsalConfig {
@@ -144,6 +154,9 @@ export function loadConfig(envFile = defaultEnvFile(), requireToken = true): Bot
     omensOn: ['1', 'true', 'on'].includes((get('DISCORD_OMENS') ?? '').toLowerCase()),
     gmToken: get('FOUNDRY_AI_GM_TOKEN'),
     gmBotChannelId: get('DISCORD_GM_BOT_CHANNEL_ID') ?? get('GAMENIGHT_WATCH_CHANNEL_ID'),
+    recEmptyMinutes: parsePositive(get('FOUNDRY_AI_REC_EMPTY_MINUTES')),
+    recMaxHours: parsePositive(get('FOUNDRY_AI_REC_MAX_HOURS')),
+    recMinFreeGb: parsePositive(get('FOUNDRY_AI_REC_MIN_FREE_GB')),
     memosDir: get('FVTT_MEMOS_DIR'),
     memoUserIds: (get('DISCORD_MEMO_USER_IDS') ?? '')
       .split(',')

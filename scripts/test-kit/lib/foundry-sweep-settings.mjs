@@ -139,6 +139,17 @@ async function readPlayerSettings(player) {
 }
 
 /**
+ * monks-tokenbar 14.01 reacts to a world setting change on the player page and throws on a null
+ * (reading 'refresh'; setting 'buttons' in the 2026-11-18 run). Third-party code, seen in licensed
+ * full 20261203-214520-full; the modules-all smoke run passed it. Excused on the save row only.
+ */
+const TOKENBAR_ON_SETTINGS_SAVE = [
+  /monks-tokenbar/,
+  /Cannot read properties of null \(reading 'refresh'\)/,
+  /Cannot set properties of null \(setting 'buttons'\)/,
+];
+
+/**
  * @param {import('./foundry-sweep.mjs').Sweep} sweep
  * @param {{t: any, gm: import('playwright-core').Page, player: import('playwright-core').Page}} ctx
  */
@@ -236,30 +247,38 @@ export async function settingsRows(sweep, { t, gm, player }) {
   });
 
   // --- Save Changes with a module setting changed and put back ------------------------------------
-  await sweep.row('module.settings.save', 'gm', async () => {
-    const key = 'enableNotifications';
-    const before = await read(key);
-    const box = gm.locator(`${CONFIG} input[name="${MODULE}.${key}"]`);
-    const save = async (/** @type {boolean} */ value) => {
-      if (value) await box.check();
-      else await box.uncheck();
-      await gm.locator(`${CONFIG} button[type="submit"]`).click();
-      const until = Date.now() + 10000;
-      while ((await read(key)) !== value) {
-        if (Date.now() > until) throw new Error(`${key} did not become ${value}`);
-        await gm.waitForTimeout(200);
+  await sweep.row(
+    'module.settings.save',
+    'gm',
+    async () => {
+      const key = 'enableNotifications';
+      const before = await read(key);
+      const box = gm.locator(`${CONFIG} input[name="${MODULE}.${key}"]`);
+      const save = async (/** @type {boolean} */ value) => {
+        if (value) await box.check();
+        else await box.uncheck();
+        await gm.locator(`${CONFIG} button[type="submit"]`).click();
+        const until = Date.now() + 10000;
+        while ((await read(key)) !== value) {
+          if (Date.now() > until) throw new Error(`${key} did not become ${value}`);
+          await gm.waitForTimeout(200);
+        }
+      };
+      try {
+        await save(!before);
+      } finally {
+        // Save Changes closes the window: open it again to put the value back.
+        if ((await read(key)) !== before) {
+          await gm.evaluate(
+            async ([id, k, v]) => game.settings.set(id, k, v),
+            [MODULE, key, before]
+          );
+        }
       }
-    };
-    try {
-      await save(!before);
-    } finally {
-      // Save Changes closes the window: open it again to put the value back.
-      if ((await read(key)) !== before) {
-        await gm.evaluate(async ([id, k, v]) => game.settings.set(id, k, v), [MODULE, key, before]);
-      }
-    }
-    return `"Show Connection Messages" went ${before} to ${!before} with Save Changes, and was put back`;
-  });
+      return `"Show Connection Messages" went ${before} to ${!before} with Save Changes, and was put back`;
+    },
+    { expectErrors: TOKENBAR_ON_SETTINGS_SAVE }
+  );
   await closeAll(gm);
 
   // --- The three menus -----------------------------------------------------------------------------

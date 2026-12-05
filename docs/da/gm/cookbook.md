@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: 9a399f82305d
+sourceHash: 1e13c807ef9f
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -11,8 +11,8 @@ Korte opskrifter på ting, du får lyst til at gøre. Hver opskrift siger, hvad 
 Claude Desktop-chat) eller klikke på (i dashboardet), hvad der sker, og ét tip. Kopiér ordene i
 citationstegn og skift navnene ud med dine egne.
 
-Før og efter sessionen vil du have **core** og **prep** tændt i Claude Desktop-chatten; ved bordet
-**core** og **play** (se
+Til prep skal du tænde **Core** og **Prep** i Claude Desktop-chatten (plus **Build** til NPC'er og
+items). Til en spilaften skal du tænde **Core**, **Play** og **Prep** (se
 [Spørg Claude](asking-claude.md#tool-sets-hvilke-kontakter-du-skal-tænde)). En opskrift, der kræver et
 andet set, siger det.
 

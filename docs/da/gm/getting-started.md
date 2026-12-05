@@ -1,6 +1,6 @@
 ---
 source: gm/getting-started.md
-sourceHash: ffd30d4317ef
+sourceHash: 3a61a4f535c3
 title: Kom i gang
 description: Hvad Foundry AI Tool er, dets dele i almindeligt sprog, hvordan de hænger sammen og hvordan det sættes op.
 ---
@@ -86,7 +86,7 @@ To ting, du skal vide fra start:
   åbne den i Foundry.
 
 Tarokka- og handout-funktionerne er slået fra, indtil du trykker på **Turn on for tonight** i
-dashboardets header; **End session** slår dem fra igen (se [Før hver session](before-session.md)).
+dashboardets Pre-flight-panel (eller trykker på **Start session**); **End session** slår dem fra igen (se [Før hver session](before-session.md)).
 
 > **Usikker? Spørg Claude.** Spørg GM coach: "Hvordan virker Tarokka-læsningen og handouts, og hvordan holder jeg dem skjult for spillerne?"
 

@@ -9,8 +9,8 @@ Short recipes for things you will want to do. Each one says what to type (in a C
 or click (on the dashboard), what happens, and one tip. Copy the words in quotes and change the
 names to yours.
 
-Before and after the session you want **core** and **prep** switched on in the Claude Desktop chat; at
-the table, **core** and **play** (see
+For prep, switch on **Core** and **Prep** in the Claude Desktop chat (add **Build** for NPCs and
+items). For a game night, switch on **Core**, **Play** and **Prep** (see
 [Asking Claude](asking-claude.md#tool-sets-which-switches-to-turn-on)). A recipe that needs another
 set says so.
 

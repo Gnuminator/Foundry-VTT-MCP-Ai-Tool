@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const PAGES = ['asking-claude.md', 'claude-plans.md', 'connect-claude-desktop.md'];
+const PAGES = ['asking-claude.md', 'claude-plans.md', 'connect-claude-desktop.md', 'cookbook.md'];
 const SETS = ['core', 'play', 'prep', 'build', 'admin'];
 const NIGHT = /game night|spilaften/i;
 

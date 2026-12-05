@@ -515,6 +515,48 @@ describe('deployed-state.sh', { skip: noBash }, () => {
     assert.match(sick.out, /FAIL: container tunnel is unhealthy/);
   });
 
+  test('Syncthing: the host unit before the move, the container (image tag) after, both at once fail', () => {
+    const unit = 'foundry-ai-tool-syncthing.service';
+    const image =
+      'syncthing/syncthing:1.29.5@sha256:1914deddb3be7808579f3ce0eb4a1c493daa2f01e8953c2d73ba52ee2b1b418a';
+    const ctr = { state: 'running', restarts: 0, health: 'healthy', image };
+    // On the unit, no container: judged as on systemd.
+    const before = run({ units: { [unit]: { active: 'active', sub: 'running', restarts: 0 } } });
+    assert.equal(before.code, 0);
+    assert.match(before.out, /foundry-ai-tool-syncthing\.service is active, no restarts/);
+    // No Syncthing at all (a Pi without the vault) is fine.
+    assert.match(run().out, /foundry-ai-tool-syncthing\.service is not installed/);
+    // The container runs and the unit is retired.
+    const cut = run({ containers: { syncthing: ctr }, units: { [unit]: OFF } });
+    assert.equal(cut.code, 0);
+    assert.match(
+      cut.out,
+      /foundry-ai-tool-syncthing\.service is inactive \(retired; the syncthing container runs\)/
+    );
+    assert.match(
+      cut.out,
+      /container syncthing is running and healthy, no restarts; image 1\.29\.5/
+    );
+    assert.doesNotMatch(cut.out, /sha256/);
+    // Both at once: two daemons on one device ID.
+    const clash = run({
+      containers: { syncthing: ctr },
+      units: { [unit]: { active: 'active', sub: 'running', restarts: 0 } },
+    });
+    assert.equal(clash.code, 1);
+    assert.match(
+      clash.out,
+      /FAIL: foundry-ai-tool-syncthing\.service is active and the syncthing container is running too/
+    );
+    // An unhealthy Syncthing container fails.
+    const sick = run({
+      containers: { syncthing: { ...ctr, health: 'unhealthy' } },
+      units: { [unit]: OFF },
+    });
+    assert.equal(sick.code, 1);
+    assert.match(sick.out, /FAIL: container syncthing is unhealthy/);
+  });
+
   test('containers outside the compose project are ignored', () => {
     const r = run({ containers: {} });
     assert.match(r.out, /no containers in project foundry-ai-tool-pi/);

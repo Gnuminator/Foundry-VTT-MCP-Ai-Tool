@@ -86,13 +86,32 @@ runner.
   recreates its container after a token or settings change.
 - `MODE=tunnel` moves the Cloudflare tunnel from its systemd unit into the stack (see "The Cloudflare tunnel as a service"). `MODE=tunnel-restart`
   recreates the container after a token change, `MODE=tunnel-back` puts only the tunnel back on its unit.
+- `MODE=syncthing` moves Syncthing (the GM vault's sync) from its systemd unit into the stack (see below). `MODE=syncthing-back`
+  puts only Syncthing back on its unit.
 
-### Syncthing as a service (defined, not yet moved)
+### Syncthing as a service
 
-`compose.yml` has a service `syncthing` behind the compose profile of the same name. **Nothing starts it yet:** the GM
-vault's sync still runs as the host unit `foundry-ai-tool-syncthing.service`, no stage 24 mode moves it (a later item), and
-a rehearsal never starts it. Two Syncthings on one device ID or one home folder corrupt the index and make the peers flip
-between them: never start it by hand next to the unit.
+`compose.yml` has a service `syncthing` behind the compose profile of the same name. The GM vault's sync runs as the host
+unit `foundry-ai-tool-syncthing.service` until `24-compose.sh` `MODE=syncthing` moves it into the container, and a
+rehearsal never starts it. Two Syncthings on one device ID or one home folder corrupt the index and make the peers flip
+between them: never start the container by hand next to the unit.
+
+- **Switch:** `MODE=syncthing` on a cut-over Pi, with a snapshot from today, a quiet table and not on a game-night day or the
+  day before. It reads the unit's device ID, folders and options first, refuses unless every folder is idle with nothing left
+  to fetch and no `.sync-conflict-*` file exists, writes `compose-syncthing.state` in the tool folder, stops and disables the
+  unit and starts the container. Then every recorded value is read again inside the container and must match; if one does not,
+  or the container is not healthy in time, it goes back to the unit by itself. The PCs see the Pi disconnect for a few seconds
+  and reconnect with no new pairing: the device ID lives in the `syncthing` home folder, which stays where it is.
+- **Back:** `MODE=syncthing-back` puts only Syncthing back on its unit (the other containers keep running); it is also the way
+  out of a `MODE=syncthing` that was cut off. `MODE=rollback` brings Syncthing back to its unit too when the state file exists,
+  and it stops the container before it starts the unit, so the two never run together.
+- **Stages work on either side:** stages 7, 20, 21, 31, `sync-check.sh` and the rest reach Syncthing only through `st_cli`
+  (and `st_exec`, `st_active`) in `lib-stack.sh`, which runs `syncthing cli` inside the container or as the foundry user on
+  the host. Run them with `lib.sh`, `lib-stack.sh` and the stage joined, as everywhere else on this page. Stage 7 on a Pi where
+  Syncthing is a container writes no unit.
+- **What reports it:** `deployed-state.sh` shows the `syncthing` container (health, restarts, image tag) or the unit, and
+  fails when both run; `MODE=status` does the same. The Pi soak watches whichever side runs it, and the rebuild drill's
+  `-SyncthingSide Compose` starts it the Compose way.
 
 - **Image:** official `syncthing/syncthing:1.29.5`, pinned by tag and the multi-arch index digest (`linux/arm64` is in it).
   1.29.5 is the Pi's own version, so the move changes only where it runs (same index, the way back is the unit); v2 is a
@@ -176,7 +195,7 @@ rehearsal (`MODE=up`) never starts it, because two connectors on one token both 
 
 ### What changes after the cutover
 
-- **Day two works on the containers (D-149).** Stage 5 (a new release), stage 7 (the vault: a changed bridge.env or dashboard.env recreates only that container; Syncthing stays a host unit), stage 11 (worlds, also Plan B's push-back), stage 19 (join page look), stage 21 (player vaults), stage 25 (modules), `gm-script` (and so stages 22 and 34: the Assistant GM container is stopped and started around a run with the host's Chromium),
+- **Day two works on the containers (D-149).** Stage 5 (a new release), stage 7 (the vault: a changed bridge.env or dashboard.env recreates only that container; Syncthing is a host unit until `MODE=syncthing` moves it, and stage 7 works on either side), stage 11 (worlds, also Plan B's push-back), stage 19 (join page look), stage 21 (player vaults), stage 25 (modules), `gm-script` (and so stages 22 and 34: the Assistant GM container is stopped and started around a run with the host's Chromium),
   `switch-world` and `kit-session` run on a cut-over Pi through `use_stack` in `lib.sh`: they stop and start the existing
   containers (`docker stop|start|restart`, never a recreate), except where a container has to change. Stage 5 builds the
   host checkout as before, copies the old `deploy/pi/.env` into it, builds the images first (the running containers stay

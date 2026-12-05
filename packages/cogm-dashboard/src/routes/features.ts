@@ -102,7 +102,11 @@ export function mountRawBodyRoutes(
       const world = ctx.world()?.id;
       return world ? f.links.userFor(world, key) : null;
     },
-    meTableClosed: key => !ctx.world()?.id && f.links.worldFor(key) !== null,
+    // A known key whose world is not the live one (none open, or another one) is a closed table.
+    meTableClosed: key => {
+      const keyWorld = f.links.worldFor(key);
+      return keyWorld !== null && keyWorld !== (ctx.world()?.id ?? null);
+    },
   });
   // The handout seen log (I-039): parses its own small body; the GM's drawer refreshes on a new open.
   mountHandoutSeenRoute(app, {

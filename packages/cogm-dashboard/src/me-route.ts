@@ -220,6 +220,12 @@ export function mountMeRoute(app: Express, options: MeRouteOptions): void {
     }
     const userId = links.userFor(world, key);
     if (!userId) {
+      // A key we know that belongs to another world: that world is closed, the link is not bad.
+      const keyWorld = links.worldFor(key);
+      if (keyWorld !== null && keyWorld !== world) {
+        res.status(503).json({ error: 'Another world is open right now. Try again later.' });
+        return null;
+      }
       res
         .status(401)
         .json({ code: 'no-link', error: 'This link is not valid. Ask your GM for a new one.' });

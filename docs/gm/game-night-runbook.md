@@ -26,7 +26,8 @@ heads-up: the pre-flight check below is still the real one.
 - [ ] Open the game's address and join as your GM user. Check the player list at the bottom left.
 - [ ] Do the [Before each session](before-session.md) checklist (pre-flight, Turn on for tonight).
 - [ ] Join Discord voice. Start the recording with `/record start` only if every player has said
-      yes to recording (or their track is taken out afterwards).
+      yes to recording. If someone has not, tell the tool admin before the notes run: they take
+      that voice track out.
 
 Playing at someone else's place? Run the check and use the pack list in
 [A night at someone else's place](away-night.md) the day before.

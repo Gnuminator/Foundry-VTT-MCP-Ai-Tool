@@ -1,6 +1,6 @@
 ---
 source: gm/after-session.md
-sourceHash: a0662564ba08
+sourceHash: 140a307a8931
 title: Efter hver session
 description: En kort tjekliste til GM'en, når en spilsession er slut.
 ---
@@ -19,6 +19,9 @@ er én handling.
       Discord-opslaget op, lægger botten linket til spillersiden i sin kanal inden for et par minutter.
 - [ ] Hvis dashboardets header stadig siger **GM Actions on**, så klik på **End session** (det slår GM Actions fra).
 - [ ] I Tarokka-skuffen (🃏 **Tarokka**, under **Advanced ▾**): fjern fluebenet ved **Show cards**, hvis det er sat.
+- [ ] Hvis du optog aftenen, så skriv `/record stop` i Discords tekstkanal. Skriv `/record status`
+      for at se, at den er stoppet. (`/record` kræver rollen **Manage Server** i Discord; siger
+      Discord, at du ikke må bruge den, så spørg den, der kører værktøjet.)
 
 > **Usikker? Spørg Claude.** Spørg GM coach: "Hvad gør End session, og hvordan fortryder jeg en ændring fra i aften, som jeg ikke vil beholde?" ([sådan tilføjer du GM coach](gm-coach.md))
 

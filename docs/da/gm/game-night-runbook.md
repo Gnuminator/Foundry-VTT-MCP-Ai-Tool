@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: bc81158711fb
+sourceHash: 750d840c65ee
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -28,7 +28,8 @@ forvarsel: pre-flight-tjekket herunder er stadig det rigtige.
 - [ ] Åbn spillets adresse og kom ind som din GM-bruger. Tjek spillerlisten nederst til venstre.
 - [ ] Gå checklisten [Før hver session](before-session.md) igennem (pre-flight, Turn on for tonight).
 - [ ] Kom ind i Discord-voice. Start optagelsen med `/record start` kun hvis alle spillere har sagt
-      ja til optagelse (ellers tages deres spor ud bagefter).
+      ja til optagelse. Har en ikke, så sig det til værktøjsadministratoren, før noterne køres:
+      vedkommende tager det stemmespor ud.
 
 Spiller I hos en anden? Kør tjekket og brug pakkelisten i
 [En aften hos en anden](away-night.md) dagen før.

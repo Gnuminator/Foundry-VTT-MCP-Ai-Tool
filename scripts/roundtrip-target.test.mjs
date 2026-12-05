@@ -79,6 +79,10 @@ test("another server's ports and any other port are refused", () => {
   );
 });
 
+test('a control port that is not a number is refused', () => {
+  assert.throws(() => resolveRoundtripTarget([], { ROUNDTRIP_CONTROL_PORT: 'abc' }), refused);
+});
+
 test('a non-local host or a bad URL is refused, localhost is allowed', () => {
   assert.throws(
     () => resolveRoundtripTarget(['--server', 'B'], { COGM_BASE: 'http://example.com:3101' }),

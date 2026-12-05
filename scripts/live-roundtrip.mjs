@@ -25,8 +25,8 @@
  *   7. verify: list-revealed-pages shows the copy in "Handouts", get-player-handouts has it
  *   8. undo: list-recent-changes, undo-change
  *   9. verify gone: the copy is no longer listed or handed to players
- *  10. session notes (D-087): stage a test session on the test bridge's control port (31514,
- *      ROUNDTRIP_CONTROL_PORT), wait until the bridge puts it into Foundry by itself (journal
+ *  10. session notes (D-087): stage a test session on the test bridge's control port (31514 on A,
+ *      31524 on B, 31534 on C; ROUNDTRIP_CONTROL_PORT may only repeat that port), wait until the bridge puts it into Foundry by itself (journal
  *      "<today>: AI Tool Roundtrip Session (safe to delete)" with the pages Recap, GM summary,
  *      Scenes), undo it (back to staged, no automatic put again), put it by hand through the
  *      dashboard route and undo again

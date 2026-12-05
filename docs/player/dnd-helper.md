@@ -1,31 +1,32 @@
 ---
 title: The D&D helper for players
-description: Install Claude Desktop and your Foundry player connector, then build, level up and check your own character and look up rules, step by step.
+description: Connect Claude to your Foundry player connector by its web address (or as an extension), then build, level up and check your own character and look up rules, step by step.
 ---
 
 # The D&D helper for players
 
-This guide gets you from nothing to a working D&D helper: a Claude chat on your own computer that
-can read **your** character in Foundry and look things up in the books our table uses. It is
-written for someone who has never opened Claude Desktop, so go slowly and do the parts in order.
-Set aside about thirty minutes the first time.
+This guide gets you from nothing to a working D&D helper: a Claude chat that can read **your**
+character in Foundry and look things up in the books our table uses. It is written for someone who
+has never used Claude with Foundry, so go slowly and do the parts in order.
+
+There are two ways to connect it. **Start with the web address way**: it takes about five minutes,
+needs no file and works on the free Claude plan, on Windows, Mac or in a browser. The extension way
+comes second, for when the web address way does not work for you.
 
 The helper is **optional**. Everything it does you can also do by hand in Foundry, and the game
 works the same without it.
 
 ## What it is, in one minute
 
-Claude is an AI assistant from Anthropic. Claude Desktop is the app you chat with it in. Out of the
-box Claude knows nothing about our game. Two small pieces change that:
+Claude is an AI assistant from Anthropic. Out of the box it knows nothing about our game. A
+**connector** changes that: it lets Claude ask our Foundry for a few things, and only about **you**.
+It is called the **player connector**. You can add it in two ways:
 
-- **The extension** (a file called `foundry-player.mcpb`) is a plug that lets Claude Desktop ask
-  our Foundry for a few things. It is called the **player connector**. It also carries the
-  helper's instructions, which teach Claude how to help with D&D at our table: how to plan a
-  character, how to walk you through a level-up, how to check your sheet, how to answer a rules
-  question. There is nothing extra to install or switch on for that.
-- **Your two values** (a Client ID and a Client Secret) are your personal key to that plug. They
-  tell the server who you are, so you see your own character and nobody else's. In the file you
-  download from your page they are already inside.
+- **By its web address.** You paste an address from your **My character** page into Claude, and
+  sign in with your email. Nothing to download.
+- **As an extension** (a file called `foundry-player.mcpb`) for Claude Desktop on Windows. The file
+  has your personal key inside (a Client ID and a Client Secret). It also carries the helper's
+  instructions, and it gives Claude one extra tool for reading them.
 
 What it **does**: reads your own characters, reads the books our table allows players to read,
 reads the handouts, recap and quests the GM has revealed to you and your characters' play stats,
@@ -35,21 +36,87 @@ What it **never does**: change anything. It cannot edit your sheet, roll dice, m
 send a message in the game. You make every change yourself by clicking in Foundry, and Claude
 tells you what to click. That is on purpose.
 
-## Before you start
+## The simple way: add the connector by its web address
 
-You need:
+**You need:**
+
+- A Claude account of your **own**, free or paid. Do not borrow anyone else's: your chats are
+  yours, and the table does not pay for your use. You can use Claude on the web at
+  <https://claude.ai> or the Claude app. It does not have to be Windows.
+- The email address the person who runs the tool has for you. You sign in with it.
+- Your **My character** page (the private link you were sent), with a connector address under
+  **Your Claude connector**.
+
+You do not need a Client ID, a Client Secret or any file.
+
+1. Open your **My character** page, open **Your Claude connector** and press **Copy** next to the
+   address.
+2. In Claude, open **Settings**, **Plugins**, and choose "Add custom connector". Paste the
+   address. Leave any advanced fields empty. Press **Add**, then **Connect**.
+3. A Cloudflare page asks for your email. Use the same email the person who runs the tool has
+   for you. Cloudflare mails you a code; type it in. Claude then says it is connected.
+4. Open a new chat and go to [your first question](#your-first-question). Claude may ask
+   permission the first time it uses a tool: click **Allow**.
+
+To check it works, open a new chat and click the **+** near the message box, then **Plugins** (or
+**Connectors**). You should see the Foundry connector listed with eight tools. If you do, you are
+in.
+
+Cloudflare checks your email again every few minutes, so if the person who runs the tool takes you
+off the list, the connector stops working. A free Claude plan allows one custom connector: this is
+the one to use it on.
+
+If the address is missing from your page, use [the extension way](#the-second-way-the-extension)
+instead.
+
+### If the web address way does not work
+
+**Cloudflare never mails me the code.**
+Look in your spam folder and wait a minute. The code goes only to an email address the person who
+runs the tool has put on the list.
+
+**Cloudflare says I am not allowed in, or no code arrives at all.**
+You probably used a different email from the one on the list. Go back to the connector, press
+**Connect** again and type the email the person who runs the tool has for you. If you are not sure
+which that is, ask them.
+
+**Claude says it could not connect, or the connector shows as disconnected.**
+Open **Settings**, **Plugins**, find the Foundry connector and press **Connect** again. The sign-in
+runs out after a while, so this is normal now and then. Then start a **new** chat: an old chat does
+not pick up a reconnected tool.
+
+**Claude says the table is not reachable, or the tool call fails.**
+The table's server may be switched off, for example outside play time. Wait and try again, and if
+it stays down, tell the person who runs the tool.
+
+**Claude does not mention Foundry at all, or says it has no tool for that.**
+Check the connector is switched on in the **+** menu, then **Plugins**, and start a **new** chat.
+
+**It says "not found" about my character.**
+Check how the name is spelled on your sheet and ask again with the exact name. If you have no
+character yet, that is correct: make one first. If the name is right, the character may not be
+assigned to you in Foundry. Ask your GM to check that you own it.
+
+The other problems in [Troubleshooting](#troubleshooting) below apply to both ways.
+
+## The second way: the extension
+
+Use this if your **My character** page has no connector address, or the web address way does not
+work for you. It needs more, and it is Windows only.
+
+**You need:**
 
 - A Windows computer (the same one you play Foundry on is fine).
-- An email address for your **own** Claude account. Do not borrow anyone else's: your chats are
-  yours, and the table does not pay for your use.
-- Your **Client ID** and **Client Secret**, two long strings of letters and numbers. The person
-  who runs the tool sends them to you privately, and you can also see them on your own **My
-  character** page under **Your Claude connector** (there are copy buttons next to each).
-  Treat the secret like a password: do not post it in Discord, do not put it in a screenshot.
-- One file, which you download in step 2. You do not need Claude Desktop installed yet: step 1
-  does that.
+- Claude Desktop, with your own Claude account (step 1 below).
+- Your **Client ID** and **Client Secret**, two long strings of letters and numbers. They are
+  already inside the file you download from your page. You only need to see them if you have to
+  paste them yourself: the person who runs the tool sends them to you privately, and your **My
+  character** page shows them under **Your Claude connector** (there are copy buttons next to
+  each). Treat the secret like a password: do not post it in Discord, do not put it in a
+  screenshot.
+- One file, which you download in step 2.
 
-## Step 1: install Claude Desktop and sign in
+### Step 1: install Claude Desktop and sign in
 
 1. Go to <https://claude.com/download> and download Claude for Windows.
 2. Run the installer and open the app.
@@ -62,29 +129,7 @@ You need:
 Anthropic changes the menus now and then. If a button is not where this guide says, look for the
 same word nearby, or use the search box in Settings.
 
-## The simple way: add the connector by its web address
-
-If your **My character** page shows a connector address under **Your Claude connector**, use this
-and skip steps 2 and 3. There is no file, no Client ID and no secret, and it also works on the
-free Claude plan and in Claude on the web.
-
-1. Open your **My character** page, open **Your Claude connector** and press **Copy** next to the
-   address.
-2. In Claude, open **Settings**, **Plugins**, and choose "Add custom connector". Paste the
-   address. Leave any advanced fields empty. Press **Add**, then **Connect**.
-3. A Cloudflare page asks for your email. Use the same email the person who runs the tool has
-   for you. Cloudflare mails you a code; type it in. Claude then says it is connected.
-4. Open a new chat and go straight to step 4. Claude may ask permission the first time it uses a
-   tool: click **Allow**.
-
-Cloudflare checks your email again every few minutes, so if the person who runs the tool takes you
-off the list, the connector stops working. A free Claude plan allows one custom connector: this is
-the one to use it on.
-
-If the address is missing, the page does not load, or sign-in fails, use the extension below
-instead.
-
-## Step 2: download your helper (the extension way)
+### Step 2: download your helper
 
 1. Open your **My character** page (the private link you were sent), open **Your Claude
    connector** and press **Download my helper**. Your browser saves `foundry-player.mcpb` in
@@ -93,7 +138,7 @@ instead.
 
 If your browser asks whether to keep a file it does not know, choose **Keep**.
 
-## Step 3: add the extension
+### Step 3: add the extension
 
 1. Double-click `foundry-player.mcpb` in your Downloads folder. Claude Desktop opens with an
    install window. (You can also drag the file into **Settings**, **Desktop**, **Extensions**.)
@@ -117,7 +162,7 @@ You should see **Foundry** (or **foundry-player**) listed with nine tools (the s
 so you should not need to add a skill or switch on Code execution. If Claude does not follow the
 helper's steps, see Troubleshooting.
 
-## Step 4: your first question
+## Your first question
 
 Start a new chat and ask:
 
@@ -248,6 +293,9 @@ Nothing you say to the helper is sent to the other players.
 
 ## Troubleshooting
 
+Several entries below are about the extension (the values, the `.mcpb` file). If you use the web address way, start with
+[its own troubleshooting](#if-the-web-address-way-does-not-work).
+
 **Claude does not mention Foundry at all, or says it has no tool for that.**
 Open Settings, Desktop, Extensions and check the Foundry extension is switched on. Then quit
 Claude Desktop completely and reopen it. Start a **new** chat: an old chat does not pick up new
@@ -301,6 +349,9 @@ Remove the extension in Settings, Desktop, Extensions, and install it again from
 (press **Download my helper** again from step 2 if the file is gone).
 
 ## Getting new values
+
+This is for the extension way. The web address way has no values: if you lose access, ask the person
+who runs the tool to check your email is still on the list.
 
 You need new values when you lose them, when you think someone saw your secret, or when the
 person who runs the tool tells you they were reset.

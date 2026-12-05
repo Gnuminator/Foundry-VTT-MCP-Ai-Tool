@@ -20,7 +20,7 @@ import { mountHelpRoute } from '../help-route.js';
 import { mountMeRoute } from '../me-route.js';
 import { mountOpenRoute } from '../open-route.js';
 import { playerConnectorFromEnv, type PlayerConnectorOptions } from '../player-connector.js';
-import type { PlayerLinkStore } from '../player-links.js';
+import { keyBelongsToOtherWorld, type PlayerLinkStore } from '../player-links.js';
 import { mountPlayerRoute } from '../player-route.js';
 import { gmOnly } from '../redact.js';
 import { mountPreviouslyOnRoute } from '../previously-on-route.js';
@@ -102,7 +102,8 @@ export function mountRawBodyRoutes(
       const world = ctx.world()?.id;
       return world ? f.links.userFor(world, key) : null;
     },
-    meTableClosed: key => !ctx.world()?.id && f.links.worldFor(key) !== null,
+    // A known key whose world is not the live one (none open, or another one) is a closed table.
+    meTableClosed: key => keyBelongsToOtherWorld(f.links, ctx.world()?.id ?? null, key),
   });
   // The handout seen log (I-039): parses its own small body; the GM's drawer refreshes on a new open.
   mountHandoutSeenRoute(app, {

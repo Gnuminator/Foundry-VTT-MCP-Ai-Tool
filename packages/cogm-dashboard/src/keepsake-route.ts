@@ -11,7 +11,7 @@
  */
 import type { Express, Request, Response } from 'express';
 
-import type { PlayerLinkStore } from './player-links.js';
+import { keyBelongsToOtherWorld, OTHER_WORLD_LINE, type PlayerLinkStore } from './player-links.js';
 import {
   KEEPSAKE_EVENT_TYPES,
   KEEPSAKE_KINDS,
@@ -55,6 +55,10 @@ export function mountKeepsakeRoute(app: Express, options: KeepsakeRouteOptions):
     }
     const userId = links.userFor(world, key);
     if (!userId) {
+      if (keyBelongsToOtherWorld(links, world, key)) {
+        res.status(503).json({ error: OTHER_WORLD_LINE });
+        return null;
+      }
       res
         .status(401)
         .json({ code: 'no-link', error: 'This link is not valid. Ask your GM for a new one.' });

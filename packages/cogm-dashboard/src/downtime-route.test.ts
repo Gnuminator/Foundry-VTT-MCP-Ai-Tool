@@ -84,6 +84,33 @@ describe('downtime route', () => {
     expect((await fetch(`${base}/api/me/downtime`, { headers: h })).status).toBe(200);
   });
 
+  it('a key of another world gets 503, an unknown key still 401', async () => {
+    const app = express();
+    app.use(express.json());
+    mountDowntimeRoute(app, {
+      client: { downtime: () => Promise.resolve({ entries: [] }) },
+      links: {
+        userFor: (w: string, k?: string) => (w === 'w' && k === 'good' ? 'anna' : null),
+        worldFor: (k?: string) => (k === 'good' ? 'w' : k === 'stale' ? 'old' : null),
+      } as unknown as PlayerLinkStore,
+      directory: {
+        refreshIfStale: () => Promise.resolve(),
+        get: () => undefined,
+      } as unknown as PlayerDirectory,
+      worldId: () => 'w',
+    });
+    await new Promise<void>(r => (server = app.listen(0, '127.0.0.1', () => r())));
+    const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+    const stale = await fetch(`${base}/api/me/downtime`, { headers: { 'X-CoGM-Me': 'stale' } });
+    expect(stale.status).toBe(503);
+    expect(((await stale.json()) as { error: string }).error).toBe(
+      'Another world is open right now. Try again later.'
+    );
+    expect(
+      (await fetch(`${base}/api/me/downtime`, { headers: { 'X-CoGM-Me': 'nobody' } })).status
+    ).toBe(401);
+  });
+
   it('finds the world from the link after a restart with no table open', async () => {
     const app = express();
     app.use(express.json());

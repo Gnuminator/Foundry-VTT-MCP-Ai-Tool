@@ -24,13 +24,13 @@ afterEach(async () => {
   server = null;
 });
 
-async function start(live: boolean): Promise<string> {
+async function start(live: boolean, keyWorld = 'w'): Promise<string> {
   const app = express();
   mountMeRoute(app, {
     client: {},
     links: {
-      userFor: (_w: string, k?: string) => (k === KNOWN ? 'anna' : null),
-      worldFor: (k?: string) => (k === KNOWN ? 'w' : null),
+      userFor: (w: string, k?: string) => (k === KNOWN && w === keyWorld ? 'anna' : null),
+      worldFor: (k?: string) => (k === KNOWN ? keyWorld : null),
     } as unknown as PlayerLinkStore,
     diary: new DiaryStore(null, { warn: (): void => undefined }),
     directory: {
@@ -73,6 +73,27 @@ describe('My character with the table closed', () => {
       expect(closed.status).toBe(503);
       const body = (await closed.json()) as { code?: string; error: string };
       expect(body.error).toBe('The table is not open right now. Try again later.');
+      expect(body.code).toBeUndefined();
+      const bad = await call(UNKNOWN);
+      expect(bad.status).toBe(401);
+      expect(((await bad.json()) as { code: string }).code).toBe('no-link');
+    });
+  }
+
+  for (const [name, method, url] of ROUTES) {
+    it(`${name}: a known key of another world gets 503, an unknown key still 401`, async () => {
+      // The live world is 'w'; the key belongs to 'other'.
+      const base = await start(true, 'other');
+      const call = (key: string): Promise<Response> =>
+        fetch(`${base}${url}`, {
+          method,
+          headers: { 'X-CoGM-Me': key, 'Content-Type': 'application/json' },
+          ...(method === 'POST' ? { body: '{}' } : {}),
+        });
+      const other = await call(KNOWN);
+      expect(other.status).toBe(503);
+      const body = (await other.json()) as { code?: string; error: string };
+      expect(body.error).toBe('Another world is open right now. Try again later.');
       expect(body.code).toBeUndefined();
       const bad = await call(UNKNOWN);
       expect(bad.status).toBe(401);

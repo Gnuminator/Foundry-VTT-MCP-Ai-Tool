@@ -11,6 +11,22 @@ import crypto from 'crypto';
 import { promises as fsp, readFileSync } from 'fs';
 import * as path from 'path';
 
+/** What a player sees when their key is real but belongs to a world that is not the open one. */
+export const OTHER_WORLD_LINE = 'Another world is open right now. Try again later.';
+
+/**
+ * True when the links know this key and it belongs to a world other than the open one (null when
+ * none is open): the link is fine, its table is closed. An unknown key is false.
+ */
+export function keyBelongsToOtherWorld(
+  links: { worldFor(key: unknown): string | null },
+  openWorld: string | null,
+  key: unknown
+): boolean {
+  const keyWorld = links.worldFor(key);
+  return keyWorld !== null && keyWorld !== openWorld;
+}
+
 export interface PlayerLink {
   userId: string;
   key: string;

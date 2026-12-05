@@ -51,9 +51,8 @@
 #                  TUNNEL_WAIT (90) seconds for healthy and http://127.0.0.1:20241/ready = 200; otherwise it goes back to the unit by
 #                  itself. Expect 10 to 20 seconds without the tunnel. A rerun on a Pi where the tunnel already runs as a container only
 #                  checks it; one that was cut off after the unit was stopped goes on from the record.
-#   MODE=tunnel-restart  recreate the tunnel container (after a token change). Quiet table. Until the item that ports
-#                  set-tunnel-token.sh and stage 12 lands (pi-compose-cloudflared-stages) they start the host UNIT: do not run them
-#                  while the tunnel is a container; change the token after MODE=tunnel-back, or write the file by hand and MODE=tunnel-restart.
+#   MODE=tunnel-restart  recreate the tunnel container (after a token change). Quiet table. set-tunnel-token.sh does the same by itself
+#                  on a Pi where the tunnel is a container, and stage 12 leaves the unit alone then (cftunnel_mode in lib.sh).
 #   MODE=tunnel-back  only the tunnel goes back to its unit (container removed, profile out of .env, record removed, unit enabled and
 #                  started); the other containers keep running. Also the way out of a MODE=tunnel that was cut off. Quiet table.
 # FOUNDRY_DATA_DIR and TOOL_DATA_DIR must be absolute paths for up and cutover (compose and this script would resolve a
@@ -690,7 +689,6 @@ mode_tunnel() {
     dc up -d --no-build tunnel >/dev/null 2>&1 || warn "docker compose up reported an error"
     if wait_tunnel; then
       ok "the tunnel runs as a container: healthy, and cloudflared reports a connection to Cloudflare. Back: MODE=tunnel-back (only the tunnel) or MODE=rollback (the whole stack). Look: deploy/pi/deployed-state.sh"
-      warn "set-tunnel-token.sh and stage 12 still start the cloudflared UNIT (not yet ported): do not run them now; MODE=tunnel-back first, or MODE=tunnel-restart after writing the token file by hand"
       return 0
     fi
     out "ERROR: the tunnel container was not healthy and connected within ${tunnel_wait}s: going back to the unit" 1

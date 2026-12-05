@@ -140,13 +140,15 @@ player" were not walked and may have moved. If a name has changed, look for the 
    this PC, from the repo folder:
 
    ```powershell
-   scp scripts\pi\remote\lib.sh scripts\pi\remote\set-tunnel-token.sh foundry-pi:/tmp/
+   scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-tunnel-token.sh foundry-pi:/tmp/
    ssh -t foundry-pi bash /tmp/set-tunnel-token.sh
    ```
 
    It asks for the token without showing it. Copy it from the Cloudflare tunnel page (or the whole
    install command, it picks out the token) and paste, then Enter. It saves the token in a file only
-   root can read and starts the tunnel; it ends with "connected to Cloudflare". In the Cloudflare
+   root can read and starts the tunnel (the unit, or, once stage 24 `MODE=tunnel` has moved the tunnel
+   into the Compose stack, it recreates the `tunnel` container, which reads the file only when it
+   starts); it ends with "connected to Cloudflare". In the Cloudflare
    dashboard the tunnel now says Healthy. Restarting a running tunnel cuts the players off, so the
    script refuses while players are online in Foundry or a recording runs; `FORCE=1` in front of
    `bash` (`ssh -t foundry-pi FORCE=1 bash /tmp/set-tunnel-token.sh`) goes on anyway.
@@ -358,14 +360,18 @@ that GM's token; the next connection is refused. A lost laptop is the same step.
 ### If something goes wrong
 
 - **Stop the tunnel:** `ssh foundry-pi systemctl stop foundry-ai-tool-cloudflared` (Foundry and the
-  home network are unaffected; the public names then show a Cloudflare error). Or pause the tunnel
-  in the Cloudflare dashboard.
+  home network are unaffected; the public names then show a Cloudflare error). With the tunnel as a
+  container (stage 24 `MODE=tunnel`), the unit is off on purpose: pause the tunnel in the Cloudflare
+  dashboard, or use stage 24 `MODE=tunnel-back` to put it back on its unit.
 - **Change the token** (after Refresh token on the tunnel page): run step 8 again.
 - **A Cloudflare 502** on a name: the tunnel is up but the thing behind it is not. Foundry:
   `docker logs --tail 50 foundry-ai-tool-pi-foundry-1`; dashboard: `docker logs --tail 50 foundry-ai-tool-pi-dashboard-1`
   (`deploy/pi/deployed-state.ps1` shows whether they run).
-- Stage 12 prints each check (service active, a connection to Cloudflare, nothing listening except
-  the tunnel's own status port on loopback) and can be run again at any time.
+- Stage 12 prints each check (service active, or with the tunnel container: container healthy; a
+  connection to Cloudflare, nothing listening except the tunnel's own status port on loopback) and
+  can be run again at any time. With the tunnel container it writes, enables and starts no unit, and
+  it refuses while the cloudflared unit is active or enabled next to the container (two connectors
+  on one token).
 
 ---
 

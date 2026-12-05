@@ -1,8 +1,8 @@
 // lib.sh was split (backlog pi-lib-split): the Compose helpers (use_stack, svc_*, stack_*) live in lib-stack.sh, which is piped
 // between lib.sh and a stage that needs it:  cat lib.sh lib-stack.sh <stage>.sh | ssh foundry-pi 'bash -s'
 // This test is what keeps every stage, command, doc and script that runs such a stage in step with the split:
-//   - a stage that uses a lib-stack helper (or a bot_* helper, which calls them) calls need_lib_stack, and only such a stage does
-//   - lib.sh itself reaches lib-stack names only through its bot_* helpers
+//   - a stage that uses a lib-stack helper (or a bot_* or cftunnel_* helper, which calls them) calls need_lib_stack, and only such a stage does
+//   - lib.sh itself reaches lib-stack names only through its bot_* and cftunnel_* helpers
 //   - run without lib-stack.sh such a stage stops at need_lib_stack with a message, before it changes anything
 //   - every line in the docs, scripts and skills that names lib.sh and such a stage also names lib-stack.sh, in order
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ const lib = read('scripts/pi/remote/lib.sh');
 const functionNames = text => [...text.matchAll(/^([a-z][a-z_0-9]*)\(\)/gm)].map(m => m[1]);
 const stackFns = functionNames(libStack);
 const STACK_NAMES = [...stackFns, 'STACK', 'STACK_SERVICES', 'STACK_ENV_CHANGED'];
-const botFns = functionNames(lib).filter(n => n.startsWith('bot_'));
+const botFns = functionNames(lib).filter(n => n.startsWith('bot_') || n.startsWith('cftunnel_'));
 const word = n => new RegExp(`(?<![A-Za-z0-9_])${n}(?![A-Za-z0-9_])`);
 
 const stages = readdirSync(remote).filter(f => f.endsWith('.sh') && !f.startsWith('lib'));
@@ -60,17 +60,25 @@ describe('lib.sh and lib-stack.sh', () => {
     assert.ok(functionNames(lib).includes('need_lib_stack'));
   });
 
-  test('lib.sh reaches lib-stack names only inside its bot_* helpers', () => {
+  test('lib.sh reaches lib-stack names only inside its bot_* and cftunnel_* helpers', () => {
     const outside = [];
     let inBot = false;
     for (const line of lib.split('\n')) {
       if (/^\s*#/.test(line)) continue;
       const def = line.match(/^([a-z][a-z_0-9]*)\(\)/);
-      if (def) inBot = def[1].startsWith('bot_') || def[1] === 'need_lib_stack';
+      if (def)
+        inBot =
+          def[1].startsWith('bot_') ||
+          def[1].startsWith('cftunnel_') ||
+          def[1] === 'need_lib_stack';
       if (inBot) continue;
       for (const n of STACK_NAMES) if (word(n).test(line)) outside.push(`${n}: ${line.trim()}`);
     }
-    assert.deepEqual(outside, [], 'lib.sh uses lib-stack helpers outside the bot_* helpers');
+    assert.deepEqual(
+      outside,
+      [],
+      'lib.sh uses lib-stack helpers outside the bot_* and cftunnel_* helpers'
+    );
   });
 
   test('lib-stack.sh defines no function lib.sh defines (the two files never shadow each other)', () => {
@@ -115,7 +123,9 @@ describe('a stage run without lib-stack.sh', { skip: !hasBash && 'no bash here' 
       });
       assert.equal(solo.status, 1);
       assert.match(`${solo.stdout}${solo.stderr}`, /lib-stack\.sh is missing/);
-      for (const s of needing.filter(n => n !== 'set-dashboard-access.sh')) {
+      for (const s of needing.filter(
+        n => n !== 'set-dashboard-access.sh' && n !== 'set-tunnel-token.sh'
+      )) {
         const bundle =
           readFileSync(path.join(remote, 'lib.sh'), 'utf8') +
           '\n' +

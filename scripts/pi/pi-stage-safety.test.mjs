@@ -1705,6 +1705,7 @@ require_root() { :; }
 have_systemd() { return 0; }
 sleep() { :; }
 journalctl() { :; }
+cftunnel_mode() { CFTUNNEL_MODE=unit; }  # no Docker here: the unit path is what these checks exercise (set-tunnel-token-stack-scenarios.sh covers the container)
 systemctl() {
   case "$1" in
     is-active) case " $ACTIVE " in *" \${@: -1} "*) return 0 ;; esac; return 1 ;;

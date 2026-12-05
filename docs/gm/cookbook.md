@@ -224,11 +224,11 @@ These need the **play** set switched on.
 
 ### Record the session in Discord
 
-- **Type** (or ask the person who runs the tool to type) in the Discord text channel: `/record start` when play begins, `/record stop` when it
-  ends.
-- **What happens:** the recording bot records each speaker. For now the builder starts the bot
-  before the session.
-- **Tip:** tell the players at the start that the session is recorded.
+- **Type** in the Discord text channel: `/record start` when play begins, `/record stop` when it
+  ends. It needs the **Manage Server** role in Discord.
+- **What happens:** the recording bot records each speaker on their own track.
+- **Tip:** tell the players at the start that the session is recorded. If a player says no, tell
+  the person who runs the tool: they take that voice track out before the notes are made.
 
 > **Not sure? Ask Claude.** Ask the GM coach: "What can Claude do for me during a fight, and what should I still do myself?"
 
@@ -256,9 +256,12 @@ These need the **play** set switched on.
 
 ### Session notes and the player recap
 
-- **Do:** nothing. After `/record stop` the recording is turned into text on the table's PC and
-  Claude writes the notes. For now the builder starts this; from the first campaign session it
-  runs by itself every hour. If it did not run, ask the builder to run it.
+- **Do:** type `/record stop`, then tell the person who runs the tool that the session is done.
+  The recording is turned into text on the tool admin's PC and Claude writes the notes. For now
+  they start this by hand after each session; from the weekly online nights it will run by itself
+  every hour.
+  <!-- G2: when the hourly run is registered, flip this line and the same lines in
+       after-session-notes.md step 2. -->
 - **What happens:** in the session's folder, under `notes`, in Danish and English: the cleaned
   transcript, notes per scene (what happened, NPCs, loot, open threads, a "GM only" part), a
   summary for you and a draft recap for the players. With the switch "AI Tool: Session notes

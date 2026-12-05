@@ -2,7 +2,7 @@
   ".env.example": 4,
   "deploy/Dockerfile": 14,
   "deploy/pi/compose.yml": 5,
-  "deploy/pi/deployed-state.sh": 1,
+  "deploy/pi/deployed-state.sh": 2,
   "deploy/pi/stand-in-foundry.mjs": 2,
   "deploy/windows/start-bridge.cmd": 2,
   "installer/nsis/client-update.ps1": 1,

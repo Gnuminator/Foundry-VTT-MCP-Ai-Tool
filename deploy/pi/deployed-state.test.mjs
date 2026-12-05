@@ -2,7 +2,7 @@
 // the Pi. Stand-in systemctl, docker and ldconfig scripts and a temp /etc and /opt tree; the real script runs with bash.
 //   node --test deploy/pi/deployed-state.test.mjs
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   chmodSync,
@@ -140,8 +140,31 @@ function run(opts = {}) {
           `echo "journalctl $1" >> "$CALL_LOG"\nprintf '${opts.journal}'`
         )
       : path.join(root, 'bin', 'no-journalctl'),
+    // The game night section reads live endpoints: off unless a test gives `opts.game`.
+    GAME_NIGHT_CHECKS: '0',
     ...(opts.expect ?? {}),
   };
+  if (opts.game) {
+    const g = opts.game;
+    const bin = path.join(root, 'bin');
+    const body = v => (v == null ? 'exit 22' : `printf '%s' '${v}'`);
+    Object.assign(env, {
+      GAME_NIGHT_CHECKS: '1',
+      CURL: stub(
+        bin,
+        'curl',
+        `for a; do u="$a"; done\necho "curl $u" >> "$CALL_LOG"\ncase "$u" in\n*/api/status) ${body(g.foundry)};;\n*/status) ${body(g.bot)};;\n*) exit 22;;\nesac`
+      ),
+      DF: stub(
+        bin,
+        'df',
+        `echo "Filesystem 1024-blocks Used Available Capacity Mounted on"\necho "/dev/x 100000000 1 ${g.freeKb ?? 50000000} 1% /"`
+      ),
+      BRIDGE_CONTROL_PORT: String(g.linkPort ?? 1),
+      DATA_DISK_PATH: posix(path.join(root, 'no-such-data-disk')),
+      ...(opts.expect ?? {}),
+    });
+  }
   const r = spawnSync('bash', [script], { encoding: 'utf8', env });
   const calls = readFileSync(callLog, 'utf8').split('\n').filter(Boolean);
   return { code: r.status, out: r.stdout + r.stderr, calls };
@@ -875,5 +898,212 @@ describe('deployed-state.sh', { skip: noBash }, () => {
   test('missing libicu warns', () => {
     const r = run({ icu: false });
     assert.match(r.out, /WARNING: libicu is missing/);
+  });
+});
+
+// The game night section (backlog deployed-state-game-night): the stack is read through stand-in curl and df, and a real
+// socket for the bridge's link_status line.
+describe('deployed-state.sh game night section', { skip: noBash }, () => {
+  const healthy = { state: 'running', restarts: 0, health: 'healthy' };
+  const ALL = { foundry: healthy, bridge: healthy, dashboard: healthy, 'gm-browser': healthy };
+  const UNITS_OFF = Object.fromEntries(Object.keys(GOOD_UNITS).map(u => [u, OFF]));
+  const FOUNDRY_OK = '{"active":true,"world":"curse-of-strahd","version":"14.360"}';
+  const servers = [];
+  after(() => {
+    for (const s of servers) s.kill();
+  });
+
+  /** A stand-in bridge control port: answers every line with `reply`. Resolves to its port. */
+  function startLink(reply) {
+    const child = spawn(
+      process.execPath,
+      [
+        '-e',
+        `require('net').createServer(s=>{s.on('data',()=>s.write(${JSON.stringify(reply)}+'\\n'))}).listen(0,'127.0.0.1',function(){console.log(this.address().port)})`,
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'] }
+    );
+    servers.push(child);
+    return new Promise(resolve =>
+      child.stdout.once('data', d => resolve(Number(String(d).trim())))
+    );
+  }
+  const CONNECTED = '{"id":"link","ok":true,"result":{"module":"connected"}}';
+  const NO_MODULE = '{"id":"link","ok":true,"result":{"module":"disconnected"}}';
+
+  const game = (extra = {}) => ({ foundry: FOUNDRY_OK, ...extra });
+
+  test('a healthy game night stack passes with one ok line per thing it needs', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const r = run({ containers: ALL, units: UNITS_OFF, game: game({ linkPort }) });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /==> game night/);
+    assert.match(r.out, /ok: Foundry is active on world curse-of-strahd/);
+    assert.match(r.out, /ok: the bridge's Foundry module link is connected/);
+    assert.match(r.out, /ok: 47 GB free on the data disk/);
+  });
+
+  test('another world is a warning that names it; no active world and no answer fail', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const kit = run({
+      containers: ALL,
+      units: UNITS_OFF,
+      game: game({ linkPort, foundry: '{"active":true,"world":"strahd-kit"}' }),
+    });
+    assert.equal(kit.code, 0, kit.out);
+    assert.match(kit.out, /WARNING: Foundry is active on world strahd-kit, not curse-of-strahd/);
+    const setup = run({
+      containers: ALL,
+      units: UNITS_OFF,
+      game: game({ linkPort, foundry: '{"active":false,"version":"14"}' }),
+    });
+    assert.equal(setup.code, 1);
+    assert.match(setup.out, /FAIL: Foundry answers but no world is active/);
+    const none = run({
+      containers: ALL,
+      units: UNITS_OFF,
+      game: game({ linkPort, foundry: null }),
+    });
+    assert.equal(none.code, 1);
+    assert.match(none.out, /FAIL: Foundry's \/api\/status does not answer/);
+  });
+
+  test('the module link: missing is a FAIL while the Assistant GM runs, a warning without it; no answer fails', async () => {
+    const linkPort = await startLink(NO_MODULE);
+    const withGm = run({ containers: ALL, units: UNITS_OFF, game: game({ linkPort }) });
+    assert.equal(withGm.code, 1);
+    assert.match(
+      withGm.out,
+      /FAIL: the bridge has no Foundry module link although the Assistant GM container runs/
+    );
+    const { 'gm-browser': _gm, ...noGm } = ALL;
+    const without = run({
+      containers: noGm,
+      units: UNITS_OFF,
+      game: game({ linkPort }),
+      expect: { EXPECT_SERVICES: 'foundry bridge dashboard' },
+    });
+    assert.equal(without.code, 0, without.out);
+    assert.match(
+      without.out,
+      /WARNING: the bridge has no Foundry module link \(the Assistant GM container is not running\)/
+    );
+    const down = run({ containers: ALL, units: UNITS_OFF, game: game({ linkPort: 1 }) });
+    assert.equal(down.code, 1);
+    assert.match(down.out, /FAIL: the bridge's control port does not answer/);
+  });
+
+  test('little free space on the data disk warns', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const r = run({
+      containers: ALL,
+      units: UNITS_OFF,
+      game: game({ linkPort, freeKb: 3 * 1048576 }),
+    });
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /WARNING: only 3 GB free on the data disk/);
+  });
+
+  test('an expected service with no container is a FAIL; a profile service whose unit is installed but stopped too', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const { 'gm-browser': _gm, ...noGm } = ALL;
+    const r = run({ containers: noGm, units: UNITS_OFF, game: game({ linkPort }) });
+    assert.equal(r.code, 1);
+    assert.match(
+      r.out,
+      /FAIL: service gm-browser has no container \(its compose profile was never created\)/
+    );
+    const bot = run({
+      containers: ALL,
+      units: { ...UNITS_OFF, 'foundry-ai-tool-discord-bot.service': OFF },
+      game: game({ linkPort }),
+    });
+    assert.equal(bot.code, 1);
+    assert.match(
+      bot.out,
+      /FAIL: service discord-bot has no container and foundry-ai-tool-discord-bot\.service is not running/
+    );
+    // A running unit, or an unit that is not installed at all, is fine.
+    const unitRuns = run({
+      containers: ALL,
+      units: {
+        ...UNITS_OFF,
+        'foundry-ai-tool-cloudflared.service': { active: 'active', sub: 'running', restarts: 0 },
+      },
+      game: game({ linkPort }),
+    });
+    assert.doesNotMatch(unitRuns.out, /service tunnel has no container/);
+  });
+
+  test('the bot: logged in is ok; not logged in and no answer fail; an older build and an off endpoint warn', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const withBot = { ...ALL, 'discord-bot': healthy };
+    const env = {
+      'discord-bot.env': 'DISCORD_TOKEN=secrettoken\nFOUNDRY_AI_BOT_STATUS_PORT=3110\n',
+    };
+    const base = {
+      containers: withBot,
+      units: { ...UNITS_OFF, 'foundry-ai-tool-discord-bot.service': OFF },
+      setup: undefined,
+    };
+    const envAll = {
+      'dashboard.env': 'OBSIDIAN_VAULT_NAME="v"\nDASHBOARD_FOUNDRY_URL=https://play.example.com\n',
+      'bridge.env': 'FOUNDRY_AI_OBSIDIAN_DIR=/x\nFOUNDRY_AI_OPEN_BASE=http://pi:3000\n',
+      'dashboard-access.env': 'GM_DASHBOARD_TOKEN=abc\n',
+      'assistant-gm.env': 'ASSISTANT_GM_PASSWORD="pw"\n',
+      ...env,
+    };
+    const go = bot => run({ ...base, env: envAll, game: game({ linkPort, bot }) });
+    const ok = go('{"loggedIn":true,"recording":false,"problems":[]}');
+    assert.equal(ok.code, 0, ok.out);
+    assert.match(ok.out, /ok: the bot's status endpoint answers and the bot is logged in/);
+    assert.doesNotMatch(ok.out, /secrettoken/);
+    const out = go('{"loggedIn":false,"recording":false,"problems":[]}');
+    assert.equal(out.code, 1);
+    assert.match(out.out, /FAIL: the bot's status endpoint answers but the bot is not logged in/);
+    const none = go(null);
+    assert.equal(none.code, 1);
+    assert.match(none.out, /FAIL: the bot's status endpoint does not answer on port 3110/);
+    const old = go('{"recording":false,"problems":[]}');
+    assert.equal(old.code, 0, old.out);
+    assert.match(
+      old.out,
+      /WARNING: the bot's status endpoint answers, but this bot build does not say whether it is logged in/
+    );
+    const off = run({
+      ...base,
+      env: { ...envAll, 'discord-bot.env': 'DISCORD_TOKEN=secrettoken\n' },
+      game: game({ linkPort }),
+    });
+    assert.match(off.out, /WARNING: the bot's status endpoint is off/);
+  });
+
+  test('the bot is asked on FOUNDRY_AI_BOT_STATUS_HOST like the container health check does', async () => {
+    const linkPort = await startLink(CONNECTED);
+    const ask = host => {
+      const r = run({
+        containers: { ...ALL, 'discord-bot': healthy },
+        units: { ...UNITS_OFF, 'foundry-ai-tool-discord-bot.service': OFF },
+        env: {
+          'dashboard.env':
+            'OBSIDIAN_VAULT_NAME="v"\nDASHBOARD_FOUNDRY_URL=https://play.example.com\n',
+          'bridge.env': 'FOUNDRY_AI_OBSIDIAN_DIR=/x\nFOUNDRY_AI_OPEN_BASE=http://pi:3000\n',
+          'dashboard-access.env': 'GM_DASHBOARD_TOKEN=abc\n',
+          'assistant-gm.env': 'ASSISTANT_GM_PASSWORD="pw"\n',
+          'discord-bot.env': `FOUNDRY_AI_BOT_STATUS_PORT=3110\nFOUNDRY_AI_BOT_STATUS_HOST=${host}\n`,
+        },
+        game: game({ linkPort, bot: '{"loggedIn":true}' }),
+      });
+      assert.equal(r.code, 0, r.out);
+      return r.calls.filter(c => c.includes(':3110/status'));
+    };
+    assert.deepEqual(ask('192.168.1.50'), ['curl http://192.168.1.50:3110/status']);
+    assert.deepEqual(ask('0.0.0.0'), ['curl http://127.0.0.1:3110/status']);
+    assert.deepEqual(ask('::'), ['curl http://[::1]:3110/status']);
+  });
+
+  test('on systemd units the section does not run', () => {
+    const r = run({ game: game() });
+    assert.doesNotMatch(r.out, /==> game night/);
   });
 });

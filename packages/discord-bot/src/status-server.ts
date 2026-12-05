@@ -11,6 +11,8 @@ import type { RecorderProblem } from './rec/health.js';
 import type { NudgeProblem } from './rec/record-nudge.js';
 
 export interface BotStatus {
+  /** The Discord client is logged in and ready (deploy/pi/deployed-state.sh reads it); absent in older builds. */
+  loggedIn?: boolean;
   /** A recording is running right now. */
   recording: boolean;
   /** What is wrong, in plain words; empty when all is well or nothing records. */

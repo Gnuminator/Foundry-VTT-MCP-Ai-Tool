@@ -507,6 +507,7 @@ function sheetOf(userId: string): unknown {
         id: 'sheet-p2',
         name: 'Tamsin Vale',
         biography: P2_PRIVATE.bio,
+        gmNote: CANARY.gmChange,
         notes: P2_PRIVATE.notes,
         currency: { gp: 30 },
         inventory: [
@@ -642,6 +643,8 @@ describe('canary suite: My character, the stash, party sheets and party print', 
     }
     for (const path of ['/party-print.html', '/party-print.js']) {
       const res = await getAs(path, asP1);
+      expect(res.status).toBe(200);
+      expect(res.text.length).toBeGreaterThan(0);
       expect(leaks(res.text)).toEqual([]);
       expect(p2Leaks(res.text)).toEqual([]);
     }
@@ -659,5 +662,8 @@ describe('canary suite: My character, the stash, party sheets and party print', 
     const mine = await getAs('/api/me', asP2);
     expect(mine.text).toContain('Tamsin Vale');
     expect(mine.text).not.toContain('Brenna');
+    // Player 1's key was not replaced by the refused POST, and the two keys differ.
+    expect(keyP1).not.toBe(keyP2);
+    expect((await getAs('/api/me', asP1)).status).toBe(200);
   });
 });

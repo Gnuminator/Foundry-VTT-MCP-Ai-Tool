@@ -175,9 +175,11 @@ async function watchLink(port, context, historyFile) {
   let since = null;
   for (;;) {
     await sleep(LINK_POLL_MS);
-    const verdict = linkVerdict(await probeLink(port), since, Date.now());
+    const state = await probeLink(port);
+    const verdict = linkVerdict(state, since, Date.now());
     since = verdict.since;
-    if (since === null) clearCapMarker(marker);
+    // Only a live module socket clears it: a bridge that does not answer ('unreachable') says nothing about the link.
+    if (state === 'connected') clearCapMarker(marker);
     if (verdict.restart) {
       const budget = linkRestartBudget(readRestartHistory(historyFile), Date.now());
       if (!budget.allowed) {

@@ -238,6 +238,12 @@ describe('the cap alert marker', () => {
     }
   });
 
+  test('the link watcher clears it only for a live module socket, never for an unreachable bridge', () => {
+    const src = readFileSync(driver, 'utf8');
+    assert.match(src, /if \(state === 'connected'\) clearCapMarker\(marker\);/);
+    assert.doesNotMatch(src, /if \(since === null\) clearCapMarker/);
+  });
+
   test('an unwritable profile does not throw', () => {
     assert.equal(noteCapReached(path.join(tmpdir(), 'no-such-folder-gm', 'x.json')), false);
   });

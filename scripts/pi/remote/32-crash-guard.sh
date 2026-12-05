@@ -108,9 +108,14 @@ case "$kind" in
     ;;
   gm-link)
     # The assistant GM watcher stopped restarting its browser (its cap: 3 restarts in 6 hours) and left a marker file.
-    text="Pi: the AI tools have no GM connection: the GM browser was restarted three times in six hours and has stopped trying, so the AI tools will not work. The GM joining the world in Foundry brings them back; otherwise the admin restarts the gm-browser container (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
+    text="Pi: the AI tools have no GM connection: the GM browser was restarted three times in six hours and is leaving it alone for now, so the AI tools will not work. The GM joining the world in Foundry brings them back; otherwise the admin restarts the gm-browser container (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
     ;;
   gm-link-ok) text="Pi: the AI tools have their GM connection again." ;;
+  gm-page)
+    # The same cap for a frozen page: the GM joining does not help here, a restart of the container does.
+    text="Pi: the GM browser of the AI tools is frozen: its page stopped answering, it was restarted three times in six hours and is leaving it alone for now, so the AI tools may not work. The admin restarts the gm-browser container (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
+    ;;
+  gm-page-ok) text="Pi: the GM browser of the AI tools answers again." ;;
   container-ok)
     [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser|discord-bot|tunnel)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
     text="Pi: the $name container is steady again."
@@ -236,6 +241,11 @@ if [ "$dry" != 1 ]; then
 fi
 rc=0
 seen=0
+# The assistant GM watcher (gm-browser) leaves a marker in the browser profile when its restart cap stops it; that is one line
+# to #gm-bot, once, and one more when the marker is gone again. The profile is the folder the container mounts from the host.
+gm_profile="${GUARD_GM_PROFILE:-/var/lib/foundry-ai-tool/gm-browser}"
+gm_cap=0
+{ [ -e "$gm_profile/link-cap-alert.json" ] || [ -e "$gm_profile/page-cap-alert.json" ]; } && gm_cap=1
 for s in foundry bridge dashboard gm-browser discord-bot tunnel; do
   cid="$(docker ps -aq --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=$s" 2>/dev/null | head -n 1)"
   count="$state_dir/$s.bad"
@@ -262,6 +272,8 @@ for s in foundry bridge dashboard gm-browser discord-bot tunnel; do
   elif [ "$status" = running ] && [ "$health" = unhealthy ]; then
     why=unhealthy
   fi
+  # While a cap marker stands, the GM link line says it; the failing link health check is not a second alert.
+  if [ "$s" = gm-browser ] && [ "$why" = unhealthy ] && [ "$gm_cap" = 1 ]; then why=""; fi
   echo "containers: $s status=$status restarts=$restarts health=${health:-none} -> ${why:-ok}"
   if [ "$dry" = 1 ]; then
     [ -z "$why" ] || rc=1
@@ -297,18 +309,19 @@ for s in foundry bridge dashboard gm-browser discord-bot tunnel; do
 done
 # The assistant GM watcher (gm-browser) leaves a marker in the browser profile when its restart cap stops it; that is one line
 # to #gm-bot, once, and one more when the marker is gone again. The profile is the folder the container mounts from the host.
-gm_profile="${GUARD_GM_PROFILE:-/var/lib/foundry-ai-tool/gm-browser}"
-gm_posted="$state_dir/gm-link.posted"
-if [ -e "$gm_profile/link-cap-alert.json" ] || [ -e "$gm_profile/page-cap-alert.json" ]; then
-  echo "containers: gm-browser cap marker present"
-  if [ "$dry" = 1 ]; then
-    rc=1
-  elif [ ! -f "$gm_posted" ]; then
-    if "$here/alert.sh" gm-link; then : >"$gm_posted" 2>/dev/null || true; fi
+for kind in link page; do
+  gm_posted="$state_dir/gm-$kind.posted"
+  if [ -e "$gm_profile/$kind-cap-alert.json" ]; then
+    echo "containers: gm-browser $kind cap marker present"
+    if [ "$dry" = 1 ]; then
+      rc=1
+    elif [ ! -f "$gm_posted" ]; then
+      if "$here/alert.sh" "gm-$kind"; then : >"$gm_posted" 2>/dev/null || true; fi
+    fi
+  elif [ "$dry" != 1 ] && [ -f "$gm_posted" ]; then
+    if "$here/alert.sh" "gm-$kind-ok"; then rm -f "${gm_posted:?}" 2>/dev/null || true; fi
   fi
-elif [ "$dry" != 1 ] && [ -f "$gm_posted" ]; then
-  if "$here/alert.sh" gm-link-ok; then rm -f "${gm_posted:?}" 2>/dev/null || true; fi
-fi
+done
 echo "containers: checked $seen"
 exit "$rc"
 EOF
@@ -527,7 +540,7 @@ if [ "$check" = 1 ]; then
           bad=1
         fi
       fi
-      DRY=1 "$dest/container-guard.sh" | sed 's/^/    /' || { warn "a container is restarting or unhealthy now, or the Docker daemon does not answer (see above)"; bad=1; }
+      DRY=1 "$dest/container-guard.sh" | sed 's/^/    /' || { warn "a container is restarting or unhealthy now, the GM browser's restart cap marker is set, or the Docker daemon does not answer (see above)"; bad=1; }
     else
       warn "the stack runs as containers but the container guard is missing or changed: run this stage again (a crash loop would post nothing)"
       bad=1

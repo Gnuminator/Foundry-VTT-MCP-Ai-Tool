@@ -316,6 +316,25 @@ if [ "$(posts)" -eq 3 ] && grep -q 'gm-browser container is not steady' "$SB/cur
 else
   fail "gm-browser text: $(cat "$SB/curl.log")"
 fi
+# a frozen page has its own line and its own recovery; an unhealthy gm-browser adds no second line while a marker stands
+new_pi
+run_stage >/dev/null
+gm="$SB/gmprofile"
+mkdir -p "$gm"
+echo '{}' >"$gm/page-cap-alert.json"
+dstate running gm-browser
+echo unhealthy >"$FAKE_DOCKER_DIR/health-gm-browser"
+out="$(guard DRY=1 GUARD_GM_PROFILE="$gm")"
+echo "$out" | grep -q 'gm-browser status=running.*health=unhealthy -> ok' || fail "marker should hide the unhealthy line: $out"
+for _ in 1 2 3 4 5 6; do guard GUARD_GM_PROFILE="$gm" >/dev/null; done
+if [ "$(posts)" -eq 1 ] && grep -q 'GM browser of the AI tools is frozen' "$SB/curl.log" && ! grep -q 'not steady' "$SB/curl.log"; then
+  pass "the page cap posts its own line once, and an unhealthy gm-browser adds no second line"
+else
+  fail "gm page post: $(cat "$SB/curl.log")"
+fi
+rm -f "$gm/page-cap-alert.json"
+guard GUARD_GM_PROFILE="$gm" >/dev/null
+if [ "$(posts)" -eq 2 ] && grep -q 'GM browser of the AI tools answers again' "$SB/curl.log"; then pass "the page marker gone posts its own recovery"; else fail "gm page recovery: $(cat "$SB/curl.log")"; fi
 
 # 8c. the tunnel (cloudflared) container: absent is skipped, present is watched like the others
 new_pi

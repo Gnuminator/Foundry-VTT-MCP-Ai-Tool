@@ -28,6 +28,7 @@ function tempDir(): string {
   return d;
 }
 afterEach(() => {
+  vi.useRealTimers();
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 
@@ -237,9 +238,12 @@ describe('/record stop', () => {
   });
 
   it('tells the owner and the GM channel when people were there but no track exists', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
     const { handlers, convert, alertGm, notify } = setup();
     await handlers.onRecord(fakeInteraction('start'));
     const dir = handlers.current!.session.dir;
+    vi.setSystemTime(3 * 60_000);
     const stop = fakeInteraction('stop');
     await handlers.onRecord(stop);
     expect(stop.edits[0]).toBe(NO_TRACKS_REPLY);
@@ -253,6 +257,19 @@ describe('/record stop', () => {
     };
     expect(report).toMatchObject({ tracks: [], noTracks: true });
     expect(findUnpulled(join(dir, '..')).map(s => s.name)).toEqual([basename(dir)]);
+  });
+
+  it('keeps the plain message for a recording stopped within two minutes', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(0);
+    const { handlers, alertGm, notify } = setup();
+    await handlers.onRecord(fakeInteraction('start'));
+    vi.setSystemTime(60_000);
+    const stop = fakeInteraction('stop');
+    await handlers.onRecord(stop);
+    expect(stop.edits[0]).toContain('Nobody spoke');
+    expect(alertGm).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('keeps the plain message when nobody was ever in the channel', async () => {

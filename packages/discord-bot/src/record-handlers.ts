@@ -163,7 +163,12 @@ interface Active {
   channel: VoiceChannelLike;
   health: RecorderHealth;
   healthTimer: NodeJS.Timeout;
+  /** Wall clock in ms when the recording started. */
+  startedAtMs: number;
 }
+
+/** A recording shorter than this with no tracks is a test or a mistake, not a failure worth an alarm. */
+const MIN_ALARM_MS = 2 * 60_000;
 
 export class RecordHandlers {
   private active: Active | undefined;
@@ -309,10 +314,7 @@ export class RecordHandlers {
     }
     // Built before the timer, so a recorder that cannot be made leaves no timer running.
     const recorder = this.deps.createRecorder({ guildId: guild.id, channel, session, health });
-    const guard = new UnattendedGuard(
-      this.deps.limits ?? limitsFrom(undefined, undefined, undefined),
-      startedAt
-    );
+    const guard = new UnattendedGuard(limits, startedAt);
     const every = this.deps.setIntervalFn ?? setInterval;
     const healthTimer = every(() => {
       const up = recorder.connectionStatus === 'ready';
@@ -321,7 +323,7 @@ export class RecordHandlers {
       if (auto) void this.autoStop(auto, channel);
     }, HEALTH_CHECK_INTERVAL_MS);
     healthTimer.unref();
-    this.active = { session, recorder, channel, health, healthTimer };
+    this.active = { session, recorder, channel, health, healthTimer, startedAtMs: startedAt };
     try {
       await recorder.start();
     } catch (err) {
@@ -342,6 +344,7 @@ export class RecordHandlers {
   private async autoStop(auto: AutoStop, channel: VoiceChannelLike): Promise<void> {
     log.info(`Recording stopped by itself: ${auto.reason}`);
     const summary = await this.stop(auto.reason);
+    if (summary === NOT_RECORDING) return; // a manual /record stop won the race and has said it
     await this.deps.alertGm(`${auto.text}\n\n${summary}`, channel);
   }
 
@@ -374,7 +377,12 @@ export class RecordHandlers {
     clearInterval(a.healthTimer);
     a.recorder.stop();
     const tracks = await a.session.stop(reason);
-    if (tracks.length === 0 && a.health.hadHumans() && reason !== 'join failed') {
+    if (
+      tracks.length === 0 &&
+      a.health.hadHumans() &&
+      reason !== 'join failed' &&
+      Date.now() - a.startedAtMs >= MIN_ALARM_MS
+    ) {
       return this.noTracks(a);
     }
     if (tracks.length === 0)

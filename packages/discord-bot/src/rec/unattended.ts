@@ -60,7 +60,7 @@ export class UnattendedGuard {
   /** Look at the channel once; returns why to stop, or null. */
   check(now: number, humans: number): AutoStop | null {
     if (now - this.startedAt >= this.limits.maxMs) {
-      const hours = Math.round(this.limits.maxMs / 3_600_000);
+      const hours = Math.max(1, Math.round(this.limits.maxMs / 3_600_000));
       return {
         reason: 'auto-cap',
         text: bi(
@@ -75,7 +75,7 @@ export class UnattendedGuard {
     }
     this.emptySince ??= now;
     if (now - this.emptySince < this.limits.emptyAfterMs) return null;
-    const minutes = Math.round(this.limits.emptyAfterMs / 60_000);
+    const minutes = Math.max(1, Math.round(this.limits.emptyAfterMs / 60_000));
     return {
       reason: 'auto-empty',
       text: bi(

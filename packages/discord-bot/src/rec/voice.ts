@@ -73,6 +73,7 @@ export class VoiceRecorder {
   private connection: VoiceConnection | undefined;
   private tap: RtpTap | undefined;
   private readonly subscribed = new Set<string>();
+  private readonly skippedBots = new Set<string>();
   private stopping = false;
   private rejoinAttempt = 0;
 
@@ -162,7 +163,10 @@ export class VoiceRecorder {
     const speaker = this.opts.resolveSpeaker(userId);
     if (speaker.bot) {
       // Another bot (music, a dice bot) is not a player: no track, no consent question.
-      this.opts.session.log({ type: 'skip_bot', userId, username: speaker.username });
+      if (!this.skippedBots.has(userId)) {
+        this.skippedBots.add(userId);
+        this.opts.session.log({ type: 'skip_bot', userId, username: speaker.username });
+      }
       return;
     }
     const stream = receiver.subscribe(userId, { end: { behavior: EndBehaviorType.Manual } });

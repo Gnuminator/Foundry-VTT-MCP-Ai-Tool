@@ -151,7 +151,7 @@ export function claudeMdAlert({ repoRoot, vaultDir }) {
 // session, so the line says who it is for; it is printed only where the session runs in the main
 // checkout itself (its .git is a folder, a worktree's is a file).
 export const MAIN_CHECKOUT_LINE =
-  'This session is in the main checkout, on main. A coding lane must not branch, edit or commit here: stop and tell the user the app did not make its worktree. The planner and read-only sessions may stay.';
+  'This session is in the main checkout. A coding lane must not branch, edit or commit here: stop and tell the user the app did not make its worktree. The planner and read-only sessions may stay.';
 
 export function mainCheckoutAlert({ repoRoot, projectDir = repoRoot }) {
   try {

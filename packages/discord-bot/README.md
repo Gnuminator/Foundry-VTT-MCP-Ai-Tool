@@ -190,7 +190,7 @@ Convert again (after a crash, or with a newer converter):
 
 A recording the bot never got to stop (a crash, a power cut) has no `raw/session.json`. When the
 recorder converts it on the next start, it writes one from the `.rec` headers and `events.jsonl`
-(tracks, user ids, names, start time, `stopReason: "recovered"`), so the consent step and the notes
+(tracks, user ids, Discord usernames in place of display names, start time, `stopReason: "recovered"`), so the consent step and the notes
 run treat it like any stopped session. If someone typed `/record start` again after the crash, the
 night is two folders, one recovered and one new; both are used.
 

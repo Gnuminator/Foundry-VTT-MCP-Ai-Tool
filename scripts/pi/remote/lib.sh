@@ -457,6 +457,82 @@ bot_recreate() {
   ! bot_env_stale "$envf" || die "the bot container still has older settings than $envf (or its creation time cannot be read): stage 24 with MODE=bot-restart recreates it by force"
 }
 
+# ---- the Cloudflare tunnel as a container (stage 24 MODE=tunnel, D-142) --------------------------------------------------
+# The tunnel is the unit foundry-ai-tool-cloudflared.service until stage 24 MODE=tunnel moves it into the stack (compose service
+# tunnel, profile tunnel). Stage 12 and set-tunnel-token.sh then must not write, enable, start or restart the unit: two connectors
+# would share one token and one metrics port. They call cftunnel_mode, which sets CFTUNNEL_MODE to "container" or "unit" and refuses
+# every doubtful state. The cftunnel_* helpers reach lib-stack.sh, so a stage that uses them calls need_lib_stack. (The names differ
+# from stage 24's own tunnel_* functions on purpose: that stage pipes after this file and must not redefine these.)
+CFTUNNEL_UNIT=foundry-ai-tool-cloudflared.service
+CFTUNNEL_METRICS=127.0.0.1:20241
+CFTUNNEL_MODE=unit
+
+# cftunnel_container [-a]: the tunnel container's id (-a: a stopped one too); nothing when there is none or docker is not installed.
+cftunnel_container() {
+  command -v docker >/dev/null 2>&1 || return 0
+  containers_of "$COMPOSE_LIVE_PROJECT" tunnel "${1:-}" 2>/dev/null | head -n 1 || true
+}
+
+# cftunnel_mode WHAT: "container" once the tunnel runs as a container, "unit" otherwise. A silent Docker daemon refuses (unknown is
+# not "unit": the container returns with the daemon and would run next to a unit started now), and so does a cloudflared unit that is
+# active or enabled next to the container, and a MODE=tunnel that was cut off (its record is there, no container yet: the unit is off
+# on purpose and starting it here would race the next MODE=tunnel).
+cftunnel_mode() {
+  local ids
+  CFTUNNEL_MODE=unit
+  command -v docker >/dev/null 2>&1 || return 0
+  if ! ids="$(containers_of "$COMPOSE_LIVE_PROJECT" tunnel -a)"; then
+    docker_cannot_return && return 0
+    die "the Docker daemon does not answer, so whether the Cloudflare tunnel runs as a container is unknown: $1 is refused (it would start the cloudflared unit, and the container comes back with the daemon: two connectors on one token). Look at: systemctl status docker. Nothing was changed"
+  fi
+  if [ -z "$ids" ]; then
+    [ ! -f "${TUNNEL_STATE:-$TOOL_DIR/compose-tunnel.state}" ] ||
+      die "an earlier stage 24 MODE=tunnel stopped the cloudflared unit and did not finish (record ${TUNNEL_STATE:-$TOOL_DIR/compose-tunnel.state}, no tunnel container): $1 is refused. Run stage 24 with MODE=tunnel again (it goes on from there) or MODE=tunnel-back. Nothing was changed"
+    return 0
+  fi
+  CFTUNNEL_MODE=container
+  if have_systemd && { systemctl is-active --quiet "$CFTUNNEL_UNIT" 2>/dev/null || [ "$(systemctl is-enabled "$CFTUNNEL_UNIT" 2>/dev/null || true)" = enabled ]; }; then
+    die "$CFTUNNEL_UNIT is active or enabled next to the tunnel container (two connectors on one token): $1 is refused. Look: stage 24 with MODE=status; MODE=tunnel-back puts only the tunnel back on its unit, MODE=rollback the whole stack. Nothing was changed"
+  fi
+}
+
+# cftunnel_logs_hint: the command to read the tunnel's log, for messages (by CFTUNNEL_MODE).
+cftunnel_logs_hint() {
+  if [ "$CFTUNNEL_MODE" = container ]; then STACK=containers svc_logs_hint tunnel; else echo "journalctl -u $CFTUNNEL_UNIT -n 30"; fi
+}
+
+# cftunnel_ready: cloudflared answers {"status":200,...} on its loopback metrics address once it is connected to Cloudflare.
+cftunnel_ready() {
+  case "$(curl -fs --max-time 5 "http://$CFTUNNEL_METRICS/ready" 2>/dev/null || true)" in *'"status":200'*) return 0 ;; esac
+  return 1
+}
+
+# cftunnel_wait_ready: up to TUNNEL_WAIT (default 90) seconds for the tunnel container to be healthy (svc_wait_healthy: its healthcheck is
+# cloudflared's own `tunnel ready`), then a few more for cloudflared's /ready on the loopback metrics address to say connected.
+cftunnel_wait_ready() {
+  local i w="${TUNNEL_WAIT:-90}"
+  [[ "$w" =~ ^[0-9]+$ ]] && [ "$w" -ge 1 ] || w=90
+  STACK=containers
+  svc_wait_healthy tunnel "$w" || return 1
+  for i in $(seq 1 15); do
+    if cftunnel_ready; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+
+# cftunnel_recreate WHAT: recreates the tunnel container so it reads the token file again (a bind-mounted file is invisible to compose,
+# so always --force-recreate), and waits for healthy and ready. Container mode only; the caller checked the table is quiet. Dies when
+# the container does not come up connected; the token is never printed.
+cftunnel_recreate() {
+  [ "$CFTUNNEL_MODE" = container ] || die "cftunnel_recreate is for the tunnel container (CFTUNNEL_MODE=$CFTUNNEL_MODE)"
+  say "recreating the tunnel container (it reads the token file when it starts; $1; the tunnel is down for 10 to 20 seconds)"
+  STACK=containers
+  stack_compose up -d --no-build --no-deps --force-recreate tunnel >/dev/null || die "the tunnel container did not come up; see: $(cftunnel_logs_hint)"
+  cftunnel_wait_ready || die "the tunnel container was not healthy and connected to Cloudflare in ${TUNNEL_WAIT:-90}s (is the token the right one?); see: $(cftunnel_logs_hint). Stage 24 with MODE=tunnel-back puts only the tunnel back on its unit"
+  ok "the tunnel container runs: healthy, and cloudflared reports a connection to Cloudflare"
+}
+
 # recording_active [DIR]: 0 when a Discord recording seems to run: a session folder under DIR (default
 # $TOOL_DATA/recordings) whose raw/ has no session.json yet (the bot writes it when the recording stops) and either
 # has a file changed in the last 10 minutes or, while the bot service runs, was last changed after the bot last

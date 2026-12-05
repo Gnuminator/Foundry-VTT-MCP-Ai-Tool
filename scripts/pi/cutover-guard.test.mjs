@@ -355,7 +355,8 @@ const NO_GUARD = {
     'its own oneshot service and timer only; the report reads the dashboard, which a cut-over stack still serves on its port',
   'set-discord-token.sh':
     'restarts the Discord bot unit only; with a bot container it writes the token and recreates the container (bot_recreate) instead',
-  'set-tunnel-token.sh': 'restarts the cloudflared unit only; not part of the stack',
+  'set-tunnel-token.sh':
+    'restarts the cloudflared unit only; once the tunnel is a container (cftunnel_mode) it writes the token and recreates the tunnel container instead (cftunnel_recreate) and never the unit, so it never starts a second connector',
 };
 
 const stageFiles = readdirSync(remote)

@@ -61,7 +61,14 @@ What Claude does: after a `dietpi-backup 1` snapshot and your OK, runs stage 12 
 (from Cloudflare's apt repository, with its current signing key, started once the token is there) and
 sets Foundry's proxy options for the public name. Which name goes to Foundry and which to the
 dashboard (GM emails only) is set in the Cloudflare dashboard, not on the Pi. Then the phone test from
-outside before anyone gets the address. Templates: `deploy/cloudflare/`; background:
+outside before anyone gets the address. Once stage 24 `MODE=tunnel` has moved cloudflared into the
+Compose stack (the `tunnel` container, profile `tunnel`), stage 12 and `set-tunnel-token.sh` look for
+that container first. Stage 12 keeps its password refusals and the apt install, writes, enables and
+starts no unit, and checks the container's health and `127.0.0.1:20241/ready`.
+`set-tunnel-token.sh` (copy `lib.sh`, `lib-stack.sh` and the script, as in
+[Remote access](../REMOTE-ACCESS.md)) writes the same root-only token file and recreates the
+container. Both refuse while the cloudflared unit is active or enabled next to the container, and
+while a cut-off `MODE=tunnel` has left its record without a container. Templates: `deploy/cloudflare/`; background:
 [Remote access](../REMOTE-ACCESS.md).
 
 ## SSH keys only (stage 15)

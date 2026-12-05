@@ -262,7 +262,6 @@ These need the **play** set switched on.
   every hour.
   <!-- G2: when the hourly run is registered, flip this line and the same lines in
        after-session-notes.md step 2. -->
-
 - **What happens:** in the session's folder, under `notes`, in Danish and English: the cleaned
   transcript, notes per scene (what happened, NPCs, loot, open threads, a "GM only" part), a
   summary for you and a draft recap for the players. With the switch "AI Tool: Session notes

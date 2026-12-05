@@ -202,7 +202,7 @@ player has spoken. It is a nudge, not a score: a line under the bars names a cha
 little of the spotlight.
 
 - **Switch it on:** nothing to switch on. It is there on During. The speaking bars need the
-  Discord recorder running (whoever runs the Discord bot starts it); without it you see action
+  Discord recorder running (you start it with `/record start`); without it you see action
   bars only.
 - **Hint after:** the number box at the bottom sets how many actions the party must have taken
   before the hint speaks (20 by default; 0 turns the hint off). The hint stays quiet early in a

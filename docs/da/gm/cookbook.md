@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: 6193bdd797bd
+sourceHash: b27ad9c30706
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---

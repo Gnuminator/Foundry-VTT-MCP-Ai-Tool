@@ -21,7 +21,7 @@ const GRACE_MS = 600;
 /** @typedef {{name: string, who: Who, status: 'pass' | 'fail' | 'skip', ms: number, note: string}} FoundryResult */
 
 /**
- * Page errors of third-party modules that are not ours and that no row can cause: Monks TokenBar 14.01
+ * Page errors of third-party modules that are not ours and that no row of ours is to blame for: Monks TokenBar 14.01
  * sets `.buttons` of a null element on the player's page while it loads (seen in the modules-all
  * profile, 2026-11-18) and calls `.refresh` of a null one when a world setting is saved (seen in
  * licensed full 20261203-214520-full, row module.settings.save). Foundry names the module in the

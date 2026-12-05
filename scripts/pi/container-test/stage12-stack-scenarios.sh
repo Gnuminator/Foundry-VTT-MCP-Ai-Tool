@@ -234,7 +234,12 @@ new_tunnel_pi() {
   echo running >"$FAKE_DOCKER_DIR/c/tunnel"
   echo healthy >"$FAKE_DOCKER_DIR/health-tunnel"
 }
-no_unit_calls() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable|disable|daemon-reload|reload) .*cloudflared\.service'"$SB/calls"; }
+no_unit_calls() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable|disable|daemon-reload|reload) .*cloudflared\.service' "$SB/calls"; }
+# the helper itself must see a unit call (a check that cannot fail checks nothing)
+probe_sb="$(mktemp -d)"
+echo "systemctl enable foundry-ai-tool-cloudflared.service" >"$probe_sb/calls"
+if SB="$probe_sb" no_unit_calls; then fail "no_unit_calls does not see a unit call"; fi
+rm -rf "${probe_sb:?}"
 
 # 10. the tunnel as a container
 new_tunnel_pi

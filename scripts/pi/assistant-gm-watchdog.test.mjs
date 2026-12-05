@@ -6,7 +6,7 @@
 // The driver is baked into the gm-browser image on Compose; the stage that swapped it on a units Pi is retired.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
@@ -17,7 +17,9 @@ const driver = path.join(repo, 'scripts/pi/remote/assistant-gm.mjs');
 
 // The driver reads FOUNDRY_URL and so on when it is imported; TOOL_APP is only read on first use of the browser.
 process.env.FOUNDRY_URL ??= 'http://127.0.0.1:30000';
-const { pageVerdict, pingPage } = await import(pathToFileURL(driver).href);
+const { clearCapMarker, noteCapReached, pageVerdict, pingPage } = await import(
+  pathToFileURL(driver).href
+);
 
 describe('page ping decision', () => {
   test('restarts only after the grace period of silence; an answer resets it', () => {
@@ -198,5 +200,45 @@ describe('the driver with a frozen page', () => {
       d.child.kill();
       d.cleanup();
     }
+  });
+
+  test('the cap leaves one marker for the crash guard, and says so once', async () => {
+    const d = startDriver({ FAKE_FREEZE_AFTER: '4' });
+    try {
+      writeFileSync(
+        path.join(d.profile, 'page-restarts.json'),
+        JSON.stringify([Date.now(), Date.now(), Date.now()])
+      );
+      assert.ok(await waitForOutput(d, /cap alert marker written/), d.output());
+      assert.ok(readFileSync(path.join(d.profile, 'page-cap-alert.json'), 'utf8').includes('"at"'));
+      // the grace period is over again several times (GM_PAGE_GRACE_MS is short here): still one line
+      await sleepMs(1500);
+      assert.equal(d.output().match(/cap alert marker written/g).length, 1, d.output());
+    } finally {
+      d.child.kill();
+      d.cleanup();
+    }
+  });
+});
+
+describe('the cap alert marker', () => {
+  test('is written once and removed when the watched thing answers again', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'gm-cap-'));
+    try {
+      const file = path.join(dir, 'link-cap-alert.json');
+      assert.equal(noteCapReached(file, Date.UTC(2026, 11, 5)), true);
+      assert.equal(noteCapReached(file, Date.UTC(2026, 11, 6)), false);
+      assert.match(readFileSync(file, 'utf8'), /2026-12-05/); // the first one stands
+      clearCapMarker(file);
+      assert.equal(existsSync(file), false);
+      clearCapMarker(file); // nothing to remove is fine
+      assert.equal(noteCapReached(file), true); // a later cap alerts again
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('an unwritable profile does not throw', () => {
+    assert.equal(noteCapReached(path.join(tmpdir(), 'no-such-folder-gm', 'x.json')), false);
   });
 });

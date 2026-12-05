@@ -288,6 +288,35 @@ dstate running discord-bot
 for _ in 1 2 3 4 5; do guard >/dev/null; done
 if [ "$(posts)" -eq 2 ] && grep -q 'discord-bot container is steady again' "$SB/curl.log"; then pass "five good bot minutes post 'steady again'"; else fail "bot recovery: $(cat "$SB/curl.log")"; fi
 
+# 8c. the assistant GM watcher's cap marker: one line to #gm-bot, once; one more when the marker is gone
+new_pi
+run_stage >/dev/null
+gm="$SB/gmprofile"
+mkdir -p "$gm"
+guard GUARD_GM_PROFILE="$gm" >/dev/null
+if [ "$(posts)" -eq 0 ]; then pass "no cap marker: nothing about the GM link is posted"; else fail "gm link posted without a marker: $(cat "$SB/curl.log")"; fi
+echo '{"at":"2026-12-05T20:00:00.000Z"}' >"$gm/link-cap-alert.json"
+out="$(guard DRY=1 GUARD_GM_PROFILE="$gm")"; rc=$?
+if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'cap marker present' && [ "$(posts)" -eq 0 ]; then pass "DRY=1: the marker makes the check exit 1 and posts nothing"; else fail "dry marker (exit $rc): $out"; fi
+guard GUARD_GM_PROFILE="$gm" >/dev/null
+guard GUARD_GM_PROFILE="$gm" >/dev/null
+if [ "$(posts)" -eq 1 ] && grep -q 'no GM connection' "$SB/curl.log" && grep -q 'AI tools will not work' "$SB/curl.log" && grep -q 'gm-browser' "$SB/curl.log"; then
+  pass "the marker posts one plain line, once"
+else
+  fail "gm link post: $(cat "$SB/curl.log")"
+fi
+rm -f "$gm/link-cap-alert.json"
+guard GUARD_GM_PROFILE="$gm" >/dev/null
+guard GUARD_GM_PROFILE="$gm" >/dev/null
+if [ "$(posts)" -eq 2 ] && grep -q 'have their GM connection again' "$SB/curl.log"; then pass "the marker gone posts 'connection again', once"; else fail "gm link recovery: $(cat "$SB/curl.log")"; fi
+dstate restarting gm-browser
+for _ in 1 2 3 4 5; do guard GUARD_GM_PROFILE="$gm" >/dev/null; done
+if [ "$(posts)" -eq 3 ] && grep -q 'gm-browser container is not steady' "$SB/curl.log" && grep -q 'GM link of the AI tools' "$SB/curl.log"; then
+  pass "a bad gm-browser container's line names the GM link"
+else
+  fail "gm-browser text: $(cat "$SB/curl.log")"
+fi
+
 # 8c. the tunnel (cloudflared) container: absent is skipped, present is watched like the others
 new_pi
 run_stage >/dev/null

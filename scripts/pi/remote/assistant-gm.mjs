@@ -23,9 +23,17 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import net from 'node:net';
-import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const env = (name, fallback) => {
@@ -136,18 +144,47 @@ function readRestartHistory(file) {
   }
 }
 
+/**
+ * The cap alert. The watcher runs in the gm-browser container and cannot post to Discord (the token lives on the host), so
+ * when a cap stops the restarts it leaves a marker file in the browser profile, which the host's container guard
+ * (32-crash-guard.sh) reads and turns into one line in #gm-bot. Written only when absent, so the line goes out once per
+ * stretch of trouble; removed again when the thing it watches answers, which lets the guard say it is back and a later cap
+ * alert once more.
+ */
+export function noteCapReached(markerFile, now = Date.now()) {
+  if (existsSync(markerFile)) return false;
+  try {
+    writeFileSync(markerFile, JSON.stringify({ at: new Date(now).toISOString() }));
+    return true;
+  } catch {
+    return false; // the profile is not writable: the log line still says it
+  }
+}
+
+export function clearCapMarker(markerFile) {
+  if (!existsSync(markerFile)) return;
+  try {
+    unlinkSync(markerFile);
+  } catch {
+    // a marker that stays only repeats nothing: the guard has posted already
+  }
+}
+
 async function watchLink(port, context, historyFile) {
+  const marker = join(dirname(historyFile), 'link-cap-alert.json');
   let since = null;
   for (;;) {
     await sleep(LINK_POLL_MS);
     const verdict = linkVerdict(await probeLink(port), since, Date.now());
     since = verdict.since;
+    if (since === null) clearCapMarker(marker);
     if (verdict.restart) {
       const budget = linkRestartBudget(readRestartHistory(historyFile), Date.now());
       if (!budget.allowed) {
         log(
           `no module socket for ${LINK_GRACE_MS / 1000} s, but ${LINK_MAX_RESTARTS} link restarts happened in the last ${LINK_WINDOW_MS / 3_600_000} h: not restarting again (is this user the bridge user?)`
         );
+        if (noteCapReached(marker)) log('cap alert marker written; the crash guard tells #gm-bot');
         since = Date.now(); // look again after another grace period
         continue;
       }
@@ -200,17 +237,20 @@ export function pageVerdict(answered, since, now, graceMs = PAGE_GRACE_MS) {
 }
 
 async function watchPage(page, context, historyFile) {
+  const marker = join(dirname(historyFile), 'page-cap-alert.json');
   let since = null;
   for (;;) {
     await sleep(PAGE_POLL_MS);
     const verdict = pageVerdict(await pingPage(page), since, Date.now());
     since = verdict.since;
+    if (since === null) clearCapMarker(marker);
     if (!verdict.restart) continue;
     const budget = linkRestartBudget(readRestartHistory(historyFile), Date.now());
     if (!budget.allowed) {
       log(
         `the page has not answered for ${PAGE_GRACE_MS / 1000} s, but ${LINK_MAX_RESTARTS} restarts happened in the last ${LINK_WINDOW_MS / 3_600_000} h: not restarting again`
       );
+      if (noteCapReached(marker)) log('cap alert marker written; the crash guard tells #gm-bot');
       since = Date.now();
       continue;
     }

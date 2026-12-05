@@ -99,8 +99,18 @@ case "$kind" in
       unhealthy) reason="its health check keeps failing" ;;
       *) echo "alert: refusing odd reason"; exit 0 ;;
     esac
-    text="Pi: the $name container is not steady: $reason, for several minutes. Look at: docker ps -a --filter label=com.docker.compose.service=$name and docker logs --tail 50 on the id it shows; on game night with Foundry down, Plan B is the fallback."
+    if [ "$name" = gm-browser ]; then
+      # The browser that holds the AI tools' GM connection: say what that costs, not the generic health line.
+      text="Pi: the gm-browser container is not steady: $reason, for several minutes. It is the GM link of the AI tools, so they may not work until it is steady. The admin restarts it (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser); the GM joining the world in Foundry also brings the tools back."
+    else
+      text="Pi: the $name container is not steady: $reason, for several minutes. Look at: docker ps -a --filter label=com.docker.compose.service=$name and docker logs --tail 50 on the id it shows; on game night with Foundry down, Plan B is the fallback."
+    fi
     ;;
+  gm-link)
+    # The assistant GM watcher stopped restarting its browser (its cap: 3 restarts in 6 hours) and left a marker file.
+    text="Pi: the AI tools have no GM connection: the GM browser was restarted three times in six hours and has stopped trying, so the AI tools will not work. The GM joining the world in Foundry brings them back; otherwise the admin restarts the gm-browser container (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
+    ;;
+  gm-link-ok) text="Pi: the AI tools have their GM connection again." ;;
   container-ok)
     [[ "$name" =~ ^(foundry|bridge|dashboard|gm-browser|discord-bot|tunnel)$ ]] || { echo "alert: refusing odd container name"; exit 0; }
     text="Pi: the $name container is steady again."
@@ -285,6 +295,20 @@ for s in foundry bridge dashboard gm-browser discord-bot tunnel; do
     fi
   fi
 done
+# The assistant GM watcher (gm-browser) leaves a marker in the browser profile when its restart cap stops it; that is one line
+# to #gm-bot, once, and one more when the marker is gone again. The profile is the folder the container mounts from the host.
+gm_profile="${GUARD_GM_PROFILE:-/var/lib/foundry-ai-tool/gm-browser}"
+gm_posted="$state_dir/gm-link.posted"
+if [ -e "$gm_profile/link-cap-alert.json" ] || [ -e "$gm_profile/page-cap-alert.json" ]; then
+  echo "containers: gm-browser cap marker present"
+  if [ "$dry" = 1 ]; then
+    rc=1
+  elif [ ! -f "$gm_posted" ]; then
+    if "$here/alert.sh" gm-link; then : >"$gm_posted" 2>/dev/null || true; fi
+  fi
+elif [ "$dry" != 1 ] && [ -f "$gm_posted" ]; then
+  if "$here/alert.sh" gm-link-ok; then rm -f "${gm_posted:?}" 2>/dev/null || true; fi
+fi
 echo "containers: checked $seen"
 exit "$rc"
 EOF

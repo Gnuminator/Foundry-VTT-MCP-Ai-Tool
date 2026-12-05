@@ -144,6 +144,24 @@ export function claudeMdAlert({ repoRoot, vaultDir }) {
   return `CLAUDE.md differs from the vault master (newer: ${newer}); the planner syncs them (vault repo-docs/CLAUDE.md, pull first).`;
 }
 
+// --- a session in the main checkout ----------------------------------------------------------
+
+// When the app cannot set up a lane's worktree it starts the session in the project folder (seen on
+// Claude Desktop 18.19841.1). The hook cannot tell a lane from the planner or a read-only review
+// session, so the line says who it is for; it is printed only where the session runs in the main
+// checkout itself (its .git is a folder, a worktree's is a file).
+export const MAIN_CHECKOUT_LINE =
+  'This session is in the main checkout, on main. A coding lane must not branch, edit or commit here: stop and tell the user the app did not make its worktree. The planner and read-only sessions may stay.';
+
+export function mainCheckoutAlert({ repoRoot, projectDir = repoRoot }) {
+  try {
+    if (path.resolve(projectDir) !== path.resolve(repoRoot)) return null;
+    return statSync(path.join(repoRoot, '.git')).isDirectory() ? MAIN_CHECKOUT_LINE : null;
+  } catch {
+    return null;
+  }
+}
+
 // --- the Cloudflare allow entry ---------------------------------------------------------------
 
 // The Cloudflare connector's `execute` tool can change the live Cloudflare setup. An entry for it
@@ -500,6 +518,8 @@ export async function collectAlerts({
   }
   const red = mainRed ? await mainRed : null;
   if (red) lines.unshift(red);
+  const inMain = mainCheckoutAlert({ repoRoot, projectDir });
+  if (inMain) lines.unshift(inMain);
   return lines.slice(0, MAX_LINES);
 }
 

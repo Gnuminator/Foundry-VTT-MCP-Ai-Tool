@@ -22,6 +22,7 @@ Not prose, not only the wrap-up ask, never a message asking the planner to get i
    `claim <id> "<session title>" --link <link>` (`get_session "self"`, field `link`). If the item has
    `- touches:` or `- depends on:` lines, look at the board's lane warnings first: another lane on
    the same paths, or an unmerged dependency, means wait or ask the planner.
+   A start line "This session is in the main checkout, on main" means the app made no worktree: stop and tell the user.
 2. `git branch --show-current`. New work:
    `git fetch aitool && git checkout --no-track -b claude/<topic> aitool/main`, then `npm ci`.
 3. Read only what the item names. Over about eight files goes to an Explore subagent

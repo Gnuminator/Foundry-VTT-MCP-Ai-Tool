@@ -225,6 +225,14 @@ test('a forgotten session (404) starts a new one and retries once', async () => 
   );
   const r = await handleMessage({ jsonrpc: '2.0', id: 9, method: 'tools/list' }, fresh);
   assert.match(r.result.tools[0].description, /HTTP 404/);
+  assert.match(r.result.tools[0].description, /may be switched off/);
+  assert.match(r.result.tools[0].description, /person who runs the tool/);
+});
+
+test('the manifest text names handouts and play stats', () => {
+  const m = JSON.parse(readFileSync(path.join(here, 'manifest.json'), 'utf8'));
+  assert.match(m.long_description, /handouts/);
+  assert.match(m.long_description, /play stats/);
 });
 
 test('answers ping locally', async () => {
@@ -1020,7 +1028,9 @@ test('get-helper-guide falls back to the bundled copy when the table has no live
     );
   for (const forward of [
     async () => ({ failure: 'HTTP 500' }),
-    async () => ({ message: { result: { isError: true, content: [{ type: 'text', text: 'no' }] } } }),
+    async () => ({
+      message: { result: { isError: true, content: [{ type: 'text', text: 'no' }] } },
+    }),
     async () => ({ message: { error: { code: -32601, message: 'no tool' } } }),
     async () => {
       throw new Error('boom');

@@ -62,6 +62,9 @@ undo. Fix it by hand in Foundry.
 | The Tool Runner says "Couldn't load tools".                               | The bridge is not connected, or this browser is not signed in as the GM (see the next row).                                                   |
 | GM buttons are refused although everything is connected.                  | The setup uses a GM token. Open the dashboard once with the address you were given (it ends in `?token=…`); the browser remembers it.         |
 | GM Actions turned itself off.                                             | The dashboard restarted. Turn it on again when you need it.                                                                                   |
+| GM buttons are greyed out in the middle of the night.                     | Click **Start session** again, or the **Turn on** next to the greyed control. A restart of the dashboard turns GM Actions off.                |
+| An "update available" banner shows.                                       | Not on game night. Update the day before; see [Update the client](connect-claude-desktop.md#update-the-client).                               |
+| Foundry shows a setup or admin screen instead of the game.                | The world is not running. Do not type a password. Tell the tool admin right away.                                                             |
 
 ## Claude Desktop does not see the tools
 

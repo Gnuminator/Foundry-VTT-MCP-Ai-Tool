@@ -1,6 +1,6 @@
 ---
 source: gm/troubleshooting.md
-sourceHash: 7861a2c2a52b
+sourceHash: 1342474aa38b
 title: Fejlfinding
 description: Symptom, sandsynlig årsag og løsning på de problemer, en GM oftest møder med Foundry AI Tool.
 ---
@@ -64,6 +64,9 @@ fortryde. Ret det i hånden i Foundry.
 | Tool Runner siger "Couldn't load tools".                                     | Bridgen er ikke forbundet, eller denne browser er ikke logget ind som GM (se næste række).                                                                        |
 | GM-knapper afvises, selvom alt er forbundet.                                 | Opsætningen bruger et GM-token. Åbn dashboardet én gang med den adresse, du fik (den ender på `?token=…`). Browseren husker det.                                  |
 | GM Actions slog sig selv fra.                                                | Dashboardet genstartede. Slå den til igen, når du har brug for den.                                                                                               |
+| GM-knapper er grå midt på aftenen.                                           | Klik på **Start session** igen, eller på **Turn on** ved siden af den grå knap. En genstart af dashboardet slår GM Actions fra.                                   |
+| Et banner om "update available" vises.                                       | Ikke på spilaftenen. Opdater dagen før; se [Opdater klienten](connect-claude-desktop.md#opdater-klienten).                                                        |
+| Foundry viser en setup- eller admin-skærm i stedet for spillet.              | Worlden kører ikke. Skriv ikke en adgangskode. Sig det til administratoren med det samme.                                                                         |
 
 ## Claude Desktop kan ikke se værktøjerne
 

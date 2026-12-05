@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: 750d840c65ee
+sourceHash: 45a1dde9df5b
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -27,9 +27,12 @@ forvarsel: pre-flight-tjekket herunder er stadig det rigtige.
 
 - [ ] Åbn spillets adresse og kom ind som din GM-bruger. Tjek spillerlisten nederst til venstre.
 - [ ] Gå checklisten [Før hver session](before-session.md) igennem (pre-flight, Turn on for tonight).
+- [ ] Når spillet begynder, klik på **Start session** i dashboardets header. Den slår GM Actions og
+      alle **Turn on for tonight**-kontakterne til med ét klik.
 - [ ] Kom ind i Discord-voice. Start optagelsen med `/record start` kun hvis alle spillere har sagt
-      ja til optagelse. Har en ikke, så sig det til værktøjsadministratoren, før noterne køres:
-      vedkommende tager det stemmespor ud.
+      ja til optagelse. (`/record` kræver rollen **Manage Server** på Discord.) Har en ikke sagt
+      ja, så sig det til værktøjsadministratoren, før noterne køres: vedkommende tager det
+      stemmespor ud.
 
 Spiller I hos en anden? Kør tjekket og brug pakkelisten i
 [En aften hos en anden](away-night.md) dagen før.
@@ -60,8 +63,8 @@ Spiller I hos en anden? Kør tjekket og brug pakkelisten i
 
 Bliv ved med at spille: lav ændringen i hånden i Foundry.
 
-- **Beskeden "Usage limit":** den gratis plan har en grænse pr. fem timer. Den nulstilles af sig
-  selv. Indtil da spiller du uden Claude. Se [Claude Free eller Pro](claude-plans.md).
+- **Beskeden "Usage limit":** både den gratis plan og Pro har en grænse pr. fem timer og en pr.
+  uge. Den nulstilles af sig selv. Indtil da spiller du uden Claude. Se [Claude Free eller Pro](claude-plans.md).
 - **Claude siger, at et tool set er slået fra:** slå det til i Claude Desktops **+**-menu,
   så **Plugins** (se [Spørg Claude](asking-claude.md#tool-sets-hvilke-kontakter-du-skal-tænde)).
 - **En connector tilføjet med webadresse siger, at den ikke er forbundet:** åbn **Settings**,
@@ -80,6 +83,31 @@ Bliv ved med at spille i Foundry. I pausen genindlæser du dashboardsiden. Hvis 
 "Connection lost, reconnecting…" eller "Connection closed: reload the page", så råb om hjælp efter sessionen. Ændringer, der blev lavet
 imens, kan stadig fortrydes senere fra **Recent Changes**.
 
+## GM-knapper er grå midt på aftenen
+
+Klik på **Start session** i dashboardets header igen. De grå knapper viser årsagen og en
+**Turn on**-knap ved siden af: ét klik slår alt til, det samme som **Start session**. Det sker, når
+dashboardet er genstartet, for en genstart slår GM Actions fra. Intet er tabt. Bliver knapperne ved
+med at være grå, så spil videre i Foundry og sig det til værktøjsadministratoren i pausen.
+
+## Et banner om "update available" dukker op
+
+Se bort fra det i aften. Opdateringer hører ikke til på spilaftenen: værktøjsadministratoren gør det
+dagen før, eller du gør det efter sessionen. Åbn dashboardets **Versions**-panel for at se **Update
+available**, og pre-flight-rækken **Claude Desktop connectors are up to date** viser, om din egen
+klient er gammel. Trinene står i [Opdater klienten](connect-claude-desktop.md#opdater-klienten).
+
+## Foundry viser en setup- eller admin-skærm
+
+Hvis der kommer noget, der ligner Foundrys setup-side (en liste af worlds eller en bøn om en
+admin-adgangskode), kører worlden ikke. Klik ikke på noget, og skriv ikke en adgangskode. Ring til
+værktøjsadministratoren med det samme, og følg [Serveren er nede](#serveren-er-nede), mens I venter.
+
+## Spillet er sat på pause
+
+Et "game paused"-banner på skærmen betyder, at nogen trykkede på mellemrum. Intet er i stykker. Spillerne kan
+ikke flytte deres tokens, før du trykker på mellemrum igen. Se [Foundry-rundturen](../foundry/screen-tour.md#pause).
+
 ## Optagelsesbotten forsvandt eller stoppede
 
 Skriv `/record status` på Discord. Optager den ikke, så skriv `/record start` igen. Et hul i
@@ -90,22 +118,22 @@ optagelsen betyder bare, at noterne mangler den del. Det er ikke værd at stoppe
 **Du ser:** ingen kan åbne spillets adresse, eller Foundry stopper for alle på én gang og
 kommer ikke tilbage efter en genindlæsning.
 
-Det er plan B: administratoren starter Foundry på sin egen PC fra sidste aftens backup og
-giver dig en ny adresse.
+Der er ingen reserveadresse til en onlineaften. Administratoren prøver at få serveren op igen, og
+det er det eneste, du kan regne med.
 
-1. Sig til spillerne på Discord: "Serveren er nede, vi holder en pause på 15 minutter."
-2. Ring til administratoren med det samme. Vedkommende starter plan B.
-3. Når administratoren skriver den nye adresse, åbner alle den og logger ind som sædvanligt: samme
-   brugernavne. Første besøg kan bede om en e-mailkode igen, som den første aften.
-4. Alt, der skete i aften før nedbruddet, er ikke i sidste aftens backup. Tjek
-   hit points, spell slots og items med spillerne og sæt dem i hånden. Din chatlog og
-   spillernes hukommelse er det, du har at gå efter.
-5. Hvis plan B ikke virker inden for ca. 30 minutter, så spil videre på Discord med rigtige
+1. Sig til spillerne på Discord: "Serveren er nede, vi holder en pause."
+2. Ring til administratoren med det samme. Vedkommende prøver at få serveren op igen.
+3. Når den er oppe igen, genindlæser alle den samme adresse og logger ind som sædvanligt. Første
+   besøg kan bede om en e-mailkode igen.
+4. Alt, der skete i de sidste minutter før nedbruddet, kan mangle. Tjek hit points, spell slots og
+   items med spillerne og sæt dem i hånden. Din chatlog og spillernes hukommelse er det, du har at
+   gå efter.
+5. Hvis serveren ikke er oppe inden for ca. 30 minutter, så spil videre på Discord med rigtige
    terninger, eller afslut aftenen tidligt.
 
-På en plan B-aften når din egen Claude og dashboardet ikke spillet: spil i hånden i
-Foundry. Dine ændringer bliver gemt, og administratoren flytter worlden tilbage til hjemmeserveren før
-næste session. Administratorens trin står i [Plan B](../../dev/PLAN-B.md).
+Når I spiller samlet ved et bord, har administratoren en reserveplan med en ny adresse på sin egen
+PC. Den når ikke spillere, der er med online, så vent ikke på den en onlineaften. Administratorens
+trin står i [Plan B](../../dev/PLAN-B.md).
 
 > **Usikker? Spørg Claude.** Spørg GM coach: "Serveren er nede midt i spillet. Hvad siger jeg til spillerne, og hvad tjekker jeg, når vi er tilbage?" Når serveren er nede, kan coachen ikke hente sine fulde sider. Den svarer ud fra denne runbook og fejlfindingssiden, som følger med, og siger til, når den går på almen viden i stedet. Den kan ikke se eller ændre dit spil.
 
@@ -119,6 +147,7 @@ næste session. Administratorens trin står i [Plan B](../../dev/PLAN-B.md).
 
 ## Efter sessionen
 
-- [ ] Gå checklisten [Efter hver session](after-session.md) igennem.
+- [ ] Gå checklisten [Efter hver session](after-session.md) igennem. Har du optaget,
+      så skriv først `/record stop` i Discord-tekstkanalen.
 - [ ] Skriv på Discord, hvad der gik i stykker og hvornår, også selv om du fik det rettet. Det
       hjælper administratoren med at finde årsagen.

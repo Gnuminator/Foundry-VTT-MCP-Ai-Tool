@@ -858,6 +858,7 @@ const ALWAYS = [
   'console:json',
   'console:pageerror:assertcompendiumunlocked',
   'console:main.js',
+  'console:Circle_Icon_4sec_400x400.webm',
 ];
 
 test('the expected list for upstream 2.10.5 holds every finding, the fork-fixed ones too', () => {

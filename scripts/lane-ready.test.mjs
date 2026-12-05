@@ -92,6 +92,32 @@ test('writes the ready line when the gate says OK', () => {
   assert.match(f.out[0], /ready #7 at aaaaaaa; progress line written on item-x/);
 });
 
+const trainFull =
+  'train: merge train full (4/4): the planner runs npm run live:roundtrip on main, then npm run lane:merge -- --train-reset <sha>';
+
+test('a full merge train alone still writes the ready line and says what the runner does', () => {
+  const f = fake(`lane:merge: NOT merged #7\nlane:merge: refused because ${trainFull}`, 1);
+  assert.equal(main({ argv: ['--vault', '/none'], run: f.run, log: f.log }), 0);
+  assert.ok(f.calls.some(c => c.includes('progress')));
+  assert.ok(
+    f.out.some(l =>
+      /merge train is full; the merge runner runs live:roundtrip and --train-reset/.test(l)
+    )
+  );
+});
+
+test('a full merge train next to another failure still refuses, without listing the train', () => {
+  const f = fake(
+    `lane:merge: refused because (1) review: no review note for head aaaaaaa (2) ${trainFull}`,
+    1
+  );
+  assert.equal(main({ argv: ['--vault', '/none'], run: f.run, log: f.log }), 1);
+  const text = f.out.join('\n');
+  assert.match(text, /1 thing missing/);
+  assert.doesNotMatch(text, /train full/);
+  assert.ok(!f.calls.some(c => c.includes('progress')));
+});
+
 test('usage errors exit 2; a silent gate failure still gives a line', () => {
   const f = fake('', 1);
   assert.equal(main({ argv: ['--item', '--check'], run: f.run, log: f.log }), 2);
@@ -180,6 +206,39 @@ test('drift-check passing after a skip adds no drift line', () => {
   assert.equal(main({ argv: ['--vault', '/none'], run: f.run, log: f.log }), 1);
   // fake's other commands return status 0 with no output: passes, so no drift line at all
   assert.ok(!f.out.some(l => /drift \(/.test(l)));
+});
+
+const trainOnlySkipped = `lane:merge: drift-check not run: x\nlane:merge: refused because ${trainFull}`;
+
+test('a full train with a clean drift run still writes the ready line', () => {
+  const f = fake(trainOnlySkipped, 1);
+  assert.equal(main({ argv: ['--vault', '/none'], run: f.run, log: f.log }), 0);
+  assert.ok(f.calls.some(c => c.join(' ') === 'npm run drift:check'));
+  assert.ok(f.calls.some(c => c.includes('progress')));
+});
+
+test('a full train with a failing drift guard refuses and does not list the train', () => {
+  /** @type {string[]} */
+  const out = [];
+  /** @type {string[][]} */
+  const calls = [];
+  /** @type {(cmd: string, args: string[]) => { status: number, stdout: string, stderr: string }} */
+  const run = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (cmd === 'gh') {
+      return {
+        status: 0,
+        stdout: JSON.stringify({ number: 7, headRefOid: HEAD, body: 'Backlog: item-x' }),
+        stderr: '',
+      };
+    }
+    if (cmd === 'npm') return { status: 1, stdout: '  FAIL line baseline\n', stderr: '' };
+    return { status: 1, stdout: trainOnlySkipped, stderr: '' };
+  };
+  assert.equal(main({ argv: ['--vault', '/none'], run, log: l => out.push(l) }), 1);
+  assert.ok(out.some(l => /drift \(line baseline\)/.test(l)));
+  assert.ok(!out.some(l => /train full/.test(l)));
+  assert.ok(!calls.some(c => c.includes('progress')));
 });
 
 test('--check writes nothing', () => {

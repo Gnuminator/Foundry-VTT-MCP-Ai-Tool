@@ -41,7 +41,9 @@ if ($Remove) {
 $repo = $RepoRoot -replace '[\\/]\.claude[\\/]worktrees[\\/].*$', ''
 $script = Join-Path $repo 'scripts' 'merge-runner.mjs'
 if (-not (Test-Path $script)) { throw "No $script in the main checkout; pull main there after the merge runner PR merged." }
-$gate = "$repo-gate"
+# The gate checkout: <repo>\.aux\gate, or the old sibling <repo>-gate until that is moved (as defaultGateCheckout in merge-runner.mjs).
+$gate = Join-Path $repo '.aux\gate'
+if (-not (Test-Path $gate) -and (Test-Path "$repo-gate")) { $gate = "$repo-gate" }
 if (-not (Test-Path $gate)) {
   if ($PSCmdlet.ShouldProcess($gate, 'Create the gate checkout (git worktree add --detach aitool/main)')) {
     git -C $repo fetch -q aitool main

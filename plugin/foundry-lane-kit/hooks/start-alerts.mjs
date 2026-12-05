@@ -28,6 +28,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveRootPath } from '../../scripts/data-folder.mjs';
 import { runnerFiles, runnerLivenessLine } from '../../scripts/merge-runner/liveness.mjs';
 
 export const MAX_LINES = 10;
@@ -88,11 +89,13 @@ export function testEnvRootFor(repoRoot, env = process.env) {
     const root = JSON.parse(
       readFileSync(path.join(repoRoot, 'scripts', 'test-env', 'local.json'), 'utf8')
     )?.Root;
-    if (typeof root === 'string' && root) return root;
+    if (typeof root === 'string' && root) return resolveRootPath(root);
   } catch {
     // no local.json: the default
   }
-  return process.platform === 'win32' ? 'C:\\FoundryTest' : path.join(os.homedir(), 'foundry-test');
+  return process.platform === 'win32'
+    ? resolveRootPath('C:\\FoundryTest')
+    : path.join(os.homedir(), 'foundry-test');
 }
 
 // Root of test server B or C: START_ALERTS_TEST_ROOT_<name>, else none when START_ALERTS_TEST_ROOT
@@ -105,12 +108,12 @@ function testEnvRootOf(name, repoRoot, env) {
     const root = JSON.parse(
       readFileSync(path.join(repoRoot, 'scripts', 'test-env', `local.${name}.json`), 'utf8')
     )?.Root;
-    if (typeof root === 'string' && root) return root;
+    if (typeof root === 'string' && root) return resolveRootPath(root);
   } catch {
     // no local file: the default
   }
   return process.platform === 'win32'
-    ? `C:\\FoundryTest${name}`
+    ? resolveRootPath(`C:\\FoundryTest${name}`)
     : path.join(os.homedir(), `foundry-test-${name.toLowerCase()}`);
 }
 
@@ -142,6 +145,24 @@ export function claudeMdAlert({ repoRoot, vaultDir }) {
   if (normalizeDoc(repoText) === normalizeDoc(vaultText)) return null;
   const newer = (mtime(master) ?? 0) > (mtime(copy) ?? 0) ? 'the vault master' : 'the repo copy';
   return `CLAUDE.md differs from the vault master (newer: ${newer}); the planner syncs them (vault repo-docs/CLAUDE.md, pull first).`;
+}
+
+// --- a session in the main checkout ----------------------------------------------------------
+
+// When the app cannot set up a lane's worktree it starts the session in the project folder (seen on
+// Claude Desktop 18.19841.1). The hook cannot tell a lane from the planner or a read-only review
+// session, so the line says who it is for; it is printed only where the session runs in the main
+// checkout itself (its .git is a folder, a worktree's is a file).
+export const MAIN_CHECKOUT_LINE =
+  'This session is in the main checkout. A coding lane must not branch, edit or commit here: stop and tell the user the app did not make its worktree. The planner and read-only sessions may stay.';
+
+export function mainCheckoutAlert({ repoRoot, projectDir = repoRoot }) {
+  try {
+    if (path.resolve(projectDir) !== path.resolve(repoRoot)) return null;
+    return statSync(path.join(repoRoot, '.git')).isDirectory() ? MAIN_CHECKOUT_LINE : null;
+  } catch {
+    return null;
+  }
 }
 
 // --- the Cloudflare allow entry ---------------------------------------------------------------
@@ -500,6 +521,8 @@ export async function collectAlerts({
   }
   const red = mainRed ? await mainRed : null;
   if (red) lines.unshift(red);
+  const inMain = mainCheckoutAlert({ repoRoot, projectDir });
+  if (inMain) lines.unshift(inMain);
   return lines.slice(0, MAX_LINES);
 }
 

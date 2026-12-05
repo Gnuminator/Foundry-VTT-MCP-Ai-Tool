@@ -346,7 +346,7 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
         $none = Resolve-RootPath 'C:\\FoundryPlanB\\data'
         $env:FVTT_DATA_DIR = $d
         $moved = Resolve-RootPath 'C:\\FoundryPlanB\\data'
-        $other = Resolve-RootPath 'C:\\FoundryTest\\app'
+        $other = Resolve-RootPath 'C:\\Tools\\app'
         # A data folder on a drive that is not there must not throw (an unplugged drive on game night).
         $env:FVTT_DATA_DIR = 'Q:\\nodrive\\data'
         $missing = Resolve-RootPath 'C:\\FoundryPlanB\\data'
@@ -366,7 +366,7 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
     const win = s => s.replace(/\//g, '\\');
     assert.equal(win(r.none), 'C:\\FoundryPlanB\\data');
     assert.equal(r.moved, r.expected);
-    assert.equal(r.other, 'C:\\FoundryTest\\app');
+    assert.equal(r.other, 'C:\\Tools\\app');
     assert.ok(
       [win('C:\\FoundryPlanB\\data'), win('Q:\\nodrive\\data\\FoundryPlanB\\data')].includes(
         win(r.missing)

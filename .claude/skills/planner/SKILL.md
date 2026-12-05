@@ -77,7 +77,7 @@ Unblock first, fix properly second (vault `Design/Red main root cause 2026-10-31
    through the gate with an `Unblocks main: <what>` line. The `Main red revert` workflow reruns a red once, then opens a draft
    `auto-revert/<sha>` PR (close and reopen it to start CI); the user's OK first, then use or close it.
 2. **No other merges while main is red.** Lanes may keep building and pushing. The runner has
-   stopped: merge the unblock PR with main's gate (`--wait-ci`) in that PR's own built worktree (never `-gate`, the runner's), then start the runner.
+   stopped: merge the unblock PR with main's gate (`--wait-ci`) in that PR's own built worktree (never the runner's gate checkout, `.aux\gate` in the project folder, or the old `-gate` sibling), then start the runner.
 3. The proper fix is a normal lane (red commit, step and unblock PR in `- source:`); tell the user in one line.
 
 ## Session cleanup

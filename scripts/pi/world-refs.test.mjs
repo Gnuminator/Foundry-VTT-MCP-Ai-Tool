@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { resolveRootPath } from '../data-folder.mjs';
 import {
   activeModules,
   checkExactPath,
@@ -597,7 +598,8 @@ test('the change check inside stage 11 parses (node --check)', () => {
 });
 
 const levelPath =
-  process.env.FOUNDRY_CLASSIC_LEVEL || 'C:/FoundryTest/app/node_modules/classic-level';
+  process.env.FOUNDRY_CLASSIC_LEVEL ||
+  resolveRootPath('C:/FoundryTest/app/node_modules/classic-level');
 test(
   'the change check inside stage 11 lists documents newer than the snapshot, names only',
   { skip: !existsSync(levelPath) && `no classic-level at ${levelPath}` },

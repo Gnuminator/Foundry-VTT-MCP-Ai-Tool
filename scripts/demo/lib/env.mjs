@@ -7,6 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveRootPath } from '../../data-folder.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const DEMO_DIR = resolve(here, '..');
@@ -55,7 +56,7 @@ export function testEnv() {
     if (!entry) throw new Error(`FOUNDRY_TEST_SERVER=${server}: not in servers.json.`);
     Object.assign(local, entry);
   }
-  const root = local.Root ?? 'C:\\FoundryTest';
+  const root = resolveRootPath(local.Root ?? 'C:\\FoundryTest');
   const env = {
     root,
     foundryPort: Number(local.FoundryPort ?? 30001),

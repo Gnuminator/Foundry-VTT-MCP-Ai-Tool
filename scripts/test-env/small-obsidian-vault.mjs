@@ -21,12 +21,13 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveRootPath } from '../data-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
 const argDir = process.argv.indexOf('--dir');
 const root = path.resolve(
-  argDir > 0 ? (process.argv[argDir + 1] ?? '') : 'C:\\FoundryTest\\obsidian-small'
+  argDir > 0 ? (process.argv[argDir + 1] ?? '') : resolveRootPath('C:\\FoundryTest\\obsidian-small')
 );
 const world = 'ai-tool-test';
 // Test server A's dashboard port, from the one ports source.

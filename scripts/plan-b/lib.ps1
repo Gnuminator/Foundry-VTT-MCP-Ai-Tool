@@ -47,10 +47,10 @@ $PlanBDefaults = [ordered]@{
   PiAddresses = @('foundry-pi.tailf949aa.ts.net', '100.110.82.102', '192.168.1.191')
   # Folders Plan B's root must stay out of: the test server (Test-PlanBRoot adds the home folder
   # and the repo).
-  ForbiddenRoots = @(if ($IsWindows) { $MachinePaths.testServerRoot })
+  ForbiddenRoots = @(if ($IsWindows) { Resolve-RootPath $MachinePaths.testServerRoot })
   # The test server's licence: bound to this PC's host name, so it works for Plan B too (the
   # Pi's own licence is bound to the Pi). Only read, never changed.
-  LicenseFrom = if ($IsWindows) { Join-Path $MachinePaths.testServerRoot 'data\Config\license.json' } else { '' }
+  LicenseFrom = if ($IsWindows) { Join-Path (Resolve-RootPath $MachinePaths.testServerRoot) 'data\Config\license.json' } else { '' }
   TunnelTokenFile = if ($env:APPDATA) { Join-Path $env:APPDATA $MachinePaths.secretsFolderUnderAppData 'plan-b-tunnel.token' } else { '' }
 }
 

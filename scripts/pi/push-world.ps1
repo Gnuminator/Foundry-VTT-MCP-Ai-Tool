@@ -19,7 +19,7 @@
 
   Foundry must not have the world open: its LevelDB files are in use then. Stop the world first.
 
-.PARAMETER DataPath    Foundry's Data folder on this PC (default C:\FoundryTest\data\Data).
+.PARAMETER DataPath    Foundry's Data folder on this PC (default <FoundryTest folder>\data\Data, C:\FoundryTest until it is moved).
 .PARAMETER World       The world id to ship (default curse-of-strahd).
 .PARAMETER Modules     Module ids to ship (default aitool-content, dnd-players-handbook, foundryvtt-actor-studio). No modules:
                        -Modules '' (from a shell with pwsh -File, which drops an empty array; empty entries are ignored).
@@ -67,7 +67,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$DataPath = 'C:\FoundryTest\data\Data',
+  [string]$DataPath = '',
   [string]$World = 'curse-of-strahd',
   [string[]]$Modules = @('aitool-content', 'dnd-players-handbook', 'foundryvtt-actor-studio'),
   [string[]]$PiModules = @(),
@@ -92,6 +92,9 @@ $ErrorActionPreference = 'Stop'
 $repo = Resolve-Path (Join-Path $PSScriptRoot '..\..')
 # The storage rule's levels and wording (Get-SpaceLevel, Get-LocalSpace, Format-SpaceFinding): 20 % low, 5 % critical.
 . (Join-Path $PSScriptRoot 'space-check.ps1')
+# The test server's folder: C:\FoundryTest until it is moved under FVTT_DATA_DIR (Get-RootFolder knows which).
+. (Join-Path $PSScriptRoot '..\data-folder.ps1')
+if (-not $DataPath) { $DataPath = Join-Path (Get-RootFolder 'FoundryTest') 'data\Data' }
 
 function Step([string]$m) { Write-Host "==> $m" -ForegroundColor Cyan }
 function Fail([string]$m) { throw $m }

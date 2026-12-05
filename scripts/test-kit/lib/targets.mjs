@@ -12,6 +12,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveRootPath } from '../../data-folder.mjs';
 import { DEFAULT_KIT_WORLD, KIT_WORLDS } from './contract.mjs';
 import { EnvError } from './errors.mjs';
 import { LOOPBACK_HOSTS, guardUrl } from './guard-url.mjs';
@@ -61,7 +62,7 @@ export function testObsidianDir(
   } catch {
     /* unreadable or not JSON: use the default */
   }
-  return dir || path.win32.join(root, 'obsidian');
+  return dir || path.win32.join(resolveRootPath(root, env.FVTT_DATA_DIR ?? ''), 'obsidian');
 }
 
 /** Server A's dashboard port and Foundry URL (the everyday test server). */
@@ -154,7 +155,7 @@ export function resolveTarget({
 
 /** The kit's own folder: manifests, reports, licensed scenarios. Shared by the test servers. */
 export function kitHome(env = process.env) {
-  return env.TEST_KIT_HOME || 'C:\\FoundryTest\\test-kit';
+  return env.TEST_KIT_HOME || resolveRootPath('C:\\FoundryTest\\test-kit', env.FVTT_DATA_DIR ?? '');
 }
 
 /**
@@ -187,5 +188,5 @@ export function foundryDataDir(repoRoot = path.resolve(here, '..', '..', '..'), 
   } catch {
     /* unreadable or not JSON: use the default */
   }
-  return path.join(root, 'data');
+  return path.join(resolveRootPath(root, env.FVTT_DATA_DIR ?? ''), 'data');
 }

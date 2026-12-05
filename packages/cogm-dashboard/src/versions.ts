@@ -12,6 +12,7 @@
 import { readFileSync } from 'fs';
 import * as path from 'path';
 
+import { rootFolder } from '@gnuminator/shared';
 import type { Express, Request, Response } from 'express';
 
 export const VERSIONS_REFRESH_MS = 6 * 3600 * 1000;
@@ -425,7 +426,9 @@ export function readKitResult(file: string | null): KitResult | null {
 export function defaultKitLastRunFile(env: NodeJS.ProcessEnv = process.env): string | null {
   if (env.FOUNDRY_AI_KIT_LAST_RUN) return env.FOUNDRY_AI_KIT_LAST_RUN;
   if (env.TEST_KIT_HOME) return path.join(env.TEST_KIT_HOME, 'last-run.json');
-  return process.platform === 'win32' ? 'C:\\FoundryTest\\test-kit\\last-run.json' : null;
+  return process.platform === 'win32'
+    ? path.join(rootFolder('FoundryTest'), 'test-kit', 'last-run.json')
+    : null;
 }
 
 export interface VersionTrackerOptions {

@@ -9,6 +9,10 @@ A personal-only test server (the Foundry licence allows a second instance for th
 owner's own testing). Everything is separate from the live campaign, which runs on a
 hosting service and is driven by Claude Desktop's bridge on 31414-31416.
 
+The folders below are `C:\FoundryTest` (B: `C:\FoundryTestB`, C: `C:\FoundryTestC`) until they are moved under
+`FVTT_DATA_DIR` (`C:\FoundryData\FoundryTest...`); the scripts follow the folder (`scripts/data-folder.ps1`,
+`Resolve-RootPath`), so use `status.ps1` to see where a server is, not a path from memory.
+
 | Part        | Where                                                                                                                                                                                                                                                           |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Foundry 14  | `http://localhost:30001`, app `C:\FoundryTest\app`, data `C:\FoundryTest\data`                                                                                                                                                                                  |

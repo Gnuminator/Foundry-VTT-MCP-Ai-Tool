@@ -26,13 +26,8 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import {
-  archiveDir,
-  isSafeId,
-  readManifest,
-  readPinned,
-  sha256File,
-} from './lib.mjs';
+import { resolveRootPath } from '../data-folder.mjs';
+import { archiveDir, isSafeId, readManifest, readPinned, sha256File } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(here, '..', '..');
@@ -40,26 +35,43 @@ const LIVE_PORTS = [31414, 31415, 31416];
 
 /** The test server entry from scripts/test-env/servers.json. @param {string} name */
 export function serverInfo(name) {
-  const all = JSON.parse(readFileSync(path.join(REPO_ROOT, 'scripts', 'test-env', 'servers.json'), 'utf8'));
+  const all = JSON.parse(
+    readFileSync(path.join(REPO_ROOT, 'scripts', 'test-env', 'servers.json'), 'utf8')
+  );
+  // servers.json names C:\FoundryTest...; follow a server folder moved under FVTT_DATA_DIR.
+  for (const k of Object.keys(all)) all[k].Root = resolveRootPath(all[k].Root);
   const s = all[String(name).toUpperCase()];
   if (!s) throw new Error(`unknown test server "${name}" (A, B or C)`);
   for (const p of [s.ControlPort, s.LinkPort]) {
     if (LIVE_PORTS.includes(p)) throw new Error('refusing: a live bridge port');
   }
-  return { ...s, name: String(name).toUpperCase(), dataDir: path.join(s.Root, 'data', 'Data'), AppDir: appDirOf(String(name).toUpperCase(), all) };
+  return {
+    ...s,
+    name: String(name).toUpperCase(),
+    dataDir: path.join(s.Root, 'data', 'Data'),
+    AppDir: appDirOf(String(name).toUpperCase(), all),
+  };
 }
 
 /** The Foundry app folder of a server: the machine-wide <A Root>/appdir.txt (as config.ps1), else its local file's AppDir, else (B, C) server A's, else <Root>/app. */
 export function appDirOf(name, all) {
   try {
-    // eslint-disable-next-line no-irregular-whitespace -- the regex strips a literal BOM (U+FEFF)
-    const shared = readFileSync(path.join(all.A.Root, 'appdir.txt'), 'utf8').split(/\r?\n/)[0].replace(/^﻿/, '').trim();
+    const shared = readFileSync(path.join(all.A.Root, 'appdir.txt'), 'utf8')
+      .split(/\r?\n/)[0]
+      // eslint-disable-next-line no-irregular-whitespace -- the regex strips a literal BOM (U+FEFF)
+      .replace(/^﻿/, '')
+      .trim();
     if (shared) return path.resolve(shared);
   } catch {
     // no shared file: fall through to the local files
   }
   const local = n => {
-    const file = path.join(REPO_ROOT, 'scripts', 'test-env', n === 'A' ? 'local.json' : `local.${n}.json`);
+    const file = path.join(
+      REPO_ROOT,
+      'scripts',
+      'test-env',
+      n === 'A' ? 'local.json' : `local.${n}.json`
+    );
     try {
       // eslint-disable-next-line no-irregular-whitespace -- the regex strips a literal BOM (U+FEFF)
       return JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, '')).AppDir ?? null;
@@ -91,7 +103,9 @@ export function lockHolder(srv) {
   try {
     // eslint-disable-next-line no-irregular-whitespace -- the regex strips a literal BOM (U+FEFF)
     const l = JSON.parse(readFileSync(file, 'utf8').replace(/^﻿/, ''));
-    return l?.holder ? { holder: String(l.holder), session: l.session ? String(l.session) : '' } : null;
+    return l?.holder
+      ? { holder: String(l.holder), session: l.session ? String(l.session) : '' }
+      : null;
   } catch {
     return { holder: 'unreadable lock.json', session: '' };
   }
@@ -118,9 +132,13 @@ export async function fetchManifest(url) {
 export async function downloadZip(url, dest, fetchImpl = fetch) {
   if (!/^https:\/\//.test(url)) throw new Error('refusing a non-https download');
   mkdirSync(path.dirname(dest), { recursive: true });
-  const r = await fetchImpl(url, { signal: AbortSignal.timeout(10 * 60 * 1000), redirect: 'follow' });
+  const r = await fetchImpl(url, {
+    signal: AbortSignal.timeout(10 * 60 * 1000),
+    redirect: 'follow',
+  });
   if (!r.ok || !r.body) throw new Error(`download failed: HTTP ${r.status}`);
-  if (new URL(r.url || url).protocol !== 'https:') throw new Error('refusing a download that redirected away from https');
+  if (new URL(r.url || url).protocol !== 'https:')
+    throw new Error('refusing a download that redirected away from https');
   const part = `${dest}.part`;
   try {
     await pipeline(Readable.fromWeb(/** @type {any} */ (r.body)), createWriteStream(part));
@@ -143,9 +161,13 @@ export async function downloadZip(url, dest, fetchImpl = fetch) {
 /** Windows bsdtar reads and writes zips. Throws with its message. @param {string[]} args */
 function tar(args) {
   // Git Bash puts GNU tar first on PATH, which reads "C:" as a host; Windows ships bsdtar.
-  const exe = process.platform === 'win32' ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+  const exe =
+    process.platform === 'win32'
+      ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe')
+      : 'tar';
   const r = spawnSync(exe, args, { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`tar ${args[0]} failed: ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`);
+  if (r.status !== 0)
+    throw new Error(`tar ${args[0]} failed: ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`);
   return r.stdout;
 }
 
@@ -177,16 +199,21 @@ export function zipEntryNames(zip) {
   const cdSize = buf.readUInt32LE(eocd + 12);
   let pos = buf.readUInt32LE(eocd + 16);
   const cdStart = pos;
-  if (count === 0xffff || pos === 0xffffffff) throw new Error(`${path.basename(zip)}: a ZIP64 archive; refusing to read it`);
+  if (count === 0xffff || pos === 0xffffffff)
+    throw new Error(`${path.basename(zip)}: a ZIP64 archive; refusing to read it`);
   const names = [];
   for (let n = 0; n < count; n++) {
-    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50) throw new Error(`${path.basename(zip)}: the central directory is cut short`);
+    if (pos + 46 > buf.length || buf.readUInt32LE(pos) !== 0x02014b50)
+      throw new Error(`${path.basename(zip)}: the central directory is cut short`);
     const nameLen = buf.readUInt16LE(pos + 28);
     names.push(buf.toString('utf8', pos + 46, pos + 46 + nameLen));
     pos += 46 + nameLen + buf.readUInt16LE(pos + 30) + buf.readUInt16LE(pos + 32);
   }
   // libarchive reads entries until the signature stops, so a count below the real number hides names
-  if (pos !== cdStart + cdSize) throw new Error(`${path.basename(zip)}: the central directory does not match its stated size; refusing to read it`);
+  if (pos !== cdStart + cdSize)
+    throw new Error(
+      `${path.basename(zip)}: the central directory does not match its stated size; refusing to read it`
+    );
   return names;
 }
 
@@ -204,7 +231,10 @@ function entryNames(file) {
 export function unpackZip(zip, file = 'module.json') {
   // bsdtar's own refusal of "../" entries is not something to rely on: look at the names first.
   const bad = entryNames(zip).find(unsafeEntryName);
-  if (bad) throw new Error(`${path.basename(zip)} has an entry outside its folder ("${bad}"); nothing unpacked`);
+  if (bad)
+    throw new Error(
+      `${path.basename(zip)} has an entry outside its folder ("${bad}"); nothing unpacked`
+    );
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'rehearse-'));
   tar(['-xf', zip, '-C', tmp]);
   if (existsSync(path.join(tmp, file))) return { tmp, root: tmp };
@@ -236,7 +266,10 @@ export async function archivePackage(o) {
   else throw new Error('archivePackage needs a zip or an installed folder');
   const { tmp, root } = unpackZip(zipPath, o.kind === 'system' ? 'system.json' : 'module.json');
   try {
-    cpSync(path.join(root, o.kind === 'system' ? 'system.json' : 'module.json'), path.join(dir, 'module.json'));
+    cpSync(
+      path.join(root, o.kind === 'system' ? 'system.json' : 'module.json'),
+      path.join(dir, 'module.json')
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -275,8 +308,15 @@ export function installFromZip(o) {
   const folder = path.join(o.dataDir, o.kind === 'system' ? 'systems' : 'modules', o.id);
   const { tmp, root } = unpackZip(o.zip, o.kind === 'system' ? 'system.json' : 'module.json');
   try {
-    const inner = readManifest(JSON.parse(readFileSync(path.join(root, o.kind === 'system' ? 'system.json' : 'module.json'), 'utf8')));
-    if (inner?.id !== o.id) throw new Error(`${path.basename(o.zip)} holds "${inner?.id}", not "${o.id}"; nothing installed`);
+    const inner = readManifest(
+      JSON.parse(
+        readFileSync(path.join(root, o.kind === 'system' ? 'system.json' : 'module.json'), 'utf8')
+      )
+    );
+    if (inner?.id !== o.id)
+      throw new Error(
+        `${path.basename(o.zip)} holds "${inner?.id}", not "${o.id}"; nothing installed`
+      );
     mkdirSync(o.rollbackDir, { recursive: true });
     if (existsSync(folder)) renameSync(folder, path.join(o.rollbackDir, `${o.kind}-${o.id}`));
     cpSync(root, folder, { recursive: true });

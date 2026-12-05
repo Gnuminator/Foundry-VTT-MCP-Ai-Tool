@@ -30,12 +30,11 @@
  *     head is already on main (GitHub lost the merge event): `done --sha <main's tip>`, one line.
  *   - the PR head is not the sha of the ready line: a refusal. The gate never judges a head the
  *     ready line did not name.
- *   - else the gate checkout (default: the sibling folder `<main checkout>-gate`, a built worktree
- *     outside .claude/worktrees) is checked to be its own top level and clean, the head is checked
+ *   - else the gate checkout (default: gate-checkout.mjs, `.aux/gate`; a built worktree outside
+ *     .claude/worktrees) is checked to be its own top level and clean, the head is checked
  *     out detached, `npm ci` runs when package-lock.json changed since the last install, and main's
  *     copy of scripts/lane-merge.mjs runs there as `<PR> --wait-ci --vault <vault>`, nothing else
- *     (GATE_FLAGS: never a dry run, a force, a skip or a train reset). The gate posts its own
- *     #pr-log line on a merge.
+ *     (GATE_FLAGS: never a dry run, a force, a skip or a train reset); it posts #pr-log itself.
  *       merged (a `lane:merge: merged #<PR>` line, exit 0): `backlog.mjs done <id> <PR> --by
  *         merge-runner` (no --sha: done reads the merge commit from GitHub).
  *       merge train full: that PR waits (its ready line stays, round key `train:<PR>@<sha>`) and the
@@ -95,6 +94,7 @@ import {
 } from './merge-runner/queue.mjs';
 import { makeBaseDeps, runningInfo, skipMainWait } from './merge-runner/base-current.mjs';
 import { openLeft } from './merge-runner/open-steps.mjs';
+import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { commentRefusal, makeRefresh, refreshStep } from './merge-runner/refresh.mjs';
 import { EXIT_RESTART, makeSelfCheck, reexec } from './merge-runner/self-check.mjs';
 import { startLiveness } from './merge-runner/liveness.mjs';
@@ -866,7 +866,7 @@ export function parseArgs(argv) {
     vault:
       process.env.FOUNDRY_AI_OBSIDIAN_DIR ||
       path.join(os.homedir(), 'Documents', 'Obsidian', 'vault'),
-    checkout: `${repo}-gate`,
+    checkout: defaultGateCheckout(repo),
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];

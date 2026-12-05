@@ -12,14 +12,24 @@ give the players the recap. Nothing reaches a player until you say so.
 
 ## The path in six steps
 
-1. **Record.** The Discord recorder on the home server records the voice channel by itself.
-   Nobody is transcribed or written about unless every speaker has said yes to the recording.
-   Nothing for you to do.
-2. **Run.** Gnuminator runs one command on his PC after the session
-   (`session.ps1`). It fetches the recording from the home server, turns speech into text on his PC,
-   lets Claude write the notes (in Danish, with English next to it) and hands them to the tool.
-   It takes a few hours. If it stops (for example Claude's usage limit is reached), he runs the same
-   command again later. Nothing for you to do.
+1. **Record.** You start and stop the recording in the Discord text channel: type `/record start`
+   when play begins and `/record stop` when it ends (`/record status` shows whether it is
+   running). `/record` needs the **Manage Server** role in Discord. Start only when every player
+   has said yes to the recording. If someone has not, tell the person who runs the tool: they take
+   that player's voice track out of the recording before the notes are made.
+2. **Run.** For now this step is done by hand, not by itself. After the session, the tool admin
+   (Gnuminator, the person who runs the tool) starts the notes run on their PC. It fetches the
+   recording from the home server, turns speech into text on their PC, lets Claude write the notes
+   (in Danish, with English next to it) and hands them to the tool. It takes a few hours. If it
+   stops (for example Claude's usage limit is reached), they run it again later. Nothing for you to
+   do except tell them the session is done. From the weekly online nights this step will run by
+   itself every hour.
+   <!-- When the hourly run is registered (G2), flip these lines: step 1 "start only when everyone
+        said yes" stays, step 2 loses "by hand", and cookbook.md "Session notes and the player
+        recap" and "Record the session in Discord" say the same. -->
+
+   (A voice track taken out at a player's request is also done by the tool admin, before this run.)
+
 3. **Publish.** The last thing the command does is hand the notes to the tool, which puts them
    into a journal in your Foundry by itself, see "Where it lands" below. Nothing for you to do
    except having Foundry open as a GM at some point.
@@ -42,7 +52,7 @@ is for GMs only: no player can see the folder, the journal or any page.
 | **Scenes**     | One section per scene with time, summary and lists of events, decisions, NPCs, loot and losses, open threads, dice, quotes and a **GM only** list.            | You only                                   |
 
 The cleaned transcript, the raw text, the in-depth notes and the index are **not** put into
-Foundry. They stay as files on Gnuminator's PC together with the recording, and are never shared
+Foundry. They stay as files on the tool admin's PC together with the recording, and are never shared
 with players or in the repository.
 
 The notes arrive on their own when three things are true: a GM is in Foundry, **AI Tool: Allow Write
@@ -68,7 +78,7 @@ Look for:
   anything that gives away a secret, an NPC's plan or a rule you kept to yourself. The GM summary and
   the Scenes pages never go to the players, so write what you like there.
 - **Something the AI got wrong.** The notes are a draft written from speech. If a scene is marked
-  as raw text, Claude could not write it up; read the transcript on Gnuminator's PC or ask him.
+  as raw text, Claude could not write it up; read the transcript on the tool admin's PC or ask them.
 
 ## Approve
 
@@ -112,10 +122,10 @@ in the queue (a popup you chose to show cannot be closed that way).
 
 | What you see                                            | Likely cause and what to do                                                                                                                 |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| No journal in **Session notes** a day after the session | Gnuminator has not run the command yet, or it paused. Ask him.                                                                              |
+| No journal in **Session notes** a day after the session | The tool admin has not run the notes yet, or it paused. Ask them.                                                                           |
 | The card says **Waiting** and names a switch            | Turn that switch on in Foundry (Settings, Game Settings, **Foundry AI Tool**) and open Foundry as a GM. The notes go in by themselves.      |
 | The Recap is not in the Handouts queue                  | It was queued when the notes went in. If you took the notes out with Undo, click **Put in Foundry** on the card; the Recap is queued again. |
 | **Reveal next** says the handouts switch is off         | Turn on **AI Tool: Handouts (writes)** in Game Settings.                                                                                    |
-| You do not want the notes for a session at all          | Say so to Gnuminator before he runs the command. Without everyone's yes nothing is written.                                                 |
+| You do not want the notes for a session at all          | Say so to the tool admin before they run the notes. Without everyone's yes nothing is written.                                              |
 
 Back to [after each session](after-session.md).

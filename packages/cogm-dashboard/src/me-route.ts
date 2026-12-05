@@ -40,7 +40,7 @@ import type { DiaryStore } from './diary-store.js';
 import type { SessionEvent } from './feed/types.js';
 import type { Logger } from './logger.js';
 import { buildPartyStash } from './party-stash.js';
-import type { PlayerLinkStore } from './player-links.js';
+import { keyBelongsToOtherWorld, OTHER_WORLD_LINE, type PlayerLinkStore } from './player-links.js';
 import { privateRollsFor } from './private-rolls.js';
 import type { PlayerDirectory } from './usage-route.js';
 
@@ -221,9 +221,8 @@ export function mountMeRoute(app: Express, options: MeRouteOptions): void {
     const userId = links.userFor(world, key);
     if (!userId) {
       // A key we know that belongs to another world: that world is closed, the link is not bad.
-      const keyWorld = links.worldFor(key);
-      if (keyWorld !== null && keyWorld !== world) {
-        res.status(503).json({ error: 'Another world is open right now. Try again later.' });
+      if (keyBelongsToOtherWorld(links, world, key)) {
+        res.status(503).json({ error: OTHER_WORLD_LINE });
         return null;
       }
       res

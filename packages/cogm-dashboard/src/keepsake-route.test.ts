@@ -78,6 +78,28 @@ describe('keepsake route', () => {
     expect(gone.status).toBe(200);
   });
 
+  it('a key of another world gets 503, an unknown key still 401', async () => {
+    const app = express();
+    app.use(express.json());
+    mountKeepsakeRoute(app, {
+      links: {
+        userFor: (w: string, k?: string) => (w === 'w' && k === 'annakey' ? 'anna' : null),
+        worldFor: (k?: string) => (k === 'annakey' ? 'w' : k === 'oldkey' ? 'old' : null),
+      } as unknown as PlayerLinkStore,
+      worldId: () => 'w',
+      store: new KeepsakeStore(null),
+      ledgersFor: (): Promise<KeepsakeLedger[]> => Promise.resolve([]),
+    });
+    await new Promise<void>(r => (server = app.listen(0, '127.0.0.1', () => r())));
+    const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
+    const old = await fetch(`${base}/api/me/keepsakes`, { headers: json('oldkey') });
+    expect(old.status).toBe(503);
+    expect(((await old.json()) as { error: string }).error).toBe(
+      'Another world is open right now. Try again later.'
+    );
+    expect((await fetch(`${base}/api/me/keepsakes`, { headers: json('nobody') })).status).toBe(401);
+  });
+
   it('refuses a bad key, a bad body and a table without player vaults', async () => {
     const { base } = await start();
     expect((await fetch(`${base}/api/me/keepsakes`, { headers: json('nope') })).status).toBe(401);

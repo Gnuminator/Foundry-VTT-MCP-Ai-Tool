@@ -35,9 +35,11 @@ want this, do nothing: you install nothing and the player page keeps working.
    eight groups of letters and digits. Send it to the GM, together with the name you play under in
    Foundry. (The ID is not a password; it only lets the server know who to offer the folder to.)
 3. **Wait for the GM to say it is added.** The GM has Claude add your ID on the server; that takes
-   a short while and happens when the server is quiet, so it may be the next day.
+   a short while and happens when the server is quiet, so it may be the next day. The GM (or
+   whoever runs the tool) replies to you, and the reply carries the **server's device ID**. Keep
+   that reply for the next step.
 4. **Accept the server.** Syncthing shows a notice that a device wants to connect (the server's
-   name is whatever it is called on the Pi, often _dietpi_). Click **Add Device**. Check that the device ID shown matches the one the GM sent you. If it does
+   name is whatever it is called on the Pi, often _dietpi_). Click **Add Device**. Check that the device ID shown matches the server's device ID in that reply. If it does
    not, press **Ignore** and tell the GM. Do not change any other setting.
 5. **Accept the folder.** A second notice says the server wants to share a folder named like
    _Foundry vault Mira_. Click **Add**, choose where it should go on your computer (for example

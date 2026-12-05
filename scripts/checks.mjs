@@ -123,7 +123,8 @@ export const TEST_FOLDER_EXCEPTIONS = {
   'scripts/site/build.test.mjs': 'workflow wiki.yml',
   'scripts/dep-ranges-check.test.mjs': 'npm run deps:check',
   'scripts/docs-quest-check.test.mjs': 'npm run docs:links',
-  'scripts/pi/docker-compose.test.mjs': 'workflow pi-images.yml',
+  'scripts/pi/docker-compose.test.mjs':
+    'the pi-container shard stage 23 and 24 (PI_CONTAINER_MATRIX)',
   'scripts/pi/cutover-guard-container.test.mjs': 'the ARM job, check pi-cutover-guard-container',
   'deploy/pi/healthcheck.test.mjs': 'workflow pi-images.yml',
 };
@@ -417,8 +418,6 @@ export const shardList = n => Array.from({ length: n }, (_, i) => i + 1);
  * @type {Record<string, string>}
  */
 export const PI_SCENARIOS_ELSEWHERE = {
-  'stage23-scenarios.sh': 'pi-images.yml (docker-compose.test.mjs)',
-  'stage24-scenarios.sh': 'pi-images.yml (docker-compose.test.mjs)',
   'cutover-guard-scenarios.sh': 'the ARM job, check pi-cutover-guard-container',
   'stage5-compose-scenarios.sh': 'plain bash, no container (stage5-compose.test.mjs)',
   'stack-helpers-scenarios.sh': 'plain bash, no container (stack-helpers.test.mjs)',
@@ -430,6 +429,8 @@ export const PI_SCENARIOS_ELSEWHERE = {
   'set-dashboard-access-stack-scenarios.sh':
     'plain bash, no container (set-dashboard-access-stack.test.mjs)',
   'stage12-stack-scenarios.sh': 'plain bash, no container (gm-passwords.test.mjs)',
+  'set-tunnel-token-stack-scenarios.sh':
+    'plain bash, no container (set-tunnel-token-stack.test.mjs)',
   'stage5-check-world-scenarios.sh': 'plain bash, no container (stage5-check-world.test.mjs)',
   'system-trial-stack-scenarios.sh': 'plain bash, no container (system-trial-guard.test.mjs)',
   'gm-script-stack-scenarios.sh': 'plain bash, no container (assistant-gm.test.mjs)',
@@ -442,6 +443,8 @@ export const PI_SCENARIOS_ELSEWHERE = {
  * @type {Array<{ name: string, env: string, test: string }>}
  */
 export const PI_CONTAINER_MATRIX = [
+  // Stages 23 and 24 (cutover, rollback): a matrix shard, so ci-all-green waits for them.
+  { name: 'stage 23 and 24', env: 'PI_STAGE23_CONTAINER', test: 'docker-compose.test.mjs' },
   { name: 'stage 13', env: 'PI_STAGE13_CONTAINER', test: 'player-creation.test.mjs' },
   { name: 'stage 22', env: 'PI_STAGE22_CONTAINER', test: 'seven-books.test.mjs' },
   { name: 'stage 25 modules', env: 'PI_STAGE25_CONTAINER', test: 'modules-stage.test.mjs' },

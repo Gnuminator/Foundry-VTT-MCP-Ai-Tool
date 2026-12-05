@@ -18,7 +18,7 @@ const readline = require('node:readline');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const VERSION = '0.34.0';
+const VERSION = '0.35.0';
 
 // Protocol versions the local initialize answer offers; the newest is the fallback.
 const PROTOCOL_VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25'];
@@ -75,7 +75,7 @@ function describeFailure({ status, kind }) {
     return `The table refused the login (${what}). Check the Client ID and Client Secret in the extension settings (if you installed a ready-made helper there is no form: download a fresh one with Download my helper on your page), or ask whoever gave them to you for new ones.`;
   }
   if (status === 404)
-    return 'The player endpoint was not found at that address (HTTP 404). Check the Endpoint address in the extension settings.';
+    return "The player endpoint was not found (HTTP 404). The table's connector may be switched off right now: tell the person who runs the tool. If it keeps happening, also check the Endpoint address in the extension settings (a ready-made helper has no form: download a fresh one with Download my helper on your page).";
   if (status === 429) return 'Too many requests (HTTP 429). Wait a moment and try again.';
   if (status >= 500)
     return `The table server had a problem (HTTP ${status}). Try again in a minute.`;

@@ -4,10 +4,13 @@
 #
 # YOU run this, in your own SSH session; Claude never types or sees the token. It asks for the token
 # on the terminal without showing it, so the token is on no command line, in no log and in no file
-# except the root-only one. It needs lib.sh beside it (for the players-online and recording checks),
-# so copy both over and run it with a terminal:
-#   scp scripts\pi\remote\lib.sh scripts\pi\remote\set-tunnel-token.sh foundry-pi:/tmp/
+# except the root-only one. It needs lib.sh and lib-stack.sh beside it (for the players-online and recording
+# checks and the Compose helpers), so copy all three over and run it with a terminal:
+#   scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-tunnel-token.sh foundry-pi:/tmp/
 #   ssh -t foundry-pi bash /tmp/set-tunnel-token.sh
+# On a Pi where the tunnel runs as a container (stage 24 MODE=tunnel; cftunnel_mode in lib.sh finds out) the same file is written and
+# the tunnel CONTAINER is recreated (it reads the file only when it starts); the cloudflared unit stays off (two connectors on one
+# token). Otherwise it enables and restarts the unit as before.
 # Restarting a running tunnel cuts the players' connection, so it refuses while players are online in Foundry
 # or a Discord recording runs (before it asks for anything). To go on anyway:
 #   ssh -t foundry-pi FORCE=1 bash /tmp/set-tunnel-token.sh
@@ -19,18 +22,32 @@ lib="$(dirname "${BASH_SOURCE[0]}")/lib.sh"
   echo "ERROR: $lib is missing: copy lib.sh next to this script (see the top of this file)" >&2
   exit 1
 }
+libstack="$(dirname "${BASH_SOURCE[0]}")/lib-stack.sh"
+[ -f "$libstack" ] || {
+  echo "ERROR: $libstack is missing: copy lib-stack.sh next to this script (see the top of this file)" >&2
+  exit 1
+}
 # shellcheck source=lib.sh
 . "$lib"
+# shellcheck source=lib-stack.sh
+. "$libstack"
 
 token_file="$TOOL_ETC/cloudflared-token"
 unit=foundry-ai-tool-cloudflared.service
 metrics=127.0.0.1:20241
 
+need_lib_stack
 require_root
+cftunnel_mode "set-tunnel-token (it restarts the tunnel)"
 # Before anything is asked or checked: a refusal costs nothing then (a stopped tunnel needs no check).
-require_quiet_if_active "$unit" "restarting the tunnel (it cuts the players' connection)"
+if [ "$CFTUNNEL_MODE" = container ]; then
+  # A container that runs is recreated below: that cuts the players' connection like a unit restart.
+  if [ -n "$(cftunnel_container)" ]; then require_quiet "recreating the tunnel container (it cuts the players' connection)"; fi
+else
+  require_quiet_if_active "$unit" "restarting the tunnel (it cuts the players' connection)"
+fi
 [ -d "$TOOL_ETC" ] || die "$TOOL_ETC is missing: run stages 1 and 12 first"
-[ -f "/etc/systemd/system/$unit" ] || die "$unit is missing: run stage 12 (12-tunnel.sh) first"
+if [ "$CFTUNNEL_MODE" != container ]; then [ -f "/etc/systemd/system/$unit" ] || die "$unit is missing: run stage 12 (12-tunnel.sh) first"; fi
 [ -r /dev/tty ] || die "no terminal: connect with ssh -t so the token can be typed without being shown"
 
 say "the tunnel token"
@@ -63,6 +80,14 @@ trap - EXIT
 ok "token written to $token_file (root only, not shown)"
 
 say "the tunnel"
+# A dropped SSH link must not cut the recreate halfway (the old container gone, the new one never started): ignored signals carry over to compose.
+trap '' HUP PIPE
+if [ "$CFTUNNEL_MODE" = container ]; then
+  # The container reads the file when it starts: recreate it now and wait for healthy and connected (the token is never printed).
+  cftunnel_recreate "the new token"
+  say "done: the tunnel container runs on the new token. Public hostnames and Cloudflare Access are set in the Cloudflare dashboard (docs/dev/REMOTE-ACCESS.md, Part C)"
+  exit 0
+fi
 if [ ! -d /run/systemd/system ]; then
   warn "no systemd here: the token is saved, the service was not started"
   exit 0

@@ -169,6 +169,11 @@ test('choices: a shortfall is KIT, CONTENT when no options were offered, SYSTEM 
   assert.equal(run(f).problems[0].kind, 'CONTENT');
   f.hero.warnings = ['Cleric: Order level 1: Protector refused: nope'];
   assert.equal(run(f).problems[0].kind, 'SYSTEM');
+  // The system never asked for the step although options were open: its skip, not the builder's.
+  f.hero.warnings = [
+    'Cleric: Order level 1: 1 of 1 choice(s) left, 1 option(s) were still open; dnd5e never offered the step',
+  ];
+  assert.equal(run(f).problems[0].kind, 'SYSTEM');
 });
 
 test('choices: picks of the species, the background or a feat are not counted for the class', () => {

@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: 9a399f82305d
+sourceHash: ba5c44ea8e8f
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -11,8 +11,8 @@ Korte opskrifter på ting, du får lyst til at gøre. Hver opskrift siger, hvad 
 Claude Desktop-chat) eller klikke på (i dashboardet), hvad der sker, og ét tip. Kopiér ordene i
 citationstegn og skift navnene ud med dine egne.
 
-Før og efter sessionen vil du have **core** og **prep** tændt i Claude Desktop-chatten; ved bordet
-**core** og **play** (se
+Til prep skal du tænde **Core** og **Prep** i Claude Desktop-chatten (plus **Build** til NPC'er og
+items). Til en spilaften skal du tænde **Core**, **Play** og **Prep** (se
 [Spørg Claude](asking-claude.md#tool-sets-hvilke-kontakter-du-skal-tænde)). En opskrift, der kræver et
 andet set, siger det.
 
@@ -228,11 +228,11 @@ Det kræver, at **play**-settet er tændt.
 
 ### Optag sessionen i Discord
 
-- **Skriv** (eller bed den, der kører værktøjet, om at skrive) i Discords tekstkanal: `/record start`,
-  når spillet begynder, `/record stop`, når det slutter.
-- **Hvad der sker:** optagelsesbotten optager hver taler. Foreløbig starter udvikleren botten før
-  sessionen.
-- **Tip:** fortæl spillerne i starten, at sessionen bliver optaget.
+- **Skriv** i Discords tekstkanal: `/record start`, når spillet begynder, `/record stop`, når det
+  slutter. Det kræver rollen **Manage Server** i Discord.
+- **Hvad der sker:** optagelsesbotten optager hver taler på sit eget spor.
+- **Tip:** fortæl spillerne i starten, at sessionen bliver optaget. Siger en spiller nej, så sig det
+  til den, der kører værktøjet: vedkommende tager det stemmespor ud, før noterne laves.
 
 > **Usikker? Spørg Claude.** Spørg GM coach: "Hvad kan Claude gøre for mig under en kamp, og hvad skal jeg stadig selv?"
 
@@ -260,9 +260,10 @@ Det kræver, at **play**-settet er tændt.
 
 ### Session notes og spillerrecappet
 
-- **Gør:** ingenting. Efter `/record stop` bliver optagelsen lavet om til tekst på bordets PC, og
-  Claude skriver noterne. Foreløbig starter udvikleren det; fra den første kampagnesession kører det af
-  sig selv hver time. Hvis det ikke kørte, så bed udvikleren køre det.
+- **Gør:** skriv `/record stop`, og sig så til den, der kører værktøjet, at sessionen er slut.
+  Optagelsen bliver lavet om til tekst på værktøjsadministratorens PC, og Claude skriver noterne.
+  Foreløbig starter vedkommende det i hånden efter hver session; fra de ugentlige online-aftener
+  kører det af sig selv hver time.
 - **Hvad der sker:** i sessionens mappe, under `notes`, på dansk og engelsk: det rensede transcript,
   noter pr. scene (hvad der skete, NPC'er, loot, åbne tråde, en "GM only"-del), et resumé til dig og et
   udkast til recap til spillerne. Med kontakten "AI Tool: Session notes (writes)" tændt går de så ind i

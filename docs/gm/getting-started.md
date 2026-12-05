@@ -84,8 +84,8 @@ Two things to know from the start:
 - **Handouts.** Reveal a journal page to the players. It shows on the player page and they can
   open it in Foundry.
 
-The Tarokka and handout features are off until you switch them on in Game Settings (see
-[the dashboard tour](dashboard.md)).
+The Tarokka and handout features are off until you press **Turn on for tonight** in the dashboard's
+Pre-flight panel (or press **Start session**); **End session** turns them off again (see [Before each session](before-session.md)).
 
 > **Not sure? Ask Claude.** Ask the GM coach: "How do the Tarokka reading and handouts work, and how do I keep them hidden from the players?"
 

@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Stage 24 can move the Cloudflare tunnel into Compose:** `MODE=tunnel` pulls the pinned image first, stops and disables the cloudflared unit, switches the `tunnel` profile on and waits for a healthy container and `/ready` 200, and goes back to the unit by itself when it does not connect. `MODE=tunnel-restart`, `MODE=tunnel-back`, `MODE=rollback` (also restores the unit) and `MODE=status` cover the way out. Refuses with players online, a recording, a missing or malformed token or a failed pull, and prints no token. ARM64 container scenarios cover every mode, a cut-off run and the bot and tunnel profiles together. Nothing runs on the Pi yet (pi-compose-cloudflared-stage24).

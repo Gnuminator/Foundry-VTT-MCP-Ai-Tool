@@ -19,6 +19,12 @@ up and runs Syncthing as its own service, `foundry-ai-tool-syncthing` (user `fou
 back to the Pi and into its nightly backups. The player vault has its own shares, one folder per player
 who asks (stage 21, "Player vault share" below).
 
+**Where Syncthing runs.** Stage 7 starts as the host unit above. Once `24-compose.sh` `MODE=syncthing` has moved it (see
+`deploy/pi/README.md`, "Syncthing as a service"), the same daemon runs as the container of the Compose service `syncthing`,
+with the same home folder, so the device ID, the folders and the paired PCs do not change. Every stage here reaches it through
+`st_cli` in `lib-stack.sh`, so the commands on this page work on either side. `MODE=syncthing-back` returns it to the unit;
+`MODE=rollback` does too, container first and unit second.
+
 How it is set up: UPnP and NAT-PMP are off (Syncthing never asks the router to open a port, the same
 rule as Foundry's `--noupnp`), usage and crash reports are off, and the web page of Syncthing listens
 on the Pi itself only. Global discovery and relays are on, so a PC outside the home still finds the
@@ -185,7 +191,9 @@ vault run as the foundry user, links are refused, and a `.stignore` without the 
 - Test: `scripts/pi/obsidian-plugin-stage.test.mjs` (text, and with `PI_STAGE33_CONTAINER=1` a real Pi and PC Syncthing: the three
   files arrive, a `data.json` on either side never crosses, a rerun changes nothing, a new build rewrites only the changed files).
 
-**Giving the GM his own vault (D-139), in this order:**
+**Giving the GM his own vault (D-139), in this order.** Note (the user, 2026-12-02): this PC stays on the GM vault on
+purpose, so steps 3 and 4 below are not planned now; they are kept in case that changes. With both PCs on the vault, the
+Syncthing checks need both at 100 %.
 
 1. The GM installs Obsidian and Syncthing from the guide and sends his device ID to the user.
 2. Snapshot, then `ADD=1` with his ID. He accepts the Pi and the folder; the report shows him at 100 %.

@@ -34,7 +34,7 @@ upload a skill, check that first.
   up faster. When you reach one, Claude says so and tells you when it resets. On Free you can't buy
   extra usage.
 - **Tools are expensive.** Every tool set that is switched on costs usage in every message, even
-  when Claude doesn't use it. On game night switch on only the sets you need (core and play), and
+  when Claude doesn't use it. On game night switch on only the sets you need (Core, Play and Prep), and
   switch off the rest in the **+** menu, then **Plugins**. See
   [Asking Claude](asking-claude.md#tool-sets-which-switches-to-turn-on).
 - **Start new chats.** A long chat costs more with every message. Start a new chat for each prep
@@ -76,8 +76,8 @@ then, or when you want Claude at the table for the whole evening. Try Free first
 - **The tool's connection on Free, on your PC.** Claude Desktop connects to the game through local
   programs (local MCP servers). Anthropic lists desktop extensions as included on Free and its
   local-server guide names no plan limit, but no page says per plan that servers added to Claude
-  Desktop's configuration file work. It has worked on Free before. We will test it on your PC
-  before session 0.
+  Desktop's configuration file work. It has worked on Free before. If it does not work on your
+  PC, tell the tool admin.
 - **The exact limit.** Anthropic doesn't publish numbers for Free; it says only "limited", per five
   hours and per week, and it depends on how much each chat uses.
 

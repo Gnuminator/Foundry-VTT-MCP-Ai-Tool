@@ -98,6 +98,16 @@ describe('stage 32 as text', () => {
     assert.match(stage, /container-ok\)/);
   });
 
+  test('alert.sh has the GM link kinds, and the guard reads the watcher marker', () => {
+    assert.match(stage, /gm-link\)/);
+    assert.match(stage, /gm-link-ok\)/);
+    assert.match(stage, /gm-page\)/);
+    assert.match(stage, /gm-page-ok\)/);
+    assert.match(stage, /link-cap-alert\.json/);
+    assert.match(stage, /page-cap-alert\.json/);
+    assert.match(stage, /GUARD_GM_PROFILE/);
+  });
+
   test('no unit file of an earlier stage is edited: only drop-ins and new units', () => {
     assert.doesNotMatch(code, /sed -i/);
     assert.match(stage, /10-crash-guard\.conf/);

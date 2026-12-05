@@ -344,7 +344,7 @@ const NO_GUARD = {
   '23-docker.sh':
     'enables docker.service and builds images; starts no stack unit (docker-compose.test.mjs)',
   '24-compose.sh':
-    'is the cutover and the rollback (and the bot and tunnel moves): it starts and stops the units on purpose, with its own guards',
+    'is the cutover and the rollback (and the bot, tunnel and Syncthing moves): it starts and stops the units on purpose, with its own guards',
   '26-discord-game-server.sh':
     'the Discord bot unit; once the bot runs as a container (bot_mode) it recreates the container (bot_recreate) and never the unit, so it never starts a second bot',
   '29-gamenight-watch.sh':
@@ -355,7 +355,8 @@ const NO_GUARD = {
     'its own oneshot service and timer only; the report reads the dashboard, which a cut-over stack still serves on its port',
   'set-discord-token.sh':
     'restarts the Discord bot unit only; with a bot container it writes the token and recreates the container (bot_recreate) instead',
-  'set-tunnel-token.sh': 'restarts the cloudflared unit only; not part of the stack',
+  'set-tunnel-token.sh':
+    'restarts the cloudflared unit only; once the tunnel is a container (cftunnel_mode) it writes the token and recreates the tunnel container instead (cftunnel_recreate) and never the unit, so it never starts a second connector',
 };
 
 const stageFiles = readdirSync(remote)

@@ -1,33 +1,34 @@
 ---
 source: player/dnd-helper.md
-sourceHash: 44845d6d8d0a
+sourceHash: 8a645c9b9f5c
 title: D&D-hjælperen til spillere
-description: Installer Claude Desktop og din Foundry-spillerconnector, og lav, level op og tjek så din egen karakter og slå regler op, trin for trin.
+description: Forbind Claude til din Foundry-spillerconnector med dens webadresse (eller som extension), og lav, level op og tjek så din egen karakter og slå regler op, trin for trin.
 ---
 
 # D&D-hjælperen til spillere
 
-Denne guide fører dig fra ingenting til en fungerende D&D-hjælper: en Claude-chat på din egen
-computer, som kan læse **din** karakter i Foundry og slå ting op i de bøger, vores bord bruger. Den
-er skrevet til en, der aldrig har åbnet Claude Desktop, så tag det roligt og gør tingene i
-rækkefølge. Sæt cirka en halv time af første gang.
+Denne guide fører dig fra ingenting til en fungerende D&D-hjælper: en Claude-chat, som kan læse
+**din** karakter i Foundry og slå ting op i de bøger, vores bord bruger. Den er skrevet til en, der
+aldrig har brugt Claude sammen med Foundry, så tag det roligt og gør tingene i rækkefølge.
+
+Der er to måder at forbinde den på. **Start med webadresse-vejen**: den tager cirka fem minutter,
+kræver ingen fil og virker på den gratis Claude-plan, på Windows, Mac eller i en browser.
+Extension-vejen kommer som nummer to, til når webadresse-vejen ikke virker for dig.
 
 Hjælperen er **valgfri**. Alt, den kan, kan du også gøre i hånden i Foundry, og spillet fungerer
 på samme måde uden den.
 
 ## Hvad det er, på et minut
 
-Claude er en AI-assistent fra Anthropic. Claude Desktop er den app, du chatter med den i. Som
-udgangspunkt ved Claude ikke noget om vores spil. To små dele ændrer det:
+Claude er en AI-assistent fra Anthropic. Som udgangspunkt ved Claude ikke noget om vores spil. En
+**connector** ændrer det: den lader Claude spørge vores Foundry om et par ting, og kun om **dig**.
+Den kaldes **spillerconnectoren**. Du kan tilføje den på to måder:
 
-- **Extension** (en fil, der hedder `foundry-player.mcpb`) er et stik, der lader Claude Desktop
-  spørge vores Foundry om et par ting. Det kaldes **spillerconnectoren**. Den bærer også
-  hjælperens instrukser, som lærer Claude at hjælpe med D&D ved vores bord: hvordan man planlægger
-  en karakter, hvordan man guider dig gennem et level-up, hvordan man tjekker dit ark, og hvordan
-  man svarer på et regelspørgsmål. Der er ikke noget ekstra at installere eller slå til for det.
-- **Dine to værdier** (et Client ID og en Client Secret) er din personlige nøgle til det stik. De
-  fortæller serveren, hvem du er, så du ser din egen karakter og ingen andres. I filen, du henter
-  fra din side, ligger de allerede inde i.
+- **Med dens webadresse.** Du indsætter en adresse fra din **My character**-side i Claude og logger
+  ind med din e-mail. Intet at hente.
+- **Som extension** (en fil, der hedder `foundry-player.mcpb`) til Claude Desktop på Windows.
+  Filen har din personlige nøgle inde i sig (et Client ID og en Client Secret). Den bærer også
+  hjælperens instrukser og giver Claude ét ekstra tool til at læse dem.
 
 Det, den **gør**: læser dine egne karakterer, læser de bøger, som bordet lader spillere læse,
 læser de handouts, det recap og de quests, GM'en har vist dig, samt dine karakterers play stats,
@@ -37,21 +38,87 @@ Det, den **aldrig gør**: ændrer noget. Den kan ikke redigere dit ark, rulle te
 token eller sende en besked i spillet. Du laver selv alle ændringer ved at klikke i Foundry, og
 Claude fortæller dig, hvad du skal klikke på. Det er med vilje.
 
-## Før du går i gang
+## Den enkle vej: tilføj connectoren med dens webadresse
 
-Du skal bruge:
+**Du skal bruge:**
+
+- En Claude-konto, der er din **egen**, gratis eller betalt. Lån ikke en andens: dine chats er
+  dine, og bordet betaler ikke for dit forbrug. Du kan bruge Claude på nettet på
+  <https://claude.ai> eller i Claude-appen. Det behøver ikke være Windows.
+- Den e-mailadresse, som den, der kører værktøjet, har til dig. Du logger ind med den.
+- Din **My character**-side (det private link, du fik) med en connector-adresse under **Your Claude
+  connector**.
+
+Du behøver ikke noget Client ID, ingen Client Secret og ingen fil.
+
+1. Åbn din **My character**-side, åbn **Your Claude connector** og tryk **Copy** ved adressen.
+2. Åbn **Settings**, **Plugins** i Claude, og vælg "Add custom connector". Indsæt adressen.
+   Lad eventuelle avancerede felter stå tomme. Tryk **Add** og derefter **Connect**.
+3. En Cloudflare-side spørger efter din e-mail. Brug den e-mail, som den, der kører værktøjet,
+   har til dig. Cloudflare sender dig en kode: skriv den ind. Derefter siger Claude, at den er
+   forbundet.
+4. Åbn en ny chat og gå til [dit første spørgsmål](#dit-første-spørgsmål). Claude spørger måske om
+   lov første gang, den bruger et værktøj: tryk **Allow**.
+
+For at tjekke, at det virker, så åbn en ny chat og klik på **+** ved beskedfeltet, så **Plugins**
+(eller **Connectors**). Du skulle gerne se Foundry-connectoren med otte tools (**get-my-character**, **get-my-level-up-options**, **search-books**,
+**find-book-entries**, **get-book-entry**, **get-my-handouts**, **get-my-play-stats** og
+**get-player-skill-guide**). Gør du det, er du
+inde.
+
+Cloudflare tjekker din e-mail igen med få minutters mellemrum, så hvis den, der kører værktøjet,
+tager dig af listen, holder connectoren op med at virke. En gratis Claude-plan tillader én
+custom connector: det er den, du skal bruge den på.
+
+Mangler adressen på din side, så brug [extension-vejen](#den-anden-vej-extension) i stedet.
+
+### Hvis webadresse-vejen ikke virker
+
+**Cloudflare sender mig aldrig koden.**
+Kig i din spam-mappe og vent et minut. Koden sendes kun til en e-mailadresse, som den, der kører
+værktøjet, har lagt på listen.
+
+**Cloudflare siger, at jeg ikke må komme ind, eller der kommer slet ingen kode.**
+Du har sikkert brugt en anden e-mail end den, der står på listen. Gå tilbage til connectoren, tryk
+**Connect** igen og skriv den e-mail, som den, der kører værktøjet, har til dig. Er du ikke sikker
+på, hvilken det er, så spørg vedkommende.
+
+**Claude siger, at den ikke kunne forbinde, eller connectoren står som afbrudt.**
+Åbn **Settings**, **Plugins**, find Foundry-connectoren og tryk **Connect** igen. Loginnet udløber
+efter et stykke tid, så det er normalt en gang imellem. Start så en **ny** chat: en gammel chat
+opfanger ikke et tool, der er forbundet igen.
+
+**Claude siger, at bordet ikke kan nås, eller at tool-kaldet fejler.**
+Bordets server kan være slukket, fx uden for spilletid. Vent og prøv igen, og bliver den ved med at
+være nede, så sig det til den, der kører værktøjet.
+
+**Claude nævner slet ikke Foundry, eller siger, at den ikke har et tool til det.**
+Tjek, at connectoren er slået til i **+**-menuen, så **Plugins**, og start en **ny** chat.
+
+**Den siger "not found" om min karakter.**
+Tjek, hvordan navnet er stavet på dit ark, og spørg igen med det præcise navn. Har du ingen karakter
+endnu, er det korrekt: lav en først. Er navnet rigtigt, er karakteren måske ikke tildelt dig i
+Foundry. Bed din GM tjekke, at du ejer den.
+
+De øvrige problemer under [Fejlfinding](#fejlfinding) nedenfor gælder begge veje.
+
+## Den anden vej: extension
+
+Brug den, hvis din **My character**-side ikke har en connector-adresse, eller webadresse-vejen ikke
+virker for dig. Den kræver mere, og den er kun til Windows.
+
+**Du skal bruge:**
 
 - En Windows-computer (den, du spiller Foundry på, er fin).
-- En e-mailadresse til din **egen** Claude-konto. Lån ikke en andens: dine chats er dine, og bordet
-  betaler ikke for dit forbrug.
-- Dit **Client ID** og din **Client Secret**, to lange strenge af bogstaver og tal. Den, der kører
-  værktøjet, sender dem til dig privat, og du kan også se dem på din egen **My character**-side under
-  **Your Claude connector** (der er kopiér-knapper ved hver af dem). Behandl secret'en som en
+- Claude Desktop, med din egen Claude-konto (trin 1 nedenfor).
+- Dit **Client ID** og din **Client Secret**, to lange strenge af bogstaver og tal. De ligger
+  allerede inde i filen, du henter fra din side. Du skal kun se dem, hvis du selv skal indsætte
+  dem: den, der kører værktøjet, sender dem til dig privat, og din **My character**-side viser dem
+  under **Your Claude connector** (der er kopiér-knapper ved hver af dem). Behandl secret'en som en
   adgangskode: læg den ikke i Discord, og put den ikke i et screenshot.
-- Én fil, som du henter i trin 2. Du behøver ikke have Claude Desktop installeret endnu: det gør
-  trin 1.
+- Én fil, som du henter i trin 2.
 
-## Trin 1: installer Claude Desktop og log ind
+### Trin 1: installer Claude Desktop og log ind
 
 1. Gå til <https://claude.com/download> og hent Claude til Windows.
 2. Kør installationsprogrammet og åbn appen.
@@ -63,29 +130,7 @@ Du skal bruge:
 Anthropic ændrer menuerne en gang imellem. Hvis en knap ikke står, hvor guiden siger, så led efter
 det samme ord i nærheden, eller brug søgefeltet i Settings.
 
-## Den enkle vej: tilføj connectoren med dens webadresse
-
-Viser din **My character**-side en connector-adresse under **Your Claude connector**, så brug
-den og spring trin 2 og 3 over. Der er ingen fil, intet Client ID og ingen secret, og det virker
-også med den gratis Claude-plan og i Claude på nettet.
-
-1. Åbn din **My character**-side, åbn **Your Claude connector** og tryk **Copy** ved adressen.
-2. Åbn **Settings**, **Plugins** i Claude, og vælg "Add custom connector". Indsæt adressen.
-   Lad eventuelle avancerede felter stå tomme. Tryk **Add** og derefter **Connect**.
-3. En Cloudflare-side spørger efter din e-mail. Brug den e-mail, som den, der kører værktøjet,
-   har til dig. Cloudflare sender dig en kode: skriv den ind. Derefter siger Claude, at den er
-   forbundet.
-4. Åbn en ny chat og gå direkte til trin 4. Claude spørger måske om lov første gang, den bruger et
-   værktøj: tryk **Allow**.
-
-Cloudflare tjekker din e-mail igen med få minutters mellemrum, så hvis den, der kører værktøjet,
-tager dig af listen, holder connectoren op med at virke. En gratis Claude-plan tillader én
-custom connector: det er den, du skal bruge den på.
-
-Mangler adressen, loader siden ikke, eller virker login ikke, så brug extension'en nedenfor i
-stedet.
-
-## Trin 2: hent din hjælper (extension-vejen)
+### Trin 2: hent din hjælper
 
 1. Åbn din **My character**-side (det private link, du fik), åbn **Your Claude connector** og tryk
    på **Download my helper**. Din browser gemmer `foundry-player.mcpb` i din **Downloads**-mappe.
@@ -94,7 +139,7 @@ stedet.
 
 Spørger din browser, om den skal beholde en fil, den ikke kender, så vælg **Keep**.
 
-## Trin 3: tilføj extension
+### Trin 3: tilføj extension
 
 1. Dobbeltklik på `foundry-player.mcpb` i din Downloads-mappe. Claude Desktop åbner med et
    installationsvindue. (Du kan også trække filen ind i **Settings**, **Desktop**,
@@ -118,7 +163,7 @@ bordtools, **get-player-skill-guide** og **get-helper-guide**). Gør du det, sid
 extension, så du skulle ikke behøve at tilføje en skill eller slå Code execution til. Følger Claude
 ikke hjælperens trin, så se Fejlfinding.
 
-## Trin 4: dit første spørgsmål
+## Dit første spørgsmål
 
 Start en ny chat og spørg:
 
@@ -252,6 +297,9 @@ Intet, du siger til hjælperen, bliver sendt til de andre spillere.
 
 ## Fejlfinding
 
+Flere punkter nedenfor handler om extension (værdierne, `.mcpb`-filen). Bruger du webadresse-vejen,
+så start med [dens egen fejlfinding](#hvis-webadresse-vejen-ikke-virker).
+
 **Claude nævner slet ikke Foundry, eller siger, at den ikke har et tool til det.**
 Åbn Settings, Desktop, Extensions og tjek, at Foundry-extension er slået til. Luk så Claude
 Desktop helt og åbn det igen. Start en **ny** chat: en gammel chat opfanger ikke nye tools.
@@ -277,7 +325,8 @@ Bordet lader måske ikke spillere se den bog, eller indlæggets navn er anderled
 ("grapple" og "grappled"), eller bed om en søgning efter, hvad tingen gør.
 
 **Den følger ikke hjælperens trin (et build card, et arktjek).**
-Skriv: "Læs Foundry-hjælperguiden først, og svar så." Så åbner Claude guiden gennem tool'et
+På webadresse-vejen: skriv, hvad du vil have, med almindelige ord, fx "Planlæg min karakter trin for
+trin". På extension-vejen: skriv "Læs Foundry-hjælperguiden først, og svar så." Så åbner Claude guiden gennem tool'et
 **get-helper-guide**. Gør den det stadig ikke, kan din extension være en gammel version: hent din
 hjælper igen fra din **My character**-side og installer den oven på den gamle.
 
@@ -305,6 +354,9 @@ Fjern extension i Settings, Desktop, Extensions, og installer den igen fra filen
 trin 2, hvis den er væk: tryk på **Download my helper** igen).
 
 ## Få nye værdier
+
+Det her gælder extension-vejen. Webadresse-vejen har ingen værdier: mister du adgangen, så bed den,
+der kører værktøjet, om at tjekke, at din e-mail stadig står på listen.
 
 Du skal bruge nye værdier, når du mister dem, når du tror, nogen har set din secret, eller når den,
 der kører værktøjet, fortæller dig, at de er nulstillet.

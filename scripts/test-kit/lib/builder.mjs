@@ -279,6 +279,15 @@ export function planHeroes({ classes, subclasses, size, subclassAt = {} }) {
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
 /**
+ * The hero that becomes the kit player's: the first one that can attack (canAttack true), else the
+ * first one. @param {any[]} heroes @param {(hero: any) => Promise<boolean>} canAttack
+ */
+export async function pickPlayerHero(heroes, canAttack) {
+  for (const hero of heroes) if (await canAttack(hero)) return hero;
+  return heroes[0] ?? null;
+}
+
+/**
  * The standard array placed the way a player would place it for a class: 15 in the class's primary
  * ability (15 and 14 when the class needs both of two), Constitution always 13 (the hit point checks
  * count on +1 per level), the rest in the order Dexterity, Wisdom, Strength, Intelligence, Charisma.
@@ -286,13 +295,17 @@ const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
  * this a Bard or a Sorcerer had Charisma 8 and its Charisma features had no uses. Pure.
  * @param {{primaryAbility?: string[], primaryAll?: boolean, spellcasting?: {ability?: string} | null} | null | undefined} desc
  *   what describeOrigin says of the class
+ * @param {string} [className] the class name, for a legacy class whose data names no primary ability
  * @returns {Record<string, number>} str..cha
  */
-export function heroAbilities(desc) {
+export function heroAbilities(desc, className = '') {
   const primary = (desc?.primaryAbility ?? []).filter(a => ABILITY_KEYS.includes(a) && a !== 'con');
   const first = desc?.primaryAll ? primary.slice(0, 2) : primary.slice(0, 1);
   const cast = desc?.spellcasting?.ability;
   if (!first.length && cast && ABILITY_KEYS.includes(cast) && cast !== 'con') first.push(cast);
+  // The 2014 Paladin has no primary ability in its data and no spellcasting at level 1, so it fell
+  // to Strength and Charisma 8: Divine Sense (1 + Charisma modifier uses) had none.
+  if (!first.length && className.toLowerCase() === 'paladin') first.push('str', 'cha');
   if (!first.length) first.push('str');
   const order = [...new Set([...first, 'dex', 'wis', 'str', 'int', 'cha'])];
   const values = [15, 14, 12, 10, 8];
@@ -433,9 +446,12 @@ export async function buildKit({
       log(`describeClass ${c.name}: ${e instanceof Error ? e.message : e}`);
     }
     try {
-      abilitiesOf[c.uuid] = heroAbilities(await gm.call('describeOrigin', { uuid: c.uuid }));
+      abilitiesOf[c.uuid] = heroAbilities(
+        await gm.call('describeOrigin', { uuid: c.uuid }),
+        c.name
+      );
     } catch (e) {
-      abilitiesOf[c.uuid] = heroAbilities(null);
+      abilitiesOf[c.uuid] = heroAbilities(null, c.name);
       log(`describeOrigin ${c.name}: ${e instanceof Error ? e.message : e}`);
     }
   }
@@ -489,7 +505,7 @@ export async function buildKit({
       log(`${tag}: FAILED, no class entry for the subclass`);
       return;
     }
-    const abilities = abilitiesOf[row.classEntry.uuid] ?? heroAbilities(null);
+    const abilities = abilitiesOf[row.classEntry.uuid] ?? heroAbilities(null, row.classEntry.name);
     try {
       const hero = await gm.call('createHero', {
         name: row.name,
@@ -576,8 +592,14 @@ export async function buildKit({
   // Stray actor rows of a failed hero are not kept: createHero deletes its actor on error.
   const okHeroes = heroes.filter(h => !h.buildError);
 
-  // The first level 5 hero of the first class belongs to the kit's player user.
-  const firstPlayable = okHeroes.find(h => h.role === 'tier' && h.level === 5);
+  // The first level 5 hero that can attack belongs to the kit's player user: the module scenarios
+  // (ac5e roll mode, animations) make this hero attack, and a class with no weapon or Unarmed Strike
+  // of its own (the Artificer, which PHB 3.0.0 now sorts first) cannot. No such hero: the first one.
+  const playable = okHeroes.filter(h => h.role === 'tier' && h.level === 5);
+  const firstPlayable = await pickPlayerHero(playable, async hero => {
+    const actor = await gm.call('inspectActor', { actorId: hero.actorId });
+    return actor.items.some(i => i.name === 'Unarmed Strike');
+  });
   if (firstPlayable) {
     await gm.call('setOwnership', {
       actorId: firstPlayable.actorId,

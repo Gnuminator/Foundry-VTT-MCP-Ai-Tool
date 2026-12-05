@@ -8,7 +8,22 @@ import path from 'path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PlayerLinkStore, newPlayerKey } from './player-links.js';
+import { PlayerLinkStore, keyBelongsToOtherWorld, newPlayerKey } from './player-links.js';
+
+describe('keyBelongsToOtherWorld', () => {
+  it('is true only for a known key of a world other than the open one', async () => {
+    const store = new PlayerLinkStore(null);
+    const link = await store.create('w', 'aaaaaaaaaaaaaaa1');
+    // The same world open: the key is this world's own.
+    expect(keyBelongsToOtherWorld(store, 'w', link.key)).toBe(false);
+    // Another world open, or none open: the table of this key is closed.
+    expect(keyBelongsToOtherWorld(store, 'other', link.key)).toBe(true);
+    expect(keyBelongsToOtherWorld(store, null, link.key)).toBe(true);
+    // A key nobody knows is never "another world".
+    expect(keyBelongsToOtherWorld(store, 'other', newPlayerKey())).toBe(false);
+    expect(keyBelongsToOtherWorld(store, 'other', undefined)).toBe(false);
+  });
+});
 
 const ALICE = 'aaaaaaaaaaaaaaa1';
 const BOB = 'bbbbbbbbbbbbbbb2';

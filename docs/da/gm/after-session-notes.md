@@ -1,6 +1,6 @@
 ---
 source: gm/after-session-notes.md
-sourceHash: 2aba74674979
+sourceHash: f9c515180a23
 title: 'Efter en session: noterne'
 description: Hvad der sker med Discord-optagelsen efter en session, hvor noterne lander i Foundry, hvad du tjekker og godkender, og hvordan spillernes recap når frem til spillerne.
 ---
@@ -14,14 +14,22 @@ giver spillerne recap'en. Intet når en spiller, før du siger til.
 
 ## Vejen i seks trin
 
-1. **Optag.** Discord-optageren på hjemmeserveren optager stemmekanalen af sig selv. Ingen bliver
-   transskriberet eller skrevet om, medmindre alle, der taler, har sagt ja til optagelsen. Intet for
-   dig at gøre.
-2. **Kør.** Gnuminator kører én kommando på sin PC efter sessionen (`session.ps1`). Den henter
-   optagelsen fra hjemmeserveren, laver tale om til tekst på hans PC, lader Claude skrive noterne
+1. **Optag.** Du starter og stopper optagelsen i Discords tekstkanal: skriv `/record start`, når
+   spillet begynder, og `/record stop`, når det slutter (`/record status` viser, om den kører).
+   `/record` kræver rollen **Manage Server** i Discord. Start først, når alle spillere har sagt ja
+   til optagelsen. Hvis en ikke har, så sig det til den, der kører værktøjet: vedkommende tager den
+   spillers stemmespor ud af optagelsen, før noterne laves.
+2. **Kør.** Foreløbig gøres dette trin i hånden, ikke af sig selv. Efter sessionen starter
+   værktøjsadministratoren (Gnuminator, den der kører værktøjet) noterne på sin PC. Den henter
+   optagelsen fra hjemmeserveren, laver tale om til tekst på sin PC, lader Claude skrive noterne
    (på dansk, med engelsk ved siden af) og giver dem til værktøjet. Det tager nogle timer. Hvis den
-   stopper (for eksempel fordi Claudes forbrugsgrænse er nået), kører han den samme kommando igen
-   senere. Intet for dig at gøre.
+   stopper (for eksempel fordi Claudes forbrugsgrænse er nået), kører vedkommende den igen senere.
+   Intet for dig at gøre, bortset fra at sige, at sessionen er slut. Fra de ugentlige online-aftener
+   kører dette trin af sig selv hver time.
+
+   (Et stemmespor, der tages ud på en spillers ønske, tager værktøjsadministratoren også ud, før
+   denne kørsel.)
+
 3. **Udgiv.** Det sidste, kommandoen gør, er at give noterne til værktøjet, som lægger dem i en
    journal i din Foundry af sig selv, se "Hvor det lander" nedenfor. Intet for dig at gøre, bortset
    fra at have Foundry åben som GM på et tidspunkt.
@@ -44,7 +52,7 @@ ingen spiller kan se mappen, journalen eller nogen side.
 | **Scenes**     | Ét afsnit for hver scene med tid, resumé og lister over begivenheder, beslutninger, NPC'er, fund og tab, åbne tråde, terninger, citater og en **GM only**-liste. | Kun dig                                    |
 
 Den rensede transskription, den rå tekst, de dybe noter og indekset lægges **ikke** i Foundry. De
-bliver som filer på Gnuminators PC sammen med optagelsen og deles aldrig med spillere eller i
+bliver som filer på værktøjsadministratorens PC sammen med optagelsen og deles aldrig med spillere eller i
 repositoriet.
 
 Noterne kommer af sig selv, når tre ting er sande: en GM er i Foundry, **AI Tool: Allow Write
@@ -70,8 +78,8 @@ Se efter:
   der røber en hemmelighed, en NPC's plan eller en regel, du holdt for dig selv. GM summary og
   Scenes går aldrig til spillerne, så skriv, hvad du vil, dér.
 - **Noget, AI'en har misforstået.** Noterne er et udkast skrevet ud fra tale. Hvis en scene er
-  markeret som rå tekst, kunne Claude ikke skrive den op; læs transskriptionen på Gnuminators PC
-  eller spørg ham.
+  markeret som rå tekst, kunne Claude ikke skrive den op; læs transskriptionen på værktøjsadministratorens
+  PC eller spørg vedkommende.
 
 ## Godkend
 
@@ -114,10 +122,10 @@ tilbage i køen (et popup, du valgte at vise, kan ikke lukkes på den måde).
 
 | Hvad du ser                                               | Sandsynlig årsag og hvad du gør                                                                                                       |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Ingen journal i **Session notes** et døgn efter sessionen | Gnuminator har ikke kørt kommandoen endnu, eller den holdt pause. Spørg ham.                                                          |
+| Ingen journal i **Session notes** et døgn efter sessionen | Værktøjsadministratoren har ikke kørt noterne endnu, eller de holdt pause. Spørg vedkommende.                                         |
 | Kortet siger **Waiting** og nævner en kontakt             | Slå den kontakt til i Foundry (Settings, Game Settings, **Foundry AI Tool**), og åbn Foundry som GM. Noterne går ind af sig selv.     |
 | Recap står ikke i Handouts-køen                           | Den blev sat i kø, da noterne gik ind. Hvis du tog noterne ud med Undo, klik **Put in Foundry** på kortet; så sættes Recap i kø igen. |
 | **Reveal next** siger, at handouts-kontakten er slået fra | Slå **AI Tool: Handouts (writes)** til i Game Settings.                                                                               |
-| Du vil slet ikke have noter for en session                | Sig det til Gnuminator, før han kører kommandoen. Uden alles ja bliver intet skrevet.                                                 |
+| Du vil slet ikke have noter for en session                | Sig det til værktøjsadministratoren, før noterne køres. Uden alles ja bliver intet skrevet.                                           |
 
 Tilbage til [efter hver session](after-session.md).

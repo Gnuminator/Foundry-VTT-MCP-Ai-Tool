@@ -138,7 +138,7 @@ export function collectPresetFiles(p) {
   manifest.display_name = `Foundry (${label || 'player'})`;
   manifest.long_description =
     "Connects Claude Desktop to the table's read-only player endpoint over HTTPS, already set up for you. " +
-    'Nothing to paste. Claude can read your own character and short book passages, and cannot change anything. ' +
+    'Nothing to paste. Claude can read your own character, short book passages, the handouts the GM has revealed to you and your play stats, and cannot change anything. ' +
     'This file holds your personal login: treat it like a password and do not share it.';
   manifest.server.mcp_config.env = {
     FOUNDRY_PLAYER_ENDPOINT: url.toString(),

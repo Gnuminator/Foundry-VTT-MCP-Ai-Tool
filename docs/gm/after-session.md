@@ -17,6 +17,9 @@ is one action.
       Discord post, the bot posts the player page link in its channel within a couple of minutes.
 - [ ] If the dashboard header still says **GM Actions on**, click **End session** (it turns GM Actions off).
 - [ ] In the Tarokka drawer (🃏 **Tarokka**, under **Advanced ▾**), untick **Show cards** if it is ticked.
+- [ ] If you recorded the evening, type `/record stop` in the Discord text channel. Type
+      `/record status` to check that it has stopped. (`/record` needs the **Manage Server** role in
+      Discord; if Discord says you may not use it, ask the person who runs the tool.)
 
 > **Not sure? Ask Claude.** Ask the GM coach: "What does End session do, and how do I undo a change from tonight that I do not want to keep?" ([how to add the GM coach](gm-coach.md))
 

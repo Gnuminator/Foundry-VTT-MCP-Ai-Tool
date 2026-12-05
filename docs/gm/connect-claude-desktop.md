@@ -36,7 +36,8 @@ This is one of the [one-time setups](README.md#one-time-setups). For a new insta
    Enter. The secret is hidden while you type; that is normal. Nothing you paste is shown or saved
    anywhere except in a locked store that only your Windows user can open.
 5. Finish. Start Claude Desktop. Click the **+** in the chat box, choose **Plugins**, and switch
-   on the ones you want (`foundry-mcp` is Core; Play and Prep are the ones you will use most).
+   on the ones you want (`foundry-mcp` is Core; for a game night switch on Core, Play and Prep, see
+   [Asking Claude](asking-claude.md#tool-sets-which-switches-to-turn-on)).
    A connector that is switched off is not available in that chat. Then do "Stop the Allow
    questions" below once, so Claude does not ask "Allow?" on every tool call.
 
@@ -45,8 +46,9 @@ This is one of the [one-time setups](README.md#one-time-setups). For a new insta
 The client does not update itself unless the person who built the tool switches that on for your PC
 (see "Automatic updates" below). When the person who built the tool sends a new
 `FoundryMCPServer-Setup-vX.Y.Z.exe`, install it over the old one: the same steps as "Install" above.
-The address page is already filled in, but the installer asks for the Client ID and secret again, so
-keep the key you were given and paste both.
+The address page is already filled in. The installer tells you a key is already stored: press
+Enter at the Client ID to keep it, and you do not paste anything. Only paste a new Client ID and
+secret if you were given new ones.
 
 Do this when Claude seems to be missing tools that the guides mention. An old client hides newer
 tools without any error. To check: make sure the Prep connector is switched on (the **+** menu, then **Plugins**), then in a new
@@ -81,7 +83,8 @@ gave the installer, and its sign-in task is called "Foundry AI Tool client updat
 `%LOCALAPPDATA%\FoundryMCPServer\update`. If Claude Desktop starts with Windows it is usually
 already open at sign-in, so that day's check is skipped; the next sign-in with Desktop closed
 updates. To update at once, quit Claude Desktop from the tray and open "Update the client now"
-from the Start menu (folder "Foundry AI Tool Client"); it runs even if automatic updates are off.
+from the Start menu (folder "Foundry AI Tool Client"); every install has it, and it runs even if
+automatic updates are off.
 Switch automatic updates on or off with:
 
 ```powershell

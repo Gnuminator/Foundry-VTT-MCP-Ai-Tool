@@ -1,11 +1,34 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { basename } from 'node:path';
+import { Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { convertSession } from '../convert/convert.js';
 import { decodeTrack, encodeRecord } from './format.js';
 import { parseRtpHeader } from './rtp-tap.js';
 import { RecordingSession, slug, type Clock } from './session.js';
+
+/** Files whose write stream fails with ENOSPC, by base name (a full disk). */
+const fullDisk = vi.hoisted(() => new Set<string>());
+vi.mock('node:fs', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:fs')>();
+  return {
+    ...actual,
+    createWriteStream: (path: string, opts?: unknown): unknown => {
+      if (!fullDisk.has(basename(String(path)))) {
+        return actual.createWriteStream(path, opts as never);
+      }
+      return new Writable({
+        write(_chunk, _enc, cb): void {
+          cb(
+            Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' })
+          );
+        },
+      });
+    },
+  };
+});
 
 const dirs: string[] = [];
 function tempDir(): string {
@@ -144,6 +167,37 @@ describe('RecordingSession + convertSession', () => {
     };
     expect(sessionJson.failedFiles).toEqual(['1-anna.b.rec']);
     expect(existsSync(join(dir, 'raw', '2-bo_ø.rec'))).toBe(true);
+  });
+
+  it('ends a session on a full disk with the files so far closed and one message', async () => {
+    fullDisk.add('2-bo_ø.rec');
+    try {
+      const dir = tempDir();
+      const errors: string[] = [];
+      const s = new RecordingSession(dir, fakeClock(), {}, new Date(), (what, err) =>
+        errors.push(`${what}: ${(err as NodeJS.ErrnoException).code}`)
+      );
+      s.packet(anna, frame(1), undefined);
+      s.packet(bo, frame(2), undefined);
+      s.packet(bo, frame(3), undefined);
+      s.packet(anna, frame(4), undefined);
+      await vi.waitFor(() => expect(errors).toHaveLength(1), { timeout: 5000 });
+      expect(errors).toEqual(['2-bo_ø.rec: ENOSPC']);
+      expect(s.failedFiles).toEqual(['2-bo_ø.rec']);
+
+      const tracks = await s.stop('disk full');
+      expect(errors).toHaveLength(1);
+      expect(tracks.map(t => t.file)).toEqual(['1-anna.b.rec', '2-bo_ø.rec']);
+      const anna1 = decodeTrack(readFileSync(join(dir, 'raw', '1-anna.b.rec')));
+      expect(anna1.records).toHaveLength(2); // the healthy file is complete and closed
+      const meta = JSON.parse(readFileSync(join(dir, 'raw', 'session.json'), 'utf8')) as {
+        failedFiles?: string[];
+        stopReason: string;
+      };
+      expect(meta).toMatchObject({ failedFiles: ['2-bo_ø.rec'], stopReason: 'disk full' });
+    } finally {
+      fullDisk.clear();
+    }
   });
 
   it('reports a session.json that cannot be written instead of throwing', async () => {

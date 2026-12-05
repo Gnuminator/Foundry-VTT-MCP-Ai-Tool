@@ -1,0 +1,3 @@
+### Docs
+
+- **Game night runbook for an online night:** "The server is down" now says what is true: there is no spare address for players who join online, the tool admin tries to bring the server back, and after about 30 minutes you play in Discord with real dice or end the night. New short sections cover greyed-out GM buttons, the "update available" banner, Foundry's setup screen and a paused game. The runbook names **Start session**, `/record start` (needs **Manage Server**) and `/record stop`, and the usage-limit line covers Pro as well as Free. Troubleshooting got matching rows. Danish twins updated.

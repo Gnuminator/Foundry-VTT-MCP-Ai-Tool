@@ -23,9 +23,17 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import net from 'node:net';
-import { lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const env = (name, fallback) => {
@@ -136,18 +144,49 @@ function readRestartHistory(file) {
   }
 }
 
+/**
+ * The cap alert. The watcher runs in the gm-browser container and cannot post to Discord (the token lives on the host), so
+ * when a cap stops the restarts it leaves a marker file in the browser profile, which the host's container guard
+ * (32-crash-guard.sh) reads and turns into one line in #gm-bot. Written only when absent, so the line goes out once per
+ * stretch of trouble; removed again when the thing it watches answers, which lets the guard say it is back and a later cap
+ * alert once more.
+ */
+export function noteCapReached(markerFile, now = Date.now()) {
+  if (existsSync(markerFile)) return false;
+  try {
+    writeFileSync(markerFile, JSON.stringify({ at: new Date(now).toISOString() }));
+    return true;
+  } catch {
+    return false; // the profile is not writable: the log line still says it
+  }
+}
+
+export function clearCapMarker(markerFile) {
+  if (!existsSync(markerFile)) return;
+  try {
+    unlinkSync(markerFile);
+  } catch {
+    // a marker that stays only repeats nothing: the guard has posted already
+  }
+}
+
 async function watchLink(port, context, historyFile) {
+  const marker = join(dirname(historyFile), 'link-cap-alert.json');
   let since = null;
   for (;;) {
     await sleep(LINK_POLL_MS);
-    const verdict = linkVerdict(await probeLink(port), since, Date.now());
+    const state = await probeLink(port);
+    const verdict = linkVerdict(state, since, Date.now());
     since = verdict.since;
+    // Only a live module socket clears it: a bridge that does not answer ('unreachable') says nothing about the link.
+    if (state === 'connected') clearCapMarker(marker);
     if (verdict.restart) {
       const budget = linkRestartBudget(readRestartHistory(historyFile), Date.now());
       if (!budget.allowed) {
         log(
           `no module socket for ${LINK_GRACE_MS / 1000} s, but ${LINK_MAX_RESTARTS} link restarts happened in the last ${LINK_WINDOW_MS / 3_600_000} h: not restarting again (is this user the bridge user?)`
         );
+        if (noteCapReached(marker)) log('cap alert marker written; the crash guard tells #gm-bot');
         since = Date.now(); // look again after another grace period
         continue;
       }
@@ -200,17 +239,20 @@ export function pageVerdict(answered, since, now, graceMs = PAGE_GRACE_MS) {
 }
 
 async function watchPage(page, context, historyFile) {
+  const marker = join(dirname(historyFile), 'page-cap-alert.json');
   let since = null;
   for (;;) {
     await sleep(PAGE_POLL_MS);
     const verdict = pageVerdict(await pingPage(page), since, Date.now());
     since = verdict.since;
+    if (since === null) clearCapMarker(marker);
     if (!verdict.restart) continue;
     const budget = linkRestartBudget(readRestartHistory(historyFile), Date.now());
     if (!budget.allowed) {
       log(
         `the page has not answered for ${PAGE_GRACE_MS / 1000} s, but ${LINK_MAX_RESTARTS} restarts happened in the last ${LINK_WINDOW_MS / 3_600_000} h: not restarting again`
       );
+      if (noteCapReached(marker)) log('cap alert marker written; the crash guard tells #gm-bot');
       since = Date.now();
       continue;
     }
@@ -344,6 +386,50 @@ async function joinWorld(page, user, password) {
 
 async function waitForGame(page) {
   await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 120_000 });
+}
+
+/**
+ * Waits for the game to be ready, and joins again when the page lands on the join screen. A reload that
+ * Foundry does by itself (enabling a module) can end a session, so the page comes back at /join and
+ * game.ready never turns true there. rejoin() is called each time the page is seen at /join.
+ */
+export async function waitForGameOrJoin(
+  page,
+  rejoin,
+  { timeoutMs = 120_000, pollMs = 1000, say = log } = {}
+) {
+  let deadline = Date.now() + timeoutMs;
+  let rejoins = 0;
+  let lastError = '';
+  for (;;) {
+    // Raced against the deadline, so a stuck renderer cannot hang the wait.
+    const left = Math.max(0, deadline - Date.now());
+    const ready = await Promise.race([
+      page.evaluate(() => globalThis.game?.ready === true).catch(() => false),
+      sleep(left + pollMs).then(() => false),
+    ]);
+    if (ready) return;
+    const path = new URL(page.url()).pathname;
+    if (path.endsWith('/join') && rejoins < 3) {
+      rejoins++;
+      say(`the page came back at the join screen; joining again (${rejoins}/3)`);
+      await page.waitForLoadState('domcontentloaded').catch(() => {});
+      try {
+        await rejoin();
+        deadline = Date.now() + timeoutMs; // each join gets the full time for the game to start
+      } catch (err) {
+        lastError = String(err?.message ?? err);
+        say(`joining again failed: ${lastError}`);
+        await sleep(pollMs);
+      }
+    } else if (Date.now() >= deadline) {
+      throw new Error(
+        `the game was not ready after ${timeoutMs / 1000} s (page at ${path})${lastError ? `; last join error: ${lastError}` : ''}`
+      );
+    } else {
+      await sleep(pollMs);
+    }
+  }
 }
 
 const RELOAD_ERROR = /execution context was destroyed|most likely because of a navigation/i;
@@ -492,6 +578,16 @@ async function provision() {
       await worldIsActive(page);
       await joinWorld(page, gmUser, gmPassword);
     }
+    // Any reload below can end the session; the wait joins again when the page is back at /join.
+    const joinAgain = async () => {
+      try {
+        await joinWorld(page, gmUser, gmNewPassword || gmPassword);
+      } catch {
+        await worldIsActive(page);
+        await joinWorld(page, gmUser, gmPassword);
+      }
+    };
+    const ready = p => waitForGameOrJoin(p, joinAgain);
     await waitForGame(page);
 
     const enabled = await evaluateAcrossReload(
@@ -502,12 +598,13 @@ async function provision() {
         await game.settings.set('core', 'moduleConfiguration', { ...config, [id]: true });
         return true;
       },
-      MODULE_ID
+      MODULE_ID,
+      { ready }
     );
     if (enabled) {
       log(`enabled ${MODULE_ID}; reloading`);
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await waitForGame(page);
+      await ready(page);
     }
 
     const result = await evaluateAcrossReload(
@@ -543,7 +640,8 @@ async function provision() {
         role: ASSISTANT_ROLE,
         gmPassword: gmNewPassword,
         extra,
-      }
+      },
+      { ready }
     );
     log(`module active; bridge user is ${assistant}: ${result.bridgeUser}`);
     log(`users: ${result.users.join(', ')}`);

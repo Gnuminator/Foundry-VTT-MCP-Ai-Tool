@@ -1,6 +1,6 @@
 ---
 source: gm/connect-claude-desktop.md
-sourceHash: 008b832a4d11
+sourceHash: 03ecd76e8597
 title: Forbind Claude Desktop til serveren
 description: Installer den lille Windows-klient, så Claude Desktop på din PC når det Foundry AI Tool, der kører på hjemmeserveren, med en nøgle som kun du har.
 ---
@@ -39,7 +39,8 @@ klient (en fil, der hedder `FoundryMCPServer-Setup-vX.Y.Z.exe`) gør du "Opdater
    og tryk Enter. Secret er skjult, mens du indsætter; det er normalt. Intet, du indsætter, bliver
    vist eller gemt andre steder end i et låst lager, som kun din Windows-bruger kan åbne.
 5. Gør installationen færdig. Start Claude Desktop. Klik på **+** i chatfeltet, vælg **Plugins**, og slå dem til,
-   du vil bruge (`foundry-mcp` er Core; Play og Prep er dem, du bruger mest). En connector, der er
+   du vil bruge (`foundry-mcp` er Core; til en spilaften skal du tænde Core, Play og Prep, se
+   [Asking Claude](asking-claude.md#tool-sets-hvilke-kontakter-du-skal-tænde)). En connector, der er
    slået fra, er ikke tilgængelig i den chat. Gør derefter afsnittet Stop "Allow"-spørgsmålene nedenfor én
    gang, så Claude ikke spørger "Allow?" ved hvert eneste værktøjskald.
 
@@ -48,8 +49,9 @@ klient (en fil, der hedder `FoundryMCPServer-Setup-vX.Y.Z.exe`) gør du "Opdater
 Klienten opdaterer sig ikke selv, medmindre den, der byggede værktøjet, har slået det til på din PC
 (se "Automatiske opdateringer" nedenfor). Når den, der byggede værktøjet, sender en ny
 `FoundryMCPServer-Setup-vX.Y.Z.exe`, installerer du den oven på den gamle: samme trin som under
-"Installer" ovenfor. Siden "Bridge address" er allerede udfyldt, men installationsprogrammet spørger igen
-efter Client ID og secret, så hav nøglen klar og indsæt begge.
+"Installer" ovenfor. Siden "Bridge address" er allerede udfyldt. Installationsprogrammet siger, at en nøgle allerede
+er gemt: tryk Enter ved Client ID for at beholde den, så indsætter du ingenting. Indsæt kun et nyt
+Client ID og en ny secret, hvis du har fået nye.
 
 Gør det, når Claude ser ud til at mangle værktøjer, som vejledningerne nævner. En gammel klient
 skjuler nyere værktøjer uden nogen fejl. Sådan tjekker du det: sørg for, at Prep-connectoren er slået til (**+**-menuen, derefter
@@ -84,8 +86,8 @@ installationsprogrammet, og login-opgaven hedder "Foundry AI Tool client update"
 `%LOCALAPPDATA%\FoundryMCPServer\update`. Starter Claude Desktop med Windows, er det som regel
 allerede åbent ved login, så den dags tjek springes over; næste login med Desktop lukket opdaterer.
 Vil du opdatere med det samme, så luk Claude Desktop fra bakken og åbn "Update the client now" i
-Start-menuen (mappen "Foundry AI Tool Client"); den virker også, selv om automatiske opdateringer er
-slået fra. Slå automatiske opdateringer til eller fra med:
+Start-menuen (mappen "Foundry AI Tool Client"); den findes i hver installation og virker også, selv
+om automatiske opdateringer er slået fra. Slå automatiske opdateringer til eller fra med:
 
 ```powershell
 & "$env:LOCALAPPDATA\FoundryMCPServer\client-update.ps1" -Action Disable -StateDir "$env:LOCALAPPDATA\FoundryMCPServer\update"

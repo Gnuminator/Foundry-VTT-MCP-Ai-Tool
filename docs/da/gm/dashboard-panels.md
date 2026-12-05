@@ -1,6 +1,6 @@
 ---
 source: gm/dashboard-panels.md
-sourceHash: 7e5fd11b35a0
+sourceHash: beeef6a8d337
 title: 'Dashboardet: panelerne'
 description: "During layouts, Combat Tracker, Tonight's stats, Session notes, Live Feed, Module Diagnostics og Recent Changes."
 ---
@@ -205,7 +205,7 @@ hver spiller har talt. Det er et puf, ikke en pointtavle: en linje under bjælke
 karakter, der har haft lidt af spotlightet.
 
 - **Slå det til:** der er intet at slå til. Det er der på During. Talebjælkerne kræver, at
-  Discord-optageren kører (den, der kører Discord-botten, starter den); uden den ser du kun
+  Discord-optageren kører (du starter den med `/record start`); uden den ser du kun
   handlingsbjælker.
 - **Hint after:** talfeltet nederst sætter, hvor mange handlinger partiet skal have taget, før
   hintet siger noget (20 som standard; 0 slår hintet fra). Hintet tier tidligt i en session, hvor

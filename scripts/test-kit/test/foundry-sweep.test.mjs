@@ -203,3 +203,19 @@ test('answerNo takes cancel or no and throws without either', async () => {
   const none = dialogPage('Reveal', [{ action: 'yes', label: 'Reveal' }]);
   await assert.rejects(answerNo(none.page), /has no Cancel/);
 });
+
+test('the monks-tokenbar refresh error is excused only when Foundry names the module', async () => {
+  const { player, sweep } = sweepOf();
+  const named = await sweep.row('a', 'gm', async () => {
+    player.logError(
+      "Cannot read properties of null (reading 'refresh') [Detected 1 package: monks-tokenbar(14.01)]"
+    );
+    return 'ok';
+  });
+  assert.equal(named.status, 'pass');
+  const bare = await sweep.row('b', 'gm', async () => {
+    player.logError("Cannot read properties of null (reading 'refresh')");
+    return 'ok';
+  });
+  assert.equal(bare.status, 'fail');
+});

@@ -14,8 +14,10 @@ import {
   foundryPart,
   formatOutput,
   lockAlert,
+  MAIN_CHECKOUT_LINE,
   MAX_LINES,
   mainCheckout,
+  mainCheckoutAlert,
   mainRedAlert,
   parseWaiting,
   readLockFile,
@@ -519,6 +521,31 @@ test('no control center: a fresh snapshot file is used, an old one is not', asyn
     assert.deepEqual(lines, [
       'Control center not answering on 127.0.0.1:3200: session notes not checked.',
     ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('main checkout: the line shows only where .git is a folder and the session runs in the main checkout', async () => {
+  const f = fixture();
+  try {
+    // no .git at all (the fixture): silent
+    assert.equal(mainCheckoutAlert({ repoRoot: f.repo }), null);
+    mkdirSync(path.join(f.repo, '.git'));
+    assert.equal(mainCheckoutAlert({ repoRoot: f.repo }), MAIN_CHECKOUT_LINE);
+    assert.match(MAIN_CHECKOUT_LINE, /must not branch, edit or commit/);
+    assert.match(MAIN_CHECKOUT_LINE, /planner and read-only sessions may stay/);
+    // a worktree session (projectDir differs) is silent
+    const wt = path.join(f.root, 'wt');
+    mkdirSync(wt);
+    assert.equal(mainCheckoutAlert({ repoRoot: f.repo, projectDir: wt }), null);
+    // it comes first among the alerts
+    const lines = await collectAlerts(opts(f, { fetchImpl: answer(snapshot()) }));
+    assert.equal(lines[0], MAIN_CHECKOUT_LINE);
+    // in a worktree (.git is a file) nothing is printed
+    rmSync(path.join(f.repo, '.git'), { recursive: true });
+    writeFileSync(path.join(f.repo, '.git'), 'gitdir: x/.git/worktrees/y\n');
+    assert.equal(mainCheckoutAlert({ repoRoot: f.repo }), null);
   } finally {
     f.cleanup();
   }

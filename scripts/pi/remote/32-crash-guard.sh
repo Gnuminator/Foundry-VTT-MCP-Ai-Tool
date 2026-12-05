@@ -101,19 +101,19 @@ case "$kind" in
     esac
     if [ "$name" = gm-browser ]; then
       # The browser that holds the AI tools' GM connection: say what that costs, not the generic health line.
-      text="Pi: the gm-browser container is not steady: $reason, for several minutes. It is the GM link of the AI tools, so they may not work until it is steady. The admin restarts it (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser); the GM joining the world in Foundry also brings the tools back."
+      text="Pi: the gm-browser container is not steady: $reason, for several minutes. It is the GM link of the AI tools, so they may not work until it is steady. The admin restarts it (find it with: docker ps -a --filter label=com.docker.compose.service=gm-browser); the GM joining the world in Foundry also brings the tools back."
     else
       text="Pi: the $name container is not steady: $reason, for several minutes. Look at: docker ps -a --filter label=com.docker.compose.service=$name and docker logs --tail 50 on the id it shows; on game night with Foundry down, Plan B is the fallback."
     fi
     ;;
   gm-link)
     # The assistant GM watcher stopped restarting its browser (its cap: 3 restarts in 6 hours) and left a marker file.
-    text="Pi: the AI tools have no GM connection: the GM browser was restarted three times in six hours and is leaving it alone for now, so the AI tools will not work. The GM joining the world in Foundry brings them back; otherwise the admin restarts the gm-browser container (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
+    text="Pi: the AI tools have no GM connection: the GM browser was restarted three times in six hours and is leaving it alone for now, so the AI tools will not work. The GM joining the world in Foundry brings them back; otherwise the admin restarts the gm-browser container (find it with: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
     ;;
   gm-link-ok) text="Pi: the AI tools have their GM connection again." ;;
   gm-page)
     # The same cap for a frozen page: the GM joining does not help here, a restart of the container does.
-    text="Pi: the GM browser of the AI tools is frozen: its page stopped answering, it was restarted three times in six hours and is leaving it alone for now, so the AI tools may not work. The admin restarts the gm-browser container (docker restart on the id from: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
+    text="Pi: the GM browser of the AI tools is frozen: its page stopped answering, it was restarted three times in six hours and is leaving it alone for now, so the AI tools may not work. The admin restarts the gm-browser container (find it with: docker ps -a --filter label=com.docker.compose.service=gm-browser)."
     ;;
   gm-page-ok) text="Pi: the GM browser of the AI tools answers again." ;;
   container-ok)

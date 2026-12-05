@@ -447,6 +447,8 @@ test('a player preset has literals, no user_config, its own name and display nam
   ]);
   const m = JSON.parse(entries.get('manifest.json'));
   assert.equal(m.user_config, undefined);
+  assert.match(m.long_description, /handouts/);
+  assert.match(m.long_description, /play stats/);
   assert.deepEqual(m.server.mcp_config.env, {
     FOUNDRY_PLAYER_ENDPOINT: PRESET.endpoint,
     FOUNDRY_PLAYER_CLIENT_ID: PRESET.clientId,

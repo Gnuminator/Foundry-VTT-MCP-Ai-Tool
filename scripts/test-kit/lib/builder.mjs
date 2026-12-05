@@ -279,6 +279,15 @@ export function planHeroes({ classes, subclasses, size, subclassAt = {} }) {
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
 /**
+ * The hero that becomes the kit player's: the first one that can attack (canAttack true), else the
+ * first one. @param {any[]} heroes @param {(hero: any) => Promise<boolean>} canAttack
+ */
+export async function pickPlayerHero(heroes, canAttack) {
+  for (const hero of heroes) if (await canAttack(hero)) return hero;
+  return heroes[0] ?? null;
+}
+
+/**
  * The standard array placed the way a player would place it for a class: 15 in the class's primary
  * ability (15 and 14 when the class needs both of two), Constitution always 13 (the hit point checks
  * count on +1 per level), the rest in the order Dexterity, Wisdom, Strength, Intelligence, Charisma.
@@ -587,15 +596,10 @@ export async function buildKit({
   // (ac5e roll mode, animations) make this hero attack, and a class with no weapon or Unarmed Strike
   // of its own (the Artificer, which PHB 3.0.0 now sorts first) cannot. No such hero: the first one.
   const playable = okHeroes.filter(h => h.role === 'tier' && h.level === 5);
-  let firstPlayable = null;
-  for (const hero of playable) {
+  const firstPlayable = await pickPlayerHero(playable, async hero => {
     const actor = await gm.call('inspectActor', { actorId: hero.actorId });
-    if (actor.items.some(i => i.name === 'Unarmed Strike')) {
-      firstPlayable = hero;
-      break;
-    }
-  }
-  firstPlayable ??= playable[0];
+    return actor.items.some(i => i.name === 'Unarmed Strike');
+  });
   if (firstPlayable) {
     await gm.call('setOwnership', {
       actorId: firstPlayable.actorId,

@@ -7,6 +7,7 @@ import {
   entryRules,
   selectContent,
   selectMonsters,
+  pickPlayerHero,
 } from '../lib/builder.mjs';
 
 /** One index row. @param {{name: string, type: string, cls?: string, rules?: string, pack?: string, id?: string, identifier?: string}} o */
@@ -370,4 +371,18 @@ test('selectMonsters: a matrix with rules skips the other version of the same mo
   assert.deepEqual(asked, [['list-creatures-by-criteria', null]]);
   assert.equal(entryRules({ system: { source: { rules: '2014' } } }), '2014');
   assert.equal(entryRules(null), '');
+});
+
+test('pickPlayerHero: the first hero with an Unarmed Strike wins, else the first hero', async () => {
+  const heroes = [{ name: 'Artificer' }, { name: 'Barbarian' }, { name: 'Bard' }];
+  const strikes = new Set(['Barbarian', 'Bard']);
+  const asked = [];
+  const pick = await pickPlayerHero(heroes, async h => {
+    asked.push(h.name);
+    return strikes.has(h.name);
+  });
+  assert.equal(pick.name, 'Barbarian');
+  assert.deepEqual(asked, ['Artificer', 'Barbarian']);
+  assert.equal((await pickPlayerHero(heroes, async () => false)).name, 'Artificer');
+  assert.equal(await pickPlayerHero([], async () => true), null);
 });

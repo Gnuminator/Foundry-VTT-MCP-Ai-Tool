@@ -77,6 +77,7 @@ const THIRD_PARTY = [
   'console:json',
   'console:pageerror:assertcompendiumunlocked',
   'console:main.js',
+  'console:Circle_Icon_4sec_400x400.webm',
 ];
 
 test('the known console list is version-aware: both findings on upstream 2.10.5, none on the fork', () => {
@@ -91,6 +92,24 @@ test('the known console list is version-aware: both findings on upstream 2.10.5,
   );
   // an unknown version gets the upstream list
   assert.equal(loadKnownConsole(undefined, '9.9.9').length, 2 + THIRD_PARTY.length);
+});
+
+test('the JB2A webm cache error is a known third-party group, another webm error is not', () => {
+  const err = file => ({
+    at: '2026-12-05T11:25:57.922Z',
+    message: 'Failed to load resource: net::ERR_CACHE_OPERATION_NOT_SUPPORTED',
+    source: `http://127.0.0.1:30002/modules/JB2A_DnD5e/artwork/${file}:0`,
+    scenario: 'player-character-creation',
+  });
+  const groups = groupConsoleErrors([err('Circle_Icon_4sec_400x400.webm'), err('Other.webm')]);
+  assert.deepEqual(
+    groups.map(g => [g.id, g.known]),
+    [
+      ['console:Other.webm', false],
+      ['console:Circle_Icon_4sec_400x400.webm', true],
+    ]
+  );
+  assert.equal(groups[1].kind, 'SYSTEM');
 });
 
 test('groups count, time and scenarios; the new ones come first', () => {

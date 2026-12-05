@@ -69,5 +69,10 @@
     "id": "console:main.js",
     "kind": "SYSTEM",
     "why": "spells-deep: the bridge's undo or cleanup deletes an effect (the concentration dependents) that dnd5e already removed, so Foundry answers 'ActiveEffect does not exist'; harmless, the same race the profile list knows for dnd5eparalyzed00"
+  },
+  {
+    "id": "console:Circle_Icon_4sec_400x400.webm",
+    "kind": "SYSTEM",
+    "why": "JB2A_DnD5e artwork Circle_Icon_4sec_400x400.webm fails to load with net::ERR_CACHE_OPERATION_NOT_SUPPORTED while Chromium caches the webm (seen in player-character-creation on 3 and 5 Dec 2026); a third-party asset load, no effect on the checks"
   }
 ]

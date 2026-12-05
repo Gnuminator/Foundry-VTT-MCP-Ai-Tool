@@ -88,7 +88,7 @@ describe('My character with the table closed', () => {
         fetch(`${base}${url}`, {
           method,
           headers: { 'X-CoGM-Me': key, 'Content-Type': 'application/json' },
-          body: method === 'POST' ? '{}' : undefined,
+          ...(method === 'POST' ? { body: '{}' } : {}),
         });
       const other = await call(KNOWN);
       expect(other.status).toBe(503);

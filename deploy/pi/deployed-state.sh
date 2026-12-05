@@ -114,9 +114,9 @@ else
       line="$("$DOCKER" inspect -f '{{.State.Status}}|{{.RestartCount}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}|{{.State.StartedAt}}|{{.Created}}|{{.Config.Image}}' "$name" 2>/dev/null)" || line=""
       IFS='|' read -r state restarts health started created image <<<"$line"
       [[ "$restarts" =~ ^[0-9]+$ ]] || restarts=0
-      # The tunnel container is pinned by tag and digest in compose.yml: name the tag so a rollback to an older one shows.
+      # The tunnel and Syncthing containers are pinned by tag and digest in compose.yml: name the tag so a rollback to an older one shows.
       img_note=""
-      if [ "$service" = tunnel ] && [ -n "$image" ]; then
+      if { [ "$service" = tunnel ] || [ "$service" = syncthing ]; } && [ -n "$image" ]; then
         img_tag="${image%%@*}"
         case "$img_tag" in *:*) img_note="; image ${img_tag##*:}" ;; esac
       fi
@@ -251,6 +251,9 @@ if have "$SYSTEMCTL"; then
   check_unit foundry-ai-tool-discord-bot.service discord-bot optional
   # The host tunnel until stage 24 moves it into the "tunnel" container; running next to that container is a clash (one token, two connectors).
   check_unit foundry-ai-tool-cloudflared.service tunnel optional
+  # Syncthing runs on one side only: the host unit, or (24-compose.sh MODE=syncthing) the "syncthing" container.
+  # Both running is two daemons on one device ID and one home folder, so it fails like the tunnel does.
+  check_unit foundry-ai-tool-syncthing.service syncthing optional
 else
   warn "no systemctl here: the units were not checked"
 fi

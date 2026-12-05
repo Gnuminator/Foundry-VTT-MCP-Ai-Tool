@@ -5,7 +5,11 @@
  */
 import { parseSample } from '../pi-measure.mjs';
 
-/** The units the soak watches for restarts (a unit that does not exist is skipped). */
+/**
+ * The units the soak watches for restarts (a unit that does not exist is skipped). Containers of the compose project
+ * are listed by remoteExtras() whatever they are, so Syncthing is watched on whichever side runs it: this unit, or the
+ * `syncthing` container after 24-compose.sh MODE=syncthing.
+ */
 export const WATCHED_UNITS = [
   'foundry.service',
   'foundry-ai-tool-bridge.service',

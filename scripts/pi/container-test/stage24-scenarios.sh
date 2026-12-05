@@ -27,6 +27,7 @@ n=0
 all_units="foundry.service foundry-ai-tool-bridge.service foundry-ai-tool-dashboard.service foundry-ai-tool-gm-browser.service"
 botu=foundry-ai-tool-discord-bot.service
 tunu=foundry-ai-tool-cloudflared.service
+stu=foundry-ai-tool-syncthing.service
 # A token-shaped file (base64 of {"a":..,"t":..,"s":..}); the secret part is the marker the scenarios grep every output for.
 TUNSECRET=ZZsecretmarkerZZ
 
@@ -59,6 +60,21 @@ new_pi() { # opts: nosnapshot, nobrowser (no Assistant GM unit)
     touch "$FAKE/exists-$tunu" "$FAKE/enabled-$tunu" "$FAKE/active-$tunu"
     printf '{"a":"acct","t":"tun","s":"%s"}' "$TUNSECRET" | base64 | tr -d '\n' >"$SB/etc/cloudflared-token"
   fi
+  # opt "syncthing": Syncthing as a running unit, with its settings (the "unit" side of the CLI stand-in) and the obsidian folder
+  if [[ " $* " == *" syncthing "* ]]; then
+    touch "$FAKE/exists-$stu" "$FAKE/enabled-$stu" "$FAKE/active-$stu"
+    mkdir -p "$SB/data/obsidian/gm" "$FAKE/st/unit"
+    local d="$FAKE/st/unit"
+    echo TU7ANNM-EUV2WPV-AAAAAAA-BBBBBBB-CCCCCCC-DDDDDDD-EEEEEEE-Z47EVAC >"$d/id"
+    echo 127.0.0.1:8384 >"$d/gui"
+    printf '%s\n' TU7ANNM-EUV2WPV GA2KV7T-AAAAAAA 2N5YJN4-BBBBBBB >"$d/devices"
+    echo foundry-gm-vault >"$d/folders"
+    echo "$SB/data/obsidian/gm" >"$d/f-foundry-gm-vault-path"
+    echo sendreceive >"$d/f-foundry-gm-vault-type"
+    cp "$d/devices" "$d/f-foundry-gm-vault-devices"
+    echo false >"$d/opt-natenabled"; echo -1 >"$d/opt-uraccepted"; echo false >"$d/opt-crenabled"
+    echo true >"$d/opt-global-ann-enabled"; echo true >"$d/opt-local-ann-enabled"; echo true >"$d/opt-relays-enabled"
+  fi
   write_stubs
 }
 
@@ -70,6 +86,14 @@ EOF
   cat >>"$BIN/curl" <<'EOF'
 # cloudflared's /ready: connected while its container runs (and is not marked notready) or its unit is active
 echo "curl $*" >>"$F/calls"
+# Syncthing's REST db/status of a folder (the key comes on stdin and is never looked at): state and needTotalItems from files
+case "$*" in
+  *rest/db/status*)
+    cat >/dev/null
+    u="${@: -1}"; fid="${u##*folder=}"
+    echo "{ \"state\": \"$(cat "$F/st/fstate-$fid" 2>/dev/null || echo idle)\", \"needTotalItems\": $(cat "$F/st/fneed-$fid" 2>/dev/null || echo 0) }"
+    exit 0 ;;
+esac
 if { [ -f "$F/c/tunnel" ] && [ ! -f "$F/tunnel-notready" ]; } || [ -f "$F/active-foundry-ai-tool-cloudflared.service" ]; then echo '{"status":200,"readyConnections":4}'; exit 0; fi
 exit 22
 EOF
@@ -87,7 +111,10 @@ case "$1" in
   is-enabled) if [ -f "$F/enabled-$u" ]; then echo enabled; exit 0; else echo disabled; exit 1; fi ;;
   cat) [ -f "$F/exists-$u" ] ;;
   disable) rm -f "$F/enabled-$u"; if [ "$now" = 1 ] && [ ! -f "$F/stuck-$u" ]; then rm -f "$F/active-$u"; fi ;;
-  enable) [ -f "$F/exists-$u" ] || exit 1; touch "$F/enabled-$u"; if [ "$now" = 1 ] && [ ! -f "$F/startfail-$u" ]; then touch "$F/active-$u"; fi ;;
+  enable) [ -f "$F/exists-$u" ] || exit 1
+    # two copies of one device ID: the Syncthing unit started while its container still exists
+    if [ "$u" = foundry-ai-tool-syncthing.service ] && [ -f "$F/c/syncthing" ]; then touch "$F/two-copies"; fi
+    touch "$F/enabled-$u"; if [ "$now" = 1 ] && [ ! -f "$F/startfail-$u" ]; then touch "$F/active-$u"; fi ;;
   start | restart) [ -f "$F/startfail-$u" ] || touch "$F/active-$u" ;;
   stop) rm -f "$F/active-$u" ;;
 esac
@@ -116,11 +143,22 @@ F="$FAKE"
 EOF
   cat >>"$BIN/docker" <<'EOF'
 echo "docker $*" >>"$F/calls"
-svcs="foundry bridge dashboard gm-browser discord-bot tunnel"
+svcs="foundry bridge dashboard gm-browser discord-bot tunnel syncthing"
 base="foundry bridge dashboard gm-browser"
 case "$1" in
   info) [ ! -f "$F/daemon-down" ] || exit 1 ;;
-  image) [ ! -f "$F/missing-image" ] || exit 1 ;;
+  image) [ ! -f "$F/missing-image" ] || exit 1
+    case "$*" in *syncthing*) [ ! -f "$F/missing-st-image" ] || exit 1 ;; esac ;;
+  exec)
+    # docker exec [-i] CID CMD...: only the Syncthing container runs commands (the Syncthing CLI stand-in); any other service is a no-op
+    shift; [ "${1:-}" != -i ] || shift
+    s="${1#cid-}"; shift
+    if [ "$s" = syncthing ]; then
+      read -r st _ <"$F/c/syncthing" 2>/dev/null || exit 1
+      [ "$st" = running ] || exit 1
+      export ST_FAKE_WHO=container
+      exec "$@" </dev/null
+    fi ;;
   ps)
     # docker ps -q|-aq --filter label=com.docker.compose.project=P [--filter label=com.docker.compose.service=S]
     [ ! -f "$F/daemon-down" ] || exit 1
@@ -169,8 +207,10 @@ case "$1" in
           --services) for s in $base; do echo "$s"; done
             # a profiled service is listed only while deploy/pi/.env switches its profile on, as the real compose does
             ! grep -qE '^COMPOSE_PROFILES=.*discord-bot' "$envf" || echo discord-bot
-            if grep -qE '^COMPOSE_PROFILES=.*tunnel' "$envf" || [ "$prof" = tunnel ]; then echo tunnel; fi ;;
-          --images) printf 'foundry-ai-tool-pi/foundry:local\nfoundry-ai-tool-pi/app:local\n' ;;
+            if grep -qE '^COMPOSE_PROFILES=.*tunnel' "$envf" || [ "$prof" = tunnel ]; then echo tunnel; fi
+            ! grep -qE '^COMPOSE_PROFILES=.*syncthing' "$envf" || echo syncthing ;;
+          --images) printf 'foundry-ai-tool-pi/foundry:local\nfoundry-ai-tool-pi/app:local\n'
+            if grep -qE '^COMPOSE_PROFILES=.*syncthing' "$envf" || [ "$prof" = syncthing ]; then echo 'syncthing/syncthing:1.29.5@sha256:0000000000000000000000000000000000000000000000000000000000000000'; fi ;;
         esac ;;
       up)
         [ ! -f "$F/up-hard-fail" ] || exit 1
@@ -181,9 +221,17 @@ case "$1" in
           names="$base"
           ! grep -qE '^COMPOSE_PROFILES=.*discord-bot' "$envf" || names="$names discord-bot"
           ! grep -qE '^COMPOSE_PROFILES=.*tunnel' "$envf" || names="$names tunnel"
+          ! grep -qE '^COMPOSE_PROFILES=.*syncthing' "$envf" || names="$names syncthing"
         fi
         for s in $names; do
           echo "running healthy 0" >"$F/c/$s"; echo "$proj" >"$F/p-$s"
+          if [ "$s" = syncthing ]; then
+            # the container starts with the unit's home: the same settings, unless a scenario says otherwise
+            rm -rf "$F/st/container"; cp -r "$F/st/unit" "$F/st/container" 2>/dev/null || true
+            if [ -f "$F/st-mismatch-id" ]; then echo OTHERDEVICE-AAAAAAA >"$F/st/container/id"; fi
+            if [ -f "$F/st-mismatch-folder" ]; then echo /elsewhere >"$F/st/container/f-foundry-gm-vault-path"; fi
+            if [ -f "$F/st-unhealthy" ]; then echo "running unhealthy 0" >"$F/c/syncthing"; fi
+          fi
           if [ "$s" = discord-bot ]; then
             if [ -f "$F/bot-nologin" ]; then rm -f "$F/logs/discord-bot"; else echo "Logged in as Bot#0001" >"$F/logs/discord-bot"; fi
           fi
@@ -208,7 +256,43 @@ EOF
   # pgrep: no container process by default (exit 1 = no match). The image may not have procps at all, and a missing pgrep is
   # "cannot tell", so the stage always gets this stand-in.
   printf '#!/usr/bin/env bash\nexit 1\n' >"$BIN/pgrep"
-  chmod +x "$BIN/systemctl" "$BIN/ss" "$BIN/docker" "$BIN/id" "$BIN/pgrep"
+  # runuser -u USER -- CMD...: the Syncthing CLI the unit way (host binary as the foundry user): answers from the unit's settings
+  cat >"$BIN/runuser" <<'EOF'
+#!/usr/bin/env bash
+shift 3
+export ST_FAKE_WHO=unit
+exec "$@"
+EOF
+  # syncthing cli [--home=H] ARGS: a stand-in for the CLI. ST_FAKE_WHO says whether the unit or the container answers; the
+  # answers are files under $F/st/<who>/ (id, gui, devices, folders, opt-NAME, f-FOLDER-path|type|devices). It answers nothing
+  # when $F/st/<who>/down exists, and for the container only once the compose stand-in has created its folder. The API key
+  # is a marker the scenarios grep every output for.
+  cat >"$BIN/syncthing" <<EOF
+#!/usr/bin/env bash
+F="$FAKE"
+EOF
+  cat >>"$BIN/syncthing" <<'EOF'
+d="$F/st/${ST_FAKE_WHO:-unit}"
+[ "$1" = cli ] || exit 1
+shift
+case "$1" in --home=*) shift ;; esac
+[ -d "$d" ] && [ ! -f "$d/down" ] || exit 1
+echo "syncthing cli $*" >>"$F/calls"
+case "$*" in
+  "show system") printf '{\n  "myID": "%s",\n  "uptime": 5\n}\n' "$(cat "$d/id")" ;;
+  "config gui raw-address get") cat "$d/gui" ;;
+  "config gui apikey get") echo STKEYMARKER-0123456789 ;;
+  "config options "*" get") cat "$d/opt-$3" 2>/dev/null || echo false ;;
+  "config devices list") cat "$d/devices" ;;
+  "config folders list") cat "$d/folders" ;;
+  "config folders "*" path get") cat "$d/f-$3-path" ;;
+  "config folders "*" type get") cat "$d/f-$3-type" ;;
+  "config folders "*" devices list") cat "$d/f-$3-devices" ;;
+  *) exit 1 ;;
+esac
+exit 0
+EOF
+  chmod +x "$BIN/systemctl" "$BIN/ss" "$BIN/docker" "$BIN/id" "$BIN/pgrep" "$BIN/runuser" "$BIN/syncthing"
 }
 
 run_stage() { # env assignments as arguments
@@ -871,5 +955,161 @@ tun_pi
 echo 20241 >"$FAKE/busy"
 run_stage MODE=tunnel $TUNENV PORT_WAIT=1
 if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && unit_on "$tunu" && ! tun_c && ! tun_profile_on; then pass "a metrics port that stays busy rolls back to the unit"; else fail "tunnel busy port (rc $RC): $OUT"; fi
+
+# 25. Syncthing as a container: MODE=syncthing, syncthing-back, rollback, status. A cut-over Pi (four containers, units off) with the
+# Syncthing unit running and a CLI stand-in that answers from files (the unit side, and the container side once compose created it).
+sth_pi() { # opts as new_pi (bot adds the recorder unit)
+  new_pi syncthing "$@"
+  for u in $all_units; do rm -f "$FAKE/active-$u" "$FAKE/enabled-$u"; done
+  running_stack
+}
+st_c() { [ -f "$FAKE/c/syncthing" ]; }
+st_profile_on() { grep -qE '^COMPOSE_PROFILES=.*syncthing' "$SB/tool/app/deploy/pi/.env"; }
+st_rec() { [ -f "$SB/tool/compose-syncthing.state" ]; }
+st_no_key() { ! echo "$OUT" | grep -q STKEYMARKER && ! echo "$CALLS" | grep -q STKEYMARKER && ! grep -rq STKEYMARKER "$SB/tool" "$FAKE/c" "$FAKE/logs" 2>/dev/null; }
+# nothing changed: the unit still runs, no container, no profile, no record, nothing stopped
+st_untouched() { unit_on "$stu" && ! st_c && ! st_profile_on && ! st_rec && ! echo "$CALLS" | grep -qE "disable --now $stu|compose.* up"; }
+
+sth_pi
+run_stage MODE=syncthing DRY_RUN=1
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'dry run: would record the unit' && st_untouched; then pass "syncthing dry run reads the unit and changes nothing"; else fail "syncthing dry (rc $RC): $OUT"; fi
+run_stage MODE=syncthing
+if [ "$RC" -eq 0 ] && unit_off "$stu" && st_c && st_profile_on && st_rec && echo "$OUT" | grep -q 'Syncthing runs as a container' &&
+  grep -q '^device TU7ANNM-' "$SB/tool/compose-syncthing.state" && grep -q '^folder foundry-gm-vault path ' "$SB/tool/compose-syncthing.state" &&
+  order_ok 'config folders foundry-gm-vault path get' "disable --now $stu" 'compose.* up -d --no-build --no-deps syncthing' && st_no_key && [ ! -f "$FAKE/two-copies" ]; then
+  pass "MODE=syncthing records the unit first, stops it, sets the profile, starts the container and finds every value equal; no API key in any output or file"
+else fail "syncthing (rc $RC): $OUT"; fi
+run_stage MODE=syncthing
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'nothing to do'; then pass "a second MODE=syncthing only checks the running container"; else fail "syncthing rerun (rc $RC): $OUT"; fi
+run_stage MODE=status
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q "$stu: disabled, inactive" && echo "$OUT" | grep -q 'syncthing: running, health healthy'; then pass "status shows the Syncthing unit and container"; else fail "syncthing status (rc $RC): $OUT"; fi
+run_stage MODE=syncthing-back DRY_RUN=1
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'dry run: would stop and remove the syncthing container' && st_c && st_rec && unit_off "$stu"; then pass "syncthing-back dry run changes nothing"; else fail "syncthing-back dry (rc $RC): $OUT"; fi
+run_stage MODE=syncthing-back
+if [ "$RC" -eq 0 ] && unit_on "$stu" && ! st_c && ! st_profile_on && ! st_rec && [ ! -f "$FAKE/two-copies" ] && echo "$OUT" | grep -q 'its CLI answers' &&
+  order_ok 'docker rm -f cid-syncthing' "enable --now $stu" && [ -f "$FAKE/c/foundry" ]; then
+  pass "syncthing-back removes the container first, puts the unit back, sees its CLI answer and clears the profile and the record"
+else fail "syncthing-back (rc $RC): $OUT"; fi
+run_stage MODE=syncthing-back
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'nothing to do'; then pass "syncthing-back with no container and no record does nothing"; else fail "syncthing-back none (rc $RC): $OUT"; fi
+# the other profiles live beside it, and each way back keeps the other
+sth_pi bot
+run_stage MODE=bot BACKUP_PULLS_DIR="$SB/pulls" BOT_LOGIN_WAIT=2
+run_stage MODE=syncthing
+if [ "$RC" -eq 0 ] && st_c && bot_c && st_profile_on && bot_profile_on && unit_off "$stu" && unit_off "$botu"; then pass "the bot and the syncthing profiles live together in .env"; else fail "bot+syncthing (rc $RC): $OUT"; fi
+run_stage MODE=syncthing-back
+if [ "$RC" -eq 0 ] && unit_on "$stu" && ! st_c && ! st_profile_on && bot_profile_on && bot_c && unit_off "$botu"; then pass "syncthing-back keeps the bot and its profile"; else fail "syncthing-back with bot (rc $RC): $OUT"; fi
+# rollback: the container is stopped before the unit is started (never both), the profile and the record go
+sth_pi bot
+run_stage MODE=bot BACKUP_PULLS_DIR="$SB/pulls" BOT_LOGIN_WAIT=2
+run_stage MODE=syncthing
+run_stage MODE=rollback
+if [ "$RC" -eq 0 ] && unit_on "$stu" && unit_on "$botu" && ! st_c && ! st_profile_on && ! bot_profile_on && ! st_rec && [ ! -f "$FAKE/two-copies" ] &&
+  order_ok 'compose.* down' "enable --now $stu" && echo "$OUT" | grep -q "$stu enabled and active"; then
+  pass "rollback stops the Syncthing container before it starts the unit, and clears the profile and the record"
+else fail "syncthing rollback (rc $RC): $OUT"; fi
+sth_pi
+run_stage MODE=rollback
+if [ "$RC" -eq 0 ] && unit_on "$stu" && ! echo "$CALLS" | grep -q "enable --now $stu"; then pass "rollback without a Syncthing record leaves its unit alone"; else fail "syncthing rollback no record (rc $RC): $OUT"; fi
+# anything that differs inside the container: back to the unit by itself, one ERROR line
+sth_pi
+touch "$FAKE/st-mismatch-id"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && echo "$OUT" | grep -q 'differs from the unit' && [ "$(echo "$OUT" | grep -c 'did not hold')" -eq 1 ] &&
+  unit_on "$stu" && ! st_c && ! st_profile_on && ! st_rec && [ ! -f "$FAKE/two-copies" ]; then
+  pass "another device ID in the container rolls back to the unit by itself"
+else fail "syncthing mismatch id (rc $RC): $OUT"; fi
+sth_pi
+touch "$FAKE/st-mismatch-folder"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && echo "$OUT" | grep -q 'path /elsewhere' && unit_on "$stu" && ! st_c && ! st_rec; then pass "another folder path in the container rolls back to the unit by itself"; else fail "syncthing mismatch folder (rc $RC): $OUT"; fi
+sth_pi
+touch "$FAKE/st-unhealthy"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && echo "$OUT" | grep -q 'not healthy within' && unit_on "$stu" && ! st_c && ! st_profile_on && ! st_rec; then pass "an unhealthy Syncthing container rolls back to the unit by itself"; else fail "syncthing unhealthy (rc $RC): $OUT"; fi
+sth_pi
+echo 8384 >"$FAKE/busy"
+run_stage MODE=syncthing PORT_WAIT=1
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'ROLLED BACK' && unit_on "$stu" && ! st_c && ! st_profile_on && ! st_rec; then pass "a GUI port that stays busy rolls back to the unit"; else fail "syncthing busy port (rc $RC): $OUT"; fi
+# a cut-off MODE=syncthing (unit stopped, record written, no container): a rerun goes on; syncthing-back is the way out
+sth_cutoff() {
+  sth_pi
+  run_stage MODE=syncthing
+  rm -f "$FAKE/c/syncthing"
+  sed -i '/^COMPOSE_PROFILES=/d' "$SB/tool/app/deploy/pi/.env"
+}
+sth_cutoff
+run_stage MODE=syncthing
+if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'going on from there' && st_c && st_profile_on && unit_off "$stu" && st_rec; then pass "a cut-off MODE=syncthing is continued from the record"; else fail "syncthing resume (rc $RC): $OUT"; fi
+sth_cutoff
+run_stage MODE=syncthing-back
+if [ "$RC" -eq 0 ] && unit_on "$stu" && ! st_rec && ! st_c; then pass "syncthing-back is the way out of a cut-off MODE=syncthing"; else fail "syncthing-back cutoff (rc $RC): $OUT"; fi
+# refusals change nothing
+sth_pi
+rm -f "$FAKE/c/foundry" "$FAKE/c/bridge" "$FAKE/c/dashboard" "$FAKE/c/gm-browser"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'MODE=cutover first' && st_untouched; then pass "MODE=syncthing needs the cut-over stack"; else fail "syncthing no stack (rc $RC): $OUT"; fi
+sth_pi nosnapshot
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot' && st_untouched; then pass "MODE=syncthing needs a snapshot from today"; else fail "syncthing nosnapshot (rc $RC): $OUT"; fi
+sth_pi
+touch "$FAKE/missing-st-image"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'pinned Syncthing image is not on this Pi' && st_untouched; then pass "a missing pinned image refuses (stage 23 pulls it)"; else fail "syncthing no image (rc $RC): $OUT"; fi
+sth_pi
+echo scanning >"$FAKE/st/fstate-foundry-gm-vault"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'not idle with nothing left to fetch' && st_untouched; then pass "a folder that is not idle refuses"; else fail "syncthing busy folder (rc $RC): $OUT"; fi
+sth_pi
+echo 3 >"$FAKE/st/fneed-foundry-gm-vault"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'not idle with nothing left to fetch' && st_untouched; then pass "a folder with items left to fetch refuses"; else fail "syncthing need items (rc $RC): $OUT"; fi
+sth_pi
+touch "$SB/data/obsidian/gm/note.sync-conflict-20260101-120000-ABCDEFG.md"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'sync-conflict' && st_untouched; then pass "a .sync-conflict file under the obsidian folder refuses"; else fail "syncthing conflict (rc $RC): $OUT"; fi
+sth_pi
+echo 127.0.0.1:9999 >"$FAKE/st/unit/gui"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q "GUI address is not 127.0.0.1:8384" && st_untouched; then pass "a GUI address other than 127.0.0.1:8384 refuses"; else fail "syncthing gui (rc $RC): $OUT"; fi
+sth_pi
+echo 2 >"$FAKE/online"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'player(s) are online' && st_untouched; then pass "players online refuse MODE=syncthing before the unit is stopped"; else fail "syncthing online (rc $RC): $OUT"; fi
+sth_pi
+mkdir -p "$SB/data/recordings/s1/raw"
+touch "$SB/data/recordings/s1/raw/a.opus"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'recording is in progress' && st_untouched; then pass "a recording in progress refuses MODE=syncthing"; else fail "syncthing recording (rc $RC): $OUT"; fi
+sth_pi
+rm -f "$FAKE/exists-$stu" "$FAKE/enabled-$stu" "$FAKE/active-$stu"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -qE 'is not installed|neither running nor enabled' && ! st_c; then pass "no Syncthing unit: nothing to move, refused"; else fail "syncthing no unit (rc $RC): $OUT"; fi
+sth_pi
+run_stage MODE=syncthing $reh FOUNDRY_DATA_DIR="$SB/rfdata" TOOL_DATA_DIR="$SB/rdata"
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'not on rehearsal ports' && unit_on "$stu"; then pass "MODE=syncthing is refused on rehearsal ports"; else fail "syncthing rehearsal (rc $RC): $OUT"; fi
+sth_pi
+touch "$FAKE/stuck-$stu"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'still enabled or active' && ! st_c && ! st_profile_on && ! st_rec; then pass "a unit that will not stop is left on and nothing else changes"; else fail "syncthing stuck (rc $RC): $OUT"; fi
+# two copies: the unit and the container together. status fails, MODE=syncthing refuses and stops nothing, syncthing-back cures it
+sth_pi
+echo "running healthy 0" >"$FAKE/c/syncthing"
+run_stage MODE=status
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two copies of one device ID'; then pass "status fails when the Syncthing unit and container run together"; else fail "syncthing mixed (rc $RC): $OUT"; fi
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two copies of one device ID' && unit_on "$stu" && ! echo "$CALLS" | grep -qE "disable --now $stu|docker (stop|rm)"; then pass "MODE=syncthing refuses next to a running unit and a container, and stops nothing"; else fail "syncthing mixed run (rc $RC): $OUT"; fi
+# a container next to an enabled (but stopped) unit is two copies too
+rm -f "$FAKE/active-$stu"
+run_stage MODE=syncthing
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'two copies of one device ID'; then pass "an enabled unit next to the container is refused too"; else fail "syncthing enabled+container (rc $RC): $OUT"; fi
+run_stage MODE=syncthing-back
+if [ "$RC" -eq 0 ] && unit_on "$stu" && ! st_c && [ -f "$FAKE/c/foundry" ]; then pass "syncthing-back cures a unit next to a container"; else fail "syncthing-back mixed (rc $RC): $OUT"; fi
+# a rehearsal never starts Syncthing, even with the profile on in the shared .env
+sth_pi
+printf 'COMPOSE_PROFILES=syncthing\n' >>"$SB/tool/app/deploy/pi/.env"
+mkdir -p "$SB/rfdata" "$SB/rdata"
+run_stage MODE=up $reh FOUNDRY_DATA_DIR="$SB/rfdata" TOOL_DATA_DIR="$SB/rdata"
+if echo "$CALLS" | grep -qE 'compose.* -p [^ ]*rehearsal.* up' && ! echo "$CALLS" | grep -E 'rehearsal.* up' | grep -q syncthing && ! st_c; then pass "a rehearsal never starts Syncthing"; else fail "syncthing rehearsal up (rc $RC): $OUT"; fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario check(s) FAILED"; exit 1; fi

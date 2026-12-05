@@ -6,7 +6,8 @@
 # and calls need_lib_stack (lib.sh) as its first step, so a run without this file stops before it changes anything.
 # scripts/pi/lib-stack-split.test.mjs lists the stages that need it and checks every command, doc and test that runs one.
 # It uses lib.sh (out, say, ok, warn, die, containers_of, require_quiet, ...) and lib.sh needs nothing from it except the
-# bot_* helpers (bot_logs_hint, bot_recreate), which the bot stages carry it for.
+# bot_* helpers (bot_logs_hint, bot_recreate) and the cftunnel_* helpers (cftunnel_wait_ready, cftunnel_recreate), which the bot
+# and tunnel stages carry it for.
 
 # ---- Day two on the stack: units or containers (backlog pi-compose-day-two, D-149) ----------------------------------------
 # A stage that has to start, stop or restart Foundry, the bridge, the dashboard or the Assistant GM browser calls
@@ -209,7 +210,8 @@ svc_gm_joined() {
 # - require_quiet "<what>" BEFORE anything that stops or recreates a running service, and before the file it depends on is written
 #   (a refusal must leave the Pi as it was). svc_stop, svc_restart and svc_recreate do not ask: that is the stage's call.
 # - svc_gm_joined takes the time the stage started the Assistant GM, never a fixed "last 3 minutes".
-# - Never `docker compose config` (it prints secrets) and never --force-recreate.
+# - Never `docker compose config` (it prints secrets) and never --force-recreate (the two exceptions are
+#   bot_recreate and cftunnel_recreate in lib.sh, each pinned by a test).
 
 # svc_run_id SERVICE: names the current run of a service's container (its creation time and start time); empty when it does not
 # run. Two reads that differ mean it was recreated or restarted in between. Containers only. Read-only.

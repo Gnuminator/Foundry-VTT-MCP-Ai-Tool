@@ -190,7 +190,9 @@ This PC has three test servers (C is described below) with the same Foundry inst
 (`scripts/test-env/servers.json`). Server A (`C:\FoundryTest`, Foundry 30001, bridge 31514 and
 31515, dashboard 3100) is for quick checks and `npm run live:roundtrip`. Server B
 (`C:\FoundryTestB`, Foundry 30002, bridge 31524 and 31525, dashboard 3101) is for kit runs and
-soak runs, so a 70-minute kit run never blocks a roundtrip. Each has its own data folder, module
+soak runs, so a 70-minute kit run never blocks a roundtrip (`node scripts/live-roundtrip.mjs
+--server B` runs the roundtrip on B while you hold B's lock (`scripts/test-env/lock.ps1`); it refuses 31414 to 31416 and any port that
+is not that server's dashboard or control port). Each has its own data folder, module
 copy, vault, logs and lock (`<Root>\lock.json`). Nobody plays on B.
 
 Server C (`C:\FoundryTestC`, Foundry 30003, bridge 31534 and 31535, dashboard 3102) is B's twin

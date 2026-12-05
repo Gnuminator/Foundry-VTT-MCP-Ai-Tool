@@ -27,14 +27,18 @@
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/12-tunnel.sh | ssh foundry-pi 'bash -s'
 #   (with the public name:  ... | ssh foundry-pi 'FOUNDRY_PUBLIC_HOST=play.example.com bash -s')
 # Safe to run again. Test container: the stage skips what needs systemd.
-# On a Pi that runs the stack as containers (use_stack in lib-stack.sh finds out) the cloudflared service stays a host unit (the tunnel is
-# no part of the stack); only the Foundry restart for the public hostname uses docker stop and docker start on the Foundry container.
+# On a Pi that runs the stack as containers (use_stack in lib-stack.sh finds out) the Foundry restart for the public hostname uses docker stop
+# and docker start on the Foundry container. The cloudflared service is a host unit until stage 24 MODE=tunnel moves it into the stack as the
+# tunnel container (cftunnel_mode in lib.sh finds out): then this stage keeps its password refusals and the apt install, writes, enables
+# and starts NO unit (two connectors on one token), leaves the container alone (set-tunnel-token.sh recreates it after a token change) and
+# its check reads the container's health and cloudflared's /ready on 127.0.0.1:20241. Without the tunnel container it behaves as before.
 
 need_lib_stack
 require_root
 require_recent_snapshot
 use_stack "stage 12 (tunnel)"
 require_arm64
+cftunnel_mode "stage 12 (tunnel)"
 # True when Foundry can be stopped and started here: its container (a cut-over Pi, D-142, D-153) or its unit (a test container has neither).
 can_run_services() { [ "$STACK" = containers ] || have_systemd; }
 
@@ -147,7 +151,10 @@ ProtectControlGroups=true
 [Install]
 WantedBy=multi-user.target"
 unit_changed=0
-if write_file "/etc/systemd/system/$unit" 0644 "$unit_body"; then unit_changed=1; fi
+# The tunnel container is the connector: the unit file is neither written nor changed (rollback and tunnel-back use the one already there).
+if [ "$CFTUNNEL_MODE" != container ]; then
+  if write_file "/etc/systemd/system/$unit" 0644 "$unit_body"; then unit_changed=1; fi
+fi
 
 # Stage 1 made it 0750 root:foundry; never loosen it here.
 [ -d "$TOOL_ETC" ] || die "$TOOL_ETC is missing: run stage 1 first"
@@ -167,7 +174,9 @@ if [ "$has_token" = 0 ]; then
   warn "no usable tunnel token yet: the service stays off."
   warn "next step: in the Cloudflare dashboard create the tunnel and copy its token (docs/dev/REMOTE-ACCESS.md, Part C), then in your own SSH session run set-tunnel-token.sh; it starts the tunnel."
 fi
-if ! have_systemd; then
+if [ "$CFTUNNEL_MODE" = container ]; then
+  ok "the tunnel runs as a container (stage 24 MODE=tunnel): $unit is not written, enabled or started here; set-tunnel-token.sh recreates the container after a token change"
+elif ! have_systemd; then
   warn "no systemd here (a test container?): $unit written, not started"
 elif [ "$has_token" = 0 ]; then
   systemctl daemon-reload
@@ -245,11 +254,27 @@ fi
 
 # ---- the check --------------------------------------------------------------------------------------
 say "the check"
-if ! have_systemd; then
+checks=0
+if [ "$has_token" = 0 ]; then
+  if [ "$CFTUNNEL_MODE" = container ]; then
+    warn "the tunnel container has no usable token file: it cannot connect (run set-tunnel-token.sh)"
+  elif ! have_systemd; then
+    warn "no systemd here (a test container?): the service check is skipped"
+  else
+    warn "skipped: the tunnel has no token yet"
+  fi
+elif [ "$CFTUNNEL_MODE" = container ]; then
+  # The container is the connector: its health (cloudflared's own `tunnel ready`) and /ready on the loopback metrics address.
+  checks=1
+  if cftunnel_wait_ready; then
+    ok "the tunnel container is healthy and cloudflared reports a connection to Cloudflare"
+  else
+    warn "the tunnel container is not healthy and connected to Cloudflare yet (token wrong, tunnel deleted, or no outbound access); see: $(cftunnel_logs_hint)"
+  fi
+elif ! have_systemd; then
   warn "no systemd here (a test container?): the service check is skipped"
-elif [ "$has_token" = 0 ]; then
-  warn "skipped: the tunnel has no token yet"
 else
+  checks=1
   ready=""
   for _ in $(seq 1 45); do
     ready="$(curl -fs "http://$metrics/ready" 2>/dev/null || true)"
@@ -261,6 +286,8 @@ else
     *'"status":200'*) ok "cloudflared reports a connection to Cloudflare: $ready" ;;
     *) warn "cloudflared is not connected to Cloudflare yet (token wrong, tunnel deleted, or no outbound access); see: journalctl -u $unit -n 30" ;;
   esac
+fi
+if [ "$checks" = 1 ]; then
   listening="$(ss -ltnpH 2>/dev/null | grep cloudflared || true)"
   if [ -n "$listening" ] && printf '%s\n' "$listening" | grep -v " $metrics " | grep -q .; then
     warn "cloudflared listens on something besides $metrics: $listening"

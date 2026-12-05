@@ -30,7 +30,9 @@
 #                  found by label, so a missing compose file or .env does not hide them; a bot that MODE=bot moved goes back to its
 #                  unit too (the profile is taken out of .env, the unit enabled and started), and so does a tunnel that MODE=tunnel moved; with the Docker daemon down it
 #                  refuses (the containers come back with the daemon) unless FORCE=1, which first disables docker.service.
-#   MODE=bot       move the Discord recorder bot from its systemd unit into the stack (the fifth service, compose profile
+#                  Syncthing is the same: every container is stopped and removed BEFORE any unit is started (never both), and
+#                  the Syncthing unit goes on again when MODE=syncthing moved it (compose-syncthing.state).
+#   MODE=bot      move the Discord recorder bot from its systemd unit into the stack (the fifth service, compose profile
 #                  discord-bot): stop and disable the unit, write COMPOSE_PROFILES=discord-bot into deploy/pi/.env, start the
 #                  container, wait for its "Logged in as" line; a bot that does not log in rolls back to the unit by itself.
 #                  Needs the stack cut over first, a snapshot from today and no recording in progress; the settings file
@@ -51,11 +53,27 @@
 #                  TUNNEL_WAIT (90) seconds for healthy and http://127.0.0.1:20241/ready = 200; otherwise it goes back to the unit by
 #                  itself. Expect 10 to 20 seconds without the tunnel. A rerun on a Pi where the tunnel already runs as a container only
 #                  checks it; one that was cut off after the unit was stopped goes on from the record.
-#   MODE=tunnel-restart  recreate the tunnel container (after a token change). Quiet table. Until the item that ports
-#                  set-tunnel-token.sh and stage 12 lands (pi-compose-cloudflared-stages) they start the host UNIT: do not run them
-#                  while the tunnel is a container; change the token after MODE=tunnel-back, or write the file by hand and MODE=tunnel-restart.
+#   MODE=tunnel-restart  recreate the tunnel container (after a token change). Quiet table. set-tunnel-token.sh does the same by itself
+#                  on a Pi where the tunnel is a container, and stage 12 leaves the unit alone then (cftunnel_mode in lib.sh).
 #   MODE=tunnel-back  only the tunnel goes back to its unit (container removed, profile out of .env, record removed, unit enabled and
 #                  started); the other containers keep running. Also the way out of a MODE=tunnel that was cut off. Quiet table.
+#   MODE=syncthing  move Syncthing (the vault sync) from its systemd unit (foundry-ai-tool-syncthing.service) into the stack (the
+#                  seventh service, compose profile syncthing). Needs the stack cut over first, a snapshot from today, a quiet table
+#                  (no players online, no recording) and the pinned image already on the Pi (stage 23 pulls it; a missing image
+#                  refuses). Not on a game-night day or the day before (the user's OK, like every mode here). Before anything
+#                  changes it reads the UNIT through `syncthing cli` (device ID, GUI address, options, every folder with path, type and
+#                  device list, the device list) and refuses unless every folder is idle with nothing left to fetch and there is no
+#                  .sync-conflict-* file under the obsidian folder. Then: record all of it in compose-syncthing.state, stop and disable
+#                  the unit, add syncthing to COMPOSE_PROFILES in deploy/pi/.env (next to discord-bot and tunnel), start the container
+#                  and wait up to WAIT_TIMEOUT seconds for healthy; then every recorded value is read again INSIDE the container and
+#                  must be equal. Any mismatch, or no health: it goes back to the unit by itself (container removed, profile out,
+#                  record removed, unit enabled and started). Two copies with one device ID and one home folder never run: a
+#                  container next to an active or enabled unit is refused. Expect a short sync gap (the PCs see the Pi disconnect for a
+#                  few seconds). A rerun on a Pi where Syncthing already runs as a container only checks it; one that was cut off after
+#                  the unit was stopped goes on from the record. The API key is never printed (it stays in config.xml).
+#   MODE=syncthing-back  only Syncthing goes back to its unit (container stopped and removed, profile out of .env, record removed, unit
+#                  enabled and started, `syncthing cli show system` on the unit answers the recorded device ID); the other containers
+#                  keep running. Also the way out of a MODE=syncthing that was cut off. Quiet table.
 # FOUNDRY_DATA_DIR and TOOL_DATA_DIR must be absolute paths for up and cutover (compose and this script would resolve a
 # relative one against different folders); down, rollback and status ignore the rule so the way out is never blocked.
 # A .env value of FOUNDRY_HTTP_PORT, BRIDGE_CONTROL_PORT, BRIDGE_LINK_PORT, DASHBOARD_PORT, FOUNDRY_DATA_DIR,
@@ -63,7 +81,7 @@
 # (the key is named, not the value): write the plain value. Down, rollback and status ignore that rule as well.
 # Without MODE it is status. DRY_RUN=1 with any other mode checks everything and prints the plan.
 #
-# Not touched in any mode (except MODE=bot, bot-restart, bot-back, tunnel, tunnel-restart, tunnel-back and rollback, for the bot and the tunnel, and the status lines above): Syncthing, Tailscale (serve), the GitHub runner, the env files,
+# Not touched in any mode (except MODE=bot, bot-restart, bot-back, tunnel, tunnel-restart, tunnel-back, syncthing, syncthing-back and rollback, for the bot, the tunnel and Syncthing, and the status lines above): Tailscale (serve), the GitHub runner, the env files,
 # Foundry's and the tool's data folders, the images. Nothing is deleted except the containers of `down` and `rollback`.
 # Stages 3, 7 and the others that start or enable one of the four units refuse while the live project has containers (they
 # would start a second copy): MODE=rollback first. Stages 5, 21, 25, switch-world and kit-session work on the containers
@@ -89,6 +107,9 @@ tunnel_unit=foundry-ai-tool-cloudflared.service
 tunnel_token_file="$TOOL_ETC/cloudflared-token"
 tunnel_metrics=127.0.0.1:20241
 tunnel_wait="${TUNNEL_WAIT:-90}"
+sth_state_file="${SYNCTHING_STATE:-$TOOL_DIR/compose-syncthing.state}" # exists while Syncthing runs as a container (MODE=syncthing wrote it; it holds the unit's settings)
+sth_unit="${ST_UNIT:-foundry-ai-tool-syncthing.service}" # ST_UNIT is set by lib-stack.sh; need_lib_stack below gives the clear error when it is missing
+sth_gui=127.0.0.1:8384
 backup_pulls_dir="${BACKUP_PULLS_DIR:-/var/lib/foundry-backup-pulls}"
 wait_timeout="${WAIT_TIMEOUT:-300}"
 port_wait="${PORT_WAIT:-30}"
@@ -101,8 +122,8 @@ require_root
 PATH="$PATH:/usr/sbin:/sbin"
 
 case "$mode" in
-  status | up | down | cutover | rollback | bot | bot-restart | bot-back | tunnel | tunnel-restart | tunnel-back) ;;
-  *) die "MODE must be status, up, down, cutover, rollback, bot, bot-restart, bot-back, tunnel, tunnel-restart or tunnel-back (got '$mode'). Nothing was changed" ;;
+  status | up | down | cutover | rollback | bot | bot-restart | bot-back | tunnel | tunnel-restart | tunnel-back | syncthing | syncthing-back) ;;
+  *) die "MODE must be status, up, down, cutover, rollback, bot, bot-restart, bot-back, tunnel, tunnel-restart, tunnel-back, syncthing or syncthing-back (got '$mode'). Nothing was changed" ;;
 esac
 # An SSH drop must not leave a switch half done: ignore HUP and a closed stdout from here on and keep the story on the Pi.
 if [ "$mode" != status ]; then
@@ -249,6 +270,11 @@ stack_report() {
       [ "$project" = "$live_project" ] || continue
       gate=0
     fi
+    # Syncthing is no gate either (an unhealthy one never rolls the stack back), and a rehearsal never starts it (one device ID, one home folder).
+    if [ "$svc" = syncthing ]; then
+      [ "$project" = "$live_project" ] || continue
+      gate=0
+    fi
     [ "$gate" = 0 ] || total=$((total + 1))
     cid="$(svc_container "$svc" -a)" || cid=""
     if [ -z "$cid" ]; then
@@ -261,7 +287,7 @@ stack_report() {
     read -r st h n <<<"$line" || true
     echo "    $svc: ${st:-unknown}, health ${h:-unknown}, restarts ${n:-?}"
     if ! { [ "$st" = running ] && [ "$h" = healthy ]; }; then
-      if [ "$gate" = 1 ]; then bad=1; elif [ "$svc" = discord-bot ]; then warn "$svc is not healthy (journal: docker logs; the token, or Discord itself): not a reason to roll back"; elif [ "$svc" = tunnel ]; then warn "$svc is not healthy (docker logs of the tunnel container; the token, or no outbound access): MODE=tunnel-back puts only the tunnel back on its unit"; else warn "$svc is not healthy (it needs the world, the Assistant GM login and the module): not a reason to roll back"; fi
+      if [ "$gate" = 1 ]; then bad=1; elif [ "$svc" = discord-bot ]; then warn "$svc is not healthy (journal: docker logs; the token, or Discord itself): not a reason to roll back"; elif [ "$svc" = tunnel ]; then warn "$svc is not healthy (docker logs of the tunnel container; the token, or no outbound access): MODE=tunnel-back puts only the tunnel back on its unit"; elif [ "$svc" = syncthing ]; then warn "$svc is not healthy (docker logs of the syncthing container): MODE=syncthing-back puts only Syncthing back on its unit"; else warn "$svc is not healthy (it needs the world, the Assistant GM login and the module): not a reason to roll back"; fi
     fi
   done < <(dc config --services 2>/dev/null || true)
   [ "$total" -gt 0 ] || return 1
@@ -391,6 +417,7 @@ start_stack() {
 # profile on, compose knows the bot service: config, up, down and the stage 5 recreate all see it.
 bot_profile() { compose_profile discord-bot "$1"; }
 tunnel_profile() { compose_profile tunnel "$1"; }
+sth_profile() { compose_profile syncthing "$1"; }
 compose_profile() { # NAME on|off: the same for every profile of the stack; the other profiles stay
   local cur new="" p
   [ -f "$env_file" ] || return 1
@@ -690,7 +717,6 @@ mode_tunnel() {
     dc up -d --no-build tunnel >/dev/null 2>&1 || warn "docker compose up reported an error"
     if wait_tunnel; then
       ok "the tunnel runs as a container: healthy, and cloudflared reports a connection to Cloudflare. Back: MODE=tunnel-back (only the tunnel) or MODE=rollback (the whole stack). Look: deploy/pi/deployed-state.sh"
-      warn "set-tunnel-token.sh and stage 12 still start the cloudflared UNIT (not yet ported): do not run them now; MODE=tunnel-back first, or MODE=tunnel-restart after writing the token file by hand"
       return 0
     fi
     out "ERROR: the tunnel container was not healthy and connected within ${tunnel_wait}s: going back to the unit" 1
@@ -739,7 +765,247 @@ mode_tunnel_restart() {
   die "the tunnel container was not healthy and connected within ${tunnel_wait}s (docker logs of the tunnel container; is the token the right one?); MODE=tunnel-back puts only the tunnel back on its unit, MODE=rollback takes the whole stack back"
 }
 
-# ---- rollback --------------------------------------------------------------------------------------------------
+# ---- Syncthing ---------------------------------------------------------------------------------------------------
+# Syncthing (the GM vault sync) is the unit $sth_unit or the container of the compose service syncthing (profile syncthing):
+# never both (one device ID, one home folder, one index). Every read of its settings goes through st_cli (lib-stack.sh), with
+# ST_MODE telling it where to look. The API key is read into a variable only to call the loopback REST API and never printed.
+sth_cid() { svc_container syncthing "${1:-}" || true; }
+# The pinned image reference compose would use (profile syncthing, even while the profile is off in .env); empty when compose.yml has no such service.
+sth_image() { dc --profile syncthing config --images 2>/dev/null | grep -E '^syncthing/syncthing:' | head -n 1 || true; }
+# sth_snapshot: the settings that must be the same before and after the move, one line each; returns 1 when Syncthing does not
+# answer or a value cannot be read (a value that cannot be read is no value to compare). Reads through st_cli: the unit or the container, as ST_MODE says.
+sth_snapshot() {
+  local id gui o v f folders
+  id="$(st_cli show system 2>/dev/null | sed -n 's/.*"myID": "\([A-Z0-9-]*\)".*/\1/p')" || return 1
+  [ -n "$id" ] || return 1
+  gui="$(st_cli config gui raw-address get 2>/dev/null)" || return 1
+  printf 'device %s\ngui %s\n' "$id" "$gui"
+  for o in natenabled uraccepted crenabled global-ann-enabled local-ann-enabled relays-enabled; do
+    v="$(st_cli config options "$o" get 2>/dev/null)" || return 1
+    printf 'option %s %s\n' "$o" "$v"
+  done
+  v="$(st_cli config devices list 2>/dev/null | sort | tr '\n' ' ')" || return 1
+  printf 'devices %s\n' "$v"
+  folders="$(st_cli config folders list 2>/dev/null | sort)" || return 1
+  [ -n "$folders" ] || return 1
+  for f in $folders; do
+    v="$(st_cli config folders "$f" path get 2>/dev/null)" || return 1
+    printf 'folder %s path %s\n' "$f" "$v"
+    v="$(st_cli config folders "$f" type get 2>/dev/null)" || return 1
+    printf 'folder %s type %s\n' "$f" "$v"
+    v="$(st_cli config folders "$f" devices list 2>/dev/null | sort | tr '\n' ' ')" || return 1
+    printf 'folder %s devices %s\n' "$f" "$v"
+  done
+}
+sth_key=""
+sth_rest() { printf 'X-API-Key: %s\n' "$sth_key" | curl -fs --max-time 5 -H @- "http://$sth_gui/rest/$1" 2>/dev/null || true; }
+# The unit is read (read-only) before anything changes: it answers, its GUI address is the one the container will use, every
+# folder is idle with nothing left to fetch, and no conflict file waits. Sets sth_snap. Dies (nothing was changed) otherwise.
+sth_snap=""
+sth_preflight() {
+  local f body busy="" conflicts
+  ST_MODE=unit
+  st_cli show system >/dev/null 2>&1 || die "Syncthing does not answer on its GUI address (journalctl -u $sth_unit -n 20), so its settings cannot be recorded. Nothing was changed"
+  sth_snap="$(sth_snapshot)" || die "could not read Syncthing's settings through its CLI (device ID, options, folders). Nothing was changed"
+  printf '%s\n' "$sth_snap" | grep -qx "gui $sth_gui" || die "the unit's GUI address is not $sth_gui (stage 7 sets it): the container would answer there. Nothing was changed"
+  sth_key="$(st_cli config gui apikey get 2>/dev/null || true)"
+  [ -n "$sth_key" ] || die "could not read Syncthing's API key (config.xml), so the folder states cannot be read. Nothing was changed"
+  for f in $(printf '%s\n' "$sth_snap" | sed -n 's/^folder \([^ ]*\) path .*/\1/p'); do
+    body="$(sth_rest "db/status?folder=$f" | tr -d ' \n')"
+    if ! { printf '%s' "$body" | grep -q '"state":"idle"' && printf '%s' "$body" | grep -q '"needTotalItems":0'; }; then busy="$busy $f"; fi
+  done
+  sth_key=""
+  [ -z "$busy" ] || die "folder(s)$busy are not idle with nothing left to fetch (scanning, syncing, or Syncthing does not say): wait for stage 20 to show 100 %, then run MODE=syncthing again. Nothing was changed"
+  conflicts="$(find "$tool_data/obsidian" \( -name .stfolder -o -name .stversions -o -name .trash \) -prune -o -type f -name '*.sync-conflict-*' -print 2>/dev/null | head -n 5 || true)"
+  [ -z "$conflicts" ] || die ".sync-conflict-* file(s) under $tool_data/obsidian (for example ${conflicts%%$'\n'*}): settle them first (stage 20 lists them). Nothing was changed"
+  ok "Syncthing answers, every folder is idle with nothing left to fetch, no conflict file; device $(printf '%s\n' "$sth_snap" | sed -n 's/^device //p')"
+}
+# The container runs and docker calls it healthy.
+sth_healthy() {
+  local cid line st="" h="" _rest
+  cid="$(sth_cid)"
+  [ -n "$cid" ] || return 1
+  line="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$cid" 2>/dev/null || true)"
+  read -r st h _rest <<<"$line" || true
+  [ "$st" = running ] && [ "$h" = healthy ]
+}
+wait_sth() {
+  local i
+  for i in $(seq 1 "$wait_timeout"); do
+    if sth_healthy; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+# The container answers the same as the unit did: every recorded line is read again INSIDE the container and must be equal.
+# Prints what differs (device IDs, paths and option values only, nothing secret) and returns 1 when it is not.
+sth_verify() {
+  local i now="" diffs
+  ST_MODE=container
+  for i in $(seq 1 30); do
+    if now="$(sth_snapshot 2>/dev/null)"; then break; fi
+    now=""
+    sleep 1
+  done
+  ST_MODE=unit
+  if [ -z "$now" ]; then
+    echo "Syncthing in the container does not answer through its CLI"
+    return 1
+  fi
+  [ "$now" != "$(cat "$sth_state_file")" ] || return 0
+  diffs="$(diff <(cat "$sth_state_file") <(printf '%s\n' "$now") | grep '^[<>]' | head -n 4 | tr '\n' ';' || true)"
+  echo "differs from the unit's record (< unit, > container): $diffs"
+  return 1
+}
+# Back to the unit after a failed MODE=syncthing (or MODE=syncthing-back): no container, no profile, the unit on again and answering
+# with the recorded device ID, then the record is gone.
+sth_back_to_unit() {
+  local ids left want="" have="" i
+  ids="$(containers_of "$project" syncthing -a | tr '\n' ' ')" || ids=""
+  if [ -n "${ids// /}" ]; then
+    # shellcheck disable=SC2086
+    docker update --restart=no $ids >/dev/null 2>&1 || true
+    # shellcheck disable=SC2086
+    docker stop -t 30 $ids >/dev/null 2>&1 || warn "docker stop of the syncthing container reported an error"
+    # shellcheck disable=SC2086
+    docker rm -f $ids >/dev/null 2>&1 || warn "docker rm of the syncthing container reported an error"
+  fi
+  sth_profile off || true
+  # Never start the unit next to a container that is still there (two copies of one device ID and one index); the record stays so a retry works.
+  left="$(containers_of "$project" syncthing -a | tr '\n' ' ')" || left="unknown"
+  if [ -n "${left// /}" ]; then
+    warn "the syncthing container is still there (docker ps -a): the unit was not started"
+    return 1
+  fi
+  systemctl enable --now "$sth_unit" >/dev/null 2>&1 || warn "systemctl enable --now $sth_unit failed"
+  unit_active "$sth_unit" && unit_enabled "$sth_unit" || return 1
+  ST_MODE=unit
+  if [ -f "$sth_state_file" ]; then want="$(sed -n 's/^device //p' "$sth_state_file" | head -n 1)"; fi
+  for i in $(seq 1 30); do
+    have="$(st_cli show system 2>/dev/null | sed -n 's/.*"myID": "\([A-Z0-9-]*\)".*/\1/p' || true)"
+    [ -z "$have" ] || break
+    sleep 1
+  done
+  if [ -z "$have" ]; then
+    warn "the Syncthing unit is on but does not answer through its CLI yet (journalctl -u $sth_unit -n 20); the record $sth_state_file stays"
+    return 1
+  fi
+  if [ -n "$want" ] && [ "$have" != "$want" ]; then
+    warn "the Syncthing unit answers with another device ID than the one recorded before the move; the record $sth_state_file stays"
+    return 1
+  fi
+  rm -f "${sth_state_file:?}"
+  return 0
+}
+
+mode_syncthing() {
+  local resume=0 i busy why=""
+  have_systemd || die "systemd is not running here: nothing to move Syncthing from"
+  [ "$project" = "$live_project" ] || die "MODE=syncthing works on the live stack (ports and folders as in deploy/pi/.env), not on rehearsal ports. Nothing was changed"
+  need_daemon "moving Syncthing"
+  preflight_stack
+  stack_running || die "the stack does not run as containers (project $live_project): MODE=cutover first, Syncthing moves after it. Nothing was changed"
+  if [ -n "$(sth_cid -a)" ]; then
+    if unit_active "$sth_unit" || unit_enabled "$sth_unit"; then
+      die "$sth_unit is active or enabled next to the Syncthing container (two copies of one device ID and one index): MODE=syncthing-back, or MODE=rollback. Nothing was changed"
+    fi
+    say "Syncthing already runs in the stack"
+    if sth_healthy; then
+      # With the record of the unit's settings at hand, the container must still answer the same (a rerun is a check, not a free pass).
+      if [ -f "$sth_state_file" ] && ! why="$(sth_verify)"; then
+        out "ERROR: Syncthing as a container did not hold ($why): going back to the unit" 1
+        if sth_back_to_unit; then die "ROLLED BACK: Syncthing runs as its systemd unit again, the container is gone"; fi
+        die "ROLLBACK OF SYNCTHING FAILED: MODE=syncthing-back tries again; or systemctl enable --now $sth_unit by hand (after docker ps shows no syncthing container), then check docker ps"
+      fi
+      ok "the container is healthy: nothing to do"
+      return 0
+    fi
+    out "ERROR: the Syncthing container exists but is not healthy (docker logs of the syncthing container). MODE=syncthing-back puts only Syncthing back on its unit (the stack keeps running); MODE=rollback takes the whole stack back" 1
+    return 1
+  fi
+  unit_installed "$sth_unit" || die "$sth_unit is not installed: run stage 7 first. Nothing was changed"
+  # An earlier MODE=syncthing that was cut off after it disabled the unit and before the container ran left the record: go on from there.
+  if [ -f "$sth_state_file" ] && ! unit_active "$sth_unit" && ! unit_enabled "$sth_unit"; then
+    resume=1
+    say "an earlier MODE=syncthing stopped the unit and did not finish (record $sth_state_file): going on from there"
+  fi
+  if [ "$resume" = 0 ] && ! unit_active "$sth_unit" && ! unit_enabled "$sth_unit"; then
+    die "$sth_unit is neither running nor enabled: there is no Syncthing to move. Run stage 7 first. Nothing was changed"
+  fi
+  [ -n "$(sth_image)" ] || die "deploy/pi/compose.yml has no syncthing service (an older checkout): run stage 5 with a release that has it, then stage 23. Nothing was changed"
+  docker image inspect "$(sth_image)" >/dev/null 2>&1 || die "the pinned Syncthing image is not on this Pi: run stage 23 (it pulls it). Nothing was changed"
+  command -v curl >/dev/null 2>&1 || die "curl is missing, so the folder states cannot be read. Nothing was changed"
+  [[ "$wait_timeout" =~ ^[0-9]+$ ]] && [ "$wait_timeout" -ge 1 ] || die "WAIT_TIMEOUT must be a whole number of seconds. Nothing was changed"
+  # The unit is read-only until here; a resume has no unit to read (the record holds what it said).
+  if [ "$resume" = 0 ]; then sth_preflight; fi
+  if [ "$dry" = 1 ]; then
+    say "dry run: would record the unit's settings in $sth_state_file, stop and disable $sth_unit, set COMPOSE_PROFILES to include syncthing in $env_file, start the syncthing container and wait up to ${wait_timeout}s for healthy, then compare device ID, GUI address, options, devices and every folder inside the container with the record; goes back to the unit by itself when anything differs; nothing changed"
+    return 0
+  fi
+  # Snapshot and quiet table before anything is stopped.
+  require_recent_snapshot
+  require_quiet_stack "moving Syncthing (the vault sync pauses for a few seconds)"
+  if [ "$resume" = 0 ]; then
+    printf '%s\n' "$sth_snap" >"$sth_state_file.new"
+    mv -f "$sth_state_file.new" "$sth_state_file"
+    ok "recorded the unit's Syncthing settings ($sth_state_file)"
+    say "stopping and disabling $sth_unit (it stays installed)"
+    systemctl disable --now "$sth_unit" >/dev/null 2>&1 || warn "systemctl disable --now $sth_unit failed"
+    if unit_active "$sth_unit" || unit_enabled "$sth_unit"; then
+      systemctl enable --now "$sth_unit" >/dev/null 2>&1 || true
+      rm -f "${sth_state_file:?}"
+      die "$sth_unit is still enabled or active after disable --now; it was left on, nothing else changed"
+    fi
+    ok "$sth_unit stopped and disabled"
+  fi
+  # The GUI port is the unit's until it has gone.
+  for i in $(seq 1 "$port_wait"); do
+    port_busy "${sth_gui##*:}" || break
+    sleep 1
+  done
+  if port_busy "${sth_gui##*:}"; then busy=1; else busy=0; fi
+  sth_profile on
+  why=""
+  if [ "$busy" = 1 ]; then
+    why="port ${sth_gui##*:} is still in use after the unit stopped"
+  else
+    say "starting the syncthing container (up to ${wait_timeout}s for healthy)"
+    dc up -d --no-build --no-deps syncthing >/dev/null 2>&1 || warn "docker compose up reported an error"
+    if wait_sth; then
+      if why="$(sth_verify)"; then
+        ok "Syncthing runs as a container: healthy, and device ID, GUI address, options, devices and folders are the same as the unit's. Back: MODE=syncthing-back (only Syncthing) or MODE=rollback (the whole stack). Look: deploy/pi/deployed-state.sh"
+        return 0
+      fi
+    else
+      why="the container was not healthy within ${wait_timeout}s"
+    fi
+  fi
+  out "ERROR: Syncthing as a container did not hold ($why): going back to the unit" 1
+  if sth_back_to_unit; then die "ROLLED BACK: Syncthing runs as its systemd unit again, the container is gone"; fi
+  die "ROLLBACK OF SYNCTHING FAILED: MODE=syncthing-back tries again; or systemctl enable --now $sth_unit by hand (after docker ps shows no syncthing container), then check docker ps"
+}
+
+# MODE=syncthing-back: only Syncthing goes back to its unit; the other containers keep running. Also the way out of a cut-off MODE=syncthing.
+mode_syncthing_back() {
+  [ "$project" = "$live_project" ] || die "MODE=syncthing-back works on the live stack, not on rehearsal ports. Nothing was changed"
+  have_systemd || die "systemd is not running here: nothing to move Syncthing to"
+  need_daemon "putting Syncthing back on its unit"
+  { [ -n "$(sth_cid -a)" ] || [ -f "$sth_state_file" ]; } || die "Syncthing is its systemd unit already (no container, no record): nothing to do. Nothing was changed"
+  unit_installed "$sth_unit" || die "$sth_unit is not installed: run stage 7 first. Nothing was changed"
+  if [ "$dry" = 1 ]; then
+    say "dry run: would stop and remove the syncthing container, take syncthing out of COMPOSE_PROFILES in $env_file, enable and start $sth_unit, check that its CLI answers the recorded device ID and remove the record; nothing changed"
+    return 0
+  fi
+  ( require_recent_snapshot ) || warn "no snapshot from today; going on (this is the way out)"
+  ( require_quiet_stack "putting Syncthing back on its unit (the vault sync pauses for a few seconds)" ) || warn "the table is not quiet; going on (this is the way out)"
+  if sth_back_to_unit; then
+    ok "Syncthing runs as its systemd unit again, the container is gone, its CLI answers"
+    return 0
+  fi
+  die "the unit did not come up or does not answer: systemctl status $sth_unit, journalctl -u $sth_unit -n 20"
+}
+
+# ---- rollback--------------------------------------------------------------------------------------------------
 rollback_units_list() { # prints the units to start, one per line
   local u
   if [ -f "$state_file" ]; then
@@ -751,6 +1017,9 @@ rollback_units_list() { # prints the units to start, one per line
   if { [ -f "$bot_state_file" ] || [ -n "$(bot_cid -a 2>/dev/null)" ]; } && unit_installed "$bot_unit"; then echo "$bot_unit"; fi
   # The tunnel unit goes on again when MODE=tunnel moved it (the record) or when its container still exists.
   if { [ -f "$tunnel_state_file" ] || [ -n "$(tunnel_cid -a 2>/dev/null)" ]; } && unit_installed "$tunnel_unit"; then echo "$tunnel_unit"; fi
+  # The Syncthing unit goes on again when MODE=syncthing moved it (the record) or when its container still exists. The container is
+  # always stopped and removed before this list is acted on (rollback_now): never both.
+  if { [ -f "$sth_state_file" ] || [ -n "$(sth_cid -a 2>/dev/null)" ]; } && unit_installed "$sth_unit"; then echo "$sth_unit"; fi
   return 0
 }
 
@@ -810,7 +1079,7 @@ rollback_now() {
   list="$(rollback_units_list)"
   [ -n "$list" ] || { out "ERROR: no systemd unit to start (none installed, or the record lists none)" 1; return 1; }
   # The containers are gone: the bot's profile goes out of .env, so a later `compose up` does not start it next to its unit.
-  if [ -f "$env_file" ]; then bot_profile off || true; tunnel_profile off || true; fi
+  if [ -f "$env_file" ]; then bot_profile off || true; tunnel_profile off || true; sth_profile off || true; fi
   say "rollback: enabling and starting the units in dependency order"
   while read -r u; do
     [ -n "$u" ] || continue
@@ -825,7 +1094,7 @@ rollback_now() {
   done <<<"$list"
   [ -z "$fail" ] || { out "ERROR: rollback incomplete, unit(s) not running:$fail" 1; return 1; }
   # The record said which units were on before the cutover; after a rollback it is stale.
-  rm -f "${state_file:?}" "${bot_state_file:?}" "${tunnel_state_file:?}"
+  rm -f "${state_file:?}" "${bot_state_file:?}" "${tunnel_state_file:?}" "${sth_state_file:?}"
   ok "rolled back: the systemd units run, the containers are gone"
 }
 
@@ -846,6 +1115,9 @@ mode_status() {
   fi
   if unit_installed "$tunnel_unit"; then
     echo "    $tunnel_unit: $(systemctl is-enabled "$tunnel_unit" 2>/dev/null || true), $(systemctl is-active "$tunnel_unit" 2>/dev/null || true) (the Cloudflare tunnel; MODE=tunnel moves it into the stack)"
+  fi
+  if unit_installed "$sth_unit"; then
+    echo "    $sth_unit: $(systemctl is-enabled "$sth_unit" 2>/dev/null || true), $(systemctl is-active "$sth_unit" 2>/dev/null || true) (the vault sync; MODE=syncthing moves it into the stack)"
   fi
   say "containers (project $project)"
   if ! daemon_known; then
@@ -872,6 +1144,10 @@ mode_status() {
       warn "the cloudflared unit and the tunnel container run at the same time: two connectors on one token (MODE=tunnel-back, or MODE=rollback)"
       return 1
     fi
+    if unit_active "$sth_unit" && [ -n "$(sth_cid)" ]; then
+      warn "the Syncthing unit and the Syncthing container run at the same time: two copies of one device ID and one index (MODE=syncthing-back, or MODE=rollback)"
+      return 1
+    fi
     if [ "$project" = "$live_project" ] && stack_running "$live_project-rehearsal"; then
       warn "a rehearsal is running (project $live_project-rehearsal, restart: unless-stopped, it returns after a reboot): MODE=down with the rehearsal ports stops it"
       return 1
@@ -880,6 +1156,23 @@ mode_status() {
     echo "    no docker (stage 23 not run)"
   fi
   return 0
+}
+
+# A profile left in COMPOSE_PROFILES (MODE=down keeps it) next to its unit would start the container next to the unit when the
+# live project starts (cutover, up): two copies of one bot token, one tunnel token or one Syncthing device ID. Refuses before any change.
+refuse_profile_next_to_unit() {
+  local pair p u profiles
+  profiles=",$(effective COMPOSE_PROFILES ''),"
+  profiles="${profiles// /}"
+  for pair in "discord-bot:$bot_unit:MODE=bot-back" "tunnel:$tunnel_unit:MODE=tunnel-back" "syncthing:$sth_unit:MODE=syncthing-back"; do
+    p="${pair%%:*}"
+    u="${pair#*:}"
+    u="${u%%:*}"
+    case "$profiles" in *",$p,"*) ;; *) continue ;; esac
+    if unit_active "$u" || unit_enabled "$u"; then
+      die "COMPOSE_PROFILES in $env_file includes $p while $u is active or enabled: starting the stack would start the $p container next to it (two copies). ${pair##*:} first (it puts the unit back and takes the profile out), or MODE=rollback. Nothing was changed"
+    fi
+  done
 }
 
 mode_up() {
@@ -893,6 +1186,7 @@ mode_up() {
   fi
   need_daemon "starting the stack"
   preflight_stack
+  if [ "$project" = "$live_project" ]; then refuse_profile_next_to_unit; fi
   conflict_guard
   if [ "$dry" = 1 ]; then
     say "dry run: would run  docker compose -f $compose_file -p $project up -d --no-build, then wait for $gate_services  (ports $http_port $control_port $link_port $dash_port); nothing changed"
@@ -945,6 +1239,7 @@ mode_cutover() {
   local u existing=() was=() i
   have_systemd || die "systemd is not running here: nothing to cut over from"
   preflight_stack
+  if [ "$project" = "$live_project" ]; then refuse_profile_next_to_unit; fi
   for u in "${units[@]}"; do
     if unit_installed "$u"; then existing+=("$u"); fi
   done
@@ -1050,4 +1345,6 @@ case "$mode" in
   tunnel) mode_tunnel ;;
   tunnel-restart) mode_tunnel_restart ;;
   tunnel-back) mode_tunnel_back ;;
+  syncthing) mode_syncthing ;;
+  syncthing-back) mode_syncthing_back ;;
 esac

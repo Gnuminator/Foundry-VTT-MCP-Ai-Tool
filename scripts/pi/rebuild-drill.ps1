@@ -28,6 +28,7 @@
 .EXAMPLE
   .\scripts\pi\rebuild-drill.ps1
   .\scripts\pi\rebuild-drill.ps1 -HostPort 30090 -ToolRef v0.22.0
+  .\scripts\pi\rebuild-drill.ps1 -SyncthingSide Compose   # once the Pi runs Syncthing as a container
 #>
 [CmdletBinding()]
 param(
@@ -43,6 +44,9 @@ param(
   [int]$Cpus = 4,
   # Publish Foundry on 127.0.0.1:<port> (30090 is free; never a test server's port in scripts/test-env/servers.json, or 31414 to 31416).
   [int]$HostPort = 0,
+  # Where the real Pi runs Syncthing: the host unit, or (after 24-compose.sh MODE=syncthing) the Compose service. The drill
+  # never contacts the Pi, so it cannot read this: pass Compose once the Pi has moved Syncthing.
+  [ValidateSet('Unit', 'Compose')][string]$SyncthingSide = 'Unit',
   [switch]$SkipPcRestore,
   # Test hook: the restic program to call (default: found automatically).
   [string]$Restic = ''
@@ -164,8 +168,10 @@ try {
   # Syncthing must answer for 20, 21 and 31, so it is started from its unit file first. 20 and 31 are read-only
   # reports; 21 runs with SETUP=1 (it writes the dashboard drop-in; the backup does not hold it). Not here: see
   # docs/dev/pi/backups-and-storage.md, "Rebuild drill", for each stage left out and why.
-  Write-Step 'Syncthing for the later stages'
-  Invoke-InContainer 'bash /drill-scripts/run-unit.sh foundry-ai-tool-syncthing; sleep 15'
+  # -SyncthingSide says where the real Pi runs it: Unit (the host unit, started from its unit file) or Compose (after
+  # 24-compose.sh MODE=syncthing: started the Compose way, same flags and home, no unit file).
+  Write-Step "Syncthing for the later stages ($SyncthingSide)"
+  Invoke-InContainer "bash /drill-scripts/start-syncthing.sh $($SyncthingSide.ToLowerInvariant()); sleep 15"
   foreach ($s in '10-space-check.sh', '16-board-status.sh', '20-vault-sync.sh', '27-bot-status.sh', '29-gamenight-watch.sh', '30-player-connector.sh',
     '31-gm-vault-peers.sh', '32-crash-guard.sh', '33-obsidian-plugin.sh', '35-who-uses-what.sh') { Write-Step $s; Invoke-Stage $s }
   Write-Step '21-player-vault.sh (SETUP=1)'; Invoke-Stage '21-player-vault.sh' 'SETUP=1'

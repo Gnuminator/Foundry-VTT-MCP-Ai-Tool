@@ -25,9 +25,11 @@ heads-up: the pre-flight check below is still the real one.
 
 - [ ] Open the game's address and join as your GM user. Check the player list at the bottom left.
 - [ ] Do the [Before each session](before-session.md) checklist (pre-flight, Turn on for tonight).
+- [ ] When play begins, click **Start session** in the dashboard header. It turns on GM Actions and
+      every **Turn on for tonight** switch in one click.
 - [ ] Join Discord voice. Start the recording with `/record start` only if every player has said
-      yes to recording. If someone has not, tell the tool admin before the notes run: they take
-      that voice track out.
+      yes to recording. (`/record` needs the **Manage Server** role in Discord.) If someone has not
+      said yes, tell the tool admin before the notes run: they take that voice track out.
 
 Playing at someone else's place? Run the check and use the pack list in
 [A night at someone else's place](away-night.md) the day before.
@@ -58,8 +60,8 @@ Playing at someone else's place? Run the check and use the pack list in
 
 Keep playing: do the change by hand in Foundry.
 
-- **"Usage limit" message:** the free plan has a limit per five hours. It resets by itself; until
-  then, play without Claude. See [Claude Free or Pro](claude-plans.md).
+- **"Usage limit" message:** both the free plan and Pro have a limit per five hours and one per
+  week. It resets by itself; until then, play without Claude. See [Claude Free or Pro](claude-plans.md).
 - **Claude says a tool set is off:** switch it on in Claude Desktop's **+** menu, then **Plugins**
   (see [Asking Claude](asking-claude.md#tool-sets-which-switches-to-turn-on)).
 - **A connector added by web address says it is not connected:** open **Settings**, **Plugins**, pick
@@ -78,6 +80,31 @@ Keep playing in Foundry. At the break, reload the dashboard page. If it still sa
 "Connection lost, reconnecting…" or "Connection closed: reload the page", call for help after the session. Changes made meanwhile can still be undone
 later from **Recent Changes**.
 
+## GM buttons are greyed out in the middle of the night
+
+Click **Start session** in the dashboard header again. The greyed controls show the reason and a
+**Turn on** button next to them: one click turns everything on, the same as **Start session**. It
+happens when the dashboard was restarted, because a restart turns GM Actions off. Nothing is lost.
+If the buttons stay grey, keep playing in Foundry and tell the tool admin at the break.
+
+## An "update available" banner shows up
+
+You may see it on the dashboard (a banner at the top, or **Update available** in the **Versions**
+panel) or at the end of a Claude answer. Ignore it tonight. Updates are not for game night: the
+tool admin does it the day before, or you do it after the session. The pre-flight row **Claude Desktop connectors are up to date** tells you if your own client is
+old. The steps are in [Update the client](connect-claude-desktop.md#update-the-client).
+
+## Foundry shows a setup or admin screen
+
+Something that looks like Foundry's setup page (a list of worlds, or a request for an admin
+password) means the world is not running. Do not click anything and do not type a password. Call
+the tool admin right away, then follow [The server is down](#the-server-is-down) while you wait.
+
+## The game is paused
+
+A "game paused" banner on the screen means someone pressed Space. Nothing is broken. Players cannot move their
+tokens until you press Space again. See [the Foundry screen tour](../foundry/screen-tour.md#pause).
+
 ## The recording bot left or stopped
 
 Type `/record status` in Discord. If it is not recording, type `/record start` again. A gap in the
@@ -88,22 +115,22 @@ recording only means the notes miss that part. Not worth stopping the game for.
 **You see:** nobody can open the game's address, or Foundry stops for everyone at once and does
 not come back after a reload.
 
-This is plan B: the tool admin starts Foundry on their own PC from last night's backup and
-gives you a new address.
+There is no spare address for an online night. The tool admin tries to bring the server back, and
+that is all you can count on.
 
-1. Tell the players in Discord: "The server is down, we take a 15-minute break."
-2. Call the tool admin right away. They start plan B.
-3. When the tool admin posts the new address, everyone opens it and logs in as usual: same user
-   names. The first visit may ask for an email code again, as on the first night.
-4. Anything that happened tonight before the crash is not in last night's backup. Check
-   hit points, spell slots and items with the players and set them by hand. Your chat log and
-   the players' memories are the record.
-5. If plan B does not work within about 30 minutes, play on in Discord with real dice, or end the
+1. Tell the players in Discord: "The server is down, we take a break."
+2. Call the tool admin right away. They try to bring the server back.
+3. When it is back, everyone reloads the same address and logs in as usual. The first visit may ask
+   for an email code again.
+4. Anything that happened in the last minutes before the crash may be missing. Check hit points,
+   spell slots and items with the players and set them by hand. Your chat log and the players'
+   memories are the record.
+5. If the server is not back within about 30 minutes, play on in Discord with real dice, or end the
    night early.
 
-On a plan B night your own Claude and the dashboard do not reach the game: play by hand in
-Foundry. Your changes are kept, and the tool admin moves the world back to the home server before
-the next session. The tool admin's steps are in [Plan B](../dev/PLAN-B.md).
+When you play at a table in person, the tool admin has a backup plan with a new address on their
+own PC. It does not reach players who join online, so do not wait for one on an online night. The
+tool admin's steps are in [Plan B](../dev/PLAN-B.md).
 
 > **Not sure? Ask Claude.** Ask the GM coach: "The server is down in the middle of the game. What do I tell the players, and what do I check once we are back?" With the server down the coach cannot load its full pages. It answers from this runbook and the troubleshooting page, which come with it, and tells you when it is going from general knowledge instead. It cannot see or change your game.
 
@@ -117,6 +144,7 @@ the next session. The tool admin's steps are in [Plan B](../dev/PLAN-B.md).
 
 ## After the session
 
-- [ ] Do the [After each session](after-session.md) checklist.
+- [ ] Do the [After each session](after-session.md) checklist. If you recorded, type `/record stop`
+      in the Discord text channel first.
 - [ ] Write in Discord what broke and when, even if you fixed it. It helps the tool admin find the
       cause.

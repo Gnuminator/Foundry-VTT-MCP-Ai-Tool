@@ -9,6 +9,7 @@ import {
   parseExtras,
   percentile,
   remoteExtras,
+  WATCHED_UNITS,
 } from '../lib/pi-soak-lib.mjs';
 import { parseArgs, playerNames } from '../pi-soak.mjs';
 
@@ -388,6 +389,23 @@ CONTAINER foundry`
   assert.ok(
     second.unitEvents.some(e => /container:discord-bot restarted \(NRestarts 0 to 2\)/.test(e))
   );
+});
+
+test('buildRecord: a syncthing container restart is an event, whichever side runs Syncthing', () => {
+  const sample = (/** @type {number} */ n) =>
+    CONTAINER_SAMPLE(0).replace(
+      'CONTAINER foundry',
+      `UNIT foundry-ai-tool-syncthing.service ActiveState=inactive MainPID=0 NRestarts=0
+CONTAINER syncthing ${'d'.repeat(64)} running ${n} 800
+CONTAINER foundry`
+    );
+  const first = buildRecord(sample(0), null);
+  const second = buildRecord(sample(1), first.counters);
+  assert.ok(
+    second.unitEvents.some(e => /container:syncthing restarted \(NRestarts 0 to 1\)/.test(e))
+  );
+  // The unit stays in the watched list for the days before the move (and for the way back).
+  assert.ok(WATCHED_UNITS.includes('foundry-ai-tool-syncthing.service'));
 });
 
 test('buildRecord: a container with no matching cgroup is not measured, a new pid or a vanished container is an event', () => {

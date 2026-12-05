@@ -62,10 +62,12 @@ export class RecorderHealth {
   private rejoinAttempt: number | null = null;
   /** True after a tick with the voice connection down, until the first tick after it is back. */
   private wasDown = false;
+  private everJoined = false;
 
   /** Someone is in the channel (a join, or already there when the recording started). */
   join(userId: string, name: string, muted: boolean, now: number): void {
     this.left.delete(userId);
+    this.everJoined = true;
     const known = this.members.get(userId);
     if (known) {
       known.name = name;
@@ -79,6 +81,16 @@ export class RecorderHealth {
       lastPacket: null,
       silenceReported: false,
     });
+  }
+
+  /** Humans in the channel now (the bot feeds only humans in). */
+  humanCount(): number {
+    return this.members.size;
+  }
+
+  /** True once any human has been in the channel during this recording. */
+  hadHumans(): boolean {
+    return this.everJoined;
   }
 
   /** Someone left the channel: no silence report for them any more (their packets stay listed). */

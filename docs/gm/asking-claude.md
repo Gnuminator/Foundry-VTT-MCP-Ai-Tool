@@ -73,8 +73,10 @@ new chats.
 | `foundry-mcp-play`  | play  | Let Claude run things at the table: tokens, combat, rolls, damage, chat. |
 | `foundry-mcp-admin` | admin | Check modules and errors, change who owns an actor, the Obsidian mirror. |
 
-A good default: core and prep on, the rest off. If you ask for something that needs a set that is
-off, Claude says which one to switch on.
+**For a game night, switch on Core, Play and Prep** (Play runs combat and rolls and marks the
+session; Prep reveals handouts and keeps the session log). **For prep, switch on Core and Prep**,
+and Build too when you make NPCs or items. Admin is only for setting up and fixing things; leave
+it off. If you ask for something that needs a set that is off, Claude says which one to switch on.
 
 > **Not sure? Ask Claude.** Ask the GM coach: "Which tool sets should I switch on for prep, and which for game night?"
 

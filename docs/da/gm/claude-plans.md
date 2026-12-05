@@ -1,6 +1,6 @@
 ---
 source: gm/claude-plans.md
-sourceHash: 00cc40793151
+sourceHash: 4cc80362ccab
 title: Claude Free eller Pro
 description: Hvad der virker med den gratis Claude-plan, og hvad Claude Pro giver dig, når du kører et spil med Foundry AI Tool, med kilder og datoer.
 ---
@@ -36,7 +36,7 @@ måde at uploade en skill på, så tjek den først.
   den hurtigere op. Når du rammer en, siger Claude det og fortæller, hvornår den nulstilles. På Free kan du ikke købe ekstra
   brug.
 - **Værktøjer er dyre.** Hvert værktøjssæt, der er slået til, koster brug i hver besked, også når
-  Claude ikke bruger det. Slå kun de sæt til, du skal bruge, på spilaftenen (core og play), og slå
+  Claude ikke bruger det. Slå kun de sæt til, du skal bruge, på spilaftenen (Core, Play og Prep), og slå
   resten fra i **+**-menuen, så **Plugins**. Se
   [Asking Claude](asking-claude.md#tool-sets-hvilke-kontakter-du-skal-tænde).
 - **Start nye chats.** En lang chat koster mere for hver besked. Start en ny chat til hver
@@ -78,8 +78,8 @@ nu og da, eller når du vil have Claude ved bordet hele aftenen. Prøv Free før
 - **Værktøjets forbindelse på Free, på din PC.** Claude Desktop forbinder til spillet gennem lokale
   programmer (lokale MCP-servere). Anthropic anfører desktop extensions som inkluderet på Free, og
   guiden til lokale servere nævner ingen plangrænse, men ingen side siger pr. plan, at servere
-  tilføjet i Claude Desktops konfigurationsfil virker. Det har virket på Free før. Vi tester det på
-  din PC før session 0.
+  tilføjet i Claude Desktops konfigurationsfil virker. Det har virket på Free før. Virker det ikke på
+  din PC, så sig det til værktøjsadministratoren.
 - **Den præcise grænse.** Anthropic offentliggør ikke tal for Free; de skriver kun "limited", pr. fem
   timer og pr. uge, og det afhænger af, hvor meget hver chat bruger.
 

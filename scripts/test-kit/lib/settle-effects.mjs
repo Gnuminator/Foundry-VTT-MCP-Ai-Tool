@@ -28,7 +28,7 @@ export async function settleEffects(actor, wasIds, deps) {
   const sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const now = deps.now ?? (() => Date.now());
   const quietMs = deps.quietMs ?? 0;
-  const timeoutMs = deps.timeoutMs ?? 3000;
+  const timeoutMs = deps.timeoutMs ?? 2500;
   const intervalMs = deps.intervalMs ?? 50;
   const was = new Set(wasIds);
   const deleted = [];

@@ -26,6 +26,7 @@ import { SPELL_GM_FUNCTIONS } from './gm-spells.mjs';
 import { ORIGIN_GM_FUNCTIONS } from './gm-origins.mjs';
 import { inspectBuild } from './inspect-build.mjs';
 import { settleCreated } from './settle-created.mjs';
+import { settleEffects } from './settle-effects.mjs';
 import { studioPump } from './studio-pump.mjs';
 import { targetToken } from './target-token.mjs';
 
@@ -1265,7 +1266,7 @@ async function exerciseActor(args) {
   const actor = game.actors.get(args.actorId);
   if (!actor) throw new Error(`exerciseActor: no actor ${args.actorId}`);
   const list = coll => Array.from(coll?.values?.() ?? coll ?? []);
-
+  const sweepEffects = new Function(`return (${args._helpers?.settleEffects});`)(); // settle-effects.mjs
   const state = () => {
     const items = {};
     for (const item of actor.items) {
@@ -1366,10 +1367,8 @@ async function exerciseActor(args) {
       const ids = actor.items.filter(i => !(i.id in before.items)).map(i => i.id);
       if (ids.length) await actor.deleteEmbeddedDocuments('Item', ids);
     });
-    await attempt('new effects', async () => {
-      const ids = actor.effects.filter(e => !before.effects.includes(e.id)).map(e => e.id);
-      if (ids.length) await actor.deleteEmbeddedDocuments('ActiveEffect', ids);
-    });
+    const quietMs = args.op === 'use' ? 150 : 0;
+    await attempt('new effects', () => sweepEffects(actor, before.effects, { quietMs }));
     await attempt('new messages', async () => {
       const ids = game.messages.filter(m => !before.messages.includes(m.id)).map(m => m.id);
       if (ids.length) await ChatMessage.deleteDocuments(ids);
@@ -1953,6 +1952,7 @@ async function deleteKitActor(args) {
  */
 export const GM_ACTION_HELPERS = {
   createHero: { settleCreated },
+  exerciseActor: { settleEffects },
 };
 
 export const GM_ACTION_FUNCTIONS = {

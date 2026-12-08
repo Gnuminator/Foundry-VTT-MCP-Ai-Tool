@@ -1367,12 +1367,12 @@ async function exerciseActor(args) {
       const ids = actor.items.filter(i => !(i.id in before.items)).map(i => i.id);
       if (ids.length) await actor.deleteEmbeddedDocuments('Item', ids);
     });
-    const quietMs = args.op === 'use' ? 150 : 0;
-    await attempt('new effects', () => sweepEffects(actor, before.effects, { quietMs }));
     await attempt('new messages', async () => {
       const ids = game.messages.filter(m => !before.messages.includes(m.id)).map(m => m.id);
       if (ids.length) await ChatMessage.deleteDocuments(ids);
     });
+    const quietMs = args.op === 'use' || args.op === 'recharge' ? 400 : 0;
+    await attempt('new effects', () => sweepEffects(actor, before.effects, { quietMs }));
   };
 
   /** What differs between two states, in words (empty when they are equal). */

@@ -10,6 +10,10 @@
  * nothing new has appeared for `quietMs`: every new effect is deleted, and what was there before
  * and is gone is an error, since the kit cannot recreate a system effect.
  *
+ * exerciseActor calls it as the very last step of the restore (after the chat messages are gone) and
+ * waits up to 400 ms for a quiet moment after a use and after a recharge roll, which can add an effect late (the likely cause, not proven)
+ * (Faerie Dragon (Older), the recharge probe, licensed full 2026-12-06 on dnd5e 6.1.1).
+ *
  * Self-contained like a GM action: gm.mjs sends its source into the page with exerciseActor
  * (`args._helpers.settleEffects`), so it may not close over module scope. Everything that touches
  * Foundry arrives in `deps`.

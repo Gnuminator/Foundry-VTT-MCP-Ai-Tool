@@ -75,6 +75,41 @@ describe('McpControlClient per-call timeout (lane 1, PB-04)', () => {
     await expect(client.callTool('get-world-info')).rejects.toBeInstanceOf(TimeoutError);
     await disconnected;
   });
+
+  it('a slow default-timeout call fails alone while heartbeat replies keep arriving', async () => {
+    const { server, port } = await startServer();
+    cleanup.push(() => server.close());
+    const warnings: string[] = [];
+    const logger = {
+      child: () => logger,
+      debug: () => undefined,
+      info: () => undefined,
+      warn: (message: string) => warnings.push(message),
+      error: () => undefined,
+    } as never;
+    const client = new McpControlClient({
+      host: '127.0.0.1',
+      port,
+      logger,
+      requestTimeoutMs: 300,
+      heartbeatIntervalMs: 50,
+    });
+    cleanup.push(() => client.close());
+    await new Promise<void>(resolve => {
+      client.once('connected', () => resolve());
+      client.start();
+    });
+    let dropped = false;
+    client.once('disconnected', () => {
+      dropped = true;
+    });
+
+    // The stand-in never answers call_tool, like a busy Foundry; pings are answered meanwhile.
+    await expect(client.callTool('get-character')).rejects.toBeInstanceOf(TimeoutError);
+    expect(dropped).toBe(false);
+    expect(await client.ping()).toBe(true);
+    expect(warnings).toContain('Control request timed out, channel still alive');
+  });
 });
 
 describe('McpControlClient player methods', () => {

@@ -165,7 +165,7 @@ before each gate and the G1 list, run after every refresh of the campaign copy o
 
 1. Pull a fresh copy: `pwsh scripts/test-env/campaign-copy.ps1 refresh` (or `-Root <folder> -Port <free port>` for a
    private copy when the shared one is running).
-2. On a test server on the Pi's dnd5e version (6.0.6 until the Pi moves to 6.1.1 after 2026-11-29; on 2026-11-23 servers A and C had 6.0.6 and B had 6.1.1 for the goal pilot; check `systems\dnd5e\system.json` under the server's data folder), with its lock: replace
+2. On a test server on the Pi's dnd5e version (6.1.1, the same as the Pi since the switch; check `systems\dnd5e\system.json` under the server's data folder), with its lock: replace
    `worlds\strahd-kit` with the copy of `curse-of-strahd` (world.json: id `strahd-kit`, the kit title,
    `flags.foundry-ai-tool.kitOf` = `curse-of-strahd`, pack package names and the join background path), copy the
    copy's `modules` over the server's (keep its `foundry-mcp-bridge`), then `sync-module.ps1`.

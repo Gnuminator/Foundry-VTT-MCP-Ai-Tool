@@ -108,7 +108,7 @@ there. A world migrates its data the first time it is launched on a new version,
 world does not go back. So a new dnd5e version (D-098, never on a game-night day) goes to the kit
 world first, the test kit runs there, and only then does the campaign get it. The version on trial
 is pinned in the script (`PIN_VERSION`, `PIN_URL` and `PIN_SHA256`, the release asset's digest on
-GitHub); the current pin is 6.1.1 (the Pi runs 6.0.6; the first trial was 6.0.5 to 6.0.6). A new version is a new reviewed change to those
+GitHub); the current pin is 6.1.1 (the Pi runs 6.1.1 since the switch; the first trial was 6.0.5 to 6.0.6, the second 6.0.6 to 6.1.1). A new version is a new reviewed change to those
 lines.
 
 Stage 14 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are
@@ -270,7 +270,8 @@ replaced is kept in the rollback's archive under `modules/`) and launches the wo
    do now that PHB is 3.0.0. Then `MODE=check` (read-only, no OK needed).
 5. Stage 13 after the baseline (snapshot and OK; it picks the Actor Studio sources the baseline moved), as in "Player character
    creation (stage 13)". It refuses while a trial is open, which is over by now.
-6. The proof: `get-world-info` shows dnd5e 6.1.1 and PHB 3.0.0; every PC sheet opens; the lineage list has no old PHB 2024 species;
+6. The proof: `get-world-info` shows dnd5e 6.1.1 and PHB 3.0.0; `search-rules` (GM connector) and `search-books` (the player
+   tool, through `/mcp/player` with a player token) each find a PHB passage; every PC sheet opens; the lineage list has no old PHB 2024 species;
    `get-level-up-options` works for one character; `deployed-state.ps1` is green; the user and Danni each open a sheet; Foundry,
    the Assistant GM browser and the bridge link are up.
 

@@ -98,7 +98,9 @@ while players are online.
      room (the 5% and 20% rule of stage 10, checked once before anything is unpacked: all zips unpacked at once plus the
      largest zip); a link is found even in a zip of thousands of entries. A refusal names the module and changes nothing. The same checks are the
      dry run (no `APPLY`): it lists `id: old -> new` and stops. A module already at its pinned version is skipped, so a
-     rerun changes nothing.
+     rerun changes nothing. A pin older than the installed version (or one that cannot be compared, such as `1.4.2a` against
+     `1.4.2b`) refuses the whole run, dry run included, naming the module and both versions; `ALLOW_DOWNGRADE=<id>[,<id>]`
+     lets those modules through (stage 13 uses `ALLOW_DOWNGRADE=1`).
    - **Real run (`APPLY=1`):** needs today's `dietpi-backup` snapshot, nobody online and no recording
      (`require_quiet`), no kit session and no open dnd5e trial; refuses on Foundry 14.369 or newer when the installed
      `assistant-gm.mjs` has no `selectOption` (the join select of 14.369: the Assistant GM browser could not rejoin).

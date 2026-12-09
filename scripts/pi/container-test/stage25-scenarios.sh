@@ -259,6 +259,58 @@ if want partial-move; then
   check partial-move 'phase=undone' "$(cat "$IMPORT/modules-stage.state")"
 fi
 
+if want downgrade-guard; then
+  # actor-studio on the Pi is at aitool.13, the pin says aitool.5: refused in a dry run and with APPLY=1, nothing changes
+  base_setup
+  install_old actor-studio 13.0.0-aitool.13
+  pin actor-studio 13.0.0-aitool.5
+  write_pins
+  before="$(tree_hash)"
+  out="$(run_stage '')"
+  check downgrade-dry 'actor-studio: refusing a downgrade: installed 13.0.0-aitool.13, pinned 13.0.0-aitool.5' "$out"
+  check downgrade-dry '1 module\(s\) would be downgraded' "$out"
+  check downgrade-dry 'exit 1' "$out"
+  absent downgrade-dry 'dry run: nothing was changed' "$out"
+  same downgrade-dry 'the module folders' "$before" "$(tree_hash)"
+  out="$(run_stage 'APPLY=1')"
+  check downgrade-apply 'refusing a downgrade: installed 13.0.0-aitool.13' "$out"
+  check downgrade-apply 'exit 1' "$out"
+  absent downgrade-apply 'stop foundry' "$(cat /tmp/calls)"
+  same downgrade-apply 'the module folders' "$before" "$(tree_hash)"
+  # ONLY leaves the other module out of the check: the guard looks only at what the run would install
+  out="$(run_stage 'ONLY=alpha,beta')"
+  check downgrade-only 'dry run: nothing was changed' "$out"
+  absent downgrade-only 'refusing a downgrade' "$out"
+  # an id that is not the downgraded one does not allow it; an id not in pinned.json is refused
+  out="$(run_stage 'ALLOW_DOWNGRADE=alpha')"
+  check downgrade-wrong-id 'actor-studio: refusing a downgrade' "$out"
+  check downgrade-wrong-id 'exit 1' "$out"
+  out="$(run_stage 'ALLOW_DOWNGRADE=nosuch')"
+  check downgrade-unknown-id 'refusing a downgrade' "$out"
+  out="$(run_stage 'ALLOW_DOWNGRADE=actor-studio,nosuch')"
+  check downgrade-unknown-id 'ALLOW_DOWNGRADE names nosuch, which is not in pinned.json' "$out"
+  check downgrade-unknown-id 'exit 1' "$out"
+  out="$(run_stage 'ALLOW_DOWNGRADE=bad/id')"
+  check downgrade-bad-id 'ALLOW_DOWNGRADE must be comma separated module ids' "$out"
+  # the allow path: dry run says so and goes on, the real run installs the older build
+  out="$(run_stage 'ALLOW_DOWNGRADE=actor-studio')"
+  check downgrade-allow-dry 'actor-studio: DOWNGRADE allowed by ALLOW_DOWNGRADE: installed 13.0.0-aitool.13, pinned 13.0.0-aitool.5' "$out"
+  check downgrade-allow-dry 'dry run: nothing was changed' "$out"
+  same downgrade-allow-dry 'the module folders' "$before" "$(tree_hash)"
+  out="$(run_stage 'APPLY=1 ALLOW_DOWNGRADE=actor-studio')"
+  check downgrade-allow-apply 'actor-studio 13.0.0-aitool.5' "$out"
+  check downgrade-allow-apply 'exit 0' "$out"
+  check downgrade-allow-apply 'new 13.0.0-aitool.5' "$(marker actor-studio)"
+  # aitool.13 pinned over an installed aitool.5 is an ordinary update (numbers compare by value, not as text)
+  base_setup
+  install_old actor-studio 13.0.0-aitool.5
+  pin actor-studio 13.0.0-aitool.13
+  write_pins
+  out="$(run_stage '')"
+  check upgrade-prerelease 'actor-studio: 13.0.0-aitool.5 -> 13.0.0-aitool.13' "$out"
+  absent upgrade-prerelease 'refusing a downgrade' "$out"
+fi
+
 if want version-mismatch; then
   # something changes alpha's module.json while Foundry starts: the read-back refuses and the old folders come back
   base_setup

@@ -46,7 +46,9 @@
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'UNDO=1 bash -s'     the last run back
 # Env (in front of bash): APPLY=1 (anything else but empty is refused), UNDO=1, MIRROR (default
 # /home/dietpi/module-archive), ONLY (comma separated module ids: install just those), FORCE=1 (players or recording
-# check only, never the snapshot). Take the snapshot (/boot/dietpi/dietpi-backup 1) and get the user's OK before APPLY=1
+# check only, never the snapshot), ALLOW_DOWNGRADE (comma separated module ids: those may be installed at an OLDER version
+# than the one on the Pi; without it a pin older than the installed version refuses the whole run, dry run included, with
+# one line per module naming the installed and the pinned version). Take the snapshot (/boot/dietpi/dietpi-backup 1) and get the user's OK before APPLY=1
 # or UNDO=1. The one run at a time is a lock in $IMPORT; in a real run or UNDO every line also goes to $STAGE_LOG.
 
 need_lib_stack
@@ -54,6 +56,7 @@ require_root
 use_stack "stage 25 (modules)"
 MIRROR="${MIRROR:-/home/dietpi/module-archive}"
 ONLY="${ONLY:-}"
+ALLOW_DOWNGRADE="${ALLOW_DOWNGRADE:-}"
 APPLY="${APPLY:-}"
 UNDO="${UNDO:-}"
 IMPORT=/var/lib/foundry-import
@@ -68,6 +71,7 @@ VERSION_RE='^[A-Za-z0-9][A-Za-z0-9_.+-]{0,60}$'
 
 case "$APPLY" in "" | 1) ;; *) die "APPLY must be 1 or left out (got '$APPLY'). Nothing was changed" ;; esac
 case "$UNDO" in "" | 1) ;; *) die "UNDO must be 1 or left out (got '$UNDO'). Nothing was changed" ;; esac
+[[ -z "$ALLOW_DOWNGRADE" || "$ALLOW_DOWNGRADE" =~ ^[A-Za-z0-9_.,-]+$ ]] || die "ALLOW_DOWNGRADE must be comma separated module ids (got '$ALLOW_DOWNGRADE'). Nothing was changed"
 [ -z "$APPLY" ] || [ -z "$UNDO" ] || die "APPLY=1 and UNDO=1 together: pick one. Nothing was changed"
 [[ "$MIRROR" == /* && "$MIRROR" != *..* ]] || die "MIRROR must be an absolute path without '..' (got '$MIRROR'). Nothing was changed"
 [ -x "$NODE_DIR/bin/node" ] || die "no Node at $NODE_DIR: run stage 2 first. Nothing was changed"
@@ -100,6 +104,37 @@ json_get() { # $1 file, $2 key: one printable string field of a JSON file (a BOM
   node -e 'try{let s=require("fs").readFileSync(process.argv[1],"utf8").replace(/^﻿/,"");const v=JSON.parse(s)[process.argv[2]];if(v!=null)process.stdout.write(String(v).replace(/[^\w.+-]/g,"?").slice(0,60))}catch{}' "$1" "$2"
 }
 mod_version() { json_get "$moddir/$1/module.json" version; }
+# version_older A B: succeeds when version A is older than version B (semver order: the dotted core by number, a version
+# with a pre-release tag such as 13.0.0-aitool.5 is older than the bare core, tags compare part by part, numbers by value,
+# so aitool.5 is older than aitool.13; build metadata after + is ignored). Anything it cannot read counts as not older.
+version_older() {
+  node -e '
+const parse = v => { const [core, ...pre] = String(v).split("+")[0].split("-"); return { n: core.split(".").map(x => (/^[0-9]+$/.test(x) ? Number(x) : NaN)), pre: pre.length ? pre.join("-").split(".") : null }; };
+const a = parse(process.argv[1]), b = parse(process.argv[2]);
+const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+const out = (() => {
+  for (let i = 0; i < Math.max(a.n.length, b.n.length); i++) {
+    const x = a.n[i] ?? 0, y = b.n[i] ?? 0;
+    if (Number.isNaN(x) || Number.isNaN(y)) return 0;
+    if (x !== y) return cmp(x, y);
+  }
+  if (!a.pre && !b.pre) return 0;
+  if (!a.pre) return 1;
+  if (!b.pre) return -1;
+  for (let i = 0; i < Math.max(a.pre.length, b.pre.length); i++) {
+    const x = a.pre[i], y = b.pre[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const xn = /^[0-9]+$/.test(x), yn = /^[0-9]+$/.test(y);
+    if (xn && yn) { if (Number(x) !== Number(y)) return cmp(Number(x), Number(y)); }
+    else if (xn !== yn) return xn ? -1 : 1;
+    else if (x !== y) return cmp(x, y);
+  }
+  return 0;
+})();
+process.exit(out < 0 ? 0 : 1);
+' "$1" "$2"
+}
 world_up() { # the join page of a running world; curl's output is captured first so grep -q cannot SIGPIPE it
   local page
   page="$(curl -fs --max-time 5 http://127.0.0.1:30000/join 2>/dev/null || true)"
@@ -450,6 +485,7 @@ check_room "$work" "$((unpacked_bytes + biggest_zip))"
 
 plan=() # id|old|new|croot (the unpacked folder that holds module.json)
 unchanged=0
+downgrades=0 # pins older than what is installed and not named in ALLOW_DOWNGRADE
 for entry in "${checked[@]}"; do
   IFS='|' read -r id version <<<"$entry"
   runuser -u "$FOUNDRY_USER" -- unzip -q "$work/$id.zip" -d "$work/$id" </dev/null || die "$id: cannot unpack the zip. Nothing was changed"
@@ -484,6 +520,14 @@ for entry in "${checked[@]}"; do
     warn "$id: $moddir/$id has no readable module.json; it will be moved aside like an old version"
     old=unknown
   fi
+  if [ "$old" != NONE ] && [ "$old" != unknown ] && version_older "$version" "$old"; then
+    if [[ ",$ALLOW_DOWNGRADE," == *",$id,"* ]]; then
+      warn "$id: DOWNGRADE allowed by ALLOW_DOWNGRADE: installed $old, pinned $version"
+    else
+      warn "$id: refusing a downgrade: installed $old, pinned $version is older (bump the pin, or ALLOW_DOWNGRADE=$id to install it anyway)"
+      downgrades=$((downgrades + 1))
+    fi
+  fi
   plan+=("$id|$old|$version|$croot")
   out "    $id: ${old/NONE/not installed} -> $version"
 done
@@ -491,6 +535,12 @@ done
 if [ -n "$ONLY" ]; then
   for want in ${ONLY//,/ }; do
     awk -F'\t' -v w="$want" '$1 == w { f = 1 } END { exit !f }' <<<"$pins" || die "ONLY names $want, which is not in pinned.json. Nothing was changed"
+  done
+fi
+[ "$downgrades" -eq 0 ] || die "$downgrades module(s) would be downgraded (see the lines above). Nothing was changed"
+if [ -n "$ALLOW_DOWNGRADE" ]; then
+  for want in ${ALLOW_DOWNGRADE//,/ }; do
+    awk -F'\t' -v w="$want" '$1 == w { f = 1 } END { exit !f }' <<<"$pins" || die "ALLOW_DOWNGRADE names $want, which is not in pinned.json. Nothing was changed"
   done
 fi
 ok "${#plan[@]} module(s) to change, $unchanged already at the pinned version"

@@ -31,8 +31,9 @@ import type { SessionNotesAction } from '../session-notes-route.js';
  *
  *   - TCP keepalive + a connect timeout so the OS/handshake can't wedge us.
  *   - An application-level heartbeat (`ping`) that force-reconnects on silence.
- *   - A request timeout that tears the socket down (not just rejects one call),
- *     so a stalled channel reconnects instead of looping 15s timeouts forever.
+ *   - A request timeout that tears the socket down (not just rejects one call) when the channel
+ *     has also been silent for a whole request window, so a stalled channel reconnects instead
+ *     of looping 15s timeouts forever. A slow call on a live channel fails alone.
  *   - A liveness-aware `isConnected` so consumers never trust a stale "up".
  *
  * Read-only and never spawns a backend: it is a pure client and reconnects
@@ -60,7 +61,7 @@ export class ChannelError extends Error {
   }
 }
 
-/** A request exceeded its timeout, strong evidence the channel is dead/half-open. */
+/** A request exceeded its timeout (the channel is dead/half-open only if it was silent too). */
 export class TimeoutError extends Error {
   constructor(message: string) {
     super(message);
@@ -92,7 +93,7 @@ export interface McpControlClientOptions {
   host: string;
   port: number;
   logger: Logger;
-  /** Per-request reply timeout. A timeout tears the socket down. */
+  /** Per-request reply timeout. A timeout on a silent channel tears the socket down. */
   requestTimeoutMs?: number;
   /** Bound on the TCP handshake so a wedged backend can't hang us at connect. */
   connectTimeoutMs?: number;
@@ -444,7 +445,8 @@ export class McpControlClient extends EventEmitter {
         // every call in flight on it ("lost its link to the bridge") whenever one slow call
         // (a busy Foundry) outlived the window, and it logged nothing.
         const silentMs = Date.now() - this.lastActivityAt;
-        const channelDead = silentMs >= this.requestTimeoutMs;
+        // 5 ms of slack: a timer can fire a hair early against the wall clock.
+        const channelDead = silentMs >= this.requestTimeoutMs - 5;
         this.logger.warn(
           channelDead
             ? 'Control request timed out and the channel is silent, forcing reconnect'

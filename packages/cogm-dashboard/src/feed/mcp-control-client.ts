@@ -436,10 +436,22 @@ export class McpControlClient extends EventEmitter {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new TimeoutError(`Request "${method}" timed out after ${timeoutMs}ms`));
-        // A reply never came on a socket we believe is up, so the channel is
-        // almost certainly dead/half-open. Tear it down so we reconnect instead
-        // of looping per-request timeouts against a corpse.
-        if (this.connected && timeoutMs <= this.requestTimeoutMs) {
+        // A reply never came on a socket we believe is up. If NOTHING came back for a whole
+        // request window the channel is almost certainly dead/half-open: tear it down so we
+        // reconnect instead of looping per-request timeouts against a corpse. If other frames
+        // (heartbeat pongs, other replies) are still arriving, the channel is healthy and only
+        // this one call is slow: reject it alone. Tearing the socket down here used to fail
+        // every call in flight on it ("lost its link to the bridge") whenever one slow call
+        // (a busy Foundry) outlived the window, and it logged nothing.
+        const silentMs = Date.now() - this.lastActivityAt;
+        const channelDead = silentMs >= this.requestTimeoutMs;
+        this.logger.warn(
+          channelDead
+            ? 'Control request timed out and the channel is silent, forcing reconnect'
+            : 'Control request timed out, channel still alive',
+          { method, timeoutMs, silentMs }
+        );
+        if (this.connected && timeoutMs <= this.requestTimeoutMs && channelDead) {
           this.failConnection(new TimeoutError(`Control channel timeout on "${method}"`));
         }
       }, timeoutMs);
@@ -509,13 +521,23 @@ export class McpControlClient extends EventEmitter {
 
     socket.on('data', (chunk: string) => this.onData(chunk));
 
+    let lastError = '';
     socket.on('error', error => {
       // `close` will follow; just record the reason for the reconnect log.
+      lastError = error.message;
       this.logger.debug('Control socket error', { error: error.message });
     });
 
     socket.on('close', () => {
       const wasConnected = this.connected;
+      if (wasConnected && !this.stopped) {
+        // Every drop of a live channel leaves a trace (a clean close by the bridge has no error).
+        this.logger.warn('Control channel closed', {
+          error: lastError || 'closed by the peer',
+          pending: this.pending.size,
+          silentMs: Date.now() - this.lastActivityAt,
+        });
+      }
       this.connected = false;
       this.socket = null;
       this.stopHeartbeat();

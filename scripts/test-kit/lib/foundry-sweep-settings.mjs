@@ -67,6 +67,25 @@ export async function openSettings(page) {
   await page.evaluate(() => ui.sidebar.changeTab('settings', 'primary'));
   await page.locator('#settings button', { hasText: 'Game Settings' }).click();
   await page.locator(CONFIG).waitFor({ state: 'visible', timeout: 10000 });
+  // Wait for the window to be fully rendered (tabs and the search box), then let Foundry core's
+  // debounced settings search filter fire. It reads the window's element, so a window closed or
+  // re-rendered before it fires logs "reading 'querySelector'" (seen through Monk's Player
+  // Settings, which subclasses the window, in the modules-all smoke).
+  await page
+    .locator(`${CONFIG} nav [data-tab]`)
+    .first()
+    .waitFor({ state: 'visible', timeout: 10000 });
+  await page.waitForFunction(
+    () => {
+      const app = [...foundry.applications.instances.values()].find(
+        a => a.id === 'settings-config'
+      );
+      return !app || app.rendered === true;
+    },
+    null,
+    { timeout: 10000 }
+  );
+  await page.waitForTimeout(500);
 }
 
 /**

@@ -272,6 +272,7 @@ if want downgrade-guard; then
   check downgrade-dry 'exit 1' "$out"
   absent downgrade-dry 'dry run: nothing was changed' "$out"
   same downgrade-dry 'the module folders' "$before" "$(tree_hash)"
+  [ -z "$(find "$FOUNDRY_DATA/Data" -maxdepth 1 -name '.stage25-work-*' -print -quit)" ] && echo "PASS downgrade-dry: work folder removed" || { echo "FAIL downgrade-dry: work folder left behind"; fail=1; }
   out="$(run_stage 'APPLY=1')"
   check downgrade-apply 'refusing a downgrade: installed 13.0.0-aitool.13' "$out"
   check downgrade-apply 'exit 1' "$out"
@@ -301,6 +302,19 @@ if want downgrade-guard; then
   check downgrade-allow-apply 'actor-studio 13.0.0-aitool.5' "$out"
   check downgrade-allow-apply 'exit 0' "$out"
   check downgrade-allow-apply 'new 13.0.0-aitool.5' "$(marker actor-studio)"
+  # a pair that cannot be compared (a letter in the core) is refused too, and the allow path lets it through
+  base_setup
+  install_old actor-studio 1.4.2b
+  pin actor-studio 1.4.2a
+  write_pins
+  before="$(tree_hash)"
+  out="$(run_stage '')"
+  check downgrade-uncomparable 'actor-studio: refusing: cannot compare installed 1.4.2b with pinned 1.4.2a' "$out"
+  check downgrade-uncomparable 'exit 1' "$out"
+  same downgrade-uncomparable 'the module folders' "$before" "$(tree_hash)"
+  out="$(run_stage 'ALLOW_DOWNGRADE=actor-studio')"
+  check downgrade-uncomparable-allow 'DOWNGRADE allowed by ALLOW_DOWNGRADE: installed 1.4.2b, pinned 1.4.2a' "$out"
+  check downgrade-uncomparable-allow 'dry run: nothing was changed' "$out"
   # aitool.13 pinned over an installed aitool.5 is an ordinary update (numbers compare by value, not as text)
   base_setup
   install_old actor-studio 13.0.0-aitool.5

@@ -106,16 +106,18 @@ json_get() { # $1 file, $2 key: one printable string field of a JSON file (a BOM
 mod_version() { json_get "$moddir/$1/module.json" version; }
 # version_older A B: succeeds when version A is older than version B (semver order: the dotted core by number, a version
 # with a pre-release tag such as 13.0.0-aitool.5 is older than the bare core, tags compare part by part, numbers by value,
-# so aitool.5 is older than aitool.13; build metadata after + is ignored). Anything it cannot read counts as not older.
+# so aitool.5 is older than aitool.13; build metadata after + is ignored). Exit 0 older, 1 not older, 2 cannot compare (a
+# core part that is not a number, such as 1.4.2b, or node failing): the caller treats 2 like a downgrade.
 version_older() {
   node -e '
+process.on("uncaughtException", () => process.exit(2));
 const parse = v => { const [core, ...pre] = String(v).split("+")[0].split("-"); return { n: core.split(".").map(x => (/^[0-9]+$/.test(x) ? Number(x) : NaN)), pre: pre.length ? pre.join("-").split(".") : null }; };
 const a = parse(process.argv[1]), b = parse(process.argv[2]);
 const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
 const out = (() => {
   for (let i = 0; i < Math.max(a.n.length, b.n.length); i++) {
     const x = a.n[i] ?? 0, y = b.n[i] ?? 0;
-    if (Number.isNaN(x) || Number.isNaN(y)) return 0;
+    if (Number.isNaN(x) || Number.isNaN(y)) return 9;
     if (x !== y) return cmp(x, y);
   }
   if (!a.pre && !b.pre) return 0;
@@ -132,8 +134,11 @@ const out = (() => {
   }
   return 0;
 })();
-process.exit(out < 0 ? 0 : 1);
-' "$1" "$2"
+process.exit(out === 9 ? 2 : out < 0 ? 0 : 1);
+' -- "$1" "$2"
+  local rc=$?
+  [ "$rc" -le 2 ] || return 2 # node failing (a crash, an unknown option) is "cannot compare" too
+  return "$rc"
 }
 world_up() { # the join page of a running world; curl's output is captured first so grep -q cannot SIGPIPE it
   local page
@@ -520,12 +525,19 @@ for entry in "${checked[@]}"; do
     warn "$id: $moddir/$id has no readable module.json; it will be moved aside like an old version"
     old=unknown
   fi
-  if [ "$old" != NONE ] && [ "$old" != unknown ] && version_older "$version" "$old"; then
-    if [[ ",$ALLOW_DOWNGRADE," == *",$id,"* ]]; then
-      warn "$id: DOWNGRADE allowed by ALLOW_DOWNGRADE: installed $old, pinned $version"
-    else
-      warn "$id: refusing a downgrade: installed $old, pinned $version is older (bump the pin, or ALLOW_DOWNGRADE=$id to install it anyway)"
-      downgrades=$((downgrades + 1))
+  if [ "$old" != NONE ] && [ "$old" != unknown ]; then
+    vrc=0
+    version_older "$version" "$old" || vrc=$?
+    if [ "$vrc" != 1 ]; then # 0 older, 2 cannot compare (both are refused the same way)
+      if [[ ",$ALLOW_DOWNGRADE," == *",$id,"* ]]; then
+        warn "$id: DOWNGRADE allowed by ALLOW_DOWNGRADE: installed $old, pinned $version"
+      elif [ "$vrc" = 0 ]; then
+        warn "$id: refusing a downgrade: installed $old, pinned $version is older (bump the pin, or ALLOW_DOWNGRADE=$id to install it anyway)"
+        downgrades=$((downgrades + 1))
+      else
+        warn "$id: refusing: cannot compare installed $old with pinned $version, so a downgrade cannot be ruled out (ALLOW_DOWNGRADE=$id to install it anyway)"
+        downgrades=$((downgrades + 1))
+      fi
     fi
   fi
   plan+=("$id|$old|$version|$croot")

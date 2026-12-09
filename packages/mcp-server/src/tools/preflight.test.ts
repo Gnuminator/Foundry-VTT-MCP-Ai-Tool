@@ -419,13 +419,13 @@ describe('get-preflight', () => {
     it('names a different dnd5e version, and both when both differ', async () => {
       const one = await run({
         system: 'dnd5e',
-        systemVersion: '6.1.1',
+        systemVersion: '6.0.6',
         foundryVersion: TESTED_FOUNDRY_BUILD,
       });
       expect(byId(one)['tested-versions']).toMatchObject({ status: 'fail' });
-      expect(byId(one)['tested-versions']?.detail).toContain('dnd5e 6.1.1');
-      const both = await run({ system: 'dnd5e', systemVersion: '6.1.1', foundryVersion: '14.999' });
-      expect(byId(both)['tested-versions']?.detail).toContain('Foundry 14.999 and dnd5e 6.1.1');
+      expect(byId(one)['tested-versions']?.detail).toContain('dnd5e 6.0.6');
+      const both = await run({ system: 'dnd5e', systemVersion: '6.0.6', foundryVersion: '14.999' });
+      expect(byId(both)['tested-versions']?.detail).toContain('Foundry 14.999 and dnd5e 6.0.6');
     });
 
     it('is unknown for a world that is not dnd5e', async () => {

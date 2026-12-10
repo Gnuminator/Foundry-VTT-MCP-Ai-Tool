@@ -1,4 +1,0 @@
-### Orange Pi
-
-- **Actor Studio moves to upstream 2.12.1:** the fork is now `2.12.1-aitool.1` (upstream 2.12.1 merged into our patches; the counter restarts on a new upstream base). Stage 13 and stage 25's `pinned.json` both pin it (`npm run studio:pin-check` agrees), the release zip is on the fork's GitHub releases. Upstream now fixes the jQuery selector error and defaults usage tracking off itself, and filters the Spells tab by the dnd5e class lists too; we keep a strict gate on top of that because upstream's filter let Chaos Bolt through to the Wizard. Rehearsed on test server B (dnd5e 6.1.1, PHB 3.0.0): `heroes-studio`, `player-character-creation` and `studio-resume` pass. The stage 13 rerun on the Pi installs it.
-- **Test kit:** `studio-resume` recognises fork builds on a newer upstream base (it read the build number with a pattern that knew only `2.10.5-aitool.N`).

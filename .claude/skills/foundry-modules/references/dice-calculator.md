@@ -38,7 +38,7 @@ The hidden settings `hideAdv`, `compactMode`, `hideNumberInput`, `hideNumberButt
 - Manifest: Foundry 14 minimum and verified 14. Earlier on server C the module was 4.0.5; 4.0.6 is the current build (A and B).
 - Adds the tray to the chat panel, so a guide screenshot shows it unless the user switched it off.
 - Dice So Nice animates tray rolls like any other roll.
-- Pi: no platform specific parts.
+- Pi: no platform specific parts, but one **accepted error (2026-12-10):** the Assistant GM (headless browser) logs `insertAdjacentElement ... parameter 2 is not of type 'Element'` for the `deactivateChatLog` and `collapseSidebar` hooks each time its sidebar changes tab or collapses. Cause: `moveDiceTray` inserts `CONFIG.DICETRAY.element`, which is only set once the tray has rendered, and in that client it never has. Reproduced by clearing that property on the campaign copy (dnd5e 6.1.1, module 4.0.7). A normal browser renders the tray on load and logs nothing (campaign copy, 6.1.1). Cosmetic, no data touched, 4.0.7 is the latest release, no Pi change. It is not a dnd5e 6.1.1 problem; do not chase it again.
 
 ## Sources
 

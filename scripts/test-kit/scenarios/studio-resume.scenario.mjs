@@ -24,6 +24,7 @@ import {
 } from '../lib/player-creation.mjs';
 import { loadProfile } from '../lib/profiles.mjs';
 import { chooseHeroes, pickOrigin } from '../lib/studio-compare.mjs';
+import { isFixedIn } from '../lib/studio-expected.mjs';
 import {
   KIT_ABILITIES,
   STUDIO_MODULE,
@@ -145,7 +146,7 @@ export default {
       const info = await studioInfo(gmPage);
       t.check(info.installed && info.active, 'Actor Studio is not active in this world');
       t.check(
-        /aitool\.(7|[89]|\d\d)/.test(info.version ?? ''),
+        isFixedIn(info.version, '2.10.5-aitool.7'),
         `Actor Studio ${info.version} has no resume (needs 2.10.5-aitool.7 or later)`
       );
       const before = await gmPage.evaluate(() =>
@@ -161,7 +162,7 @@ export default {
           await game.settings.set('core', 'permissions', p);
         }, PLAYER_ROLE);
       }
-      ctx.hasClaim = /aitool\.(1[3-9]|[2-9]\d|\d{3,})/.test(info.version ?? '');
+      ctx.hasClaim = isFixedIn(info.version, '2.10.5-aitool.13');
       await turnOffTrackingFor(gmPage, STUDIO_MODULE, KIT_PLAYER_USER);
       const settings = playerStudioSettings(studioSettingsFor(profile), packs, narrowSources);
       const saved = await readStudioSettings(gmPage, Object.keys(settings));

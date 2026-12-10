@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { STAGE_13, checkPin, readPin } from './check-studio-pin.mjs';
+import { STAGE_13, checkPin, compareWithArchive, readPin } from './check-studio-pin.mjs';
 
 const BODY = Buffer.from('not really a zip, but bytes are bytes');
 const GOOD = createHash('sha256').update(BODY).digest('hex');
@@ -92,6 +92,47 @@ test('PENDING-RELEASE is skipped, an unreadable pin is exit 2, an unreachable ho
   assert.equal(await checkPin({ stage: down.file, base: 'http://127.0.0.1:1', log }), 3);
   assert.match(logs.at(-1), /could not download/);
   rmSync(down.dir, { recursive: true });
+});
+
+test('the archive comparison: same build passes, a different version or sha is exit 4, no pinned.json is skipped', async () => {
+  const logs = [];
+  const log = s => logs.push(s);
+  const st = stage(GOOD);
+  const archive = mkdtempSync(path.join(tmpdir(), 'archive-'));
+  const write = entry =>
+    writeFileSync(
+      path.join(archive, 'pinned.json'),
+      JSON.stringify({ modules: entry ? { 'foundryvtt-actor-studio': entry } : {} })
+    );
+  const h = await host();
+  try {
+    write({ version: '9.9.9-aitool.1', sha256: GOOD });
+    assert.equal(await checkPin({ stage: st.file, base: h.base, archive, log }), 0);
+    assert.ok(logs.some(l => /pin the same build 9\.9\.9-aitool\.1/.test(l)));
+    write({ version: '9.9.9-aitool.2', sha256: GOOD });
+    assert.equal(await checkPin({ stage: st.file, base: h.base, archive, log }), 4);
+    assert.match(logs.at(-1), /stage 13 pins 9\.9\.9-aitool\.1 .*stage 25 pins 9\.9\.9-aitool\.2/);
+    write({ version: '9.9.9-aitool.1', sha256: '0'.repeat(64) });
+    assert.equal(await checkPin({ stage: st.file, base: h.base, archive, log }), 4);
+    const pending = stage('PENDING-RELEASE');
+    write({ version: '9.9.9-aitool.1', sha256: GOOD });
+    assert.equal(await checkPin({ stage: pending.file, archive, log }), 0);
+    write({ version: '9.9.9-aitool.2', sha256: GOOD });
+    assert.equal(await checkPin({ stage: pending.file, archive, log }), 4);
+    rmSync(pending.dir, { recursive: true });
+    writeFileSync(path.join(archive, 'pinned.json'), '{ not json');
+    assert.equal(await checkPin({ stage: st.file, archive, log }), 2);
+    write(null);
+    assert.equal(compareWithArchive({ version: 'x', sha256: GOOD }, archive).status, 'skipped');
+    assert.equal(
+      compareWithArchive({ version: 'x', sha256: GOOD }, path.join(archive, 'none')).status,
+      'skipped'
+    );
+  } finally {
+    h.close();
+    rmSync(st.dir, { recursive: true });
+    rmSync(archive, { recursive: true });
+  }
 });
 
 test('a missing stage file and a flag without a value are exit 2', async () => {

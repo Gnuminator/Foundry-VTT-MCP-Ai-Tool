@@ -41,7 +41,7 @@ We keep defaults. These bite:
 - Manifest: Foundry 14 minimum and verified 14, no dnd5e code.
 - It restyles core windows, so a screenshot in a guide may look different from stock Foundry when it is on.
 - Concentration and Dodging icons it adds overlap in meaning with what dnd5e 6 and Automated Conditions 5e do; do not rely on the module's icons for rules.
-- Pi: nothing platform specific (not verified).
+- Pi: nothing platform specific, but one **accepted error (2026-12-10):** the Assistant GM logs the Dice Tray error at ready (stack lines `monks-little-details.js:473` and `:479` in 14.01), because this module restores the saved sidebar tab and open or closed state at ready, which fires `deactivateChatLog` and `collapseSidebar`. The error is Dice Tray's; this module is only the trigger. 14.01 and Dice Tray 4.0.7 were the latest releases on 2026-12-10. See the Dice Calculator page.
 
 ## Sources
 

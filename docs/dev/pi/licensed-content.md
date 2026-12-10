@@ -354,7 +354,7 @@ the undo are in [MODULE-REHEARSAL.md](../MODULE-REHEARSAL.md) ("Pi: install from
 
 - **Run it:** copy the archive's `modules/` and `pinned.json` to `/home/dietpi/module-archive` (`node scripts/modules/rehearse.mjs pi-plan`
   prints the `scp`), then `cat lib.sh lib-stack.sh 25-modules.sh | ssh foundry-pi 'bash -s'` (a dry run). Snapshot first, the user's OK, then the
-  same with `APPLY=1`. `ONLY=id1,id2` limits it; `UNDO=1` puts the last run's old folders back. **UNDO reaches only the last run**
+  same with `APPLY=1`. `ONLY=id1,id2` limits it; a pin older than the installed version (or one that cannot be compared) refuses the run, dry run included, and `ALLOW_DOWNGRADE=<id>[,<id>]` lets those modules through (stage 13 uses `ALLOW_DOWNGRADE=1`); `UNDO=1` puts the last run's old folders back. **UNDO reaches only the last run**
   (the state file keeps one run, the one before it is renamed `modules-stage.state.last`): after two runs, the first run's old
   folders are put back by hand from `/var/lib/foundry-import/prev-<time>-modules`. A run that stops half way (power cut, killed)
   leaves `phase=installing` and the next `APPLY=1` is refused until `UNDO=1` has put the folders back; a failed restore keeps

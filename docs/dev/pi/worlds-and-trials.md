@@ -239,7 +239,7 @@ this PC. Stage 25, the kit and stage 22 also need nobody online and no recording
    version reads back as 3.0.0. The stage installs a module, it does not switch it on in a world. `UNDO=1` puts the run back.
 6. Kit session up: `scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/`, then `kit-session.sh MODE=up` (commands in "Kit
    session"). With a trial open it accepts `strahd-kit` as the launched world, and `MODE=down` leaves Foundry on the kit.
-7. The kit: `pwsh scripts/pi/fetch-kit-login.ps1`, then `npm run kit:run -- --target pi --not-game-night`. Green is a report with
+7. The kit: `pwsh scripts/pi/fetch-kit-login.ps1`, then `node scripts/test-kit/kit.mjs run --target pi --not-game-night --size full` (`npm run kit:run -- --target pi` does not work). Green is a report with
    no failed scenario; note its path and `run.gitSha`.
 8. Kit session down: `kit-session.sh MODE=down`, then `pwsh scripts/pi/fetch-kit-login.ps1 -Remove`. Stage 14 refuses every
    mode but `status` while a kit session is up, so this comes before the decision.

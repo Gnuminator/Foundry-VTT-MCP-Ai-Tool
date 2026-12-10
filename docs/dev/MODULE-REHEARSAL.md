@@ -128,7 +128,7 @@ while players are online.
      restarts into whichever world is launched; it refuses while a kit session is up. Test the versions on the PC test
      server and kit first (step 4), not on the Pi's strahd-kit world. Stage 22 (seven books) runs after this stage when content modules changed.
 3. **Foundry itself** stays stage 3 (`FoundryVTT-Node-14.369.zip`, taken from `foundry/` in the
-   mirror) and dnd5e 6.0.6 stage 14; the module stage runs after them. **Before stage 3 installs
+   mirror) and dnd5e 6.1.1 stage 14; the module stage runs after them. **Before stage 3 installs
    14.369**, run stage 5 and stage 13 again (snapshot first) so the Pi's installed login drivers
    (`assistant-gm.mjs`, the stage 13 driver) know 14.369's user select; the old copies only type the name.
 4. **Order:** the PC test server and kit first; on the Pi, stage 25 once (a snapshot before), then the Pi kit run from

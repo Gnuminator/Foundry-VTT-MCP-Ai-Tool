@@ -4,4 +4,4 @@
  * check "Tested Foundry and dnd5e versions" compares the running world with this pair.
  */
 export const TESTED_FOUNDRY_BUILD = '14.370';
-export const TESTED_DND5E_VERSION = '6.0.6';
+export const TESTED_DND5E_VERSION = '6.1.1';

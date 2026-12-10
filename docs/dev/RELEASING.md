@@ -25,7 +25,7 @@ Start from a clean, up-to-date checkout of `main` (the main checkout, or a workt
    under `### Tests`). Duplicates already in Unreleased are left as they are: tidy them by hand.
 2. **Set the version.** `npm run version:sync -- --set X.Y.Z`, then `npm run version:check`. When the Foundry
    build or dnd5e version the release was tested on changed, add `--tested <foundry> <dnd5e>` (for example
-   `--tested 14.370 6.0.6`): it rewrites `shared/src/tested-versions.ts`, which the pre-flight check "Tested
+   `--tested 14.370 6.1.1`): it rewrites `shared/src/tested-versions.ts`, which the pre-flight check "Tested
    Foundry and dnd5e versions" reads. A release PR that changes it is not a pure version bump, so it carries a
    `changelog.d` fragment.
 3. **Check.** `npm run green`.

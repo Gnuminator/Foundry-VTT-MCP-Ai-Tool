@@ -38,7 +38,7 @@ swap of the data folder fails, `refresh` moves `data.prev` back so the copy is n
   commands freely). About 2.1 GB, a minute on the LAN. The world is live while it is read, so a
   write in that second can land half in the copy; refresh again if something looks off.
 - Copied: the world `curse-of-strahd` (data, `packs/` with the six `world.player-*` packs plus
-  `legacy-other-books` and the linked SRD packs, settings), `systems/` (dnd5e 6.0.5), `modules/`
+  `legacy-other-books` and the linked SRD packs, settings), `systems/` (dnd5e 6.1.1), `modules/`
   (all of them at the Pi's versions, without JB2A), `assets/`, `ddb-images/`, `tokenizer/`.
   Not copied: the other Pi worlds (`strahd-kit`, `frostmaiden-training`, `pi-check`) and
   `Config/` (the Pi's `options.json` and licence are not used).

@@ -35,7 +35,7 @@ export const READ_TOOLS = {
   'get-world-info': w => ({
     id: w.worldId,
     title: w.title,
-    system: { id: 'dnd5e', version: '6.0.6' },
+    system: { id: 'dnd5e', version: '6.1.1' },
     foundry: { version: '14.370' },
     users: { total: 3, active: 1, gms: 2, players: 1 },
     activeUsers: [{ id: 'fakeGmUser00001', name: 'Kit GM', isGM: true }],
@@ -45,8 +45,10 @@ export const READ_TOOLS = {
   'get-modules': () => ({
     success: true,
     foundryVersion: '14.370',
-    system: { id: 'dnd5e', version: '6.0.6' },
-    modules: [{ id: 'foundry-mcp-bridge', title: 'Foundry AI Tool', version: '0.0.0', active: true }],
+    system: { id: 'dnd5e', version: '6.1.1' },
+    modules: [
+      { id: 'foundry-mcp-bridge', title: 'Foundry AI Tool', version: '0.0.0', active: true },
+    ],
   }),
 
   'get-module-errors': () => ({ success: true, count: 0, errors: [] }),

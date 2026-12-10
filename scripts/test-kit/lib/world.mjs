@@ -20,7 +20,7 @@ const STUDIO_MODULE = 'foundryvtt-actor-studio';
 const WORLD_JSON = {
   system: 'dnd5e',
   coreVersion: '14.370',
-  systemVersion: '6.0.6',
+  systemVersion: '6.1.1',
   compatibility: { minimum: '14', verified: '14' },
   description: '<p>Test kit world. Rebuilt by the kit; never a real campaign.</p>',
   flags: {},

@@ -301,6 +301,23 @@ export default {
       return `${results.length} hits`;
     });
 
+    // The Players Handbook is installed on the modules-all profile (dnd5e 6.1.1 + PHB 3.0.0): a player token must
+    // find one of its passages with search-books, the player's counterpart of the GM's search-rules.
+    await t.step('search-books finds a Players Handbook passage', async () => {
+      if (t.kit.profile !== 'modules-all') return `skipped on profile ${t.kit.profile}`;
+      const r = await call('search-books', { query: 'opportunity attack', limit: 10 });
+      t.check(!r.isError, `search-books failed: ${r.text.slice(0, 200)}`);
+      const data = jsonOf(r.text);
+      const results = Array.isArray(data?.results) ? data.results : [];
+      const phb = results.filter(x => String(x?.packId ?? '').includes('dnd-players-handbook'));
+      t.check(
+        phb.length > 0,
+        'search-books found no passage from the Players Handbook module for "opportunity attack"',
+        r.text.slice(0, 400)
+      );
+      return `${phb.length} of ${results.length} hits from the Players Handbook`;
+    });
+
     await t.step('find-book-entries lists the entry and get-book-entry opens it', async () => {
       const found = await call('find-book-entries', { query: BOOK_WORD, limit: 3 });
       t.check(!found.isError, `find-book-entries failed: ${found.text.slice(0, 200)}`);

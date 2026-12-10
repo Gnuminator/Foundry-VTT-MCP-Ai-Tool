@@ -22,7 +22,7 @@ version: the Pi gets the pinned set from stage 25 (`scripts/pi/remote/25-modules
 | -------------------------- | --------------- | ---------------------------------------- | -------- |
 | `foundryvtt-actor-studio`  | 2.12.1-aitool.1 | `references/foundryvtt-actor-studio.md`  | keep     |
 | `ddb-importer`             | 7.5.9           | `references/ddb-importer.md`             | drop     |
-| `dnd-players-handbook`     | 2.2.0           | `references/dnd-players-handbook.md`     | keep     |
+| `dnd-players-handbook`     | 3.0.0           | `references/dnd-players-handbook.md`     | keep     |
 | `token-action-hud-core`    | 2.1.2           | `references/token-action-hud-core.md`    | keep     |
 | `token-action-hud-dnd5e`   | 2.2.0           | `references/token-action-hud-dnd5e.md`   | keep     |
 | `dice-so-nice`             | 6.4.4           | `references/dice-so-nice.md`             | keep     |

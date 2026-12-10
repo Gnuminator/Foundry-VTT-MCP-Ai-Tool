@@ -108,7 +108,7 @@ there. A world migrates its data the first time it is launched on a new version,
 world does not go back. So a new dnd5e version (D-098, never on a game-night day) goes to the kit
 world first, the test kit runs there, and only then does the campaign get it. The version on trial
 is pinned in the script (`PIN_VERSION`, `PIN_URL` and `PIN_SHA256`, the release asset's digest on
-GitHub); the current pin is 6.1.1 (the Pi runs 6.0.6; the first trial was 6.0.5 to 6.0.6). A new version is a new reviewed change to those
+GitHub); the current pin is 6.1.1 (the Pi runs 6.1.1 since the switch; the first trial was 6.0.5 to 6.0.6, the second 6.0.6 to 6.1.1). A new version is a new reviewed change to those
 lines.
 
 Stage 14 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are
@@ -158,7 +158,7 @@ cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/14
   because it may be migrated; `RESTORE_MIGRATED=1` puts it back from the copy too, losing its changes
   since. A rollback that stops halfway says so and saves where it was: run `MODE=rollback` again.
 
-The sitting order for the update to dnd5e 6.1.1 and PHB 3.0.0 is [The order on the Pi](#the-order-on-the-pi-dnd5e-611-and-phb-300), below.
+The sitting order for the update to dnd5e 6.1.1 and PHB 3.0.0 is [The order on the Pi](#the-order-on-the-pi-the-switch-to-dnd5e-611-and-phb-300), below.
 
 **Stage 25 during a trial:** stage 25 runs while a trial is open only with the kit world launched, but the modules go into the one
 folder every world shares, so the campaign gets them too. `MODE=trial` keeps a copy of the module folders (`system-trial/modules`,
@@ -199,10 +199,10 @@ still running (Foundry stops before any world folder moves), and a kit session t
 (trial, switch and rollback refused, `status` works). `kit-session-scenarios.sh` adds the kit
 session during a trial. CI runs it on the ARM runner, where a missing Docker fails the step.
 
-## The order on the Pi (dnd5e 6.1.1 and PHB 3.0.0)
+## The order on the Pi (the switch to dnd5e 6.1.1 and PHB 3.0.0)
 
-This is the order for the Pi as it runs now: Docker Compose since 2026-11-25, tool v0.34.0, Foundry 14.370, dnd5e
-6.0.6 and PHB 2.2.0 under `curse-of-strahd`. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an
+This is the order the Pi went through on 2026-12-10, and the one to reuse for the next dnd5e version: Docker Compose since
+2026-11-25, Foundry 14.370, dnd5e 6.0.6 and PHB 2.2.0 under `curse-of-strahd` before it, dnd5e 6.1.1 and PHB 3.0.0 since. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an
 evening, the trial and the switch. Every change is a `dietpi-backup 1` snapshot, the user's OK asked through the question tool,
 and a read of the output for the expected line, not just the exit code. Stages 14, 25, 22, 13 and the kit session all work on the
 stack (`use_stack`); stages 3 and 11 are not part of this order, and stage 5 only comes first, before the trial. The stage
@@ -270,7 +270,8 @@ replaced is kept in the rollback's archive under `modules/`) and launches the wo
    do now that PHB is 3.0.0. Then `MODE=check` (read-only, no OK needed).
 5. Stage 13 after the baseline (snapshot and OK; it picks the Actor Studio sources the baseline moved), as in "Player character
    creation (stage 13)". It refuses while a trial is open, which is over by now.
-6. The proof: `get-world-info` shows dnd5e 6.1.1 and PHB 3.0.0; every PC sheet opens; the lineage list has no old PHB 2024 species;
+6. The proof: `get-world-info` shows dnd5e 6.1.1 and PHB 3.0.0; `search-rules` (GM connector) and `search-books` (the player
+   tool, through `/mcp/player` with a player token) each find a PHB passage; every PC sheet opens; the lineage list has no old PHB 2024 species;
    `get-level-up-options` works for one character; `deployed-state.ps1` is green; the user and Danni each open a sheet; Foundry,
    the Assistant GM browser and the bridge link are up.
 

@@ -205,7 +205,7 @@ jobs:
             exit 0
           fi
           changed=$(git diff --name-only HEAD^1 HEAD)
-          if echo "$changed" | grep -qE '^(scripts/pi/remote/13-player-creation\.sh|scripts/pi/check-studio-pin\.mjs|\.github/workflows/ci\.yml)$'; then
+          if echo "$changed" | grep -qE '^(scripts/pi/remote/13-player-creation\.sh|scripts/pi/check-studio-pin\.mjs|scripts/modules/lib\.mjs|scripts/data-folder\.mjs|scripts/machine-paths\.json|\.github/workflows/ci\.yml)$'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Stage 13 did not change: skip the download."

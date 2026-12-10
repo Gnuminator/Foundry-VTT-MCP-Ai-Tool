@@ -14,7 +14,7 @@
 // or no entry for the module skips that comparison with a line.
 //
 // Exit codes: 0 pin matches (or the pin is PENDING-RELEASE, which stage 13 refuses on its own),
-// 1 the checksum differs, 4 the pin differs from the archive's pinned.json, 2 the stage file is missing or has no readable pin, or a flag has no value, 3 the download failed (network, 404).
+// 1 the checksum differs, 4 the pin differs from the archive's pinned.json, 2 the stage file is missing or has no readable pin (or the archive's pinned.json is unreadable), or a flag has no value, 3 the download failed (network, 404).
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -54,7 +54,7 @@ export function readPin(text) {
  * Compares stage 13's pin with the archive's pinned.json entry for Actor Studio (what stage 25 installs).
  * @param {{version: string, sha256: string}} pin
  * @param {string} archive folder holding pinned.json
- * @returns {{status: 'same' | 'skipped' | 'differs', message: string}}
+ * @returns {{status: 'same' | 'skipped' | 'differs' | 'unreadable', message: string}}
  */
 export function compareWithArchive(pin, archive) {
   const file = path.join(archive, 'pinned.json');
@@ -66,7 +66,7 @@ export function compareWithArchive(pin, archive) {
     parsed = JSON.parse(readFileSync(file, 'utf8'));
   } catch (e) {
     return {
-      status: 'differs',
+      status: 'unreadable',
       message: `cannot read ${file}: ${e instanceof Error ? e.message : String(e)}`,
     };
   }
@@ -75,6 +75,11 @@ export function compareWithArchive(pin, archive) {
     return {
       status: 'skipped',
       message: `${file} has no ${MODULE_ID} pin, archive comparison skipped`,
+    };
+  if (pin.sha256 === 'PENDING-RELEASE' && entry.version === pin.version)
+    return {
+      status: 'same',
+      message: `stage 13 and stage 25 pin ${pin.version}; the sha256 comparison waits for the release`,
     };
   const other = `stage 25 pins ${entry.version} (${entry.sha256 ?? 'no sha256'})`;
   if (entry.version === pin.version && String(entry.sha256 ?? '').toLowerCase() === pin.sha256)
@@ -108,6 +113,7 @@ export async function checkPin(opts = {}) {
   if (opts.archive) {
     const cmp = compareWithArchive(pin, opts.archive);
     log(`studio pin check: ${cmp.message}`);
+    if (cmp.status === 'unreadable') return 2;
     if (cmp.status === 'differs') return 4;
   }
   if (pin.sha256 === 'PENDING-RELEASE') {

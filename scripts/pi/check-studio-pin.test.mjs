@@ -114,6 +114,14 @@ test('the archive comparison: same build passes, a different version or sha is e
     assert.match(logs.at(-1), /stage 13 pins 9\.9\.9-aitool\.1 .*stage 25 pins 9\.9\.9-aitool\.2/);
     write({ version: '9.9.9-aitool.1', sha256: '0'.repeat(64) });
     assert.equal(await checkPin({ stage: st.file, base: h.base, archive, log }), 4);
+    const pending = stage('PENDING-RELEASE');
+    write({ version: '9.9.9-aitool.1', sha256: GOOD });
+    assert.equal(await checkPin({ stage: pending.file, archive, log }), 0);
+    write({ version: '9.9.9-aitool.2', sha256: GOOD });
+    assert.equal(await checkPin({ stage: pending.file, archive, log }), 4);
+    rmSync(pending.dir, { recursive: true });
+    writeFileSync(path.join(archive, 'pinned.json'), '{ not json');
+    assert.equal(await checkPin({ stage: st.file, archive, log }), 2);
     write(null);
     assert.equal(compareWithArchive({ version: 'x', sha256: GOOD }, archive).status, 'skipped');
     assert.equal(

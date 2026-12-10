@@ -201,8 +201,8 @@ session during a trial. CI runs it on the ARM runner, where a missing Docker fai
 
 ## The order on the Pi (dnd5e 6.1.1 and PHB 3.0.0)
 
-This is the order for the Pi as it runs now: Docker Compose since 2026-11-25, tool v0.34.0, Foundry 14.370, dnd5e
-6.0.6 and PHB 2.2.0 under `curse-of-strahd`. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an
+This is the order the Pi went through on 2026-12-10, and the one to reuse for the next dnd5e version: Docker Compose since
+2026-11-25, Foundry 14.370, dnd5e 6.0.6 and PHB 2.2.0 under `curse-of-strahd` before it, dnd5e 6.1.1 and PHB 3.0.0 since. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an
 evening, the trial and the switch. Every change is a `dietpi-backup 1` snapshot, the user's OK asked through the question tool,
 and a read of the output for the expected line, not just the exit code. Stages 14, 25, 22, 13 and the kit session all work on the
 stack (`use_stack`); stages 3 and 11 are not part of this order, and stage 5 only comes first, before the trial. The stage

@@ -8,7 +8,7 @@ Verified on Foundry 14.368 / dnd5e 6.0.6, module 2.2.0, 2026-10-28 (test server 
 
 ## What it does
 
-Version 2.2.0, the official 2024 Player's Handbook module (made by the Foundry team). It holds the book as a journal and the matching game data as compendium packs. It needs Foundry 13 or newer (verified 14) and dnd5e 5.1.9 or newer. It adds a script (`scripts/dnd-players-handbook.mjs`, with a journal sheet in `scripts/apps/journal-sheet.mjs`) and styles for the book layout. The module itself only stores a "Last Version" setting (`PHB.SETTING.VERSION`) to decide whether to show a changelog.
+Version 3.0.0 since the Pi switch of 2026-12-10 (this page was written on 2.2.0), the official 2024 Player's Handbook module (made by the Foundry team). It holds the book as a journal and the matching game data as compendium packs. It needs Foundry 13 or newer (verified 14) and dnd5e 5.1.9 or newer. It adds a script (`scripts/dnd-players-handbook.mjs`, with a journal sheet in `scripts/apps/journal-sheet.mjs`) and styles for the book layout. The module itself only stores a "Last Version" setting (`PHB.SETTING.VERSION`) to decide whether to show a changelog.
 
 Packs (name, label, type, entry count on 14.368; from `module.json` and the live compendium list):
 

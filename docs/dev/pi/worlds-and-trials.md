@@ -158,7 +158,7 @@ cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/14
   because it may be migrated; `RESTORE_MIGRATED=1` puts it back from the copy too, losing its changes
   since. A rollback that stops halfway says so and saves where it was: run `MODE=rollback` again.
 
-The sitting order for the update to dnd5e 6.1.1 and PHB 3.0.0 is [The order on the Pi](#the-order-on-the-pi-dnd5e-611-and-phb-300), below.
+The sitting order for the update to dnd5e 6.1.1 and PHB 3.0.0 is [The order on the Pi](#the-order-on-the-pi-the-switch-to-dnd5e-611-and-phb-300), below.
 
 **Stage 25 during a trial:** stage 25 runs while a trial is open only with the kit world launched, but the modules go into the one
 folder every world shares, so the campaign gets them too. `MODE=trial` keeps a copy of the module folders (`system-trial/modules`,
@@ -199,7 +199,7 @@ still running (Foundry stops before any world folder moves), and a kit session t
 (trial, switch and rollback refused, `status` works). `kit-session-scenarios.sh` adds the kit
 session during a trial. CI runs it on the ARM runner, where a missing Docker fails the step.
 
-## The order on the Pi (dnd5e 6.1.1 and PHB 3.0.0)
+## The order on the Pi (the switch to dnd5e 6.1.1 and PHB 3.0.0)
 
 This is the order the Pi went through on 2026-12-10, and the one to reuse for the next dnd5e version: Docker Compose since
 2026-11-25, Foundry 14.370, dnd5e 6.0.6 and PHB 2.2.0 under `curse-of-strahd` before it, dnd5e 6.1.1 and PHB 3.0.0 since. D-150: G1 runs on dnd5e 6.1.1 and PHB 3.0.0. It is two parts that can share an

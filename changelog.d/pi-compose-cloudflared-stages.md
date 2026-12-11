@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Stage 12 and `set-tunnel-token.sh` know the tunnel container:** once stage 24 `MODE=tunnel` has moved cloudflared into the Compose stack, stage 12 keeps its password refusals and the apt install but writes, enables and starts no unit and checks the container's health and `/ready`; `set-tunnel-token.sh` writes the same root-only token file and recreates the container instead of restarting the unit (it now needs `lib-stack.sh` beside it). Both refuse while the cloudflared unit runs next to the container, or after a cut-off `MODE=tunnel`. Without the container both behave as before (Backlog: pi-compose-cloudflared-stages).

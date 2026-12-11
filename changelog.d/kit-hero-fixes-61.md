@@ -1,4 +1,0 @@
-### Fixes
-
-- **Test kit: the player's hero can attack, and a legacy Paladin gets Charisma:** the kit gave its player the first level 5 hero, which under PHB 3.0.0 is the Artificer with no weapon and no Unarmed Strike, so the ac5e roll mode and animations scenarios could not attack. The player now gets the first level 5 hero that has an Unarmed Strike. The 2014 Paladin had Charisma 8 and so no Divine Sense uses at level 20; it now gets Strength 15 and Charisma 14 like the PHB Paladin (`kit-artificer-no-weapon`, `kit-divine-sense-uses`).
-- **Test kit: a Trait step dnd5e never offers is a SYSTEM finding, not a kit one:** when the advancement manager skips a Trait choice the audit still finds open (the imported Scout's Survivalist (Expertise) at level 3), the check now says "dnd5e never offered the step" and files it as SYSTEM, which a known entry can cover (`kit-scout-expertise-l3`).

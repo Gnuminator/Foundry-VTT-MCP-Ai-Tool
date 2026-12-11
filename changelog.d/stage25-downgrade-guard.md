@@ -1,3 +1,0 @@
-### Orange Pi
-
-- **Stage 25 refuses to install an older module version:** in a dry run and with `APPLY=1` the stage compares the installed version of every module it would change with the pinned one (numbers by value, so `aitool.13` is newer than `aitool.5`, and a pre-release is older than its release). A pin that is older than what is installed stops the whole run before anything changes, with one line per module naming the installed and the pinned version. `ALLOW_DOWNGRADE=<id>[,<id>]` lets that module through (the dry run says so). This closes the stale `actor-studio` pin that a full stage 25 run would have rolled back on the Pi.

@@ -10,6 +10,7 @@ import { RecorderBot } from './bot.js';
 import { loadConfig, loadRehearsalConfig } from './config.js';
 import { convertSession } from './convert/convert.js';
 import { bi } from './i18n.js';
+import { LoginRefusedError } from './login-retry.js';
 import * as log from './log.js';
 import { rehearse } from './rehearse/rehearse.js';
 
@@ -76,7 +77,14 @@ async function main(argv: string[]): Promise<number> {
     });
     process.on('SIGINT', close);
     process.on('SIGTERM', close);
-    await bot.run();
+    // A bot that stays not ready (no login for 10 minutes, nothing recording) exits so the service manager
+    // starts a fresh one; Docker does not restart an unhealthy container by itself (ready-watchdog.ts).
+    await bot.run({
+      onStuck: reason => {
+        log.error(reason);
+        process.exit(1);
+      },
+    });
     return -1; // keep running
   }
   if (cmd === 'rehearse' && arg) {
@@ -125,7 +133,11 @@ main(process.argv.slice(2)).then(
     if (code >= 0) process.exitCode = code;
   },
   (err: unknown) => {
-    log.error('discord-bot', err);
-    process.exitCode = 1;
+    // A permanent login refusal says everything in its own message; any other failure gets a prefix.
+    if (err instanceof LoginRefusedError) log.error(err.message);
+    else log.error('discord-bot', err);
+    // Exit now: the status server would otherwise hold the process open with the bot not logged in
+    // (incident 2026-12-15). The restart policy then starts it again and the watchers see the exit.
+    process.exit(1);
   }
 );

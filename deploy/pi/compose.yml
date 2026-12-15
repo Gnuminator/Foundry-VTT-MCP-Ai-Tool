@@ -289,9 +289,14 @@ services:
     healthcheck:
       <<: *health
       # Asks the bot's status endpoint (FOUNDRY_AI_BOT_STATUS_PORT from discord-bot.env, set by stage 27) and falls back to
-      # the process check when the port is unset: a bot with its endpoint off is still judged by its process.
+      # the process check when the port is unset: a bot with its endpoint off is still judged by its process. The endpoint
+      # says loggedIn:false until the Discord login works, and the check fails on that (incident 2026-12-15: the bot sat
+      # without a login for three days and still looked healthy). A boot where DNS is late retries the login every 5 to 60 s;
+      # start_period gives a slow first login room before failures count. Docker does not restart an unhealthy container
+      # by itself: the bot exits itself after 10 minutes not logged in with nothing recording (packages/discord-bot
+      # src/ready-watchdog.ts), and restart: unless-stopped starts a fresh one.
       test: ["CMD", "node", "/app/healthcheck.mjs", "bot", "dist/cli.js run"]
-      start_period: 30s
+      start_period: 120s
 
   # The Cloudflare tunnel (backlog pi-compose-cloudflared-service). Behind the profile "tunnel", so nothing starts it until
   # stage 24 has stopped the host unit foundry-ai-tool-cloudflared.service (two connectors on one token both take traffic and

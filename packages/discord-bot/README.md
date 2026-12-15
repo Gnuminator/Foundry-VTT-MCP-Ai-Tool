@@ -151,6 +151,14 @@ byte for byte the same as on the PC.
 | The service            | the container `foundry-ai-tool-pi-discord-bot-1` after stage 24 `MODE=bot`, else `foundry-ai-tool-discord-bot.service` (runs as `foundry`) |
 | Recordings             | `/var/lib/foundry-ai-tool/recordings` (foundry:foundry, 2770)                                                                              |
 
+**Login at startup.** A login that fails for a network reason (no DNS yet after a reboot, a reset, a
+timeout) is retried for ever, 5 s growing to 60 s, one log line per attempt (`Discord login failed
+(attempt 3: ...)`). A login Discord refuses (invalid token, missing or disallowed intents) is not retried:
+the bot logs one line and exits with code 1, so the restart policy and the watchers see it. A bot that
+stays not logged in for 10 minutes with nothing recording exits too. The status endpoint says
+`"loggedIn": false` (and `"loginError"`) meanwhile, the container health check fails on it and the
+dashboard's Recorder dot turns red.
+
 Install or update: Pi setup stage 8 (`scripts/pi/remote/8-recorder.sh`, run by Claude over
 `ssh foundry-pi`). It copies the bot from the tool build stage 5 made (same version as the bridge),
 pins its dependencies to the versions that build installed, runs `npm install --omit=dev`, makes the

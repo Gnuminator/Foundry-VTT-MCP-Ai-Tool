@@ -106,6 +106,46 @@ describe('recorderDot', () => {
     expect(rejoin?.detail).toContain('attempt 4');
   });
 
+  it('is red when the bot runs but is not logged in to Discord, with the login error', () => {
+    const dot = recorderDot({
+      loggedIn: false,
+      loginError: 'EAI_AGAIN: getaddrinfo EAI_AGAIN discord.com',
+      recording: false,
+      problems: [],
+    });
+    expect(dot?.tone).toBe('bad');
+    expect(dot?.text).toBe('bot not logged in to Discord');
+    expect(dot?.detail).toContain('EAI_AGAIN');
+    // it outranks a recording problem, and shows without an error line too
+    expect(
+      recorderDot({
+        loggedIn: false,
+        recording: true,
+        problems: [{ kind: 'silent', text: 'Mara has not been recorded' }],
+      })?.text
+    ).toBe('bot not logged in to Discord');
+  });
+
+  it('treats logged in and a bot that does not say (an older build) alike: nothing to show', () => {
+    expect(recorderDot({ loggedIn: true, recording: false, problems: [] })).toBeNull();
+    expect(recorderDot({ recording: false, problems: [] })).toBeNull();
+  });
+
+  it('reads loggedIn:false from the bot answer end to end', async () => {
+    const fetchImpl = (() =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ loggedIn: false, recording: false, problems: [] }),
+      })) as unknown as typeof fetch;
+    const r = await readRecordingHealth({
+      botStatusUrl: 'http://x/status',
+      readPumps: () => Promise.resolve([OK]),
+      fetchImpl,
+      now: () => NOW,
+    });
+    expect(r.recorder?.tone).toBe('bad');
+  });
+
   it('is unknown when the bot does not answer', () => {
     expect(recorderDot(null)).toMatchObject({ tone: 'unknown' });
   });

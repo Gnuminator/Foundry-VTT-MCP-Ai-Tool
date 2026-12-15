@@ -146,7 +146,7 @@ case "$1" in
       esac
       shift
     done
-    for s in foundry bridge dashboard gm-browser; do
+    for s in foundry bridge dashboard gm-browser discord-bot; do
       [ -f "$F/c/$s.gen" ] || continue
       [ -z "$want" ] || [ "$want" = "$s" ] || continue
       echo "cid-$s-$(cat "$F/c/$s.gen")"
@@ -157,6 +157,8 @@ case "$1" in
       *Config.Image*) echo "$(tag_of "$s") sha256:$(cat "$F/c/$s.img")" ;;
       *config-hash*) cat "$F/c/$s.hash" ;;
       *StartedAt*) echo 2026-01-01T00:00:00Z ;;
+      # svc_wait_healthy's read: the bot's health, unhealthy while it has no Discord login (FAKE/bot-unhealthy)
+      *State.Health*) if [ "$s" = discord-bot ] && [ -f "$F/bot-unhealthy" ]; then echo unhealthy; else echo healthy; fi ;;
     esac ;;
   logs) ;;
   image)
@@ -363,5 +365,26 @@ mkdir -p "$SB/tool/gm-browser"
 echo '// installed driver' >"$SB/tool/gm-browser/assistant-gm.mjs"
 run_stage
 if [ "$RC" -eq 0 ] && out_has 'driver already installed' && out_has "sha256 $(sha256sum "$SB/tool/gm-browser/assistant-gm.mjs" | awk '{print $1}')" && out_has 'not updated by anything else on Compose'; then pass "installed driver, no new copy: kept, with a warning that names its hash"; else fail "installed driver (rc $RC): $OUT"; fi
+
+# 11. the bot runs as a container and is not logged in to Discord (its health check fails): the update is still ok, the bot is a warning
+# and no gate (it is brought up without --wait, and the four gate services are waited for without it)
+bot_pi() {
+  new_pi
+  echo "app" >"$FAKE/build-changes"
+  echo 1 >"$FAKE/c/discord-bot.gen"
+  echo v1 >"$FAKE/c/discord-bot.img"
+  echo h1 >"$FAKE/c/discord-bot.hash"
+}
+bot_pi
+touch "$FAKE/bot-unhealthy"
+run_stage
+if [ "$RC" -eq 0 ] && out_has 'discord-bot is not healthy yet' && out_has 'not logged in to Discord' && ! out_has 'MODE=rollback'; then pass "bot not logged in: stage 5 ends ok with a warning, no rollback advice"; else fail "bot unhealthy (rc $RC): $OUT"; fi
+if calls_have 'up -d --no-build --wait --wait-timeout 300 foundry bridge dashboard gm-browser$' && ! calls_have 'up -d --no-build --wait.* discord-bot' && calls_have 'up -d --no-build discord-bot$'; then pass "bot not logged in: the gate services are waited for without the bot, the bot is brought up on its own"; else fail "up calls: $CALLS"; fi
+if out_has 'discord-bot: recreated' && no_unit_changes && no_container_moves; then pass "bot not logged in: the bot is still recreated and reported, no unit or container stopped"; else fail "bot recreate: $OUT"; fi
+
+# 11b. the bot is healthy (logged in): no warning
+bot_pi
+run_stage
+if [ "$RC" -eq 0 ] && ! out_has 'discord-bot is not healthy' && out_has 'discord-bot: recreated'; then pass "bot logged in: recreated, no warning"; else fail "bot healthy (rc $RC): $OUT"; fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario(s) failed"; exit 1; fi

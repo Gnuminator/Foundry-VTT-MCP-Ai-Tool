@@ -170,10 +170,25 @@ containers_apply() {
   require_quiet "recreating the changed containers"
   say "recreating the changed containers (docker compose up -d --wait)"
   # --no-build: the images were built before the swap. compose recreates only the services whose image or config changed.
+  # The recorder bot is no gate (stage 24: "the bot is never a gate"): its health check now fails while it is not logged in
+  # to Discord, and Discord or DNS being down must not fail an update of Foundry, the bridge and the dashboard or point the
+  # user at MODE=rollback. It is brought up without --wait and then looked at on its own, with a warning only.
+  local gate="" bot=0
+  for s in $present; do
+    if [ "$s" = discord-bot ]; then bot=1; else gate="$gate $s"; fi
+  done
   # shellcheck disable=SC2086
-  if ! out="$(stack_compose up -d --no-build --wait --wait-timeout 300 $present 2>&1)"; then
+  if [ -n "$gate" ] && ! out="$(stack_compose up -d --no-build --wait --wait-timeout 300 $gate 2>&1)"; then
     printf '%s\n' "$out" | tail -n 40 >&2
     die "docker compose up -d --wait failed: some containers may be recreated, some not. Look at the logs ($(svc_logs_hint bridge)); to go back to the systemd units run stage 24 with MODE=rollback. The new build stays in $app (the old copy is $app.prev if this run swapped one in)"
+  fi
+  if [ "$bot" = 1 ]; then
+    if ! out="$(stack_compose up -d --no-build discord-bot 2>&1)"; then
+      printf '%s\n' "$out" | tail -n 20 >&2
+      warn "the discord-bot container was not recreated (see above; $(svc_logs_hint discord-bot)). The rest of the stack is up. Stage 24 MODE=bot-restart tries again, MODE=bot-back puts only the bot back on its unit"
+    elif ! svc_wait_healthy discord-bot 180; then
+      warn "discord-bot is not healthy yet: it is up but not logged in to Discord (Discord or DNS down, a slow login, or a token that was reset: $(svc_logs_hint discord-bot)). The rest of the stack is up and is not rolled back for this; it keeps retrying the login, and exits and restarts itself after 10 minutes. Stage 24 MODE=bot-restart recreates it, MODE=bot-back puts only the bot back on its unit"
+    fi
   fi
   for s in $STACK_SERVICES; do
     after="$(svc_cid "$s" -a)"

@@ -6,6 +6,7 @@ import { BridgeLinkLifecycle, type BridgeLinkStatus } from './bridge-link-lifecy
 import { QueryHandlers } from './queries.js';
 import { ModuleSettings, isBridgeUser, registerSettingsUsageHooks } from './settings.js';
 import { CampaignHooks } from './campaign-hooks.js';
+import { installShareMediaHistoryFix } from './share-media-history.js';
 import { eventTracker } from './session-events.js';
 import { spentLedger } from './spent-actions.js';
 import { changeJournal } from './change-journal.js';
@@ -559,6 +560,16 @@ Hooks.once('ready', () => {
     }
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not guard Combat creation:`, error);
+  }
+});
+
+// Players saw an empty Share Media history: a picture shared to all users while a player was offline
+// never listed that player. A GM client lists every player on them. Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installShareMediaHistoryFix();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the Share Media history fix:`, error);
   }
 });
 

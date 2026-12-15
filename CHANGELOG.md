@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## v0.36.1 (released 2026-12-15): a bot that keeps knocking until Discord lets it in, and Share Media pictures every player can see
+
+**Wire contracts:** additive only. The Discord bot's status endpoint gains a `loginError` field. No tool, bridge handler, module id, socket channel or settings namespace changed.
+
+### Discord bot
+
+- **The bot no longer stays offline after a late network at boot:** on 2026-12-12 the Pi rebooted, the bot started before DNS worked and its one login attempt failed (`getaddrinfo EAI_AGAIN discord.com`). It then sat offline for three days while the container looked healthy. A failed login at startup is now retried for ever (5 s growing to 60 s, one log line per attempt, a fresh client each time). A refused login (invalid token, disallowed intents) is not retried: one clear line and exit code 1. A failure in `main()` now exits the process instead of leaving it idle behind the status port. If the client is still not logged in after 10 minutes and nothing records, the bot exits so Docker starts a fresh one.
+- **A bot that is not logged in shows as such:** the status endpoint adds `loginError` next to `loggedIn`, the container health check fails on `loggedIn: false` (`start_period` now 120 s), and the dashboard's Recorder dot shows red "bot not logged in to Discord". A gateway that dropped and never came back (a reset token) counts as not logged in too. Stage 5 no longer waits for the bot's health: a bot that cannot log in gives a warning there, not a failed update and rollback advice. The rest of the document is unchanged.
+
+### Fixes
+
+- **Players see the Share Media history:** a picture the GM shared to all users while a player was offline never showed in that player's Media History tab, so the tab looked empty. The AI Tool module now lists every player on pictures shared to all users, when the GM loads and after every share. Players online at the time reload to see older shares.
+
 ## v0.36.0 (released 2026-12-11): Actor Studio 2.12.1, the dnd5e 6.1.1 module pins and a bridge link that survives a slow read
 
 **Wire contracts:** additive only. The Discord bot's status endpoint gains a `loggedIn` field. No tool, bridge handler, module id, socket channel or settings namespace changed.

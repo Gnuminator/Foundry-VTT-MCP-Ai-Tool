@@ -95,6 +95,8 @@ export class RecorderBot {
   /** The last failed login, one line; cleared when the client is ready. Shown on the status endpoint. */
   private loginError: string | undefined;
   private watchdogTimer: NodeJS.Timeout | undefined;
+  /** The gateway shard dropped and has not come back (shardDisconnect without a later shardReady or shardResume). */
+  private gatewayDown = false;
   /** Who the application's owner is, once known (the default memo sender). */
   private ownerId: string | undefined;
   private readonly dmReplyLimit = new ReplyLimiter();
@@ -205,13 +207,18 @@ export class RecorderBot {
     });
   }
 
+  /** Logged in and the gateway connected: the client is ready and its shard has not dropped (see `wire`). */
+  private loggedIn(): boolean {
+    return this.client.isReady() && !this.gatewayDown;
+  }
+
   /** Exit (through `onStuck`) when the client stays not ready for NOT_READY_EXIT_MS and nothing records. */
   private startReadyWatchdog(onStuck: ((reason: string) => void) | undefined): void {
     if (!onStuck) return;
     const dog = new ReadyWatchdog(Date.now());
     this.watchdogTimer = setInterval(() => {
       const now = Date.now();
-      if (!dog.check(now, this.client.isReady(), this.recording.isRecording)) return;
+      if (!dog.check(now, this.loggedIn(), this.recording.isRecording)) return;
       clearInterval(this.watchdogTimer); // once: the caller exits the process
       const lastError = this.loginError ? ` (last login error: ${this.loginError})` : '';
       onStuck(
@@ -230,6 +237,19 @@ export class RecorderBot {
       markerPath(this.config.sessionsDir),
       previous => (this.crashNotice = previous)
     );
+    // discord.js keeps `isReady()` true after the gateway gave up for good (a reset token, a switched-off intent): only
+    // the shard events say so. Down on a disconnect, up again on a ready or resume; discord.js reconnects by itself.
+    this.gatewayDown = false;
+    client.on('shardDisconnect', (event: { code: number }) => {
+      this.gatewayDown = true;
+      this.loginError = `the Discord gateway disconnected (close code ${event.code})`;
+    });
+    const gatewayBack = (): void => {
+      this.gatewayDown = false;
+      this.loginError = undefined;
+    };
+    client.on('shardReady', gatewayBack);
+    client.on('shardResume', gatewayBack);
     client.once('clientReady', c => {
       this.loginError = undefined;
       log.info(`Logged in as ${c.user.tag}`);
@@ -316,7 +336,7 @@ export class RecorderBot {
       () => {
         const snap = this.recording.healthSnapshot(Date.now());
         return {
-          ...loginStatus(this.client.isReady(), this.loginError),
+          ...loginStatus(this.loggedIn(), this.loginError),
           recording: this.recording.isRecording,
           problems: [
             ...snap.problems,

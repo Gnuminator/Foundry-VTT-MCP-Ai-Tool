@@ -80,6 +80,29 @@ describe('RecorderBot.run login', () => {
     expect(login).toHaveBeenCalledTimes(1);
   });
 
+  it('counts a gateway that gave up after login as not logged in (isReady stays true in discord.js)', async () => {
+    vi.spyOn(Client.prototype, 'login').mockResolvedValue('test-token');
+    vi.spyOn(Client.prototype, 'isReady').mockReturnValue(true);
+    const onStuck = vi.fn();
+    const b = bot();
+    await b.run({ onStuck });
+    await vi.advanceTimersByTimeAsync(NOT_READY_EXIT_MS + 60_000);
+    expect(onStuck).not.toHaveBeenCalled(); // ready and connected: fine for ever
+
+    // a brief drop that resumes does not add up
+    b.client.emit('shardDisconnect', { code: 1006 } as never, 0);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    b.client.emit('shardResume', 0, 1 as never);
+    await vi.advanceTimersByTimeAsync(NOT_READY_EXIT_MS);
+    expect(onStuck).not.toHaveBeenCalled();
+
+    // a drop that never comes back (a reset token: close code 4004) ends in an exit
+    b.client.emit('shardDisconnect', { code: 4004 } as never, 0);
+    await vi.advanceTimersByTimeAsync(NOT_READY_EXIT_MS + 60_000);
+    expect(onStuck).toHaveBeenCalledTimes(1);
+    expect(onStuck.mock.calls[0]?.[0]).toMatch(/close code 4004/);
+  });
+
   it('asks to exit when the client has not been ready for 10 minutes, with the last login error', async () => {
     vi.spyOn(Client.prototype, 'login').mockRejectedValue(dnsFailure());
     const onStuck = vi.fn();

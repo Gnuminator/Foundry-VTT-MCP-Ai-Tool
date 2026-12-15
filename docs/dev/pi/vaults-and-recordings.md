@@ -85,6 +85,13 @@ unit is restarted as before; a bot container is left alone (a restart would end 
 `discord-bot.env` only when created), so the stage ends by telling you to run stage 24 with `MODE=bot-restart`, and
 the endpoint check runs once the container has the port (run stage 27 again). `UNDO=1` works the same way.
 
+- **A bot that is not logged in:** `/status` carries `"loggedIn": false` (and `"loginError"`, the last failed login) until
+  Discord has accepted the login. The Recorder dot shows red "bot not logged in to Discord" and the container health
+  check fails on it. The document is otherwise unchanged (`recording`, `problems`, `speaking`), so older readers
+  and older bot builds keep working. Why it exists: on 2026-12-12 the Pi rebooted, the bot started before DNS worked,
+  its one login attempt failed with `getaddrinfo EAI_AGAIN discord.com`, and it stayed offline for three days with a
+  healthy container. Now a failed startup login is retried (5 s up to 60 s), and the bot exits after 10 minutes without
+  a login when nothing records, so Docker starts a fresh process.
 - **Look first:** `cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/27-bot-status.sh | ssh foundry-pi 'DRY_RUN=1 bash -s'`
   (the dry run also refuses a port that is already in use, so the plan does not look fine on a busy port)
 - **Run:** after a `dietpi-backup` snapshot and the user's OK, the same pipe with `bash -s`. Then look at the GM

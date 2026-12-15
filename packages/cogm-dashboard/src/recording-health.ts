@@ -97,6 +97,10 @@ const KINDS: readonly string[] = ['silent', 'stream', 'rejoin', 'norecord', 'ove
 export interface BotAnswer {
   recording: boolean;
   problems: Array<{ kind: ProblemKind; text: string }>;
+  /** The Discord client is logged in and ready; absent from an older bot (then it counts as fine). */
+  loggedIn?: boolean;
+  /** Why it is not: the bot's last failed login, one line; absent while logged in. */
+  loginError?: string;
   /** Estimated speaking time per person (ms); absent from an older bot. */
   speaking?: unknown;
 }
@@ -131,6 +135,19 @@ export function recorderDot(answer: BotAnswer | null): HealthDot | null {
       text: 'unknown',
       detail:
         'The recording bot does not answer, so it cannot be seen whether a recording is healthy.',
+    };
+  }
+  // The bot runs but is not logged in to Discord (incident 2026-12-15: it sat like this for three days).
+  // It cannot record or answer /record, so it outranks every other problem.
+  if (answer.loggedIn === false) {
+    const why =
+      typeof answer.loginError === 'string' && answer.loginError
+        ? ` Last login error: ${answer.loginError.slice(0, 200)}.`
+        : '';
+    return {
+      tone: 'bad',
+      text: 'bot not logged in to Discord',
+      detail: `The recording bot is running but is not logged in to Discord, so it cannot record.${why}`,
     };
   }
   const problems = answer.recording

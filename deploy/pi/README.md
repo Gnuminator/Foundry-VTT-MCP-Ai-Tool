@@ -244,6 +244,12 @@ unit and its container both run.
   reported but is not part of the gate that decides whether the stack is up: it needs the world, its login and the module.
   The Discord bot (profile `discord-bot`) asks its own status endpoint, `/status` on `FOUNDRY_AI_BOT_STATUS_PORT` from its
   env file (host `FOUNDRY_AI_BOT_STATUS_HOST`, default loopback), and checks only the process while that port is unset.
+  The check fails when `/status` says `"loggedIn": false` (the reason shows the bot's `loginError`, for example
+  `getaddrinfo EAI_AGAIN discord.com`); a build without the field counts as fine. `start_period` is 120 s for a slow
+  first login. Docker does not restart an unhealthy container by itself, so the bot exits itself (code 1) when the Discord
+  client has been not ready for 10 minutes with no recording running, and `restart: unless-stopped` starts a fresh one.
+  A failed login at startup is retried for ever (5 s growing to 60 s, one log line each); an invalid token or disallowed
+  intents exit at once with one clear line instead (`docker logs`).
 - `restart: unless-stopped` restarts a container that exits, also after a clean exit; the foundry service uses `restart:
 always`, because the nightly backup stops that container with `docker stop` and a reboot in that window must still bring
   it back (the backup's own exit path starts it again otherwise). If Foundry is ever down after a cutover night:

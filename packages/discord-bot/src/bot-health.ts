@@ -38,6 +38,18 @@ export function alertTarget(
   return hasFallback ? 'fallback' : 'none';
 }
 
+/**
+ * The login part of the status endpoint (item bot-login-retry): `loggedIn` always, `loginError` only
+ * while not logged in and a login failed. The container health check and the dashboard's Recorder dot
+ * read `loggedIn: false`; the other fields of the document are unchanged.
+ */
+export function loginStatus(
+  ready: boolean,
+  loginError: string | undefined
+): { loggedIn: boolean; loginError?: string } {
+  return !ready && loginError ? { loggedIn: false, loginError } : { loggedIn: ready };
+}
+
 /** The `/record status` reply while recording. */
 export function statusText(
   channelName: string,

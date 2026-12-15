@@ -142,6 +142,46 @@ describe('healthcheck', () => {
     }
   });
 
+  test('bot: a status that says loggedIn:false is unhealthy (incident 2026-12-15); a missing field or odd body is not', async () => {
+    const empty = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
+    dirs.push(empty);
+    let status = 200;
+    let body = '';
+    const server = http.createServer((req, res) => {
+      res.statusCode = status;
+      res.end(body);
+    });
+    const port = await listen(server);
+    const env = { FOUNDRY_AI_BOT_STATUS_PORT: String(port) };
+    const ask = () => botHealthy('dist/cli.js run', env, empty);
+
+    body = '{"loggedIn":true,"recording":false,"problems":[]}';
+    assert.equal(await ask(), null);
+
+    body = '{"loggedIn":false,"recording":false,"problems":[]}';
+    assert.match(await ask(), /not logged in to Discord/);
+
+    // the bot's own login error line goes into the reason
+    body =
+      '{"loggedIn":false,"loginError":"EAI_AGAIN: getaddrinfo EAI_AGAIN discord.com","recording":false,"problems":[]}';
+    assert.match(
+      await ask(),
+      /not logged in to Discord \(EAI_AGAIN: getaddrinfo EAI_AGAIN discord\.com\)/
+    );
+
+    // an older bot build has no loggedIn field; a body that is not JSON is not evidence of a logout
+    for (const fine of ['{"recording":false,"problems":[]}', 'not json', '', 'null', '[]']) {
+      body = fine;
+      assert.equal(await ask(), null, `body ${JSON.stringify(fine)}`);
+    }
+
+    // a non-2xx answer is unhealthy whatever the body says
+    status = 500;
+    body = '{"loggedIn":true}';
+    assert.equal(await ask(), 'HTTP 500');
+    server.close();
+  });
+
   test('bot: reads the port and host the way the bot does (IPv6 host, :: and Number()-style ports)', async t => {
     const empty = mkdtempSync(path.join(os.tmpdir(), 'hc-'));
     dirs.push(empty);

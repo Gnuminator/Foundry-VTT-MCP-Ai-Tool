@@ -13,6 +13,8 @@ import type { NudgeProblem } from './rec/record-nudge.js';
 export interface BotStatus {
   /** The Discord client is logged in and ready (deploy/pi/deployed-state.sh reads it); absent in older builds. */
   loggedIn?: boolean;
+  /** Why the bot is not logged in: its last failed login, one line (login-retry.ts); absent while logged in. */
+  loginError?: string;
   /** A recording is running right now. */
   recording: boolean;
   /** What is wrong, in plain words; empty when all is well or nothing records. */

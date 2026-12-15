@@ -3,7 +3,7 @@
 //   node healthcheck.mjs control <port>    the bridge's control port answers a JSON-lines ping on loopback
 //   node healthcheck.mjs link <port>       the bridge reports the Foundry module's socket connected (Assistant GM)
 //   node healthcheck.mjs process <text>    a running process whose command line contains <text> (the Assistant GM)
-//   node healthcheck.mjs bot <text>        the Discord bot's /status answers (port from its env), else the process check
+//   node healthcheck.mjs bot <text>        the Discord bot's /status answers and it is logged in (port from its env), else the process check
 // Dependency-free so the same file runs in every image. The reason for a failure goes to stderr (docker inspect
 // shows it in the health log).
 import { readdirSync, readFileSync } from 'node:fs';
@@ -27,6 +27,49 @@ export function httpOk(url) {
     });
     req.on('error', e => resolve(reasonOf(e)));
   });
+}
+
+// The Discord bot's /status: 2xx and a JSON body that does not say `"loggedIn": false`. A body without the field (an older
+// bot build) or not JSON counts as fine: only the bot saying it is not logged in is unhealthy. The reason carries the bot's
+// own `loginError` line (a failed login, for example EAI_AGAIN), so docker inspect shows why.
+export function botStatusOk(url) {
+  return new Promise(resolve => {
+    const req = http.get(url, { timeout: TIMEOUT_MS }, res => {
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        res.resume();
+        resolve(`HTTP ${res.statusCode}`);
+        return;
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => {
+        if (body.length < 65536) body += chunk;
+      });
+      res.on('end', () => resolve(loggedOutReason(body)));
+      res.on('error', e => resolve(reasonOf(e)));
+    });
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(`no answer from ${url} in ${TIMEOUT_MS / 1000} s`);
+    });
+    req.on('error', e => resolve(reasonOf(e)));
+  });
+}
+
+// null when the status body does not say the bot is logged out.
+export function loggedOutReason(body) {
+  let status;
+  try {
+    status = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (status === null || typeof status !== 'object' || status.loggedIn !== false) return null;
+  const why =
+    typeof status.loginError === 'string' && status.loginError
+      ? ` (${status.loginError.slice(0, 200)})`
+      : '';
+  return `the bot is not logged in to Discord${why}`;
 }
 
 export function controlPing(port, host = '127.0.0.1') {
@@ -90,7 +133,8 @@ export function processRunning(text, procDir = '/proc') {
 }
 
 // The Discord bot: when its status endpoint is on (FOUNDRY_AI_BOT_STATUS_PORT, read from the container's own env, the same
-// value the bot reads), health is "the endpoint answers 2xx on /status"; with the port unset or not a port, the endpoint
+// value the bot reads), health is "the endpoint answers 2xx on /status and does not say loggedIn:false" (a bot that is up but
+// not logged in to Discord is unhealthy, incident 2026-12-15); with the port unset or not a port, the endpoint
 // is off and the check falls back to the process check on <text>. The host is the bot's FOUNDRY_AI_BOT_STATUS_HOST
 // (default loopback; 0.0.0.0 means "any", asked on loopback).
 export async function botHealthy(text, env = process.env, procDir = '/proc') {
@@ -104,7 +148,7 @@ export async function botHealthy(text, env = process.env, procDir = '/proc') {
   else if (net.isIP(wanted) === 6) host = wanted;
   else if (net.isIP(wanted) === 4 && wanted !== '0.0.0.0') host = wanted;
   else if (net.isIP(wanted) === 0 && /^[\w.-]+$/.test(wanted)) host = wanted;
-  return httpOk(`http://${host.includes(':') ? `[${host}]` : host}:${n}/status`);
+  return botStatusOk(`http://${host.includes(':') ? `[${host}]` : host}:${n}/status`);
 }
 
 export async function run(argv) {

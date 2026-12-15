@@ -29,6 +29,8 @@ import { VoiceRecorder } from './rec/voice.js';
 import { limitsFrom } from './rec/unattended.js';
 import { RecordNudge } from './rec/record-nudge.js';
 import { startStatusServer } from './status-server.js';
+import { loginWithRetry } from './login-retry.js';
+import { ReadyWatchdog, WATCHDOG_INTERVAL_MS } from './ready-watchdog.js';
 import { LOOKUP_COMMANDS, LOOKUP_NAMES } from './lookup-commands.js';
 import {
   MEMO_FAILED,
@@ -40,7 +42,7 @@ import {
 } from './memo.js';
 import { ReplyLimiter, relayToOwner, routeDirectMessage } from './dm-relay.js';
 import { dataFolder } from './sessions-dir.js';
-import { alertTarget, isMuted, voiceAction } from './bot-health.js';
+import { alertTarget, isMuted, loginStatus, voiceAction } from './bot-health.js';
 import {
   claimOnReady,
   destroyThenClear,
@@ -76,8 +78,8 @@ export {
   uniqueSessionDir,
 } from './record-handlers.js';
 
-export class RecorderBot {
-  readonly client = new Client({
+function createClient(): Client {
+  return new Client({
     intents: [
       GatewayIntentBits.Guilds,
       GatewayIntentBits.GuildVoiceStates,
@@ -85,6 +87,14 @@ export class RecorderBot {
     ],
     partials: [Partials.Channel], // a DM channel is not cached until the first message
   });
+}
+
+export class RecorderBot {
+  /** Replaced by a fresh client after a failed login attempt (see `run`). */
+  client: Client = createClient();
+  /** The last failed login, one line; cleared when the client is ready. Shown on the status endpoint. */
+  private loginError: string | undefined;
+  private watchdogTimer: NodeJS.Timeout | undefined;
   /** Who the application's owner is, once known (the default memo sender). */
   private ownerId: string | undefined;
   private readonly dmReplyLimit = new ReplyLimiter();
@@ -171,15 +181,57 @@ export class RecorderBot {
     }
   }
 
-  async run(): Promise<void> {
-    this.client.on('error', err => log.error('Discord client error', err));
+  /**
+   * Start the status endpoint and the not-ready watchdog, then log in. A transient login failure (no DNS
+   * yet after a reboot, a dropped connection) is retried for ever with a growing wait; a permanent one
+   * (invalid token, disallowed intents) rejects with `LoginRefusedError` (login-retry.ts). Resolves once
+   * logged in. `onStuck` is called when the client has been not ready for too long (ready-watchdog.ts).
+   */
+  async run(opts: { onStuck?: (reason: string) => void } = {}): Promise<void> {
+    this.startStatusEndpoint();
+    this.startReadyWatchdog(opts.onStuck);
+    await loginWithRetry({
+      attempt: async n => {
+        // A client whose login failed is destroyed by discord.js and cannot be logged in again: each attempt
+        // after the first gets a fresh one with the same handlers.
+        if (n > 1) this.client = createClient();
+        this.wire(this.client);
+        await this.client.login(this.config.token);
+      },
+      log: log.info,
+      onFailure: summary => {
+        this.loginError = summary;
+      },
+    });
+  }
+
+  /** Exit (through `onStuck`) when the client stays not ready for NOT_READY_EXIT_MS and nothing records. */
+  private startReadyWatchdog(onStuck: ((reason: string) => void) | undefined): void {
+    if (!onStuck) return;
+    const dog = new ReadyWatchdog(Date.now());
+    this.watchdogTimer = setInterval(() => {
+      const now = Date.now();
+      if (!dog.check(now, this.client.isReady(), this.recording.isRecording)) return;
+      clearInterval(this.watchdogTimer); // once: the caller exits the process
+      const lastError = this.loginError ? ` (last login error: ${this.loginError})` : '';
+      onStuck(
+        `The Discord client has not been ready for ${dog.minutesNotReady(now)} minutes${lastError}. Exiting so the service manager starts a fresh bot.`
+      );
+    }, WATCHDOG_INTERVAL_MS);
+    this.watchdogTimer.unref();
+  }
+
+  /** Register every Discord event handler on `client` (once per login attempt, see `run`). */
+  private wire(client: Client): void {
+    client.on('error', err => log.error('Discord client error', err));
     // Registered before the handler below, so the notice is set when it reads it.
     claimOnReady(
-      cb => this.client.once('clientReady', () => cb()),
+      cb => client.once('clientReady', () => cb()),
       markerPath(this.config.sessionsDir),
       previous => (this.crashNotice = previous)
     );
-    this.client.once('clientReady', c => {
+    client.once('clientReady', c => {
+      this.loginError = undefined;
       log.info(`Logged in as ${c.user.tag}`);
       if (this.crashNotice) {
         const text = restartAfterCrashMessage(this.crashNotice);
@@ -212,7 +264,7 @@ export class RecorderBot {
           this.stopRecoverRetry = startRecoverRetry(() => this.recoverOrphans());
         });
     });
-    this.client.on('interactionCreate', i => {
+    client.on('interactionCreate', i => {
       if (i.isChatInputCommand() && i.commandName === 'record') {
         this.recording
           .onRecord(i as RecordInteractionLike)
@@ -221,13 +273,13 @@ export class RecorderBot {
         this.onLookup(i).catch((err: unknown) => log.error('lookup command failed', err));
       }
     });
-    this.client.on('messageCreate', m => {
+    client.on('messageCreate', m => {
       this.onDirectMessage(m).catch((err: unknown) => {
         log.error('voice memo failed', err);
         m.reply(MEMO_FAILED).catch(() => undefined);
       });
     });
-    this.client.on('voiceStateUpdate', (before, after) => {
+    client.on('voiceStateUpdate', (before, after) => {
       const a = this.recording.current;
       if (!a) return;
       const id = after.id;
@@ -244,8 +296,6 @@ export class RecorderBot {
         a.health.setMuted(id, muted, Date.now());
       }
     });
-    this.startStatusEndpoint();
-    await this.client.login(this.config.token);
   }
 
   /** The dashboard health line's read-only status endpoint (status-server.ts), when configured. */
@@ -266,7 +316,7 @@ export class RecorderBot {
       () => {
         const snap = this.recording.healthSnapshot(Date.now());
         return {
-          loggedIn: this.client.isReady(),
+          ...loginStatus(this.client.isReady(), this.loginError),
           recording: this.recording.isRecording,
           problems: [
             ...snap.problems,
@@ -486,6 +536,7 @@ export class RecorderBot {
     if (this.sessionPostTimer) clearInterval(this.sessionPostTimer);
     if (this.nudgeTimer) clearInterval(this.nudgeTimer);
     if (this.omensTimer) clearInterval(this.omensTimer);
+    if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     this.statusServer?.close();
     if (this.recording.isRecording) log.info(await this.stop('shutdown'));
     await destroyThenClear(() => this.client.destroy(), markerPath(this.config.sessionsDir));

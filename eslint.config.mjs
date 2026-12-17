@@ -16,6 +16,7 @@ export const PLAIN_JS_SKIP = {
   // GM macros pasted into Foundry: the body is wrapped in an async function, so a top-level
   // `return` and `await` are legal there but are not a valid script or module for any parser.
   'scripts/pi/remote/ddb-source-filter.js': 'macro body with top-level return and await',
+  'scripts/pi/remote/gemstones.js': 'macro body with top-level return and await',
   'scripts/pi/remote/grave-domain-patch.js': 'macro body with top-level return and await',
   'scripts/pi/remote/map-upscale-scenes.js': 'macro body with top-level return and await',
   'scripts/pi/remote/seven-books-baseline.js': 'macro body with top-level return and await',

@@ -87,14 +87,14 @@ const ROWS = [
     1000,
     'gems/gem-faceted-round-white.webp',
     'gem',
-    'A diamond worth 1,000 gp, for the Resurrection and Greater Restoration spells.',
+    'A diamond worth 1,000 gp, for the Resurrection spell.',
   ],
   [
     'Diamond dust (100 gp)',
     100,
     'materials/powder-grey.webp',
     'material',
-    'Diamond dust worth 100 gp, for the Stoneskin spell.',
+    'Diamond dust worth 100 gp, for the Stoneskin and Greater Restoration spells.',
   ],
 ];
 // A stable 16-character id from the name, so a rerun and every world get the same ids (Foundry ids are [A-Za-z0-9]{16}).
@@ -132,12 +132,13 @@ log(
   `PACK ${PACK}: ${pack ? `exists (${pack.index.size} items)` : 'missing, the real run creates it'}`
 );
 const have = new Map();
-if (pack)
-  for (const e of await pack.getIndex({ fields: ['system.price'] }))
-    have.set(e.name.toLowerCase(), e);
-const missing = ROWS.filter(r => !have.has(r[0].toLowerCase()));
+if (pack) for (const e of await pack.getIndex({ fields: ['system.price'] })) have.set(e._id, e);
+// Present when the id is ours (a renamed item still counts) or the name matches.
+const find = r =>
+  have.get(idOf(r[0])) ?? [...have.values()].find(e => e.name.toLowerCase() === r[0].toLowerCase());
+const missing = ROWS.filter(r => !find(r));
 const drift = ROWS.filter(r => {
-  const e = have.get(r[0].toLowerCase());
+  const e = find(r);
   return e && e.system?.price?.value !== r[1];
 }).map(r => r[0]);
 const closed = Boolean(pack) && sorted(ownershipOf(pack)) !== sorted(OPEN);

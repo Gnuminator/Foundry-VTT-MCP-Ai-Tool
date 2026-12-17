@@ -138,6 +138,16 @@ describe('gemstones.js', () => {
     assert.ok(lines.some(l => l.includes('PRICE differs') && l.includes('Ruby')));
   });
 
+  test('an item the GM renamed still counts as there', async () => {
+    const w = fakeWorld();
+    await run(w, false);
+    const pack = w.packs.get('world.gemstones');
+    [...pack.docs.values()].find(d => d.name === 'Ruby').name = 'Ruby (flawless)';
+    const { result } = await run(w, false);
+    assert.deepEqual(result, { createPack: 0, add: 0, open: 0 });
+    await run(w, true, 'const CHECK_ONLY = true;\n');
+  });
+
   test('a pack that players cannot open is opened, a missing item is added', async () => {
     const w = fakeWorld({ withPack: true, ownership: { PLAYER: 'NONE' } });
     const { result } = await run(w, false);

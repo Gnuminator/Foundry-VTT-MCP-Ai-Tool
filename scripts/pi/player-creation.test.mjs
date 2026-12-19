@@ -139,13 +139,19 @@ describe('player-creation-settings.mjs (the in-browser part)', () => {
     assert.deepEqual(end.abilityMethods, ABILITY_METHODS);
     assert.deepEqual(end.actorCreate, [1, 2, 3, 4]);
     assert.equal(end.enableEquipmentSelection, true);
-    assert.deepEqual(end.compendiumSources.equipment, [PACK, 'aitool-content.items']);
+    assert.deepEqual(end.compendiumSources.equipment, [
+      PACK,
+      'dnd-forge-artificer.items',
+      'aitool-content.items',
+    ]);
     assert.deepEqual(end.compendiumSources.races, [
       'dnd-players-handbook.origins',
+      'dnd-forge-artificer.options',
       'aitool-content.species',
     ]);
     assert.deepEqual(end.compendiumSources.spells, [
       'dnd-players-handbook.spells',
+      'dnd-forge-artificer.options',
       'aitool-content.spells',
     ]);
     assert.deepEqual(mismatches(start, end), []);

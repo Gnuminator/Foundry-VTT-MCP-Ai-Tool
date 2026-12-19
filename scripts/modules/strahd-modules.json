@@ -60,6 +60,12 @@
       "verdict": "keep",
       "note": "official PHB module"
     },
+    {
+      "id": "dnd-forge-artificer",
+      "licensed": true,
+      "verdict": "keep",
+      "note": "official Eberron: Forge of the Artificer (bought 2026-12-18); its 2024 Artificer replaces the Tasha's one for players"
+    },
     { "id": "aitool-content", "licensed": true, "note": "private content module, never public" },
     { "id": "gm-vision", "verdict": "keep" },
     {

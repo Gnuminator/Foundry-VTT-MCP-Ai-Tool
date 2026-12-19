@@ -40,8 +40,17 @@ const SOURCES = [
   'dnd-players-handbook.feats',
   'dnd-players-handbook.spells',
   'dnd-players-handbook.equipment',
+  // Eberron: Forge of the Artificer (2026-12-19): its character options (2024 Artificer, subclasses, species,
+  // backgrounds, feats, spells) and its equipment. Its book, actors, scenes and adventures are not player content.
+  'dnd-forge-artificer.options',
+  'dnd-forge-artificer.items',
 ];
-const JOURNALS = ['dnd-players-handbook.content', 'aitool-content.journals'];
+// dnd-forge-artificer.book too (review M3): its class text links into options and items, which are hidden from players.
+const JOURNALS = [
+  'dnd-players-handbook.content',
+  'aitool-content.journals',
+  'dnd-forge-artificer.book',
+];
 const TARGETS = {
   classes: 'Classes and subclasses',
   species: 'Species',
@@ -67,7 +76,8 @@ const targetFor = (type, subtype) => {
 // Studio listed Aasimar, Goliath and Orc twice because the old copy is named "X (MotM)" and Actor Studio's edition filter
 // only hides a 2014 entry whose name or identifier matches a 2024 one. Their copies are not made, so the orphan step
 // removes any that exist; the entries stay in aitool-content.species (hidden from players, never deleted) and characters
-// that already hold one keep it (an actor owns its own copy). Changeling and Shifter have no 2024 twin and stay.
+// that already hold one keep it (an actor owns its own copy). Changeling and Shifter had no 2024 twin and stayed until the
+// Forge of the Artificer module brought one (SUPERSEDED_BY_FORGE below).
 // Undo: empty this list and run MODE=baseline again, the copies come back. An entry is skipped only when it is still
 // the 2014 race it was listed for.
 const SUPERSEDED_SPECIES = new Set(['d2bLqBHqlmOFt4m8', 'I7AP6K8xuCDQBmIH', 'iT8VhyVlZlWdAnHn']);
@@ -88,12 +98,55 @@ const SUPERSEDED_BY_PHB = new Map([
   ['nA76RBdQA2SNgx2q', ['race', 'dnd-players-handbook.origins', 'phbspTiefling000']],
   ['2RPcRgrmXsoT9ARi', ['subclass', 'dnd-players-handbook.classes', 'phbmnkOpenHandWa']],
 ]);
+// The same for Tasha's Artificer (the user, 2026-12-19; Backlog forge-artificer-module): the Forge of the Artificer module
+// brings the 2024 Artificer, so a search or Actor Studio would list two Artificers. The old class, its two feat-type
+// helpers (Infusions, Specialist) and the four 2014 subclasses stay in aitool-content (hidden, never deleted) and are not
+// copied to the players' packs. id -> [type, the module pack, the id that replaces it, that entry's type]. An entry is
+// skipped only when the replacement is in the module pack, is still the type listed and still says the expected book (TCoE or MotM, 2014).
+// Undo: empty this map and run MODE=baseline again. Artificer Initiate (a feat, not part of the class) stays.
+const SUPERSEDED_BY_FORGE = new Map([
+  [
+    'hCC7JZSHkEp6HrCE',
+    ['class', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class', 'TCoE'],
+  ],
+  [
+    'mSNEBvAV9Bt1kVFl',
+    ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class', 'TCoE'],
+  ],
+  [
+    'oTq9NjRDOSn8YAXf',
+    ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class', 'TCoE'],
+  ],
+  [
+    'nFxkGMkQrI8YVXid',
+    ['subclass', 'dnd-forge-artificer.options', 'efaAlchemist0000', 'subclass', 'TCoE'],
+  ],
+  [
+    '32LHF56LwKuQ4Qij',
+    ['subclass', 'dnd-forge-artificer.options', 'efaArmorer000000', 'subclass', 'TCoE'],
+  ],
+  [
+    'dwEkwIG1FXgELUBc',
+    ['subclass', 'dnd-forge-artificer.options', 'efaArtillerist00', 'subclass', 'TCoE'],
+  ],
+  [
+    'OVGuBrTMFHba7DS5',
+    ['subclass', 'dnd-forge-artificer.options', 'efaBattleSmith00', 'subclass', 'TCoE'],
+  ],
+  // the 2014 Changeling and Shifter of Monsters of the Multiverse next to the module's 2024 ones
+  ['a8SozVCiEBxNbqOi', ['race', 'dnd-forge-artificer.options', 'efaChangeling000', 'race', 'MotM']],
+  ['7ybfue95OK9Vrzd5', ['race', 'dnd-forge-artificer.options', 'efaShifter000000', 'race', 'MotM']],
+]);
 const phbReplaced = new Set(); // the ids above whose replacement is in the module pack (filled once the packs are read)
+const forgeReplaced = new Set(); // the same for the Forge of the Artificer ids
 const isSuperseded = o =>
   (SUPERSEDED_SPECIES.has(o._id) && o.type === 'race' && o.system?.source?.rules === '2014') ||
   (phbReplaced.has(o._id) &&
     SUPERSEDED_BY_PHB.get(o._id)?.[0] === o.type &&
-    o.system?.source?.book === 'PHB 2024');
+    o.system?.source?.book === 'PHB 2024') ||
+  (forgeReplaced.has(o._id) &&
+    SUPERSEDED_BY_FORGE.get(o._id)?.[0] === o.type &&
+    o.system?.source?.book === SUPERSEDED_BY_FORGE.get(o._id)?.[4]);
 const LEGACY = 'world.legacy-other-books';
 const HIDDEN = { PLAYER: 'NONE', TRUSTED: 'NONE', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
 const OPEN = { PLAYER: 'OBSERVER', TRUSTED: 'OBSERVER', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
@@ -130,11 +183,20 @@ const noChangeIds = effects =>
       : e
   );
 // Foundry's HTML cleaning also turns <hr /> and <img ... /> into <hr> and <img ...> when it writes a description.
-const content = d =>
-  JSON.stringify({ system: d.system, effects: noChangeIds(d.effects) }, (k, v) =>
-    k === '_stats' ? undefined : typeof v === 'string' ? v.replace(/\s*\/>/g, '>') : v
+const content = (d, skipIdentifier) =>
+  JSON.stringify(
+    {
+      system: { ...d.system, ...(skipIdentifier ? { identifier: undefined } : {}) },
+      effects: noChangeIds(d.effects),
+    },
+    (k, v) => (k === '_stats' ? undefined : typeof v === 'string' ? v.replace(/\s*\/>/g, '>') : v)
   );
-const differs = (a, b) => content(a) !== content(b);
+// An empty identifier in the source (7 Forge of the Artificer entries) is filled in from the name when Foundry creates
+// the copy, so it is left out of the compare only then; a source that has one must match (a renamed class identifier).
+const differs = (a, b) => {
+  const skip = !b.system?.identifier;
+  return content(a, skip) !== content(b, skip);
+};
 const sourcePackOf = e => e.flags?.['foundry-ai-tool']?.sourcePack;
 // Written only by this script on its copies (the trim writes sourcePack on legacy entries too): the mark of "ours".
 const isBaselineCopy = e => e.flags?.['foundry-ai-tool']?.baselineCopy === true;
@@ -348,6 +410,8 @@ const phbMajor = Number.parseInt(
 if (phbMajor >= 3)
   for (const [old, [type, pack, now]] of SUPERSEDED_BY_PHB)
     if (sourceIndex[pack]?.some(e => e._id === now && e.type === type)) phbReplaced.add(old);
+for (const [old, [, pack, now, nowType]] of SUPERSEDED_BY_FORGE)
+  if (sourceIndex[pack]?.some(e => e._id === now && e.type === nowType)) forgeReplaced.add(old);
 const to = new Map(); // "old pack|id" -> world pack
 const typeOf = new Map(); // id -> "pack name"
 const collisions = [];
@@ -403,9 +467,11 @@ for (const id of sourcePacks) {
     if (isSuperseded(o)) {
       supersededKeys.add(`${id}|${o._id}`);
       log(
-        phbReplaced.has(o._id) && !SUPERSEDED_SPECIES.has(o._id)
-          ? `SKIPPED ${o.name} (${o.type}): the Player's Handbook module replaces it (not copied to the players' pack)`
-          : `SKIPPED superseded 2014 species ${o.name} (not copied to the players' pack)`
+        forgeReplaced.has(o._id)
+          ? `SKIPPED ${o.name} (${o.type}): the Forge of the Artificer module replaces it (not copied to the players' pack)`
+          : phbReplaced.has(o._id) && !SUPERSEDED_SPECIES.has(o._id)
+            ? `SKIPPED ${o.name} (${o.type}): the Player's Handbook module replaces it (not copied to the players' pack)`
+            : `SKIPPED superseded 2014 species ${o.name} (not copied to the players' pack)`
       );
       continue;
     }

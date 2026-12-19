@@ -1032,6 +1032,87 @@ describe('seven-books-baseline.js', () => {
     assert.ok(names(player(mod, 'species')).includes('Wood Elf'));
   });
 
+  test("Tasha's Artificer is not copied once the Forge of the Artificer module has the 2024 one, and its options are", async () => {
+    const tasha = (_id, name, type, book = 'TCoE') => ({
+      ...mk(0, name, type),
+      _id,
+      system: { description: { value: '' }, source: { book, rules: '2014' } },
+    });
+    const forge = (_id, name, type) => ({
+      ...mk(0, name, type),
+      _id,
+      system: { description: { value: '' }, source: { book: 'EFA', rules: '2024' } },
+    });
+    const build = ({ withForge = true } = {}) => {
+      const world = worlds();
+      world.packs.set(
+        'aitool-content.classes',
+        makePack('aitool-content.classes', 'Item', [
+          tasha('hCC7JZSHkEp6HrCE', 'Artificer', 'class'),
+          tasha('mSNEBvAV9Bt1kVFl', 'Artificer Infusions', 'feat'),
+          tasha('oTq9NjRDOSn8YAXf', 'Artificer Specialist', 'feat'),
+          tasha('dwEkwIG1FXgELUBc', 'Artillerist', 'subclass'),
+          tasha('nFxkGMkQrI8YVXid', 'Alchemist', 'subclass', 'XGtE'), // another book: never skipped
+        ])
+      );
+      world.packs.set(
+        'aitool-content.feats',
+        makePack('aitool-content.feats', 'Item', [
+          tasha('NzwKQWp1bAz65Ufk', 'Artificer Initiate', 'feat'),
+        ])
+      );
+      world.packs.set(
+        'aitool-content.species',
+        makePack('aitool-content.species', 'Item', [
+          tasha('a8SozVCiEBxNbqOi', 'Changeling (MotM)', 'race', 'MotM'),
+        ])
+      );
+      if (withForge)
+        world.packs.set(
+          'dnd-forge-artificer.options',
+          makePack('dnd-forge-artificer.options', 'Item', [
+            forge('efaChangeling000', 'Changeling', 'race'),
+            forge('efaArtificer0000', 'Artificer', 'class'),
+            forge('efaArtillerist00', 'Artillerist', 'subclass'),
+            forge('efaCartographer0', 'Cartographer', 'subclass'),
+          ])
+        );
+      return world;
+    };
+    const world = build();
+    const first = await run(baselineSource, world, false);
+    const log = first.lines.join('\n');
+    assert.match(log, /SKIPPED Artificer \(class\): the Forge of the Artificer module replaces it/);
+    assert.match(log, /SKIPPED Artificer Infusions \(feat\): the Forge of the Artificer module/);
+    const classes = names(player(world, 'classes'));
+    assert.deepEqual(
+      classes.filter(n => n === 'Artificer'),
+      ['Artificer']
+    ); // one class, the 2024 one
+    assert.ok(player(world, 'classes').docs.has('efaArtificer0000'));
+    assert.equal(player(world, 'classes').docs.has('hCC7JZSHkEp6HrCE'), false);
+    assert.ok(classes.includes('Cartographer') && classes.includes('Alchemist'));
+    assert.equal(player(world, 'classes').docs.has('dwEkwIG1FXgELUBc'), false);
+    assert.ok(
+      names(player(world, 'items')).includes('Artificer Initiate'),
+      'a separate feat stays'
+    );
+    assert.equal(world.packs.get('aitool-content.classes').docs.size, 5, 'the old entries stay');
+    // the module packs are hidden from players like the other kept packs
+    assert.deepEqual(world.packs.get('dnd-forge-artificer.options').ownership, HIDDEN);
+    assert.deepEqual(
+      names(player(world, 'species')).filter(n => /Changeling/.test(n)),
+      ['Changeling'] // the 2014 one is skipped
+    );
+    // without the module every Tasha entry is copied as before
+    const without = build({ withForge: false });
+    await run(baselineSource, without, false);
+    assert.ok(player(without, 'classes').docs.has('hCC7JZSHkEp6HrCE'));
+    // a second run changes nothing
+    const again = await run(`const BASELINE_MODE = 'check';\n${baselineSource}`, world, true);
+    assert.match(again.lines.join('\n'), /no drift: the world matches the seven-book baseline/);
+  });
+
   test('a trimmed and baselined world passes the combined check of stage 22', async () => {
     const trimSrc = readFileSync(path.join(remote, 'seven-books-trim.js'), 'utf8');
     const world = worlds();
@@ -1468,7 +1549,7 @@ describe('seven-books-baseline.js', () => {
     );
     assert.match(
       stage,
-      /the undo points the journal pages of dnd-players-handbook\.content and aitool-content\.journals back at the old packs/
+      /the undo points the journal pages of dnd-players-handbook\.content, aitool-content\.journals and dnd-forge-artificer\.book back at the old packs/
     );
   });
 });

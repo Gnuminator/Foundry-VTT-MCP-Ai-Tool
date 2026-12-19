@@ -184,8 +184,10 @@ const noChangeIds = effects =>
   );
 // Foundry's HTML cleaning also turns <hr /> and <img ... /> into <hr> and <img ...> when it writes a description.
 const content = d =>
-  JSON.stringify({ system: d.system, effects: noChangeIds(d.effects) }, (k, v) =>
-    k === '_stats' ? undefined : typeof v === 'string' ? v.replace(/\s*\/>/g, '>') : v
+  // An empty identifier (7 Forge of the Artificer entries) is filled in from the name when Foundry creates the copy.
+  JSON.stringify(
+    { system: { ...d.system, identifier: undefined }, effects: noChangeIds(d.effects) },
+    (k, v) => (k === '_stats' ? undefined : typeof v === 'string' ? v.replace(/\s*\/>/g, '>') : v)
   );
 const differs = (a, b) => content(a) !== content(b);
 const sourcePackOf = e => e.flags?.['foundry-ai-tool']?.sourcePack;

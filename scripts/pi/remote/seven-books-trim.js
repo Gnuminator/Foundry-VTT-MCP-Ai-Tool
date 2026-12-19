@@ -41,7 +41,9 @@ const SCAN = [
   'dnd-players-handbook.equipment',
 ];
 // The Forge of the Artificer packs are not scanned here on purpose (the trim would re-point SRD links inside the shared
-// licensed module packs): its entries link only to the dnd5e 2024 packs, which stay visible.
+// licensed module packs). Checked read-only on strahd-kit 2026-12-19: its options and items link into the Player's Handbook
+// packs (rewritten to the world packs by the baseline) and dnd5e actors24, content24, equipment24, feats24 and spells24,
+// all of which the Player's Handbook links keep visible. Re-check if a module update links into another dnd5e pack.
 const LEGACY = 'world.legacy-other-books';
 const LINKED = { items: 'world.linked-srd-items', monsters: 'world.linked-srd-creatures' };
 const HIDDEN = { PLAYER: 'NONE', TRUSTED: 'NONE', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };

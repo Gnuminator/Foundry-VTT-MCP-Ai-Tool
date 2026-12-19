@@ -9,7 +9,7 @@
 #   seven-books-baseline.js      (MODE=baseline, after the trim) copies the kept entries by item type into the six
 #                                player-visible world packs world.player-classes/species/backgrounds/feats/spells/items
 #                                (same ids), rewrites every Compendium link in the copies and in the journal pages of
-#                                dnd-players-handbook.content and aitool-content.journals, then hides the old kept packs.
+#                                dnd-players-handbook.content, aitool-content.journals and dnd-forge-artificer.book, then hides the old kept packs.
 #                                MODE=baseline-undo points the journals back and swaps which packs players see; it
 #                                deletes nothing. Run stage 13 after either: it picks the Actor Studio sources.
 #   seven-books-delete-legacy.js deletes the legacy pack for good (MODE=delete, only with the user's OK, see below).
@@ -146,15 +146,15 @@ if [ "$MODE" = trim ] || [ "$MODE" = baseline ] || [ "$MODE" = baseline-undo ]; 
       fi
       warn "other worlds (${others% }) share the edited module packs; the moved entries are gone there and the re-pointed links will not resolve"
     else
-      # baseline and baseline-undo rewrite the journal pages of dnd-players-handbook.content and aitool-content.journals,
+      # baseline and baseline-undo rewrite the journal pages of dnd-players-handbook.content, aitool-content.journals and dnd-forge-artificer.book,
       # which are module packs shared by every world on this Foundry.
       if [ -n "${APPLY:-}" ] && [ "${OTHER_WORLDS_OK:-}" != 1 ]; then
-        die "other worlds (${others% }) share the edited module packs: the baseline rewrites the journal pages of dnd-players-handbook.content and aitool-content.journals (shared module packs), so in the other worlds the class text and spell lists link to world packs (world.player-*) that exist only in $WORLD (baseline-undo points them back, and the other worlds then see the old packs again). Put OTHER_WORLDS_OK=1 in front of bash once the user accepts that. Nothing was changed"
+        die "other worlds (${others% }) share the edited module packs: the baseline rewrites the journal pages of dnd-players-handbook.content, aitool-content.journals and dnd-forge-artificer.book (shared module packs), so in the other worlds the class text and spell lists link to world packs (world.player-*) that exist only in $WORLD (baseline-undo points them back, and the other worlds then see the old packs again). Put OTHER_WORLDS_OK=1 in front of bash once the user accepts that. Nothing was changed"
       fi
       if [ "$MODE" = baseline-undo ]; then
-        warn "other worlds (${others% }) share the module packs: the undo points the journal pages of dnd-players-handbook.content and aitool-content.journals back at the old packs, so after it those worlds link to the old packs again; a link whose copy is gone from $WORLD's world packs stays as it is"
+        warn "other worlds (${others% }) share the module packs: the undo points the journal pages of dnd-players-handbook.content, aitool-content.journals and dnd-forge-artificer.book back at the old packs, so after it those worlds link to the old packs again; a link whose copy is gone from $WORLD's world packs stays as it is"
       else
-        warn "other worlds (${others% }) share the edited module packs; the journal pages of dnd-players-handbook.content and aitool-content.journals link to world packs that exist only in $WORLD"
+        warn "other worlds (${others% }) share the edited module packs; the journal pages of dnd-players-handbook.content, aitool-content.journals and dnd-forge-artificer.book link to world packs that exist only in $WORLD"
       fi
     fi
   fi

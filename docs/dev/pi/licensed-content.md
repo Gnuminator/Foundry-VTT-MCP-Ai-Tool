@@ -305,7 +305,7 @@ The player-facing content is cut to the seven kept books (PHB 2024, DMG 2024, Co
   players can open: `world.player-classes` (classes and subclasses), `-species`, `-backgrounds`, `-feats` (only real feats, subtype
   `feat`), `-spells` and `-items` (equipment, other items, and the class features and species traits that are feat-type entries).
   It rewrites every Compendium link that names a kept pack, in the copies and in the journal pages of
-  `dnd-players-handbook.content` and `aitool-content.journals` (class text, spell lists), then hides the 11 old packs. Order: the six
+  `dnd-players-handbook.content`, `aitool-content.journals` and `dnd-forge-artificer.book` (class text, spell lists), then hides the 13 old packs (the Forge of the Artificer `options` and `items` are sources too). Order: the six
   world packs are made hidden, all copies, then the journals, then a scan that no link still names an old pack, and only then the
   world packs are opened and the old packs hidden; a failure before the journal rewrite changes nothing players see (stage 13 keeps the module
   packs as Actor Studio's sources until then); a failure after it leaves journal links pointing at hidden world packs until a rerun or the undo, and MODE=check reports HALF-FINISHED then. Only copies the script marked itself (`baselineCopy`) are ever removed, and only
@@ -316,11 +316,11 @@ The player-facing content is cut to the seven kept books (PHB 2024, DMG 2024, Co
   them, and goes back to the module packs when they are hidden).
   - **Pi sitting:** snapshot (`/boot/dietpi/dietpi-backup 1`), the user's OK, `scp` the three scripts, trim if not done
     (`MODE=trim`), then `MODE=baseline` (dry run: read `COUNT`, `JOURNAL PAGES`, `REFRESH`, `ORPHANS`, `SOURCE PACK MISSING`,
-    `NAME-FORM LINKS`, `LINKS TO KEPT PACKS WITH NO ENTRY` (dead before the run), `LINKS TO SUPERSEDED SPECIES AND SUBCLASSES` (not copied, so dead for players after it; the `SKIPPED` lines name them: three 2014 MotM species, and, once the Player's Handbook module is 3.0.0, the old PHB 2024 Drow, High Elf, Wood Elf, Forest Gnome, Rock Gnome, three Tiefling variants and the Open Hand subclass that the module's own Elf, Gnome, Tiefling and Warrior of the Open Hand replace; a world still on the older module copies them as before); `SOURCE PACK MISSING` means a module pack is gone and its copies are kept, so stop and look and note
+    `NAME-FORM LINKS`, `LINKS TO KEPT PACKS WITH NO ENTRY` (dead before the run), `LINKS TO SUPERSEDED SPECIES AND SUBCLASSES` (not copied, so dead for players after it; the `SKIPPED` lines name them: three 2014 MotM species (with the Forge of the Artificer module on, also the MotM Changeling and Shifter, Tasha's Artificer, Infusions, Specialist and four subclasses, each line saying "the Forge of the Artificer module replaces it"), and, once the Player's Handbook module is 3.0.0, the old PHB 2024 Drow, High Elf, Wood Elf, Forest Gnome, Rock Gnome, three Tiefling variants and the Open Hand subclass that the module's own Elf, Gnome, Tiefling and Warrior of the Open Hand replace; a world still on the older module copies them as before); `SOURCE PACK MISSING` means a module pack is gone and its copies are kept, so stop and look and note
     that the check fails on it; `NAME-FORM LINKS` are `@Compendium[pack.Name]` links, which are not rewritten and are only counted; the baseline refuses to run, dry run and real run, when the legacy pack is missing and no
     `world.player-*` pack exists, i.e. before the trim),
     `MODE=baseline APPLY=1 OTHER_WORLDS_OK=1` (the baseline rewrites the journal pages of the shared module packs
-    `dnd-players-handbook.content` and `aitool-content.journals`, so in the other worlds, e.g. strahd-kit, class text and spell lists
+    `dnd-players-handbook.content`, `aitool-content.journals` and `dnd-forge-artificer.book`, so in the other worlds, e.g. strahd-kit, class text and spell lists
     link to `world.player-*` packs that exist only in curse-of-strahd; hence `OTHER_WORLDS_OK=1`), stage 13, `MODE=check` (it now checks the baseline too once the six packs exist),
     then join as a Player and build a character (class advancement, a spell list, the Actor Studio steps). The dry run took about 30 s
     and the real run 2 to 3 minutes on the PC (the Pi will be slower; the stage has no timeout, the Assistant GM is stopped

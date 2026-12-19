@@ -102,7 +102,7 @@ const SUPERSEDED_BY_PHB = new Map([
 // brings the 2024 Artificer, so a search or Actor Studio would list two Artificers. The old class, its two feat-type
 // helpers (Infusions, Specialist) and the four 2014 subclasses stay in aitool-content (hidden, never deleted) and are not
 // copied to the players' packs. id -> [type, the module pack, the id that replaces it, that entry's type]. An entry is
-// skipped only when the replacement is in the module pack, is still the type listed and still says TCoE (2014).
+// skipped only when the replacement is in the module pack, is still the type listed and still says the expected book (TCoE or MotM, 2014).
 // Undo: empty this map and run MODE=baseline again. Artificer Initiate (a feat, not part of the class) stays.
 const SUPERSEDED_BY_FORGE = new Map([
   [
@@ -183,13 +183,20 @@ const noChangeIds = effects =>
       : e
   );
 // Foundry's HTML cleaning also turns <hr /> and <img ... /> into <hr> and <img ...> when it writes a description.
-const content = d =>
-  // An empty identifier (7 Forge of the Artificer entries) is filled in from the name when Foundry creates the copy.
+const content = (d, skipIdentifier) =>
   JSON.stringify(
-    { system: { ...d.system, identifier: undefined }, effects: noChangeIds(d.effects) },
+    {
+      system: { ...d.system, ...(skipIdentifier ? { identifier: undefined } : {}) },
+      effects: noChangeIds(d.effects),
+    },
     (k, v) => (k === '_stats' ? undefined : typeof v === 'string' ? v.replace(/\s*\/>/g, '>') : v)
   );
-const differs = (a, b) => content(a) !== content(b);
+// An empty identifier in the source (7 Forge of the Artificer entries) is filled in from the name when Foundry creates
+// the copy, so it is left out of the compare only then; a source that has one must match (a renamed class identifier).
+const differs = (a, b) => {
+  const skip = !b.system?.identifier;
+  return content(a, skip) !== content(b, skip);
+};
 const sourcePackOf = e => e.flags?.['foundry-ai-tool']?.sourcePack;
 // Written only by this script on its copies (the trim writes sourcePack on legacy entries too): the mark of "ours".
 const isBaselineCopy = e => e.flags?.['foundry-ai-tool']?.baselineCopy === true;

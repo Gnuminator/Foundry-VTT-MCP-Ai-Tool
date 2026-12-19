@@ -1549,7 +1549,7 @@ describe('seven-books-baseline.js', () => {
     );
     assert.match(
       stage,
-      /the undo points the journal pages of dnd-players-handbook\.content and aitool-content\.journals back at the old packs/
+      /the undo points the journal pages of dnd-players-handbook\.content, aitool-content\.journals and dnd-forge-artificer\.book back at the old packs/
     );
   });
 });

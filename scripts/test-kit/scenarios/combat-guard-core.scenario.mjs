@@ -20,14 +20,21 @@ const PROBE = async () => {
     origError.apply(console, a);
   };
   const onRejection = e => messages.push(String(e.reason?.message ?? e.reason));
+  const onError = e => messages.push(String(e.error?.message ?? e.message));
   window.addEventListener('unhandledrejection', onRejection);
-  let combat = null;
+  window.addEventListener('error', onError);
+  const before = new Set(game.combats.map(c => c.id));
+  let created = false;
   let rejected = null;
+  let guardOff = false;
+  let cleanup = null;
   try {
     if (off.inherited) delete proto._onCreate;
     else proto._onCreate = off.original;
+    guardOff = proto._onCreate !== wrapped;
     try {
-      combat = await Combat.create({ active: false, round: 1, turn: 0 });
+      await Combat.create({ active: false, round: 1, turn: 0 });
+      created = true;
     } catch (e) {
       rejected = String(e?.message ?? e);
     }
@@ -36,13 +43,24 @@ const PROBE = async () => {
     proto._onCreate = wrapped;
     console.error = origError;
     window.removeEventListener('unhandledrejection', onRejection);
-    if (combat?.id && game.combats.get(combat.id)) await game.combats.get(combat.id).delete();
+    window.removeEventListener('error', onError);
+    // A Combat the server made before core threw is not in the rejection: delete every new one.
+    for (const c of game.combats.filter(x => !before.has(x.id))) {
+      try {
+        await c.delete();
+      } catch (e) {
+        cleanup = String(e?.message ?? e);
+      }
+    }
   }
   return {
     guarded: true,
+    guardOff,
     restored: proto._onCreate === wrapped,
-    created: !!combat,
+    created,
     rejected,
+    cleanup,
+    left: game.combats.filter(x => !before.has(x.id)).length,
     messages,
   };
 };
@@ -66,12 +84,19 @@ export default {
       return;
     }
     const page = t.page;
+    let probe = null;
     await t.step('with the guard off, a begun Combat shows whether core still throws', async () => {
       const r = await page.evaluate(PROBE);
+      probe = r;
       t.attach('combat-guard-core', r);
-      t.check(r.guarded, 'the module has not installed the combat guard on this world', r);
+      t.check(
+        r.guarded,
+        'the module has not installed the combat guard on this world (see the install-failure log in main.ts)',
+        r
+      );
+      t.check(r.guardOff, 'the guard could not be taken off, so the probe proves nothing', r);
       t.check(r.restored, 'the guard was not put back', r);
-      const threw = [r.rejected, ...r.messages].some(m => /reading 'round'|previous/.test(m ?? ''));
+      const threw = [r.rejected, ...r.messages].some(m => /reading 'round'/.test(m ?? ''));
       t.check(
         threw,
         'core no longer throws on a begun Combat: remove the guard (combat-create-guard.ts, main.ts, its test and the changelog line)',
@@ -79,11 +104,10 @@ export default {
       );
       return `core still throws (${r.rejected ?? r.messages[0]})`;
     });
-    await t.step('no begun Combat is left behind', async () => {
-      const left = await page.evaluate(
-        () => game.combats.contents.filter(c => c.round === 1 && !c.combatants.size).length
-      );
-      t.check(left === 0, `${left} empty begun Combat left`, left);
+    await t.step('the probe Combat is gone again', async () => {
+      t.check(probe, 'the probe did not run');
+      const r = probe;
+      t.check(!r.cleanup && r.left === 0, `probe Combat left behind: ${r.cleanup ?? r.left}`, r);
     });
   },
 };

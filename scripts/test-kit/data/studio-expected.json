@@ -68,7 +68,7 @@
   {
     "id": "console:pageerror:triggerturnevents",
     "kind": "SYSTEM",
-    "why": "combat-guard-core: the scenario takes the module's combat guard off on purpose and creates a begun Combat to see whether Foundry 14 core still throws on previous.round; the page error is the answer, the guard is back right after"
+    "why": "Only expected during combat-guard-core (confirmed on a live run, 2026-12-19): the scenario takes the module's combat guard off on purpose and creates a begun Combat to see whether Foundry 14 core still throws on previous.round; the page error is the answer, the guard is back right after"
   },
   {
     "id": "console:main.js",

@@ -132,5 +132,12 @@ describe('guardCombatCreate', () => {
     type Handle = Record<symbol, { inherited: boolean } | undefined>;
     expect((Own.prototype._onCreate as unknown as Handle)[key]?.inherited).toBe(false);
     expect((Child.prototype._onCreate as unknown as Handle)[key]?.inherited).toBe(true);
+
+    // The kit step's way off and back on: delete exposes the parent, reassigning restores the guard.
+    const wrapped = (Child.prototype as unknown as Record<string, unknown>)._onCreate;
+    delete (Child.prototype as unknown as Record<string, unknown>)._onCreate;
+    expect(new Child()._onCreate()).toBe('base');
+    (Child.prototype as unknown as Record<string, unknown>)._onCreate = wrapped;
+    expect((Child.prototype._onCreate as unknown as Handle)[key]).toBeDefined();
   });
 });

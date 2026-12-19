@@ -23,6 +23,12 @@ type OnCreate = (this: CombatLike, ...args: unknown[]) => unknown;
 
 const GUARDED = Symbol.for(`${MODULE_ID}.combatCreateGuard`);
 
+/**
+ * Read by the test kit (scenario `combat-guard-core`): `{original, inherited}` on the wrapper, so a
+ * step can take the guard off, start a begun fight and see whether core still throws.
+ */
+const GUARD_OFF = Symbol.for(`${MODULE_ID}.combatCreateGuardOff`);
+
 /** What `previous` holds before a fight has begun. */
 export const UNSTARTED_STATE = Object.freeze({
   round: 0,
@@ -63,6 +69,8 @@ export function guardCombatCreate(documentClass: unknown): boolean {
     return resolve().apply(this, args);
   };
   (wrapped as unknown as Record<symbol, unknown>)[GUARDED] = true;
+  // What the kit step needs to run core's own `_onCreate` with the guard off and put the guard back.
+  (wrapped as unknown as Record<symbol, unknown>)[GUARD_OFF] = { original, inherited };
   proto._onCreate = wrapped;
   return true;
 }

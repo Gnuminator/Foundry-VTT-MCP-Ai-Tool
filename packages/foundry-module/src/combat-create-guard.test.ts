@@ -113,4 +113,24 @@ describe('guardCombatCreate', () => {
     (Base.prototype as unknown as { _onCreate: () => string })._onCreate = (): string => 'patched';
     expect(c._onCreate()).toBe('patched');
   });
+
+  it('hands the test kit the original _onCreate and whether it was inherited', () => {
+    class Base {
+      _onCreate(): string {
+        return 'base';
+      }
+    }
+    class Own extends Base {
+      _onCreate(): string {
+        return 'own';
+      }
+    }
+    class Child extends Base {}
+    guardCombatCreate(Own);
+    guardCombatCreate(Child);
+    const key = Symbol.for('foundry-mcp-bridge.combatCreateGuardOff');
+    type Handle = Record<symbol, { inherited: boolean } | undefined>;
+    expect((Own.prototype._onCreate as unknown as Handle)[key]?.inherited).toBe(false);
+    expect((Child.prototype._onCreate as unknown as Handle)[key]?.inherited).toBe(true);
+  });
 });

@@ -39,6 +39,8 @@ const SCAN = [
   'dnd-players-handbook.feats',
   'dnd-players-handbook.spells',
   'dnd-players-handbook.equipment',
+  'dnd-forge-artificer.options',
+  'dnd-forge-artificer.items',
 ];
 const LEGACY = 'world.legacy-other-books';
 const LINKED = { items: 'world.linked-srd-items', monsters: 'world.linked-srd-creatures' };

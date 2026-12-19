@@ -16,6 +16,9 @@ import { enrichersToText } from '../enricher-text.js';
  */
 const DEFAULT_RULES_PACKAGES = [
   'dnd-players-handbook',
+  // Eberron: Forge of the Artificer: the 2024 Artificer, its subclasses, species, backgrounds and feats, its book.
+  // Named by pack so its adventure, scene and actor packs stay out.
+  ...['options', 'items', 'book'].map(p => `dnd-forge-artificer.${p}`),
   'dnd5e',
   ...['classes', 'species', 'backgrounds', 'feats', 'spells', 'items', 'journals'].map(
     p => `aitool-content.${p}`

@@ -57,17 +57,18 @@ const MODULE_ID = 'foundryvtt-actor-studio';
 const EQUIPMENT_PACK = 'dnd-players-handbook.equipment';
 const PHB = 'dnd-players-handbook';
 const CONTENT = 'aitool-content';
+const FORGE = 'dnd-forge-artificer'; // Eberron: Forge of the Artificer (2026-12-19): the 2024 Artificer and its options
 // Actor Studio's compendiumSources, by kind, for the seven-book trim. A pack that the world lacks is left out of its list.
 export const SOURCE_TARGETS = {
-  races: [`${PHB}.origins`, `${CONTENT}.species`],
-  racialFeatures: [`${PHB}.origins`, `${CONTENT}.species`],
-  backgrounds: [`${PHB}.origins`, `${CONTENT}.backgrounds`],
-  classes: [`${PHB}.classes`, `${CONTENT}.classes`],
-  subclasses: [`${PHB}.classes`, `${CONTENT}.classes`],
-  feats: [`${PHB}.feats`, `${CONTENT}.feats`],
-  spells: [`${PHB}.spells`, `${CONTENT}.spells`],
-  items: [EQUIPMENT_PACK, `${CONTENT}.items`],
-  equipment: [EQUIPMENT_PACK, `${CONTENT}.items`],
+  races: [`${PHB}.origins`, `${FORGE}.options`, `${CONTENT}.species`],
+  racialFeatures: [`${PHB}.origins`, `${FORGE}.options`, `${CONTENT}.species`],
+  backgrounds: [`${PHB}.origins`, `${FORGE}.options`, `${CONTENT}.backgrounds`],
+  classes: [`${PHB}.classes`, `${FORGE}.options`, `${CONTENT}.classes`],
+  subclasses: [`${PHB}.classes`, `${FORGE}.options`, `${CONTENT}.classes`],
+  feats: [`${PHB}.feats`, `${FORGE}.options`, `${CONTENT}.feats`],
+  spells: [`${PHB}.spells`, `${FORGE}.options`, `${CONTENT}.spells`],
+  items: [EQUIPMENT_PACK, `${FORGE}.items`, `${CONTENT}.items`],
+  equipment: [EQUIPMENT_PACK, `${FORGE}.items`, `${CONTENT}.items`],
 };
 // After the seven-book baseline (stage 22 MODE=baseline) every kind lists the one world pack for its item type instead.
 // Used only when all six packs exist and players can open them (readState's baselineReady); undo hides them, and the
@@ -141,6 +142,8 @@ export function readState({ moduleId, pack, methods, targets }) {
         'dnd-players-handbook.feats',
         'dnd-players-handbook.spells',
         'dnd-players-handbook.equipment',
+        'dnd-forge-artificer.options',
+        'dnd-forge-artificer.items',
         'aitool-content.classes',
         'aitool-content.species',
         'aitool-content.backgrounds',

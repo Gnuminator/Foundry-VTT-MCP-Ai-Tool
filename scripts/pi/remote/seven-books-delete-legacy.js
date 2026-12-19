@@ -16,6 +16,8 @@ const SCAN = [
   'dnd-players-handbook.feats',
   'dnd-players-handbook.spells',
   'dnd-players-handbook.equipment',
+  'dnd-forge-artificer.options',
+  'dnd-forge-artificer.items',
   'world.linked-srd-items',
   'world.linked-srd-creatures',
 ];

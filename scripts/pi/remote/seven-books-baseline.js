@@ -40,6 +40,10 @@ const SOURCES = [
   'dnd-players-handbook.feats',
   'dnd-players-handbook.spells',
   'dnd-players-handbook.equipment',
+  // Eberron: Forge of the Artificer (2026-12-19): its character options (2024 Artificer, subclasses, species,
+  // backgrounds, feats, spells) and its equipment. Its book, actors, scenes and adventures are not player content.
+  'dnd-forge-artificer.options',
+  'dnd-forge-artificer.items',
 ];
 const JOURNALS = ['dnd-players-handbook.content', 'aitool-content.journals'];
 const TARGETS = {
@@ -88,12 +92,31 @@ const SUPERSEDED_BY_PHB = new Map([
   ['nA76RBdQA2SNgx2q', ['race', 'dnd-players-handbook.origins', 'phbspTiefling000']],
   ['2RPcRgrmXsoT9ARi', ['subclass', 'dnd-players-handbook.classes', 'phbmnkOpenHandWa']],
 ]);
+// The same for Tasha's Artificer (the user, 2026-12-19; Backlog forge-artificer-module): the Forge of the Artificer module
+// brings the 2024 Artificer, so a search or Actor Studio would list two Artificers. The old class, its two feat-type
+// helpers (Infusions, Specialist) and the four 2014 subclasses stay in aitool-content (hidden, never deleted) and are not
+// copied to the players' packs. id -> [type, the module pack, the id that replaces it, that entry's type]. An entry is
+// skipped only when the replacement is in the module pack, is still the type listed and still says TCoE (2014).
+// Undo: empty this map and run MODE=baseline again. Artificer Initiate (a feat, not part of the class) stays.
+const SUPERSEDED_BY_FORGE = new Map([
+  ['hCC7JZSHkEp6HrCE', ['class', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class']],
+  ['mSNEBvAV9Bt1kVFl', ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class']],
+  ['oTq9NjRDOSn8YAXf', ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class']],
+  ['nFxkGMkQrI8YVXid', ['subclass', 'dnd-forge-artificer.options', 'efaAlchemist0000', 'subclass']],
+  ['32LHF56LwKuQ4Qij', ['subclass', 'dnd-forge-artificer.options', 'efaArmorer000000', 'subclass']],
+  ['dwEkwIG1FXgELUBc', ['subclass', 'dnd-forge-artificer.options', 'efaArtillerist00', 'subclass']],
+  ['OVGuBrTMFHba7DS5', ['subclass', 'dnd-forge-artificer.options', 'efaBattleSmith00', 'subclass']],
+]);
 const phbReplaced = new Set(); // the ids above whose replacement is in the module pack (filled once the packs are read)
+const forgeReplaced = new Set(); // the same for the Forge of the Artificer ids
 const isSuperseded = o =>
   (SUPERSEDED_SPECIES.has(o._id) && o.type === 'race' && o.system?.source?.rules === '2014') ||
   (phbReplaced.has(o._id) &&
     SUPERSEDED_BY_PHB.get(o._id)?.[0] === o.type &&
-    o.system?.source?.book === 'PHB 2024');
+    o.system?.source?.book === 'PHB 2024') ||
+  (forgeReplaced.has(o._id) &&
+    SUPERSEDED_BY_FORGE.get(o._id)?.[0] === o.type &&
+    o.system?.source?.book === 'TCoE');
 const LEGACY = 'world.legacy-other-books';
 const HIDDEN = { PLAYER: 'NONE', TRUSTED: 'NONE', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
 const OPEN = { PLAYER: 'OBSERVER', TRUSTED: 'OBSERVER', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
@@ -348,6 +371,8 @@ const phbMajor = Number.parseInt(
 if (phbMajor >= 3)
   for (const [old, [type, pack, now]] of SUPERSEDED_BY_PHB)
     if (sourceIndex[pack]?.some(e => e._id === now && e.type === type)) phbReplaced.add(old);
+for (const [old, [, pack, now, nowType]] of SUPERSEDED_BY_FORGE)
+  if (sourceIndex[pack]?.some(e => e._id === now && e.type === nowType)) forgeReplaced.add(old);
 const to = new Map(); // "old pack|id" -> world pack
 const typeOf = new Map(); // id -> "pack name"
 const collisions = [];
@@ -403,9 +428,11 @@ for (const id of sourcePacks) {
     if (isSuperseded(o)) {
       supersededKeys.add(`${id}|${o._id}`);
       log(
-        phbReplaced.has(o._id) && !SUPERSEDED_SPECIES.has(o._id)
-          ? `SKIPPED ${o.name} (${o.type}): the Player's Handbook module replaces it (not copied to the players' pack)`
-          : `SKIPPED superseded 2014 species ${o.name} (not copied to the players' pack)`
+        forgeReplaced.has(o._id)
+          ? `SKIPPED ${o.name} (${o.type}): the Forge of the Artificer module replaces it (not copied to the players' pack)`
+          : phbReplaced.has(o._id) && !SUPERSEDED_SPECIES.has(o._id)
+            ? `SKIPPED ${o.name} (${o.type}): the Player's Handbook module replaces it (not copied to the players' pack)`
+            : `SKIPPED superseded 2014 species ${o.name} (not copied to the players' pack)`
       );
       continue;
     }

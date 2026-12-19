@@ -26,7 +26,7 @@ const PROBE = async () => {
   const before = new Set(game.combats.map(c => c.id));
   let created = false;
   let rejected = null;
-  let guardOff = false;
+  let guardOff;
   let cleanup = null;
   try {
     if (off.inherited) delete proto._onCreate;

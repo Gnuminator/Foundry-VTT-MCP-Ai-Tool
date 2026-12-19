@@ -434,7 +434,16 @@ describe('guarded writes of a Macro', () => {
     expect(macro.source.ownership).toEqual({ default: 0 });
   });
 
-  it('still lets a plan rename a macro, and an undo write any field back', async () => {
+  it('refuses to unset a forbidden key and leaves the macro as it was', async () => {
+    const macro = makeDoc('Macro', macroData('ui.notifications.info("Ding");'));
+    const req = await request([
+      { kind: 'update', uuid: macro.uuid, changes: {}, unset: ['command'] },
+    ]);
+    await expect(applyGuardedOps(req)).rejects.toThrow(/cannot be changed through a guarded write/);
+    expect(macro.source.command).toBe('ui.notifications.info("Ding");');
+  });
+
+  it('still lets a plan rename a macro, and an undo write the name back', async () => {
     const macro = makeDoc('Macro', macroData('ui.notifications.info("Ding");'));
     const renamed = await applyGuardedOps(
       await request([{ kind: 'update', uuid: macro.uuid, changes: { name: 'Bell' } }])

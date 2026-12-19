@@ -76,6 +76,7 @@ const THIRD_PARTY = [
   'console:pageerror:array-find',
   'console:json',
   'console:pageerror:assertcompendiumunlocked',
+  'console:pageerror:triggerturnevents',
   'console:main.js',
   'console:Circle_Icon_4sec_400x400.webm',
 ];

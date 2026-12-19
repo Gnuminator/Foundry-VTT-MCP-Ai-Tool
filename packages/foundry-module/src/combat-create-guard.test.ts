@@ -113,4 +113,31 @@ describe('guardCombatCreate', () => {
     (Base.prototype as unknown as { _onCreate: () => string })._onCreate = (): string => 'patched';
     expect(c._onCreate()).toBe('patched');
   });
+
+  it('hands the test kit the original _onCreate and whether it was inherited', () => {
+    class Base {
+      _onCreate(): string {
+        return 'base';
+      }
+    }
+    class Own extends Base {
+      _onCreate(): string {
+        return 'own';
+      }
+    }
+    class Child extends Base {}
+    guardCombatCreate(Own);
+    guardCombatCreate(Child);
+    const key = Symbol.for('foundry-mcp-bridge.combatCreateGuardOff');
+    type Handle = Record<symbol, { inherited: boolean } | undefined>;
+    expect((Own.prototype._onCreate as unknown as Handle)[key]?.inherited).toBe(false);
+    expect((Child.prototype._onCreate as unknown as Handle)[key]?.inherited).toBe(true);
+
+    // The kit step's way off and back on: delete exposes the parent, reassigning restores the guard.
+    const wrapped = (Child.prototype as unknown as Record<string, unknown>)._onCreate;
+    delete (Child.prototype as unknown as Record<string, unknown>)._onCreate;
+    expect(new Child()._onCreate()).toBe('base');
+    (Child.prototype as unknown as Record<string, unknown>)._onCreate = wrapped;
+    expect((Child.prototype._onCreate as unknown as Handle)[key]).toBeDefined();
+  });
 });

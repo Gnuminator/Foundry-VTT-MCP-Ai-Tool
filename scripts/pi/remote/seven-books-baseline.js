@@ -45,7 +45,12 @@ const SOURCES = [
   'dnd-forge-artificer.options',
   'dnd-forge-artificer.items',
 ];
-const JOURNALS = ['dnd-players-handbook.content', 'aitool-content.journals'];
+// dnd-forge-artificer.book too (review M3): its class text links into options and items, which are hidden from players.
+const JOURNALS = [
+  'dnd-players-handbook.content',
+  'aitool-content.journals',
+  'dnd-forge-artificer.book',
+];
 const TARGETS = {
   classes: 'Classes and subclasses',
   species: 'Species',
@@ -71,7 +76,8 @@ const targetFor = (type, subtype) => {
 // Studio listed Aasimar, Goliath and Orc twice because the old copy is named "X (MotM)" and Actor Studio's edition filter
 // only hides a 2014 entry whose name or identifier matches a 2024 one. Their copies are not made, so the orphan step
 // removes any that exist; the entries stay in aitool-content.species (hidden from players, never deleted) and characters
-// that already hold one keep it (an actor owns its own copy). Changeling and Shifter have no 2024 twin and stay.
+// that already hold one keep it (an actor owns its own copy). Changeling and Shifter had no 2024 twin and stayed until the
+// Forge of the Artificer module brought one (SUPERSEDED_BY_FORGE below).
 // Undo: empty this list and run MODE=baseline again, the copies come back. An entry is skipped only when it is still
 // the 2014 race it was listed for.
 const SUPERSEDED_SPECIES = new Set(['d2bLqBHqlmOFt4m8', 'I7AP6K8xuCDQBmIH', 'iT8VhyVlZlWdAnHn']);
@@ -99,13 +105,37 @@ const SUPERSEDED_BY_PHB = new Map([
 // skipped only when the replacement is in the module pack, is still the type listed and still says TCoE (2014).
 // Undo: empty this map and run MODE=baseline again. Artificer Initiate (a feat, not part of the class) stays.
 const SUPERSEDED_BY_FORGE = new Map([
-  ['hCC7JZSHkEp6HrCE', ['class', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class']],
-  ['mSNEBvAV9Bt1kVFl', ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class']],
-  ['oTq9NjRDOSn8YAXf', ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class']],
-  ['nFxkGMkQrI8YVXid', ['subclass', 'dnd-forge-artificer.options', 'efaAlchemist0000', 'subclass']],
-  ['32LHF56LwKuQ4Qij', ['subclass', 'dnd-forge-artificer.options', 'efaArmorer000000', 'subclass']],
-  ['dwEkwIG1FXgELUBc', ['subclass', 'dnd-forge-artificer.options', 'efaArtillerist00', 'subclass']],
-  ['OVGuBrTMFHba7DS5', ['subclass', 'dnd-forge-artificer.options', 'efaBattleSmith00', 'subclass']],
+  [
+    'hCC7JZSHkEp6HrCE',
+    ['class', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class', 'TCoE'],
+  ],
+  [
+    'mSNEBvAV9Bt1kVFl',
+    ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class', 'TCoE'],
+  ],
+  [
+    'oTq9NjRDOSn8YAXf',
+    ['feat', 'dnd-forge-artificer.options', 'efaArtificer0000', 'class', 'TCoE'],
+  ],
+  [
+    'nFxkGMkQrI8YVXid',
+    ['subclass', 'dnd-forge-artificer.options', 'efaAlchemist0000', 'subclass', 'TCoE'],
+  ],
+  [
+    '32LHF56LwKuQ4Qij',
+    ['subclass', 'dnd-forge-artificer.options', 'efaArmorer000000', 'subclass', 'TCoE'],
+  ],
+  [
+    'dwEkwIG1FXgELUBc',
+    ['subclass', 'dnd-forge-artificer.options', 'efaArtillerist00', 'subclass', 'TCoE'],
+  ],
+  [
+    'OVGuBrTMFHba7DS5',
+    ['subclass', 'dnd-forge-artificer.options', 'efaBattleSmith00', 'subclass', 'TCoE'],
+  ],
+  // the 2014 Changeling and Shifter of Monsters of the Multiverse next to the module's 2024 ones
+  ['a8SozVCiEBxNbqOi', ['race', 'dnd-forge-artificer.options', 'efaChangeling000', 'race', 'MotM']],
+  ['7ybfue95OK9Vrzd5', ['race', 'dnd-forge-artificer.options', 'efaShifter000000', 'race', 'MotM']],
 ]);
 const phbReplaced = new Set(); // the ids above whose replacement is in the module pack (filled once the packs are read)
 const forgeReplaced = new Set(); // the same for the Forge of the Artificer ids
@@ -116,7 +146,7 @@ const isSuperseded = o =>
     o.system?.source?.book === 'PHB 2024') ||
   (forgeReplaced.has(o._id) &&
     SUPERSEDED_BY_FORGE.get(o._id)?.[0] === o.type &&
-    o.system?.source?.book === 'TCoE');
+    o.system?.source?.book === SUPERSEDED_BY_FORGE.get(o._id)?.[4]);
 const LEGACY = 'world.legacy-other-books';
 const HIDDEN = { PLAYER: 'NONE', TRUSTED: 'NONE', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };
 const OPEN = { PLAYER: 'OBSERVER', TRUSTED: 'OBSERVER', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };

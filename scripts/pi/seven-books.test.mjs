@@ -1061,10 +1061,17 @@ describe('seven-books-baseline.js', () => {
           tasha('NzwKQWp1bAz65Ufk', 'Artificer Initiate', 'feat'),
         ])
       );
+      world.packs.set(
+        'aitool-content.species',
+        makePack('aitool-content.species', 'Item', [
+          tasha('a8SozVCiEBxNbqOi', 'Changeling (MotM)', 'race', 'MotM'),
+        ])
+      );
       if (withForge)
         world.packs.set(
           'dnd-forge-artificer.options',
           makePack('dnd-forge-artificer.options', 'Item', [
+            forge('efaChangeling000', 'Changeling', 'race'),
             forge('efaArtificer0000', 'Artificer', 'class'),
             forge('efaArtillerist00', 'Artillerist', 'subclass'),
             forge('efaCartographer0', 'Cartographer', 'subclass'),
@@ -1093,6 +1100,10 @@ describe('seven-books-baseline.js', () => {
     assert.equal(world.packs.get('aitool-content.classes').docs.size, 5, 'the old entries stay');
     // the module packs are hidden from players like the other kept packs
     assert.deepEqual(world.packs.get('dnd-forge-artificer.options').ownership, HIDDEN);
+    assert.deepEqual(
+      names(player(world, 'species')).filter(n => /Changeling/.test(n)),
+      ['Changeling'] // the 2014 one is skipped
+    );
     // without the module every Tasha entry is copied as before
     const without = build({ withForge: false });
     await run(baselineSource, without, false);

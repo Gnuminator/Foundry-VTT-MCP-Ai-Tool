@@ -39,9 +39,9 @@ const SCAN = [
   'dnd-players-handbook.feats',
   'dnd-players-handbook.spells',
   'dnd-players-handbook.equipment',
-  'dnd-forge-artificer.options',
-  'dnd-forge-artificer.items',
 ];
+// The Forge of the Artificer packs are not scanned here on purpose (the trim would re-point SRD links inside the shared
+// licensed module packs): its entries link only to the dnd5e 2024 packs, which stay visible.
 const LEGACY = 'world.legacy-other-books';
 const LINKED = { items: 'world.linked-srd-items', monsters: 'world.linked-srd-creatures' };
 const HIDDEN = { PLAYER: 'NONE', TRUSTED: 'NONE', ASSISTANT: 'OWNER', GAMEMASTER: 'OWNER' };

@@ -830,12 +830,11 @@ async function createHero(args) {
     }
   };
 
-  // A Trait choice the manager never asked (nothing was left to choose, so it skips the step) or
-  // that was only partly made: say which, so a check can tell "every option was already taken"
-  // from a choice the builder missed.
+  // A Trait choice the manager never asked or only partly made (items this call added only): say
+  // which, so a check can tell "every option was already taken" from a choice the builder missed.
   const auditTraits = async actor => {
     const roots = [actor.itemTypes.class[0], actor.itemTypes.subclass[0]].filter(Boolean);
-    for (const root of roots) {
+    for (const root of roots.filter(r => !preexisting.has(r.id))) {
       for (const adv of Object.values(root.advancement.byId)) {
         if (adv.constructor.typeName !== 'Trait' || adv.classRestriction === 'secondary') continue;
         const lvl = Number((adv.levels ?? [])[0]);
@@ -869,6 +868,7 @@ async function createHero(args) {
   if (args.actorId && !existing) throw new Error(`createHero: no actor ${args.actorId}`);
   if (existing && !existing.getFlag(flagScope, flagKey))
     throw new Error(`createHero: ${existing.name} is not a kit actor; not changing it`);
+  const preexisting = new Set(existing ? existing.items.map(item => item.id) : []);
   const array = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8, ...(args.abilities ?? {}) };
   const actor =
     existing ??

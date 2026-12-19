@@ -23,6 +23,7 @@ import { EnvError } from './lib/errors.mjs';
 import { loadProfile } from './lib/profiles.mjs';
 import { kitHome, TEST_SERVERS, testServer } from './lib/targets.mjs';
 import { newConsoleGroups, newRunDir } from './lib/report.mjs';
+import { pruneReports } from './lib/prune-reports.mjs';
 import { pushPaths, vaultDirFrom } from './lib/vault-push.mjs';
 import {
   FLAKY_HEAD,
@@ -637,6 +638,7 @@ export async function kitRun(o, deps = {}) {
     }
 
     const dir = newRunDir(home, o.size);
+    pruneReports(home); // older than the newest 40 only; the new folder is the newest
     r.reportDir = dir;
     log(`running the kit (${o.size}, ${o.profile}) ...`);
     const kit = await run(

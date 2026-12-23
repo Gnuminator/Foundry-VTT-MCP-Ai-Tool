@@ -133,13 +133,18 @@ describe('sendChatMessage: the name players read', () => {
     await expect(say({ speakerActorId: 'npc' })).rejects.toThrow(/"Commoner"/);
   });
 
-  it('lists and takes the actor name when the prototype or a token carries it', async () => {
+  it('does not count the actor name as a pick, though the prototype carries it', async () => {
     addNpc({ prototypeToken: { name: 'Noble' } });
     addScene('play', true, []);
     addScene('other', false, [{ id: 't9', name: 'Ismark', actorId: 'npc' }]);
 
-    await expect(say({ speakerActorId: 'npc' })).rejects.toThrow(/"Noble", "Ismark"/);
-    expect((await say({ speakerActorId: 'npc', speakerActorName: 'noble' })).speaker).toBe('Noble');
+    await expect(say({ speakerActorName: 'Noble' })).rejects.toThrow(
+      /"Ismark".*Place the token on the active scene/
+    );
+    await expect(say({ speakerActorId: 'npc', speakerActorName: 'Noble' })).rejects.toThrow(
+      /"Ismark"/
+    );
+    expect(posted()).toHaveLength(0);
   });
 
   it('refuses a speaker that matches nothing instead of posting as the GM', async () => {

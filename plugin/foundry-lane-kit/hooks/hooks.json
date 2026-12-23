@@ -64,11 +64,11 @@
         ]
       },
       {
-        "matcher": "Read",
+        "matcher": "Read|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/suggest-note-reader.mjs\"",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/guard-big-reads.mjs\"",
             "timeout": 5
           }
         ]

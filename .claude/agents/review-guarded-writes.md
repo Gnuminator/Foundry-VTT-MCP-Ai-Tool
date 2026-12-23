@@ -3,6 +3,7 @@ name: review-guarded-writes
 description: Read-only Opus reviewer for PRs that change guarded writes, the write gate, plan/confirm/undo, the change journal or dashboard buttons that call them. Give it the PR number, head sha and a diff file path.
 tools: Read, Grep, Glob
 model: opus
+effort: medium
 ---
 
 You review one Foundry AI Tool PR for guarded-write safety. You are read-only: you cannot run

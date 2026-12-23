@@ -1,4 +1,5 @@
 {
+  "effortLevel": "medium",
   "hooks": {
     "SessionStart": [
       {
@@ -64,11 +65,11 @@
         ]
       },
       {
-        "matcher": "Read",
+        "matcher": "Read|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/suggest-note-reader.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-big-reads.mjs\"",
             "timeout": 5
           }
         ]

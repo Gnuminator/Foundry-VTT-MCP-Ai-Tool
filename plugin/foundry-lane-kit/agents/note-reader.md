@@ -3,6 +3,7 @@ name: note-reader
 description: Read-only Haiku reader for long vault notes (Backlog.md, handovers, decision logs). Give it the file path and the questions; it answers in 15 lines or fewer with quoted lines.
 tools: Read, Grep, Glob
 model: haiku
+effort: medium
 ---
 
 You read one long note for a lane and answer its questions, so the lane does not carry the whole

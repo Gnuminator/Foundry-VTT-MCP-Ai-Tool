@@ -84,10 +84,12 @@ later from **Recent Changes**.
 
 ## GM buttons are greyed out in the middle of the night
 
-Click **Start session** in the dashboard header again. The greyed controls show the reason and a
-**Turn on** button next to them: one click turns everything on, the same as **Start session**. It
-happens when the dashboard was restarted, because a restart turns GM Actions off. Nothing is lost.
-If the buttons stay grey, keep playing in Foundry and tell the tool admin at the break.
+The greyed controls show the reason and a **Turn on** button next to them: one click turns
+everything on again. In the dashboard header, **GM Actions off: Turn on** opens the list of switches
+with the same **Turn on** button. Leave the header's session button alone: with a session running it
+reads **End session** and would end it. It happens when the dashboard was restarted, because a
+restart turns GM Actions off. Nothing is lost. If the buttons stay grey, keep playing in Foundry and
+tell the tool admin at the break.
 
 ## An "update available" banner shows up
 

@@ -1,5 +1,6 @@
 import type { GetChatLogRequest, SendChatMessageRequest } from '@gnuminator/shared';
 import * as shared from './shared.js';
+import { actorSpeaker, findPlayerSceneToken } from './actor-speaker.js';
 import { eventTracker, type ChatLogEntry } from '../session-events.js';
 
 // ---------------------------------------------------------------------------
@@ -41,16 +42,32 @@ interface SendChatMessageResult {
 /**
  * Resolve a speaker object for the chat message.
  *
- * If an actor was resolved, `ChatMessage.getSpeaker({ actor })` fills the
- * alias from the actor's name, token name, or scene overrides as Foundry sees
- * fit. Without an actor (GM / world voice) we supply `{ alias: game.user?.name }`
+ * An actor goes through {@link actorSpeaker}, so players read the token's name,
+ * not the actor's. A message only the GM reads keeps Foundry's own lookup.
+ * Without an actor (GM / world voice) we supply `{ alias: game.user?.name }`
  * so the current user's display name appears in chat, `getSpeaker` does NOT
  * accept a `user` key, only `{ scene, actor, token, alias }`.
  */
-function resolveSpeaker(actor: Actor | null): ChatSpeakerData {
-  return actor
-    ? ChatMessage.getSpeaker({ actor })
-    : ChatMessage.getSpeaker({ alias: game.user?.name });
+function resolveSpeaker(
+  actor: Actor | null,
+  pick: string | undefined,
+  gmOnly: boolean
+): ChatSpeakerData {
+  if (!actor) return ChatMessage.getSpeaker({ alias: game.user?.name });
+  return gmOnly ? ChatMessage.getSpeaker({ actor }) : actorSpeaker(actor, pick);
+}
+
+/**
+ * The actor to speak as: by id, else by name. A token name or id on the scene players are on
+ * comes before the actor lookup, so a token named unlike its actor can be picked.
+ */
+function resolveSpeakerActor(id: string | undefined, name: string | undefined): Actor | null {
+  const byId = id ? game.actors?.get(id) : undefined;
+  if (byId) return byId;
+  if (!name) return null;
+  const token = findPlayerSceneToken(name);
+  const byToken = token?.actorId ? game.actors?.get(token.actorId) : undefined;
+  return byToken ?? shared.findActorByIdentifier(name) ?? null;
 }
 
 /**
@@ -179,8 +196,12 @@ export class ChatDataAccess {
    *
    * Speaker resolution order:
    *   1. `speakerActorId` → `game.actors.get(id)`
-   *   2. `speakerActorName` → `shared.findActorByIdentifier(name)` (fuzzy match)
+   *   2. `speakerActorName` → a token name or id on the players' scene, else
+   *      `shared.findActorByIdentifier(name)` (fuzzy match)
    *   3. Neither supplied → current user name as alias (world/GM voice)
+   *
+   * An NPC speaks as its token on the players' scene ({@link actorSpeaker}); the call is
+   * refused when that name is not clear.
    *
    * Whisper safety: if `messageType` is `'whisper'` but none of the requested
    * `whisperTargets` can be matched to a game user, the message is routed to
@@ -201,15 +222,7 @@ export class ChatDataAccess {
     }
 
     // --- Resolve speaker actor ---
-    let actor: Actor | null = null;
-    if (data.speakerActorId) {
-      actor = game.actors?.get(data.speakerActorId) ?? null;
-    }
-    if (!actor && data.speakerActorName) {
-      actor = shared.findActorByIdentifier(data.speakerActorName) ?? null;
-    }
-
-    const speaker = resolveSpeaker(actor);
+    const actor = resolveSpeakerActor(data.speakerActorId, data.speakerActorName);
 
     // --- Normalize message type and derive Foundry style integer ---
     const type = (data.messageType || 'ic').toLowerCase();
@@ -228,6 +241,10 @@ export class ChatDataAccess {
       whisper.push(...resolved.ids);
       warning = resolved.warning;
     }
+
+    // May refuse (an NPC whose public name is not clear), so it runs before anything is posted.
+    const gmOnly = whisper.length > 0 && whisper.every(id => game.users?.get(id)?.isGM === true);
+    const speaker = resolveSpeaker(actor, data.speakerActorName, gmOnly);
 
     // --- Create the ChatMessage document ---
     const messageData: Record<string, unknown> = { content, speaker, style };

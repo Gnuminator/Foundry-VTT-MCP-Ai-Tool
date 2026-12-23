@@ -97,7 +97,8 @@ repo's main checkout.
 
    It refuses a copy from a backup more than 36 hours old, and a copy played before yesterday that
    was never pushed back; a copy played today or yesterday resumes. `-AllowOld` starts it anyway.
-   An old backup you chose at restore (`-AllowOld` or `-Snapshot`) is not asked about again.
+   An old backup you chose at restore (`-AllowOld` or `-Snapshot`) is not asked about again for 24
+   hours; after that it is refused like any other old copy.
    It warns when the restored module and the tool on your PC differ in version.
 
 4. **Check:**
@@ -120,6 +121,10 @@ repo's main checkout.
 
 The dashboard runs at `http://localhost:3000` on your PC only. The GM does not get it on a Plan B
 night; changes made by hand in Foundry need no dashboard.
+
+**Do not upload player portraits or make AI art or handouts with the tool on a Plan B night.** Those
+files (`assets/players/` and `assets/ai-art/`) are not carried back to the Pi and stop the push-back.
+If one was made, copy the files the push-back lists somewhere else before `stop.ps1 -Clean`.
 
 ## After the night
 

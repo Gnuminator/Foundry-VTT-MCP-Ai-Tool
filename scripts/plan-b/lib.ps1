@@ -472,7 +472,8 @@ function Get-PlanBPiModules([string[]]$Given = @(), [string[]]$Active = @(), [st
 # Whether start.ps1 -GameNight may play this restored copy. A copy played today or yesterday resumes (a night that
 # runs past midnight, a restart). A copy played before that may not be back on the Pi, and a copy never played whose
 # backup is more than 36 hours old would take the game back further than one night: both refuse without -AllowOld.
-# A copy restore.ps1 recorded as a deliberate old point (-AllowOld or -Snapshot) is not asked again until it is played.
+# A copy restore.ps1 recorded as a deliberate old point (-AllowOld or -Snapshot) is not asked again until it is played,
+# for 24 hours after that restore: an older choice (a rehearsal weeks ago) refuses like any other.
 # Returns Ok, Message, and Warning when an old or played copy is let through.
 function Resolve-PlanBRestoreAge($State, [datetime]$Now, [switch]$AllowOld) {
   $played = $State.PSObject.Properties['played'] -and $State.played
@@ -490,7 +491,9 @@ function Resolve-PlanBRestoreAge($State, [datetime]$Now, [switch]$AllowOld) {
     if ($hours -le 36) { return @{ Ok = $true; Message = 'the backup is recent'; Warning = $null } }
     $why = "the restored copy is from a backup $([math]::Round($hours, 1)) hours old (more than 36)"
     $todo = 'run restore.ps1 for the newest backup'
-    if ($State.PSObject.Properties['oldAccepted'] -and $State.oldAccepted) {
+    if ($State.PSObject.Properties['oldAccepted'] -and $State.oldAccepted -and
+        $State.PSObject.Properties['restoredAt'] -and $State.restoredAt -and
+        ($Now.ToUniversalTime() - (ConvertTo-PlanBUtc $State.restoredAt)).TotalHours -lt 24) {
       return @{ Ok = $true; Message = 'chosen at restore'; Warning = "${why}: going on, because restore.ps1 was told to (-AllowOld or -Snapshot)" }
     }
   }

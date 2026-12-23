@@ -760,14 +760,17 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
     assert.equal(readState(root).oldAccepted, true);
     const r = ps(`
       $now = [datetime]'2026-12-23T19:00:00'
-      $at = { param($played, $playedAt)
-        [pscustomobject]@{ snapshot = [pscustomobject]@{ time = $now.AddHours(-200).ToString('o') }; played = $played; playedAt = $playedAt; oldAccepted = $true } }
+      $at = { param($played, $playedAt, $restoredHoursAgo)
+        [pscustomobject]@{ snapshot = [pscustomobject]@{ time = $now.AddHours(-400).ToString('o') }; restoredAt = $now.AddHours(-$restoredHoursAgo).ToString('o'); played = $played; playedAt = $playedAt; oldAccepted = $true } }
       @{
-        unplayed = Resolve-PlanBRestoreAge (& $at $false $null) $now
-        played = (Resolve-PlanBRestoreAge (& $at $true '2026-12-01') $now).Ok
+        unplayed = Resolve-PlanBRestoreAge (& $at $false $null 1) $now
+        stale = Resolve-PlanBRestoreAge (& $at $false $null 240) $now
+        played = (Resolve-PlanBRestoreAge (& $at $true '2026-12-01' 1) $now).Ok
       }`);
     assert.equal(r.unplayed.Ok, true);
-    assert.match(r.unplayed.Warning, /200 hours old.*restore\.ps1 was told to/);
+    assert.match(r.unplayed.Warning, /400 hours old.*restore\.ps1 was told to/);
+    assert.equal(r.stale.Ok, false, 'a choice made 10 days ago is asked again');
+    assert.match(r.stale.Message, /400 hours old.*restore\.ps1.*-AllowOld/);
     assert.equal(r.played, false, 'a played copy is judged by when it was played');
   });
 

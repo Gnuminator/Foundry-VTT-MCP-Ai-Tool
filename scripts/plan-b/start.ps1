@@ -25,7 +25,7 @@
 
   -GameNight refuses an old copy: a backup more than 36 hours old, or a copy played before yesterday
   that is still here (it may not be back on the Pi). A copy played today or yesterday resumes;
-  -AllowOld starts it anyway.
+  -AllowOld starts it anyway. An old backup chosen at restore is not asked about for 24 hours.
 
   Both modes warn when the restored copy's bridge module and the tool in this checkout differ in version.
 

@@ -15,7 +15,9 @@
                       password manager: without it the copies cannot be read.
   - The first run creates the PC repository with the Pi's chunker settings, so copies deduplicate.
   - Every run ends with `restic forget --prune`: the newest -KeepDaily daily, -KeepWeekly weekly and
-    -KeepMonthly monthly snapshots stay. It never changes anything on the Pi.
+    -KeepMonthly monthly snapshots stay, and every snapshot within -KeepWithin of the newest one (so
+    a backup made after a session never removes that day's 04:30 one). It never changes anything on
+    the Pi.
   - Every -TestEveryDays days (marker <Destination>\restic-last-test.txt) it also reads 10 % of the
     repository data and restores the newest snapshot's worlds into a temporary folder, checks that
     a world.json came back, and deletes the folder.
@@ -44,6 +46,7 @@ param(
   [int]$KeepDaily = 14,
   [int]$KeepWeekly = 8,
   [int]$KeepMonthly = 12,
+  [string]$KeepWithin = '2d',
   [int]$TestEveryDays = 30,
   [int]$WarnAfterDays = 3,
   # Test hooks: the restic and ssh programs to call (default: found automatically).
@@ -190,18 +193,18 @@ try {
 
   $dest = @('--repo', $destRepo, '--password-file', $PcPasswordFile)
   if ($DryRun) {
-    Write-Log "dry run: would copy new snapshots from $SourceRepo and apply keep $KeepDaily daily, $KeepWeekly weekly, $KeepMonthly monthly"
+    Write-Log "dry run: would copy new snapshots from $SourceRepo and apply keep $KeepDaily daily, $KeepWeekly weekly, $KeepMonthly monthly, all within $KeepWithin"
     if ($repoExists) {
       Assert-Restic ($dest + @('forget', '--dry-run', '--keep-daily', $KeepDaily, '--keep-weekly', $KeepWeekly,
-          '--keep-monthly', $KeepMonthly)) 'forget (dry run)'
+          '--keep-monthly', $KeepMonthly, '--keep-within', $KeepWithin)) 'forget (dry run)'
     }
   } else {
     Write-Log "copy: new snapshots from $SourceRepo"
     Assert-Restic ($srcOpts + $dest + @('copy', '--from-repo', $SourceRepo, '--from-password-file', $PiPasswordFile)) 'copy'
 
-    Write-Log "forget: keep $KeepDaily daily, $KeepWeekly weekly, $KeepMonthly monthly"
+    Write-Log "forget: keep $KeepDaily daily, $KeepWeekly weekly, $KeepMonthly monthly, all within $KeepWithin"
     Assert-Restic ($dest + @('forget', '--compact', '--keep-daily', $KeepDaily, '--keep-weekly', $KeepWeekly,
-        '--keep-monthly', $KeepMonthly, '--prune')) 'forget'
+        '--keep-monthly', $KeepMonthly, '--keep-within', $KeepWithin, '--prune')) 'forget'
 
     # How fresh is the newest copy? A warning line when the Pi's backups stopped arriving.
     $code = Invoke-Restic ($dest + @('snapshots', '--json', '--latest', '1')) -Quiet

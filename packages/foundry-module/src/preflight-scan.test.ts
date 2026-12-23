@@ -216,6 +216,19 @@ describe('collectPlayerVisibleNames', () => {
   });
 });
 
+describe('getPreflightScan: scenes without a Navigation Name', () => {
+  it('lists them by real name, the ones players see now first', () => {
+    world.addScene({ id: 'named', name: 'Tser Pool', navName: 'The pool' });
+    world.addScene({ id: 'gm', name: 'Amber Temple', ownership: { default: 0 } });
+    world.addScene({ id: 'blank', name: 'Death House', navName: '  ', active: true });
+
+    expect(getPreflightScan().scenesWithoutNavName).toEqual([
+      { id: 'blank', name: 'Death House', shown: true },
+      { id: 'gm', name: 'Amber Temple', shown: false },
+    ]);
+  });
+});
+
 describe('scanCharacterBuilding', () => {
   type G = { game: Record<string, unknown> };
   function setStudio(opts: {

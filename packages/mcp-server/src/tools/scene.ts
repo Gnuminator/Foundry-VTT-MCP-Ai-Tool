@@ -1,4 +1,10 @@
-import { errorMessage, toolRef, unwrapBridgeReply } from '@gnuminator/shared';
+import {
+  errorMessage,
+  PLAYER_VIEW_QUERIES,
+  toolRef,
+  UNKNOWN_SCENE,
+  unwrapBridgeReply,
+} from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
@@ -152,7 +158,35 @@ export class SceneTools {
       this.logger.error('Switch scene failed', { error, input: safeInput });
       throw new Error(`Failed to switch scene: ${errorMessage(error)}`, { cause: error });
     }
-    return unwrapBridgeReply(reply, 'Failed to switch scene');
+    const switched = unwrapBridgeReply(reply as Record<string, unknown>, 'Failed to switch scene');
+    const warning = await this.navigationNameWarning(switched);
+    return warning ? { ...switched, warning } : switched;
+  }
+
+  /**
+   * A scene without a Navigation Name shows its real name to players. Asks what players see now
+   * (their scene name is the generic label then); a failed look never fails the switch.
+   */
+  private async navigationNameWarning(switched: unknown): Promise<string | null> {
+    const sceneId = (switched as { sceneId?: unknown } | null)?.sceneId;
+    if (typeof sceneId !== 'string') return null;
+    try {
+      const seen: unknown = await this.foundryClient.query(
+        `foundry-mcp-bridge.${PLAYER_VIEW_QUERIES.visibility}`,
+        {}
+      );
+      const visibility = unwrapBridgeReply(
+        seen as { scene?: { id?: unknown; name?: unknown } | null },
+        'Failed to read what players see'
+      );
+      if (visibility?.scene?.id !== sceneId || visibility.scene.name !== UNKNOWN_SCENE) return null;
+    } catch (error: unknown) {
+      this.logger.warn('Could not check the scene for a Navigation Name', {
+        error: errorMessage(error),
+      });
+      return null;
+    }
+    return 'This scene has no Navigation Name, so players see its real name in the navigation and loading bars. Set one in the scene settings.';
   }
 
   async handleGetCurrentScene(args: unknown): Promise<Record<string, unknown>> {

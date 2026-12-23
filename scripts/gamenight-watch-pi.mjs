@@ -5,7 +5,7 @@
  * `get-play-session` says open), then every minute checks
  *
  *   foundry    Foundry's /api/status on the Pi (a world is running)
- *   dashboard  the co-GM dashboard's /api/health (and that it still reaches the bridge)
+ *   dashboard  the co-GM dashboard's /api/health (the GM/player split is on, and it still reaches the bridge)
  *   bridge     the bridge reports the Foundry module's socket connected (link_status)
  *   recorder   the Discord recorder service is running (and its status endpoint, when set, lists no problem)
  *   public     the public address through Cloudflare Access, with a service token (off without the token)
@@ -181,7 +181,11 @@ export async function probeBridgeLink(port, host = '127.0.0.1', call = controlCa
   }
 }
 
-/** The dashboard's /api/health says ok and that its own link to the bridge is up. */
+/**
+ * The dashboard's /api/health says ok, that the GM/player split is on and that its own link to the
+ * bridge is up. A dashboard with the split off makes every visitor the GM; one that does not report
+ * the field at all is not judged on it.
+ */
 export async function probeDashboard(url, timeoutMs, fetchImpl = fetch) {
   const started = Date.now();
   try {
@@ -193,6 +197,13 @@ export async function probeDashboard(url, timeoutMs, fetchImpl = fetch) {
     if (!res.ok) return { ok: false, ms, error: `HTTP ${res.status}` };
     const body = await res.json().catch(() => null);
     if (!body || body.ok !== true) return { ok: false, ms, error: 'unhealthy answer' };
+    if (body.splitEnabled === false) {
+      return {
+        ok: false,
+        ms,
+        error: 'the GM/player split is off, so every visitor sees the GM page',
+      };
+    }
     if (body.controlChannel !== 'connected') {
       return { ok: false, ms, error: 'the dashboard has lost the bridge' };
     }

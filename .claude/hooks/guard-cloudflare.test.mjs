@@ -253,6 +253,25 @@ test('the hook as a process: the mode picks ask or deny, a read is silent, garba
   assert.equal(decisionOf(go('not json')), 'deny');
 });
 
+test('a mode rule file that lost its export still denies a write', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'cf-guard-'));
+  try {
+    const hook = path.join(dir, 'guard-cloudflare.mjs');
+    copyFileSync(HOOK, hook);
+    writeFileSync(path.join(dir, 'guard-remote-commands.mjs'), 'export const other = 1;\n');
+    const input = JSON.stringify({
+      tool_name: TOOL,
+      permission_mode: 'default',
+      tool_input: { code: WRITE },
+    });
+    const r = spawnSync(process.execPath, [hook], { input, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the skill's read-only drift code is classified as a read and has no trailing semicolon", () => {
   const skill = readFileSync(
     path.join(here, '..', 'skills', 'cloudflare-work', 'SKILL.md'),

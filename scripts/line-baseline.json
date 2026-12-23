@@ -30,7 +30,7 @@
     "scripts/pi/remote/24-compose.sh": 1352,
     "scripts/pi/remote/assistant-gm.mjs": 1012,
     "scripts/pi/remote/kit-session.mjs": 1039,
-    "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
+    "scripts/test-kit/lib/dashboard-controls.mjs": 1318,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
     "scripts/test-kit/lib/gm-actions.mjs": 1989,
@@ -340,15 +340,9 @@
       "pr": ""
     },
     {
-      "file": "packages/mcp-server/src/tools/dnd5e/add-feature.ts",
-      "lines": 1134,
-      "reason": "refusal checks on each bridge reply (PR 1509); no refactor in the week before G2",
-      "pr": ""
-    },
-    {
-      "file": "packages/mcp-server/src/tools/quest-creation.ts",
-      "lines": 1351,
-      "reason": "refusal checks on journal replies (PR 1509); no refactor in the week before G2",
+      "file": "scripts/test-kit/lib/dashboard-controls.mjs",
+      "lines": 1318,
+      "reason": "catalogue: one line per control",
       "pr": ""
     },
     {
@@ -374,6 +368,18 @@
       "lines": 1053,
       "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
       "pr": "1519"
+    },
+    {
+      "file": "packages/mcp-server/src/tools/dnd5e/add-feature.ts",
+      "lines": 1134,
+      "reason": "refusal checks on each bridge reply (PR 1509); no refactor in the week before G2",
+      "pr": ""
+    },
+    {
+      "file": "packages/mcp-server/src/tools/quest-creation.ts",
+      "lines": 1351,
+      "reason": "refusal checks on journal replies (PR 1509); no refactor in the week before G2",
+      "pr": ""
     }
   ]
 }

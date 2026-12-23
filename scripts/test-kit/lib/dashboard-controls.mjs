@@ -132,6 +132,8 @@ export const DASHBOARD_CONTROLS = [
   ...[
     'dash.live.clear',
     'dash.live.condition',
+    'dash.live.conditions-fold',
+    'dash.damage.types-fold',
     'dash.live.end-combat',
     'dash.live.next-turn',
     'dash.live.one-round',
@@ -167,7 +169,7 @@ export const DASHBOARD_CONTROLS = [
   ...['dash.npc-stage.clear', 'dash.npc-stage.fight', 'dash.npc-stage.pick'].map(name => ({
     name,
     how: 'skip',
-    why: 'only on live screen A (/next/?live=1) and writes to the table TV; the unit tests of npc-stage.ts cover the arguments, the live check on a test server covers the TV',
+    why: 'only on live screen A (/next/?live=1) and writes to the table TV; the e2e spec npc-stage.spec.ts presses the buttons, the live check on a test server covers the TV',
   })),
   {
     name: 'dash.header.version-tracker',

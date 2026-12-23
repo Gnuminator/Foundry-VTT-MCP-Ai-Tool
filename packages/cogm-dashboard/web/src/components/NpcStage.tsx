@@ -5,7 +5,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type JSX } from 'react';
 
-import { callTool, errorText } from '../lib/api';
+import { callTool } from '../lib/api';
+import { useGuardedTools } from '../lib/guarded';
 import {
   STAGE_CLEAR_ARGS,
   combatNpcs,
@@ -18,7 +19,6 @@ import { useCombat } from '../lib/stream';
 import type { RefChoice } from '../lib/tool-form';
 import { Button } from '../ui';
 
-import { useToast } from './Toasts';
 import styles from './NpcStage.module.css';
 
 const MIN_SEARCH = 2;
@@ -43,7 +43,7 @@ function useNpcSearch(query: string): RefChoice[] {
 }
 
 export function NpcStage(): JSX.Element {
-  const toast = useToast();
+  const { call } = useGuardedTools();
   const combat = useCombat();
   const [query, setQuery] = useState('');
   const [nameKnown, setNameKnown] = useState(false);
@@ -55,11 +55,17 @@ export function NpcStage(): JSX.Element {
   const send = async (args: Record<string, unknown>): Promise<void> => {
     setBusy(true);
     try {
-      const r = await callTool<StageReply | null>('set-npc-on-stage', args);
-      setReply(r);
+      // A write tool: the gate, the confirm flag (the click is the confirmation) and the
+      // failure toast come from the guarded path.
+      const outcome = await call(
+        'set-npc-on-stage',
+        args,
+        { confirm: true },
+        { label: 'NPC on stage', checkIn: 'the TV' }
+      );
+      if (outcome.status !== 'done') return;
+      setReply(outcome.result as StageReply);
       setQuery('');
-    } catch (err) {
-      toast(`✗ NPC on stage: ${errorText(err)}`, 'err');
     } finally {
       setBusy(false);
     }

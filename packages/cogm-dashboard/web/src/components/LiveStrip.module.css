@@ -257,6 +257,10 @@ button.chip.ended {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+/* The conditions fold button: the container query below shows it in the narrow views. */
+.condFold {
+  display: none;
+}
 .cond[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
@@ -365,6 +369,17 @@ button.chip.ended {
     padding-top: var(--space-2);
     background: var(--bg);
     box-shadow: 0 -6px 8px -6px var(--border-strong);
+    /* Never more than half the height, so the creature list stays visible above it. */
+    max-height: 45dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    flex-shrink: 0;
+  }
+  .condFold {
+    display: inline-block;
+  }
+  .conditions[data-open='false'] {
+    display: none;
   }
 }
 

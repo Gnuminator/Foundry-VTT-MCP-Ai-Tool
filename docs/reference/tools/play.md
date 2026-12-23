@@ -281,7 +281,7 @@ No parameters.
 
 ## send-chat-message
 
-Direct write. Post a chat message as a character or as the GM. Types: in-character (ic), out-of-character (ooc), emote, whisper.
+Direct write. Post a chat message as a character or as the GM. Types: in-character (ic), out-of-character (ooc), emote, whisper. An NPC speaks under its token name on the active scene; refused when that name is not clear.
 
 Kind: changes something. Title: Send chat message.
 
@@ -289,7 +289,7 @@ Parameters:
 
 - `message` (string, required): The message text to post.
 - `speakerActorId` (string): Actor ID to post as. If omitted (and no name given), posts as the GM/world.
-- `speakerActorName` (string): Actor name to post as (alternative to speakerActorId).
+- `speakerActorName` (string): Actor name to post as, or a token name or id on the active scene (to pick between differently named tokens).
 - `messageType` (string): Type of message. One of: `ic`, `ooc`, `emote`, `whisper`. Default: `ic`.
 - `whisperTargets` (array of string): When messageType is "whisper", the user names to whisper to.
 

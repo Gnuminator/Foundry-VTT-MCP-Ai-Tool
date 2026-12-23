@@ -192,8 +192,8 @@ describe('readyCheck', () => {
     expect(off.detail).toContain('AI Tool: Handouts (writes), GM Actions');
   });
 
-  it('falls back to GM Actions alone for an old module', () => {
+  it('never says ready when the switches could not be read', () => {
     expect(readyCheck(null, false)).toMatchObject({ id: 'ready', status: 'warn' });
-    expect(readyCheck(null, true)).toMatchObject({ id: 'ready', status: 'ok' });
+    expect(readyCheck(null, true)).toMatchObject({ id: 'ready', status: 'unknown' });
   });
 });

@@ -4,11 +4,21 @@ import {
   DEFAULT_PICK,
   cleanPick,
   pickLabel,
+  postState,
   rollArgs,
   rollFailText,
   rollOptions,
   sentSummary,
 } from './quick-roll';
+
+describe('postState', () => {
+  it('blocks a post that went in or may have, and leaves a clear failure to press again', () => {
+    expect(postState({ status: 'done' })).toBe('sent');
+    expect(postState({ status: 'failed', mayHaveApplied: true })).toBe('unsure');
+    expect(postState({ status: 'failed' })).toBeNull();
+    expect(postState({ status: 'refused' })).toBeNull();
+  });
+});
 
 describe('rollArgs', () => {
   it('asks for an ability check as an ability roll', () => {

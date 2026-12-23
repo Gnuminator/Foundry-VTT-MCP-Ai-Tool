@@ -53,7 +53,8 @@ export function parseSessionSwitches(raw: unknown): SessionSwitches | null {
 /**
  * The pre-flight row: ok once every switch and GM Actions are on, a warning before that
  * (the mockup's "The tool may not change anything yet"). Without an answer from the module
- * (an older module) it falls back to the GM Actions row alone.
+ * (a failed read, or an older module) it cannot say "ready": unknown with GM Actions on, a
+ * warning with them off.
  */
 export function readyCheck(
   state: SessionSwitches | null,
@@ -64,10 +65,10 @@ export function readyCheck(
     return {
       id: 'ready',
       label,
-      status: gmActionsEnabled ? 'ok' : 'warn',
+      status: gmActionsEnabled ? 'unknown' : 'warn',
       detail: gmActionsEnabled
-        ? 'GM Actions are on. This module is too old to report its switches.'
-        : 'GM Actions are off. This module is too old to report its switches.',
+        ? 'GM Actions are on. The module did not report its switches.'
+        : 'GM Actions are off. The module did not report its switches.',
     };
   }
   const off = state.switches.filter(s => !s.on).map(s => s.name);

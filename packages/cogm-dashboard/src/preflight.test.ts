@@ -60,7 +60,8 @@ describe('playerTextChunks', () => {
 describe('runDashboardPreflight player vault staleness', () => {
   const NOW = Date.parse('2026-11-16T20:00:00.000Z');
   const vault = async (
-    health: Parameters<typeof runDashboardPreflight>[0]['playerVaultHealth']
+    health: Parameters<typeof runDashboardPreflight>[0]['playerVaultHealth'],
+    uptimeMs = 3_600_000
   ): Promise<{ status: string; detail: string } | undefined> => {
     const result = await runDashboardPreflight({
       callTool: tools().callTool,
@@ -69,6 +70,7 @@ describe('runDashboardPreflight player vault staleness', () => {
       playerState: {},
       playerVaultHealth: health,
       now: () => NOW,
+      uptimeMs,
     });
     return result.checks.find(c => c.id === 'player-vault');
   };
@@ -103,6 +105,14 @@ describe('runDashboardPreflight player vault staleness', () => {
       now: () => NOW,
     });
     expect(result.checks.find(c => c.id === 'player-vault')?.status).toBe('ok');
+  });
+
+  it('is only info before the first pass while the dashboard has just started', async () => {
+    const none = { lastCleanPassAt: null, failed: [], lastWriteAt: null };
+    expect((await vault(none, 30_000))?.status).toBe('info');
+    expect((await vault(none, 10 * 60_000))?.status).toBe('unknown');
+    // A player whose vault failed is a warning at once.
+    expect((await vault({ ...none, failed: ['Mira'] }, 30_000))?.status).toBe('warn');
   });
 
   it('warns on an old pass, a failed player, and is unknown before the first pass', async () => {
@@ -168,7 +178,8 @@ describe('runDashboardPreflight', () => {
     });
     expect(result.ready).toBe(false);
     const byId = Object.fromEntries(result.checks.map(c => [c.id, c]));
-    expect(byId['ready']?.status).toBe('ok');
+    // The switches could not be read (null), so Ready is not claimed.
+    expect(byId['ready']?.status).toBe('unknown');
     expect(byId['player-page']?.status).toBe('fail');
     expect(byId['player-page']?.detail).toContain('Sunsword');
   });

@@ -113,7 +113,7 @@ Parameters:
 - `affectsType` (string): What the area targets. Default "creature". One of: `creature`, `object`, `space`, `""`.
 - `attackType` (string): One of: `melee`, `ranged`.
 - `weaponClass` (string): Weapon category; "natural" for claws, bite, touch. Default "natural". One of: `natural`, `simpleM`, `martialM`, `simpleR`, `martialR`.
-- `abilityModifier` (string): Default: better of STR/DEX (natural, fin), else STR melee, DEX ranged. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
+- `abilityModifier` (string): Default: better of STR/DEX (fin, melee natural), ranged DEX, else class. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
 - `attackBonus` (number): Flat bonus to the attack roll only (not damage). Default 0. Range: 0 to 10.
 - `proficient` (boolean): Adds the proficiency bonus to hit. Default true.
 - `equipped` (boolean): Equipped (attacks). Default true.

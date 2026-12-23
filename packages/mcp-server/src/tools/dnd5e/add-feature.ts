@@ -245,7 +245,8 @@ export class DnD5eAddFeatureTool {
             abilityModifier: {
               type: 'string',
               enum: ['str', 'dex', 'con', 'int', 'wis', 'cha'],
-              description: 'Default: better of STR/DEX (natural, fin), else STR melee, DEX ranged.',
+              description:
+                'Default: better of STR/DEX (fin, melee natural), ranged DEX, else class.',
             },
             attackBonus: {
               type: 'number',

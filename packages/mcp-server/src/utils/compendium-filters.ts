@@ -119,8 +119,12 @@ export function describeFilters(filters: GenericFilters, system: GameSystem): st
     if (filters.creatureType) parts.push(filters.creatureType);
     if (filters.size) parts.push(filters.size);
     if (filters.alignment) parts.push(filters.alignment);
-    if (filters.hasLegendaryActions) parts.push('legendary');
-    if (filters.spellcaster) parts.push('spellcaster');
+    if (filters.hasLegendaryActions !== undefined) {
+      parts.push(filters.hasLegendaryActions ? 'legendary' : 'not legendary');
+    }
+    if (filters.spellcaster !== undefined) {
+      parts.push(filters.spellcaster ? 'spellcaster' : 'not a spellcaster');
+    }
   }
 
   return parts.length > 0 ? parts.join(', ') : 'no filters';

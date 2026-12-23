@@ -85,6 +85,15 @@ describe('tryCheck', () => {
     expect(await tools({}).t.tryCheck({})).toBeNull();
   });
 
+  it('reads the item from the same creature as the resources, not the sidebar actor', async () => {
+    const { t, query } = tools({});
+    await t.tryCheck({ actor: 'token2', item: 'Magic Missile' });
+    expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.getCharacterEntity', {
+      characterIdentifier: 'token2',
+      entityIdentifier: 'Magic Missile',
+    });
+  });
+
   it('counts an earlier use of the same item only when the caller posts the card itself', async () => {
     const spent = {
       success: true,

@@ -205,8 +205,10 @@ GM Actions. **End session** turns off again what it turned on. See
 
 ## The other switches
 
-These sit in the same category in Game Settings. Except the last one, a change they allow is made
-only after you confirm a plan, and it shows in Recent Changes with Undo.
+These sit in the same category in Game Settings. A change they allow is made only after you
+confirm a plan, and it shows in Recent Changes with Undo. Four differ: the Campaign pages switch that
+applies additions by itself skips the confirm step, Combat mood switches the scene by itself without
+asking, a player changes their own portrait without your confirm, and Rules check changes nothing.
 [Asking Claude](asking-claude.md#feature-switches) lists them with the others.
 
 - **Table viewer** ("AI Tool: Table viewer (writes)"): lets Claude create the **Table** player that
@@ -217,6 +219,27 @@ only after you confirm a plan, and it shows in Recent Changes with Undo.
   folder under `assets/players`, and a second change updates the tokens already placed on
   scenes when the player chose "Portrait and token". Both show in Recent Changes with Undo. Starts
   on. Turn it off and the button disappears from the player page.
+- **Campaign pages** ("AI Tool: Campaign pages (writes)"): lets Claude add to the GM-only campaign
+  journals (NPCs, Creatures, Locations, Lore, Threads, Sessions, Table and more), each change with an
+  Undo. Starts on. Turn it off if you want Claude to leave those journals alone.
+- **Campaign pages without confirming** ("AI Tool: Campaign pages, apply additions without
+  confirming"): new pages and new timeline lines, relations and links that Claude plans apply at
+  once, marked new, each with an Undo. Changes to existing text still ask. Starts off. It does
+  nothing while Campaign pages is off. Turn it on when confirming every new entry gets tiring.
+- **Actor images** ("AI Tool: Actor images (writes)"): lets Claude set an actor's portrait and token
+  picture from a picture file in an allowed folder on the computer that runs the AI Tool (the file is
+  copied into `assets/ai-art`). Tokens already placed on scenes keep their picture. Starts on. Turn
+  it off if you want Claude to leave pictures alone.
+- **Token rings** ("AI Tool: Token rings (writes)"): turns the round dynamic token ring on or off, on
+  the actors' default tokens or on tokens already on scenes, in batches. Starts off. Turn it on when
+  you want Claude to set them.
+- **Foundry setup** ("AI Tool: Foundry setup (writes)"): lets Claude change Foundry settings, turn
+  modules on or off, change user roles and who can open a compendium pack, journal or scene. It never
+  changes passwords, a Gamemaster or these switches. Starts off. Turn it on for the change you want,
+  then off again.
+- **Macro forge** ("AI Tool: Macro forge (writes)"): lets Claude write a script macro that only you
+  can see and run. The plan shows the whole script, and it may not use the network, browser storage or
+  dynamic code. Starts off. Turn it on when you ask Claude for a macro.
 - **Undo for everything** ("AI Tool: Undo for everything"): lets the tool undo and redo anyone's
   changes (players', yours and Claude's) from the Changes list, one change or everything since on
   the same thing. Starts on.

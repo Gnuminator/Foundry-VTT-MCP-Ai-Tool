@@ -90,6 +90,8 @@ export interface SetInitiativeReply {
   success: true;
   combatant: string;
   initiative: number;
+  /** Who is up, when nobody has advanced a planned fight yet (the turn follows the top). */
+  firstTurn?: string;
 }
 
 /** Request of `rollInitiativeForNpcs`. */

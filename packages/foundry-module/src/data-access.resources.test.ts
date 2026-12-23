@@ -21,6 +21,7 @@ import {
   makeActor,
   makeEffect,
   makeItem,
+  makeToken,
   type TestWorld,
 } from './test-support/foundry-mock/index.js';
 import { FoundryDataAccess } from './data-access.js';
@@ -489,5 +490,60 @@ describe('FoundryDataAccess: getCharacterResources', () => {
     );
     const res = await da.getCharacterResources({ identifier: 'FreshlyDown' });
     expect(res.deathSaves).toEqual({ successes: 0, failures: 0 });
+  });
+});
+
+describe('a placed (unlinked) monster', () => {
+  /** The sidebar "Wolf" and unlinked tokens of it, each with its own HP and items. */
+  function place(names: string[]): void {
+    world.actors.add(makeActor({ id: 'wolf', name: 'Wolf', type: 'npc' }));
+    world.addScene({
+      id: 's1',
+      name: 'Cellar',
+      active: true,
+      tokens: names.map((name, i) =>
+        makeToken({
+          id: `t${i}`,
+          name,
+          actorId: 'wolf',
+          actorLink: false,
+          actor: makeActor({
+            id: 'wolf',
+            name: 'Wolf',
+            type: 'npc',
+            uuid: `Scene.s1.Token.t${i}.Actor.wolf`,
+            token: { id: `t${i}`, name },
+            items: [makeItem({ id: `bite${i}`, name: `Bite ${i}`, type: 'weapon' })],
+          }),
+        })
+      ),
+    });
+  }
+
+  const reads = (identifier: string): Array<Promise<unknown>> => [
+    da.getCharacterResources({ identifier }),
+    da.getActiveEffects({ identifier }),
+    da.searchCharacterItems({ characterIdentifier: identifier }),
+  ];
+
+  it("reads the token on the map, not the sidebar actor, under the token's name", async () => {
+    place(['Wolf 3']);
+
+    const [resources, effects, items] = (await Promise.all(reads('Wolf'))) as any[];
+
+    expect(resources.actorName).toBe('Wolf 3');
+    expect(effects.actorName).toBe('Wolf 3');
+    expect(items.characterName).toBe('Wolf 3');
+    expect(items.matches.map((m: { name: string }) => m.name)).toEqual(['Bite 0']);
+  });
+
+  it('refuses a name several tokens share, in every read and in use-item', async () => {
+    place(['Wolf', 'Wolf']);
+    const refusal = 'Several tokens are named "Wolf" on Cellar: use the id (t0, t1)';
+
+    for (const read of reads('Wolf')) await expect(read).rejects.toThrow(refusal);
+    await expect(da.useItem({ actorIdentifier: 'Wolf', itemIdentifier: 'Bite 0' })).rejects.toThrow(
+      refusal
+    );
   });
 });

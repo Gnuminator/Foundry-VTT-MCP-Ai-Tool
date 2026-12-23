@@ -38,6 +38,7 @@ import { damageDowngradeTypes } from './live-plan-damage.js';
 import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
 import { findStatusEffect, statusEffectList } from './systems/dnd5e/status-effects.js';
 import { viewedScene } from './viewed-scene.js';
+import { tokenByIdOrName, tokenOfActor, type PlacedToken } from './data-access/shared.js';
 
 /** Query name (mirror of the shared `LIVE_PLAN_QUERY`). */
 export const LIVE_PLAN_QUERY = 'planLiveChange';
@@ -154,23 +155,25 @@ function assertNotShadowing(id: string, viewedScene: string | null, viewed: Live
  * unlinked token uses its own synthetic actor), else a combatant of the running fight by its
  * token id (the combat strip sends ids, and its fight may be on another scene; a name is not
  * matched there, since two scenes can hold the same name), else a world actor by id, exact name
- * or a unique partial name. Unknown names fail the whole plan. A token id that is also a
- * different token in the fight (a duplicated scene) is refused, see `assertNotShadowing`.
+ * or a unique partial name. A name (not the id) takes the one token placed from that actor.
+ * Unknown names fail the whole plan, and so does a name that fits several tokens with their own
+ * actors. A token id that is also a different token in the fight (a duplicated scene) is refused,
+ * see `assertNotShadowing`.
  */
 export function resolveTargets(identifiers: string[]): Target[] {
   if (identifiers.length === 0) throw new Error('Name at least one target (a token or an actor)');
   const g = rec(game);
   const scene = rec(viewedScene(rec(g?.scenes)));
-  const tokens = contentsOf(scene?.tokens);
+  const tokens = contentsOf(scene?.tokens)
+    .map(rec)
+    .filter((t): t is Rec => t !== null) as PlacedToken[];
   const actors = contentsOf(g?.actors);
   const targets: Target[] = [];
   const missing: string[] = [];
   for (const raw of identifiers) {
     const id = raw.trim();
     const lower = id.toLowerCase();
-    const token = tokens
-      .map(rec)
-      .find(t => t && (t.id === id || str(t.name)?.toLowerCase() === lower));
+    const token = tokenByIdOrName(tokens, id, str(scene?.name));
     const tokenActor = asActor(token?.actor);
     if (token && tokenActor) {
       if (token.id === id) assertNotShadowing(id, str(scene?.name), tokenActor);
@@ -197,8 +200,21 @@ export function resolveTargets(identifiers: string[]): Target[] {
       ? undefined
       : actors.map(rec).filter(a => a && str(a.name)?.toLowerCase().includes(lower));
     const found = asActor(exact ?? (partial?.length === 1 ? partial[0] : null));
-    if (found) targets.push({ name: found.name, actor: found });
-    else missing.push(id);
+    if (!found) {
+      missing.push(id);
+      continue;
+    }
+    // By name, the creature on the map is meant; the actor's own id stays the sidebar actor.
+    const placed =
+      found.id && id !== found.id
+        ? tokenOfActor(tokens, found.id, id, str(scene?.name))
+        : undefined;
+    const placedActor = asActor(placed?.actor);
+    targets.push(
+      placedActor
+        ? { name: str(placed?.name) ?? placedActor.name, actor: placedActor }
+        : { name: found.name, actor: found }
+    );
   }
   if (missing.length > 0) {
     throw new Error(

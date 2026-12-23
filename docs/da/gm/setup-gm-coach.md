@@ -1,6 +1,6 @@
 ---
 source: gm/setup-gm-coach.md
-sourceHash: ed9658b179cd
+sourceHash: 9742aa0221cf
 title: 'Engangsopsætning: GM-coachen'
 description: Læg Foundry GM coach-skillen ind på din egen Claude-konto, med et Claude Project som nødplan. Cirka 5 minutter, én gang.
 ---
@@ -40,8 +40,8 @@ en gratis plan bruger du filen `foundry-gm-coach.zip` fra den, der byggede værk
 
 ## Færdig, når det ser sådan ud
 
-Start en ny chat og skriv: _GM coach: how do I start combat?_ Claude svarer med Foundry-trin og siger, at
-den bruger GM coach-siderne.
+Start en ny chat og skriv: _GM coach: how do I start combat?_ Claude svarer med Foundry-trin og nævner
+den side, den brugte.
 
 ## Hvis det ikke virker
 
@@ -74,5 +74,5 @@ Upload kun nogle få sider.
 3. Åbn `SKILL.md` i Notesblok, kopiér alt under den anden `---`-linje og indsæt det i projectets
    instruktioner.
 4. Upload to eller tre sider fra mappen `references` som projectets viden, for eksempel
-   `references/foundry/in-world-layout.md`, `references/foundry/combat-tracker.md` og
+   `references/foundry/screen-tour.md`, `references/foundry/combat.md` og
    `references/gm/game-night-runbook.md`.

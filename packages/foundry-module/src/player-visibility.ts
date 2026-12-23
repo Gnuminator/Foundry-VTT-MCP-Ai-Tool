@@ -15,7 +15,7 @@ import type {
   PlayerVisibility,
   PlayerVisibleToken,
 } from '@gnuminator/shared';
-import { viewedScene } from './viewed-scene.js';
+import { playerScene } from './viewed-scene.js';
 
 /** Query names (mirror of the shared `PLAYER_VIEW_QUERIES`). */
 export const PLAYER_VIEW_QUERIES = {
@@ -205,7 +205,7 @@ export function computePlayerVisibility(): PlayerVisibility {
     .filter((actor): boolean => actor.hasPlayerOwner)
     .map((actor): string => actor.id);
 
-  const activeScene = viewedScene(game.scenes) ?? null;
+  const activeScene = playerScene(game.scenes) ?? null;
   const environment = activeScene ? playerFacingEnvironment(activeScene) : undefined;
   const scene = activeScene
     ? {
@@ -230,17 +230,24 @@ export function computePlayerVisibility(): PlayerVisibility {
 
 /**
  * The subject's non-hidden token on the active scene: for a synthetic
- * (unlinked-token) actor, its own token (`actor.token`); for a world actor,
- * any scene token whose `actorId` matches, linked or not.
+ * (unlinked-token) actor, its own token (`actor.token`) when that token is on
+ * the active scene; for a world actor, any scene token there whose `actorId`
+ * matches, linked or not. A monster on another map is not visible to players,
+ * whatever its token settings.
  */
 function findVisibleToken(actor: ActorLike): TokenLike | null {
-  if (actor.token) return actor.token.hidden === true ? null : actor.token;
   // Defensive: `eventVisibilityFor` runs from hooks that can fire before the
   // world (and `game.scenes`) is fully set up.
-  const scene = viewedScene(game.scenes);
+  const scene = playerScene(game.scenes);
+  if (!scene) return null;
+  const tokens = contentsOf(scene.tokens);
+  if (actor.token) {
+    // The document itself, not its id: a duplicated scene keeps its token ids.
+    return tokens.includes(actor.token) && actor.token.hidden !== true ? actor.token : null;
+  }
   const id = typeof actor.id === 'string' ? actor.id : null;
-  if (!scene || id === null) return null;
-  const match = contentsOf(scene.tokens).find(
+  if (id === null) return null;
+  const match = tokens.find(
     (t): t is TokenLike => isTokenLike(t) && t.actorId === id && t.hidden !== true
   );
   return match ?? null;

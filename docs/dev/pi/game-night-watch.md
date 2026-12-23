@@ -96,7 +96,7 @@ marked (`get-play-session`, the same marker `mark-play-session` writes). While o
 | Check          | How                                                                                                |
 | -------------- | -------------------------------------------------------------------------------------------------- |
 | Foundry        | `/api/status` on the Pi answers 200 with a running world, slow over 3 s                            |
-| Dashboard      | `/api/health` answers `ok` and `controlChannel: connected`                                         |
+| Dashboard      | `/api/health` answers `ok`, `controlChannel: connected` and not `splitEnabled: false`              |
 | Bridge link    | the bridge's `link_status` says the Foundry module socket is connected                             |
 | Recorder       | the Discord bot's systemd unit is active, and (with stage 27) its status endpoint lists no problem |
 | Public address | `/api/status` on the public address, with a Cloudflare Access service token; off until configured  |

@@ -127,14 +127,14 @@ describe('getCharacterInfo: rules version (2014 vs 2024)', () => {
 describe('getCharacterInfo: a token on the current scene', () => {
   /** A world NPC plus `count` unlinked tokens from it, each with its own synthetic copy. */
   function bossOnScene(count: number, tokenName = 'Boss Token'): void {
-    world.actors.add(makeActor({ id: 'sorvan', name: 'Boss', type: 'npc' }));
+    world.actors.add(makeActor({ id: 'sorvan0000000000', name: 'Boss', type: 'npc' }));
     const tokens = Array.from({ length: count }, (_, i) =>
       makeToken({
         id: `tok${i}`,
         name: count === 1 ? tokenName : `${tokenName} ${i + 1}`,
-        actorId: 'sorvan',
+        actorId: 'sorvan0000000000',
         actorLink: false,
-        actor: makeActor({ id: 'sorvan', name: `Boss copy ${i}`, type: 'npc' }),
+        actor: makeActor({ id: 'sorvan0000000000', name: `Boss copy ${i}`, type: 'npc' }),
       })
     );
     world.addScene({ id: 's1', active: true, tokens });
@@ -150,8 +150,36 @@ describe('getCharacterInfo: a token on the current scene', () => {
     expect((await da.getCharacterInfo('Boss Token')).name).toBe('Boss copy 0');
   });
 
-  it('keeps the world actor when several tokens share it', async () => {
+  it('refuses the actor name when several tokens share it; the actor id is the sidebar', async () => {
     bossOnScene(2);
-    expect((await da.getCharacterInfo('Boss')).name).toBe('Boss');
+    await expect(da.getCharacterInfo('Boss')).rejects.toThrow(
+      'use the id (Boss Token 1: tok0, Boss Token 2: tok1), or sorvan0000000000 for the sidebar'
+    );
+    expect((await da.getCharacterInfo('sorvan0000000000')).name).toBe('Boss');
+    expect((await da.getCharacterInfo('tok1')).name).toBe('Boss copy 1');
+  });
+
+  it('refuses same-named tokens, for the character and its entities', async () => {
+    world.actors.add(makeActor({ id: 'wolf', name: 'Wolf', type: 'npc' }));
+    world.addScene({
+      id: 's1',
+      name: 'Cellar',
+      active: true,
+      tokens: [0, 1].map(i =>
+        makeToken({
+          id: `tok${i}`,
+          name: 'Wolf',
+          actorId: 'wolf',
+          actor: makeActor({ id: 'wolf', name: `Wolf copy ${i}`, type: 'npc' }),
+        })
+      ),
+    });
+    const refusal = 'Several tokens are named "Wolf" on Cellar: use the id (tok0, tok1)';
+
+    await expect(da.getCharacterInfo('Wolf')).rejects.toThrow(refusal);
+    await expect(
+      da.getCharacterEntity({ characterIdentifier: 'Wolf', entityIdentifier: 'Bite' })
+    ).rejects.toThrow(refusal);
+    expect((await da.getCharacterInfo('tok0')).name).toBe('Wolf copy 0');
   });
 });

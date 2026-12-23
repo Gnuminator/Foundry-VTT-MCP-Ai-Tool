@@ -1,6 +1,6 @@
 ---
 source: foundry/combat.md
-sourceHash: 3505f2d026f4
+sourceHash: d935e52a474c
 title: Combat
 description: Sådan starter du en encounter, ruller initiative og kører turene med fanen Combat Encounters i Foundry 14.
 ---
@@ -20,8 +20,8 @@ En encounter er en liste over kæmpere i turorden, og den ligger i fanen **Comba
 ![Fanen Combat Encounters med en encounter lavet, før initiative er rullet (løkken ovenfor viser rullene og starten)](../../images/foundry/combat-start.png)
 
 1. Skift til token controls til venstre og højreklik på et token på kortet. Token HUD'en åbner rundt om det.
-2. Klik på knappen med de krydsede sværd, **Enter Combat**. Hvis der ikke er nogen encounter endnu, laver Foundry en. Du kan også åbne fanen **Combat Encounters** og klikke på **+** øverst, **Create Combat**.
-3. For at tilføje flere på én gang skal du vælge dem alle (træk en boks, eller Shift+klik) og så gøre det samme på ét af dem. Alle de valgte tokens kommer med.
+2. Klik på knappen med de krydsede sværd, **Enter Combat**. Hvis der ikke er nogen encounter endnu, laver Foundry en. Start ikke med **Create Combat** (**+** øverst i fanen **Combat Encounters**): den laver en tom encounter og ignorerer de valgte tokens, og **Start Combat** kører så runde 1 uden nogen i den.
+3. For at tilføje flere på én gang skal du vælge dem alle (træk en boks, eller Shift+klik) og så klikke på **Enter Combat** på ét af dem. Alle de valgte tokens kommer med.
 4. Åbn fanen **Combat Encounters**. Hvert token har en række. Før kampen starter, står der **Not Started** i toppen.
 5. Rul initiative. Klik på d20-ikonet på en række, **Roll Initiative**, for at rulle for den kæmper. To ikonknapper øverst til venstre, **Roll All** og **Roll NPCs**, ruller for alle, der ikke har rullet, eller kun for de kæmpere, der ikke er spillere.
 6. Klik på **Start Combat** nederst. Toppen skifter til **Round 1**, og øverste række har turen.

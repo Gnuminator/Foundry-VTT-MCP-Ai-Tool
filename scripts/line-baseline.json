@@ -8,7 +8,7 @@
     "packages/foundry-module/src/export-index.ts": 1428,
     "packages/foundry-module/src/npc-turn.ts": 1158,
     "packages/foundry-module/src/play-recorder.ts": 2129,
-    "packages/foundry-module/src/session-events.ts": 1301,
+    "packages/foundry-module/src/session-events.ts": 1320,
     "packages/mcp-server/src/backend.ts": 1019,
     "packages/mcp-server/src/change-history.ts": 1446,
     "packages/mcp-server/src/guarded-write/service.ts": 1537,
@@ -337,6 +337,12 @@
       "lines": 1352,
       "reason": "stage 24 is one piped script: the bot, tunnel and Syncthing moves share its helpers, state files and rollback order (D-142); splitting it would add a third piped file to every run",
       "pr": ""
+    },
+    {
+      "file": "packages/foundry-module/src/session-events.ts",
+      "lines": 1320,
+      "reason": "first-turn name fix in the combat timeline",
+      "pr": "1513"
     }
   ]
 }

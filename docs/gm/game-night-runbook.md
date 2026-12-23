@@ -6,7 +6,9 @@ description: One page for the night itself, what to do when Foundry, a player, C
 # Game night runbook
 
 Keep this page open on game night. Each problem has what to do in the first two minutes and when
-to call for help. The longer explanations are in [Troubleshooting](troubleshooting.md).
+to call for help. The longer explanations are in [Troubleshooting](troubleshooting.md). For
+everyday things while playing (show a picture, a black screen, a torch, a fight), open
+[Right now](right-now.md).
 
 **The rule for every problem: the game is Foundry.** If Claude, the dashboard, the notes or the
 recording stop working, keep playing in Foundry and fix it at the break or after the session.

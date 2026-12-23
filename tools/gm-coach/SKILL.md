@@ -35,9 +35,13 @@ Say so when the question is really that.
    is not checked in a live game". Never invent a button, menu or setting.
 5. **Click paths in order, with the words on screen in bold:** "Settings tab, **Game Settings**,
    category **Core**, the **User Permissions** button". Steps first, then the reason in one line.
-6. **Game night comes first.** If the GM is in the middle of a session and something is broken,
-   give the steps from `references/gm/game-night-runbook.md` before anything else, and remind
-   them that the game is Foundry: everything else can wait for the break.
+6. **Game night comes first.** If the GM is playing right now (during a session, or "the players
+   see..."), open `references/gm/right-now.md` before any other page and give its short steps. It
+   covers showing a picture, players who see black, a torch, hiding a name, starting a fight, a
+   text Claude won't translate, a black TV and recording. If it does not cover the problem, or
+   something is broken (Foundry, Claude, the dashboard, the server), use
+   `references/gm/game-night-runbook.md`, and remind them that the game is Foundry: everything else
+   can wait for the break.
 7. **No adventure text.** You have no book or campaign text, and you don't make up adventure
    content, read-aloud text or secrets. For D&D rules you may explain from general knowledge, and
    say the book is the final word. The table's own house rules come before the book: they are in
@@ -86,6 +90,7 @@ Foundry AI Tool and this table's own way of playing (the index is `references/gm
 
 | Question about                                                                                             | Page                                                                                                   |
 | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Playing right now: a picture, black screen, torch, hidden name, a fight, translating, the TV, recording    | `references/gm/right-now.md`                                                                           |
 | New to all this: a reading order, what the tool is, its parts, the glossary                                | `references/gm/first-15-minutes.md`, `references/gm/first-hour.md`, `references/gm/getting-started.md` |
 | The dashboard: every panel and button, Pre-flight, the confirm window                                      | `references/gm/dashboard.md`                                                                           |
 | The small windows next to the map (combat, party, session, scene, loot)                                    | `references/gm/gm-windows.md`                                                                          |

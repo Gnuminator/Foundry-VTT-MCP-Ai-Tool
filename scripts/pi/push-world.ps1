@@ -61,6 +61,11 @@
 .PARAMETER FirstInstall  The Pi has no campaign world yet, so there is nothing to lose.
 .PARAMETER KeepPiWorld  The bundle only refreshes modules and images: stage 11 without REPLACE_WORLD=1 keeps the Pi's world, and refuses
                        REPLACE_WORLD=1 for this bundle (it names no snapshot). The routine way to update aitool-content and the like.
+.PARAMETER RestoredList  With -PushBack only: the record of the files Plan B restored (restored-files.tsv, written by
+                       scripts/plan-b/restore.ps1), passed to world-refs as --restored. What the Pi already has, or lacks
+                       too, is then no problem; a file added or changed on this PC that the bundle does not carry is.
+.PARAMETER AllowNewFiles  With -PushBack only: go on although files were added or changed on this PC that the bundle does not
+                       carry (they are listed; you copy them to the Pi by hand).
 .PARAMETER LevelModule  classic-level for world-refs (default the test server's, C:\FoundryTest\app\node_modules\classic-level).
 .PARAMETER SkipRefs    FOR TESTS ONLY: skip the asset scan (the script's own test uses a fake Data folder with no
                        LevelDB). The real run never uses it, because the scan is what proves nothing is left behind.
@@ -84,6 +89,8 @@ param(
   [string]$NewerThanSnapshot = '',
   [switch]$FirstInstall,
   [switch]$KeepPiWorld,
+  [string]$RestoredList = '',
+  [switch]$AllowNewFiles,
   [string]$LevelModule = '',
   [switch]$SkipRefs
 )
@@ -160,6 +167,11 @@ if ($World -eq 'curse-of-strahd' -and -not $PushBack -and -not $NewerThanSnapsho
     "Pass -NewerThanSnapshot <the time of the Pi backup this copy was taken from> (a copy played or prepared since), " +
     "use scripts/plan-b/push-back.ps1 for a Plan B night, -KeepPiWorld to refresh only the modules and images (stage 11 keeps the Pi's world), or -FirstInstall when the Pi has no campaign world yet")
 }
+if (($RestoredList -or $AllowNewFiles) -and -not $PushBack) { Fail '-RestoredList and -AllowNewFiles belong to -PushBack only' }
+if ($RestoredList) {
+  if (-not (Test-Path -LiteralPath $RestoredList -PathType Leaf)) { Fail "no restore record at $RestoredList" }
+  $RestoredList = (Resolve-Path -LiteralPath $RestoredList).Path
+}
 if ($LevelModule -and -not (Test-Path -LiteralPath $LevelModule -PathType Container)) { Fail "no classic-level folder at $LevelModule" }
 $worldSrc = Join-Path $DataPath "worlds\$World"
 if (-not (Test-Path -LiteralPath (Join-Path $worldSrc 'world.json'))) { Fail "no world.json in $worldSrc" }
@@ -184,8 +196,10 @@ if ($NewerThanSnapshot) {
 Step "checking that $World is not running on this PC ($FoundryUrl)"
 $status = $null
 try { $status = Invoke-RestMethod -Uri "$FoundryUrl/api/status" -TimeoutSec 3 } catch { }
-if ($status -and $status.world -eq $World) { Fail "stop the world first, LevelDB files are in use ($World is the active world on $FoundryUrl)" }
-if ($status) { Write-Host "    Foundry answers; active world: $(if ($status.world) { $status.world } else { 'none' })" } else { Write-Host '    no Foundry answers (fine)' }
+# Foundry leaves "world" out when none is active, and push-back.ps1 runs this script under strict mode.
+$activeWorld = if ($status -and $status.PSObject.Properties['world']) { [string]$status.world } else { '' }
+if ($activeWorld -eq $World) { Fail "stop the world first, LevelDB files are in use ($World is the active world on $FoundryUrl)" }
+if ($status) { Write-Host "    Foundry answers; active world: $(if ($activeWorld) { $activeWorld } else { 'none' })" } else { Write-Host '    no Foundry answers (fine)' }
 
 # --- 3. the asset scan ------------------------------------------------------------------------------
 $assetFolders = [System.Collections.Generic.SortedSet[string]]::new()
@@ -198,7 +212,11 @@ if ($SkipRefs) {
   $PushBackArgs = if ($PushBack) { @('--gm-password-ok') } else { @() }
   $PiModuleArgs = if ($PiModules.Count) { @('--pi-modules', ($PiModules -join ',')) } else { @() }
   $LevelArgs = if ($LevelModule) { @('--level-module', $LevelModule) } else { @() }
-  $refsJson = & node (Join-Path $PSScriptRoot 'world-refs.mjs') --data $DataPath --world $World --modules ($Modules -join ',') --allow-secret-keys ($AllowSettingKeys -join ',') $AllowMissingArgs $PiModuleArgs --gm-user $GmUser $PushBackArgs $LevelArgs --json
+  $RestoredArgs = if ($RestoredList) { @('--restored', $RestoredList) } else { @() }
+  if ($AllowNewFiles) { $RestoredArgs = @($RestoredArgs) + '--allow-new' }
+  # The extra -Assets folders are in the bundle too, so a new file in one of them is carried.
+  if ($RestoredList -and $Assets.Count) { $RestoredArgs = @($RestoredArgs) + '--assets' + ($Assets -join ',') }
+  $refsJson = & node (Join-Path $PSScriptRoot 'world-refs.mjs') --data $DataPath --world $World --modules ($Modules -join ',') --allow-secret-keys ($AllowSettingKeys -join ',') $AllowMissingArgs $PiModuleArgs --gm-user $GmUser $PushBackArgs $RestoredArgs $LevelArgs --json
   $refsRc = $LASTEXITCODE
   if ($refsRc -eq 1 -or -not $refsJson) { Fail "world-refs failed to run (exit $refsRc); see the message above" }
   $refs = ($refsJson -join "`n") | ConvertFrom-Json
@@ -207,6 +225,29 @@ if ($SkipRefs) {
   if ($refs.allowedMissingCount) {
     Write-Host "    $($refs.allowedMissingCount) known missing paths allowed by -AllowMissing (not problems; first $($refs.allowedMissing.Count)):" -ForegroundColor Yellow
     $refs.allowedMissing | ForEach-Object { Write-Host "      $_" -ForegroundColor Yellow }
+  }
+  if ($RestoredList) {
+    Write-Host "    $($refs.piHasCount) asset paths the Pi has already (from the restore record)"
+    if ($refs.piLacksTooCount) {
+      Write-Host "    $($refs.piLacksTooCount) missing paths the Pi lacks too (not problems; first $($refs.piLacksToo.Count)):"
+      $refs.piLacksToo | ForEach-Object { Write-Host "      $_" }
+    }
+    if ($refs.piCaseCount) {
+      Write-Host "    WARNING: $($refs.piCaseCount) paths differ in letter case from their file. The Pi is case-sensitive and this Windows copy cannot show that they load there; check them on the Pi (first $($refs.piCase.Count)):" -ForegroundColor Yellow
+      $refs.piCase | ForEach-Object { Write-Host "      $_" -ForegroundColor Yellow }
+    }
+    if ($refs.newOnPcCount) {
+      $color = if ($AllowNewFiles) { 'Yellow' } else { 'Red' }
+      Write-Host "    $($refs.newOnPcCount) files were added or changed on this PC after the restore and are not in the bundle (first $($refs.newOnPc.Count)):" -ForegroundColor $color
+      $refs.newOnPc | ForEach-Object { Write-Host "      $_" -ForegroundColor $color }
+      Write-Host '    The Pi does not have them: the bundle carries only the world, modules, ddb-images and tokenizer.' -ForegroundColor $color
+      if ($AllowNewFiles) {
+        Write-Host '    -AllowNewFiles: going on. Copy them to the Pi by hand (a Pi change, with your OK).' -ForegroundColor $color
+      } else {
+        Write-Host '    Either upload them into the world folder in Foundry and point the world at those copies, or copy them to the' -ForegroundColor $color
+        Write-Host '    Pi by hand (a Pi change, with your OK) and run again with -AllowNewFiles.' -ForegroundColor $color
+      }
+    }
   }
   if ($refsRc -ne 0) {
     $p = $refs.problems
@@ -241,15 +282,17 @@ $sources += $assetFolders | ForEach-Object { [pscustomobject]@{ Rel = $_; Abs = 
 $total = 0L
 $count = 0
 foreach ($s in $sources) {
-  $items = Get-ChildItem -LiteralPath $s.Abs -Recurse -Force -File -ErrorAction Stop | Where-Object { $_.Name -ne 'LOCK' -and $_.Name -notlike '*.lock' }
+  # Arrays and a guarded sum: push-back.ps1 runs this script under strict mode, where .Count on one file and .Sum on none throw.
+  $items = @(Get-ChildItem -LiteralPath $s.Abs -Recurse -Force -File -ErrorAction Stop | Where-Object { $_.Name -ne 'LOCK' -and $_.Name -notlike '*.lock' })
   $bad = $items | Where-Object { $_.Name -like '*.env' -or $_.Name -like 'dbb.env*' -or $_.FullName.Substring($DataPath.Length) -match '(?i)ddb-proxy|adventure-muncher|cookie' }
   if ($bad) {
     $examples = ($bad | Select-Object -First 3 | ForEach-Object { $_.FullName.Substring($DataPath.Length + 1) }) -join ', '
     Fail "refusing $($s.Rel): it holds files that must stay on this PC, for example $examples"
   }
-  $total += ($items | Measure-Object Length -Sum).Sum
+  $sourceBytes = if ($items.Count) { ($items | Measure-Object Length -Sum).Sum } else { 0 }
+  $total += $sourceBytes
   $count += $items.Count
-  Write-Host ("    {0,-60} {1,8} files {2,10}" -f $s.Rel, $items.Count, (Format-Size (($items | Measure-Object Length -Sum).Sum)))
+  Write-Host ("    {0,-60} {1,8} files {2,10}" -f $s.Rel, $items.Count, (Format-Size $sourceBytes))
 }
 Write-Host ("    total {0} files, {1}" -f $count, (Format-Size $total))
 
@@ -298,7 +341,7 @@ $global:LASTEXITCODE = 0
 
 Step 'checksums'
 $dataRoot = Join-Path $stage 'Data'
-$files = Get-ChildItem -LiteralPath $dataRoot -Recurse -File -Force
+$files = @(Get-ChildItem -LiteralPath $dataRoot -Recurse -File -Force)
 $prefix = $stage.TrimEnd('\') + '\'
 $prefixLen = $prefix.Length
 $sums = $files | ForEach-Object -ThrottleLimit 8 -Parallel {

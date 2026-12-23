@@ -53,6 +53,9 @@ $svc = if ($state.PSObject.Properties['services'] -and $state.services) { @($sta
 $svcNames = @($svc | ForEach-Object Name)
 Line 'mode' $true ("{0}{1}" -f $state.mode, $(if ($state.played) { " (played on $($state.playedAt): push it back to the Pi before stop.ps1 -Clean)" }))
 
+$versionNote = Get-PlanBToolVersionNote $L
+if ($versionNote) { Line 'version' $true $versionNote -Info }
+
 # The processes start.ps1 recorded.
 foreach ($p in $svc) {
   $id = [int]$p.Value.pid
@@ -111,9 +114,13 @@ if ($svcNames -contains 'tunnel') {
   Line 'tunnel' $tunnel.Connected $(if ($tunnel.Connected) { "connected to Cloudflare ($($tunnel.Message))" } else { "$($tunnel.Message); see $log" })
 }
 
-# The Pi, for information: Plan B is for a Pi that is down.
+# The Pi: Plan B is for a Pi that is down. On a game night an answering Pi is a problem, in a rehearsal information.
 $piUp = @($PlanBDefaults.PiAddresses | Where-Object { Test-PlanBPortOpen 30000 $_ 1500 })
-Line 'pi' $true $(if ($piUp) { "the Pi's Foundry answers ($($piUp -join ', ')): make sure nobody plays there tonight" } else { "the Pi's Foundry does not answer" }) -Info
+if ($piUp -and $state.mode -eq 'game-night') {
+  Line 'pi' $false "the Pi's Foundry answers ($($piUp -join ', ')): two copies of the world are running. Unplug the Pi (or stop its Foundry)"
+} else {
+  Line 'pi' $true $(if ($piUp) { "the Pi's Foundry answers ($($piUp -join ', ')): make sure nobody plays there tonight" } else { "the Pi's Foundry does not answer" }) -Info
+}
 
 if ($bad) { Write-Host "$bad problem(s)." -ForegroundColor Yellow; exit 1 }
 if ($unknown) { Write-Host 'Plan B is up, but the module link is unknown: open the dashboard and look at its Foundry status.' -ForegroundColor Yellow }

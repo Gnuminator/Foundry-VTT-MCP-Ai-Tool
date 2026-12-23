@@ -16,7 +16,7 @@ Kind: changes something and can delete or overwrite. Title: Use item.
 
 Parameters:
 
-- `actor` (string, required): Character using the item (name or ID)
+- `actor` (string, required): Character or token using the item (name or ID). A token on the current scene is used; a name that fits several is refused with their IDs.
 - `itemIdentifier` (string, required): Item name or ID (spell, feat, equipment, consumable, etc.)
 - `targets` (array of string): Target character/token names or IDs. Use ["self"] to target the caster. If omitted, GM selects targets in Foundry.
 - `consume` (boolean): Whether to consume charges/uses (default: true)
@@ -301,7 +301,7 @@ Kind: read-only. Title: Get character resources.
 
 Parameters:
 
-- `actor` (string, required): Character name or actor ID.
+- `actor` (string, required): Character or token name or ID. A token on the current scene is read; a name that fits several is refused with their IDs.
 
 ## get-active-effects
 
@@ -311,27 +311,27 @@ Kind: read-only. Title: Get active effects.
 
 Parameters:
 
-- `actor` (string, required): Actor name or ID.
+- `actor` (string, required): Actor or token name or ID. A token on the current scene is read; a name that fits several is refused with their IDs.
 
 ## advance-combat-turn
 
-Direct write. Advance combat to the next combatant's turn. Optionally jump directly to a specific combatant with skipTo (their name or actor ID).
+Direct write. Advance combat to the next combatant's turn. Optionally jump directly to a specific combatant with skipTo (their name, combatant ID, token ID or actor ID). A name several combatants share is refused with their IDs.
 
 Kind: changes something. Title: Advance combat turn.
 
 Parameters:
 
-- `skipTo` (string): Optional combatant name or actor ID to jump to.
+- `skipTo` (string): Optional combatant name or ID to jump to.
 
 ## set-initiative
 
-Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn.
+Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn. In a fight started by plan-combat-change where nobody has advanced yet, the top of the order is up.
 
 Kind: changes something and can delete or overwrite. Title: Set initiative.
 
 Parameters:
 
-- `combatantName` (string, required): Combatant or actor name.
+- `combatantName` (string, required): Combatant or actor name, or a combatant or token ID. A name several combatants share is refused with their IDs.
 - `initiative` (number, required): New initiative value.
 
 ## roll-initiative-for-npcs
@@ -397,7 +397,7 @@ Kind: changes something. Title: Roll NPC saving throws.
 
 Parameters:
 
-- `targets` (array of string, required): Token names (preferred) or actor names/IDs to roll for.
+- `targets` (array of string, required): Token names (preferred) or actor names/IDs to roll for. A name that fits several tokens is refused with the IDs to use.
 - `rollType` (string, required): One of: `save`, `check`, `skill`.
 - `ability` (string): Ability key for save/check. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
 - `skill` (string): dnd5e skill key for skill rolls (e.g. "ste" for Stealth, "prc" for Perception). One of: `acr`, `ani`, `arc`, `ath`, `dec`, `his`, `ins`, `itm`, `inv`, `med`, `nat`, `prc`, `prf`, `per`, `rel`, `slt`, `ste`, `sur`.
@@ -406,13 +406,13 @@ Parameters:
 
 ## use-npc-activity
 
-Direct write. Trigger an NPC's attack (or other item activity) and report the attack roll total, hit/miss vs an AC, critical, and damage. Use for running the monster side of combat. D&D 5e only.
+Direct write. Trigger an NPC's attack (or other item activity) and report the attack roll total, hit/miss vs an AC, critical, and damage. A limited attack spends its use, recharge or spell slot (do not spend it again). Use for running the monster side of combat. D&D 5e only.
 
 Kind: changes something. Title: Use NPC attack or activity.
 
 Parameters:
 
-- `actor` (string, required): NPC actor name or ID. A token on the current scene with this name or ID (or the only token made from this actor) is used first, so an unlinked token spends its own uses.
+- `actor` (string, required): NPC actor name or ID. A token on the current scene with this name or ID (or the only token made from this actor) is used first, so an unlinked token spends its own uses. A name that fits several tokens is refused with the IDs to use.
 - `itemName` (string, required): Name of the weapon/feature/spell to use (e.g. "Scimitar").
 - `activity` (string): Activity to run (name, id or type); a non-attack one is used (spends its cost) and its damage rolled.
 - `targetAC` (integer): Optional target AC to compute hit/miss against.
@@ -426,7 +426,7 @@ Kind: changes something and can delete or overwrite. Title: Run a rest.
 
 Parameters:
 
-- `targets` (array of string, required): Character names or IDs to rest.
+- `targets` (array of string, required): Character names or IDs to rest. A name that fits several tokens is refused with the IDs to use.
 - `restType` (string, required): One of: `short`, `long`.
 - `newDay` (boolean): Whether this rest starts a new day (resets daily uses). Defaults true for long rests.
 
@@ -515,7 +515,7 @@ Kind: read-only. Title: Plan damage, healing or conditions.
 Parameters:
 
 - `action` (string, required): damage, healing, temp-hp, condition (on or off), resource (set a value) or clear-conditions. One of: `damage`, `healing`, `temp-hp`, `condition`, `resource`, `clear-conditions`.
-- `targets` (array of string, required): Token names on the current scene (preferred: unlinked NPC tokens have their own HP) or actor names.
+- `targets` (array of string, required): Token names on the current scene (preferred: unlinked NPC tokens have their own HP) or actor names. A name that fits several tokens is refused with the IDs to use.
 - `amount` (integer): damage, healing, temp-hp: the amount.
 - `damageType` (string): damage: acid, bludgeoning, cold, fire, force, lightning, necrotic, piercing, poison, psychic, radiant, slashing or thunder. Omit for untyped. One of: `acid`, `bludgeoning`, `cold`, `fire`, `force`, `lightning`, `necrotic`, `piercing`, `poison`, `psychic`, `radiant`, `slashing`, `thunder`.
 - `multiplier` (number): damage: 2 for a critical, 0.5 for half.
@@ -613,7 +613,7 @@ Parameters:
 
 ## plan-combat-change
 
-Plan starting or ending a fight. "start" puts tokens of the viewed scene in a new combat (default: player characters and Hostile tokens; already at round 1, no initiative rolled, so roll it next). "end" removes the active combat. Apply with apply-planned-change, revert with undo-change; ending is destructive, so the GM confirms. Shows in Recent Changes. Undo of an end does not restore effects that end with combat or token movement history (the result carries a warning).
+Plan starting or ending a fight. "start" puts tokens of the viewed scene in a new combat (default: player characters and Hostile tokens; already at round 1, no initiative rolled, so roll it next; the highest initiative gets the first turn). "end" removes the active combat. Apply with apply-planned-change, revert with undo-change; ending is destructive, so the GM confirms. Shows in Recent Changes. Undo of an end does not restore effects that end with combat or token movement history (the result carries a warning).
 
 Kind: read-only. Title: Plan ending a fight.
 

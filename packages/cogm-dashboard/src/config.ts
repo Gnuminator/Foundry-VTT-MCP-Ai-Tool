@@ -69,6 +69,12 @@ export interface Config {
   readonly webDir: string;
   /** Log verbosity. */
   readonly logLevel: 'debug' | 'info' | 'warn' | 'error';
+  /**
+   * `DASHBOARD_REQUIRE_SPLIT`: refuse to start when no GM/player split is configured (the Pi's
+   * compose file sets it, so a missing access file cannot make every visitor the GM). See
+   * `splitRefusal` in bind-policy.ts.
+   */
+  readonly requireSplit?: boolean;
   /** Player/GM split + auth (Phase 6). */
   readonly auth: AuthConfig;
   /** What a player view is allowed to see of GM-only combat data (Phase 6). */
@@ -227,6 +233,7 @@ export const config: Config = {
   // dist/web from both dist/server.js and `tsx src/server.ts` (npm run dev).
   webDir: path.join(moduleDir, '..', 'dist', 'web'),
   logLevel,
+  requireSplit: readBool('DASHBOARD_REQUIRE_SPLIT', false),
   auth,
   playerView: {
     showEnemyConditions: readBool('PLAYER_SHOW_ENEMY_CONDITIONS', true),

@@ -121,6 +121,34 @@ describe('FoundryDataAccess: useItem', () => {
     expect(result.actorName).toBe('Wolf 2');
   });
 
+  it('refuses a target name several tokens share; an id or a unique name works', async () => {
+    const use = vi.fn(() => Promise.resolve());
+    const item = makeItem({ id: 'bite1', name: 'Bite', type: 'weapon' });
+    (item as any).use = use;
+    world.addActor({ id: 'a1', name: 'Mage', items: [item] });
+    const wolf = (id: string, name: string): any =>
+      makeToken({ id, name, actorId: 'wolf', actor: makeActor({ id: 'wolf', name: 'Wolf' }) });
+    const scene = world.addScene({
+      id: 'scene1',
+      name: 'Field',
+      active: true,
+      tokens: [wolf('w1', 'Wolf 1'), wolf('w2', 'Twin'), wolf('w3', 'Twin')],
+    });
+    world.setActiveScene(scene.id);
+    stubCanvas(scene.id);
+    const bite = (target: string): Promise<any> =>
+      da.useItem({ actorIdentifier: 'Mage', itemIdentifier: 'Bite', targets: [target] });
+
+    await expect(bite('Twin')).rejects.toThrow(
+      'Several tokens are named "Twin" on Field: use the id (w2, w3)'
+    );
+    await expect(bite('Wolf')).rejects.toThrow('use the id (Wolf 1: w1, Twin: w2, Twin: w3)');
+    expect(use).not.toHaveBeenCalled();
+
+    expect((await bite('w3')).targets).toEqual(['Twin']);
+    expect((await bite('wolf 1')).targets).toEqual(['Wolf 1']);
+  });
+
   it('throws when the item is not on the actor', async () => {
     world.addActor({ id: 'a1', name: 'Mage', items: [] });
 

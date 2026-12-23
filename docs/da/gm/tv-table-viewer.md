@@ -1,6 +1,6 @@
 ---
 source: gm/tv-table-viewer.md
-sourceHash: 2a89447e0438
+sourceHash: ed5e29a88388
 title: TV'et ved bordet
 description: Vis kortet på et tv ved en session, hvor I sidder i samme rum. Tv'et logger ind én gang som en spiller ved navn Table og bliver logget ind.
 ---
@@ -9,8 +9,9 @@ description: Vis kortet på et tv ved en session, hvor I sidder i samme rum. Tv'
 
 Til en session, hvor alle sidder i samme rum: et tv (eller en ekstra skærm) viser kortet for hele
 bordet. Det kommer ind i spillet som sin egen spiller ved navn **Table**. Den er ikke GM og ejer ingen
-karakterer. Den ser den scene, du viser, og skjulte ting virker som for enhver anden spiller. Intet fra
-dashboardet eller dine noter er på den.
+karakterer. Den ser den scene, du viser, og skjulte ting virker som for enhver anden spiller. Dine noter
+er ikke på den, og det er intet fra dashboardet heller, ud over det du selv sætter der: **NPC on
+stage** viser portrættet af den NPC, du taler som, og navnet, når spillerne kender det.
 
 Du sætter det op én gang. Derefter åbner tv'et på kortet af sig selv, også efter en genstart.
 

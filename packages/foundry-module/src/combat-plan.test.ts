@@ -74,6 +74,7 @@ describe('start', () => {
             { tokenId: 't1', sceneId: 'scene1', actorId: 'actor-t1', hidden: false },
             { tokenId: 't2', sceneId: 'scene1', actorId: 'actor-t2', hidden: false },
           ],
+          flags: { 'foundry-mcp-bridge': { firstTurnOpen: true } },
         },
       },
     ]);

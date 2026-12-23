@@ -225,7 +225,9 @@ export class RulesCheckTools {
 
     const entityReply = rec(
       await this.foundryClient.query('foundry-mcp-bridge.getCharacterEntity', {
-        characterIdentifier: actorId ?? p.actor,
+        // The caller's own words, not actorId: an unlinked token shares its sidebar actor's id,
+        // and both reads must land on the same creature.
+        characterIdentifier: p.actor,
         entityIdentifier: p.item,
       })
     );

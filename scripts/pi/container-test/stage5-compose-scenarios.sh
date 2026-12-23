@@ -119,7 +119,8 @@ case "$1" in
     echo '{"id":"foundry-mcp-bridge"}' >"$d/packages/foundry-module/module.json"
     echo '{"name":"playwright-core","main":"index.js"}' >"$d/node_modules/playwright-core/package.json"
     echo 'module.exports = {};' >"$d/node_modules/playwright-core/index.js"
-    [ -f "$F/no-compose" ] || echo 'services: {}' >"$d/deploy/pi/compose.yml" ;;
+    [ -f "$F/no-compose" ] || echo 'services: {}' >"$d/deploy/pi/compose.yml"
+    [ ! -f "$F/new-compose.yml" ] || cp "$F/new-compose.yml" "$d/deploy/pi/compose.yml" ;;
 esac
 exit 0
 EOF
@@ -325,6 +326,20 @@ run_stage
 if [ "$RC" -eq 1 ] && out_has 'no deploy/pi/compose.yml' && unchanged_checkout && ! calls_have 'build in ' && ! calls_have '^up recreates' && no_unit_changes && no_container_moves; then
   pass "a ref without compose.yml: refused, old checkout and containers untouched"
 else fail "no compose.yml (rc $RC): $OUT"; fi
+
+# 6b. the new ref requires the GM/player split and none is configured: refused before the build. With the access file as
+# set-dashboard-access.sh writes it (today's Pi), the same ref goes through
+new_pi
+cp "$REPO/deploy/pi/compose.yml" "$FAKE/new-compose.yml"
+echo "app" >"$FAKE/build-changes"
+printf 'OBSIDIAN_VAULT_NAME="v"\n' >"$SB/etc/dashboard.env"
+run_stage
+if [ "$RC" -eq 1 ] && out_has 'run set-dashboard-access.sh first' && out_has 'Nothing was changed' && unchanged_checkout && ! calls_have 'build in ' && ! calls_have '^up recreates' && no_unit_changes && no_container_moves; then
+  pass "no GM/player split: refused before the build, checkout and containers untouched"
+else fail "no split (rc $RC): $OUT"; fi
+printf 'CF_ACCESS_AUD=abc\nGM_EMAILS=gm@example.com\nGM_DASHBOARD_TOKEN=abc_DEF-123\n' >"$SB/etc/dashboard-access.env"
+run_stage
+if [ "$RC" -eq 0 ] && [ "$(app_mark)" = new ] && ! out_has 'abc_DEF-123'; then pass "the access file set-dashboard-access.sh writes satisfies the split check; the token is not printed"; else fail "split on (rc $RC): $OUT"; fi
 
 # 7. the image build fails: the old checkout and the running containers stay as they were
 new_pi

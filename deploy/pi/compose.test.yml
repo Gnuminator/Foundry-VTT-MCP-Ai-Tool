@@ -12,6 +12,7 @@
 #   foundry     a stand-in HTTP server (stand-in-foundry.mjs); the licensed Foundry is not available in CI
 #   gm-browser  behind the "gm-browser" profile, so it is left out unless asked for (--profile gm-browser):
 #               it needs a real Foundry world with an Assistant GM user
+#   dashboard   DASHBOARD_REQUIRE_SPLIT=0: there is no dashboard-access.env here
 # Needs Docker Compose 2.24 or newer (the !override and !reset tags).
 
 services:
@@ -32,6 +33,9 @@ services:
       interval: 5s
 
   dashboard:
+    # The test stack has no dashboard-access.env (its TOOL_ETC_DIR is empty) and only loopback test ports.
+    environment:
+      DASHBOARD_REQUIRE_SPLIT: "0"
     healthcheck:
       start_period: 5s
       interval: 5s

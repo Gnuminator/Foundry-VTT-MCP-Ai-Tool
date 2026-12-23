@@ -231,19 +231,24 @@ const READ_TIMEOUT_MS = 10000;
 let reading = false;
 let failedReads = 0;
 let lastReadAt = null;
+/** The last read was refused (401): the link is dead, not the table. */
+let linkRefused = false;
 
 const clockTime = date => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The bar at the top: after two failed reads in a row the numbers below may be old. */
 function showStale() {
   const bar = $('me-stale');
-  const stale = failedReads >= 2;
+  // A dead link with nothing ever read needs no bar: the page itself says it.
+  const stale = failedReads >= 2 && !(linkRefused && !lastReadAt);
   bar.hidden = !stale;
   const text = !stale
     ? ''
-    : lastReadAt
-      ? `Last updated ${clockTime(lastReadAt)}, not refreshing`
-      : 'Not refreshing: the table may be offline';
+    : linkRefused
+      ? `Last updated ${clockTime(lastReadAt)}. Your link no longer works: ask your GM for a new one.`
+      : lastReadAt
+        ? `Last updated ${clockTime(lastReadAt)}, not refreshing`
+        : 'Not refreshing: the table may be offline';
   // Only on change, so a screen reader does not repeat it every 8 seconds.
   if (bar.textContent !== text) bar.textContent = text;
 }
@@ -260,6 +265,7 @@ async function load() {
   const timer = setTimeout(() => giveUp.abort(), READ_TIMEOUT_MS);
   try {
     const res = await fetch('/api/me', { headers: { 'X-CoGM-Me': key }, signal: giveUp.signal });
+    linkRefused = res.status === 401;
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) {
       throw new Error(body?.error || 'Could not load your sheet. Ask your GM.');

@@ -87,9 +87,9 @@ broken world as the newest copy.
 
       ssh foundry-pi systemctl start foundry-backup.service
 
-      If it has not ended after a few minutes, someone may still be online. The command then waits
-      for up to 3 hours without printing anything, and Ctrl+C on your PC does not cancel the backup.
-      To cancel it:
+  If it has not ended after a few minutes, someone may still be online. The command then waits
+  for up to 3 hours without printing anything, and Ctrl+C on your PC does not cancel the backup.
+  To cancel it:
 
       ssh foundry-pi systemctl stop foundry-backup.service
 

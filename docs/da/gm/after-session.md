@@ -1,6 +1,6 @@
 ---
 source: gm/after-session.md
-sourceHash: c48b5b6e7e1f
+sourceHash: 12cc8facab32
 title: Efter hver session
 description: En kort tjekliste til GM'en, når en spilsession er slut.
 ---
@@ -88,9 +88,9 @@ den ødelagte world som den nyeste kopi.
 
       ssh foundry-pi systemctl start foundry-backup.service
 
-      Er den ikke færdig efter nogle minutter, er nogen måske stadig online. Så venter kommandoen i op
-      til 3 timer uden at skrive noget, og Ctrl+C på din PC afbryder ikke backuppen. Sådan afbryder du
-      den:
+  Er den ikke færdig efter nogle minutter, er nogen måske stadig online. Så venter kommandoen i op
+  til 3 timer uden at skrive noget, og Ctrl+C på din PC afbryder ikke backuppen. Sådan afbryder du
+  den:
 
       ssh foundry-pi systemctl stop foundry-backup.service
 

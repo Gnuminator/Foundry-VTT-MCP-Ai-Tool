@@ -133,6 +133,24 @@ describe('sendChatMessage: the name players read', () => {
     await expect(say({ speakerActorId: 'npc' })).rejects.toThrow(/"Commoner"/);
   });
 
+  it('lists and takes the actor name when the prototype or a token carries it', async () => {
+    addNpc({ prototypeToken: { name: 'Noble' } });
+    addScene('play', true, []);
+    addScene('other', false, [{ id: 't9', name: 'Ismark', actorId: 'npc' }]);
+
+    await expect(say({ speakerActorId: 'npc' })).rejects.toThrow(/"Noble", "Ismark"/);
+    expect((await say({ speakerActorId: 'npc', speakerActorName: 'noble' })).speaker).toBe('Noble');
+  });
+
+  it('refuses a speaker that matches nothing instead of posting as the GM', async () => {
+    addNpc();
+
+    await expect(say({ speakerActorName: 'Ghost' })).rejects.toThrow(/No speaker matches "Ghost"/);
+    await expect(say({ speakerActorId: 'nope' })).rejects.toThrow(/No speaker matches "nope"/);
+    expect(posted()).toHaveLength(0);
+    expect((await say({})).speaker).toBe('Gamemaster');
+  });
+
   it('keeps a player character under its own name', async () => {
     world.addActor({ id: 'pc', name: 'Silvera', type: 'character', hasPlayerOwner: true });
     addScene('play', true, [{ id: 't1', name: 'Hooded Figure', actorId: 'pc' }]);

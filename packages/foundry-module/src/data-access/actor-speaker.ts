@@ -94,22 +94,23 @@ export function actorSpeaker(actor: Actor, pick?: string | null): ChatSpeakerDat
   // No token where the players are: a token elsewhere, or the prototype, may carry another name.
   const scenes = (game.scenes?.contents ?? []) as unknown as SpeakerScene[];
   const prototype = (actor as unknown as { prototypeToken?: { name?: string } }).prototypeToken;
-  const otherNames = [
+  const carried = [
     ...new Set(
       [
         prototype?.name,
         ...scenes.flatMap(s =>
           s.tokens.contents.filter(t => t.actorId === actor.id).map(t => t.name)
         ),
-      ].filter((n): n is string => Boolean(n) && n !== actor.name)
+      ].filter((n): n is string => Boolean(n))
     ),
   ];
-  const chosen = pick ? otherNames.find(n => n.toLowerCase() === pick.toLowerCase()) : undefined;
-  if (chosen) return speakAs(actor, chosen, scene?.id ?? null, null);
-  if (otherNames.length > 0) {
-    throw new Error(
-      `"${actor.name}" has no token on the scene players are on, and its token is named differently elsewhere: ${shortList(otherNames.map(n => `"${n}"`))}. Nothing was posted. Put the token on that scene, or pass speakerActorId "${actor.id}" with one of these names as speakerActorName.`
-    );
+  if (carried.every(n => n === actor.name)) {
+    return speakAs(actor, actor.name, scene?.id ?? null, null);
   }
-  return speakAs(actor, actor.name, scene?.id ?? null, null);
+  // Any carried name may be picked, the actor's own too when a token or the prototype has it.
+  const chosen = pick ? carried.find(n => n.toLowerCase() === pick.toLowerCase()) : undefined;
+  if (chosen) return speakAs(actor, chosen, scene?.id ?? null, null);
+  throw new Error(
+    `"${actor.name}" has no token on the scene players are on, and its token is named differently elsewhere: ${shortList(carried.map(n => `"${n}"`))}. Nothing was posted. Put the token on that scene, or pass speakerActorId "${actor.id}" with one of these names as speakerActorName.`
+  );
 }

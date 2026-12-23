@@ -59,15 +59,20 @@ function resolveSpeaker(
 
 /**
  * The actor to speak as: by id, else by name. A token name or id on the scene players are on
- * comes before the actor lookup, so a token named unlike its actor can be picked.
+ * comes before the actor lookup, so a token named unlike its actor can be picked. Null only when
+ * no speaker was asked for; one that matches nothing throws, never posting as the GM instead.
  */
 function resolveSpeakerActor(id: string | undefined, name: string | undefined): Actor | null {
+  if (!id && !name) return null;
   const byId = id ? game.actors?.get(id) : undefined;
   if (byId) return byId;
-  if (!name) return null;
-  const token = findPlayerSceneToken(name);
+  const token = name ? findPlayerSceneToken(name) : undefined;
   const byToken = token?.actorId ? game.actors?.get(token.actorId) : undefined;
-  return byToken ?? shared.findActorByIdentifier(name) ?? null;
+  const actor = byToken ?? (name ? shared.findActorByIdentifier(name) : undefined);
+  if (actor) return actor;
+  throw new Error(
+    `No speaker matches "${name || id}": no such actor, or token on the scene players are on. Nothing was posted. Leave the speaker out to post as the GM.`
+  );
 }
 
 /**
@@ -198,7 +203,8 @@ export class ChatDataAccess {
    *   1. `speakerActorId` → `game.actors.get(id)`
    *   2. `speakerActorName` → a token name or id on the players' scene, else
    *      `shared.findActorByIdentifier(name)` (fuzzy match)
-   *   3. Neither supplied → current user name as alias (world/GM voice)
+   *   3. Neither supplied → current user name as alias (world/GM voice). A speaker that was
+   *      supplied but matches nothing is refused.
    *
    * An NPC speaks as its token on the players' scene ({@link actorSpeaker}); the call is
    * refused when that name is not clear.

@@ -619,12 +619,15 @@ describe('FoundryDataAccess: suggestBalancedEncounter', () => {
   });
 
   it('suggests the fractional CRs a low budget allows', async () => {
-    const config = CONFIG as unknown as { DND5E: { CR_EXP_LEVELS?: number[] } };
+    const config = CONFIG as unknown as { DND5E: { CR_EXP_LEVELS?: number[] | undefined } };
     const before = config.DND5E.CR_EXP_LEVELS;
     config.DND5E.CR_EXP_LEVELS = [10, 200, 450, 700];
     try {
       // Level 1 moderate (2014 table) x 4 = 200 XP.
-      const result = await da.suggestBalancedEncounter({ partyLevels: [1, 1, 1, 1] });
+      const result = (await da.suggestBalancedEncounter({ partyLevels: [1, 1, 1, 1] })) as {
+        xpBudget: number;
+        suggestions: { singleCreatureMaxCR: number; mixes: unknown[] };
+      };
       expect(result.xpBudget).toBe(200);
       expect(result.suggestions.singleCreatureMaxCR).toBe(1);
       expect(result.suggestions.mixes).toEqual([

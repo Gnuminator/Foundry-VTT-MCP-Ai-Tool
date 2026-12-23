@@ -33,18 +33,25 @@ export function isLostAnswerMessage(message: string): boolean {
   return /query timeout|connection closed/i.test(message);
 }
 
+/**
+ * The fixed code on every "no answer" message: the change may or may not be in Foundry. The
+ * dashboard reads it (web/src/lib/guarded.ts) so a form does not send the same thing again, and
+ * strips it from what it shows.
+ */
+export const RESULT_UNKNOWN_CODE = '[result-unknown]';
+
 /** The honest answer for a direct write whose answer never came. */
 export function directWriteLostAnswerMessage(tool: string, timeoutMs: number): string {
   const seconds = Math.round(timeoutMs / 1000);
   return (
     `${tool}: no answer from Foundry in ${seconds} s. The change may or may not have happened: ` +
-    'check the chat log or the change list before trying again.'
+    `check the chat log or the change list before trying again. ${RESULT_UNKNOWN_CODE}`
   );
 }
 
 /** The honest answer when the link closed before the answer came (the call log reads "no answer from"). */
 function directWriteLinkClosedMessage(tool: string): string {
-  return `${tool}: no answer from Foundry, the link closed first. The change may or may not have happened: check the chat log or the change list before trying again.`;
+  return `${tool}: no answer from Foundry, the link closed first. The change may or may not have happened: check the chat log or the change list before trying again. ${RESULT_UNKNOWN_CODE}`;
 }
 
 /**

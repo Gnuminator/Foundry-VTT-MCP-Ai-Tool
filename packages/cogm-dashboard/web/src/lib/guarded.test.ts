@@ -31,6 +31,22 @@ describe('mayHaveApplied', () => {
   });
 });
 
+describe('a lost answer from the bridge', () => {
+  const direct =
+    'use-item: no answer from Foundry in 30 s. The change may or may not have happened: check the chat log or the change list before trying again. [result-unknown]';
+
+  it('counts as maybe applied for a direct write and for a plan apply', () => {
+    expect(mayHaveApplied(new ApiError(direct, 422, 'tool'))).toBe(true);
+    const apply =
+      'The change may or may not have been applied in Foundry (no answer within 240 s). Check Foundry before planning it again.';
+    expect(mayHaveApplied(new ApiError(apply, 422, 'tool'))).toBe(true);
+  });
+
+  it('does not show the code to the GM', () => {
+    expect(errorText(new Error(direct))).not.toContain('result-unknown');
+  });
+});
+
 describe('rewordMayHaveApplied', () => {
   it("swaps the plan-gone sentence for this call's own place to look, once", () => {
     const text = errorText(new Error(`That plan is gone. ${PLAN_GONE_TAIL}`));

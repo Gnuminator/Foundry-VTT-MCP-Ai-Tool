@@ -35,6 +35,38 @@ describe('resolveObsidianVaultName', () => {
   });
 });
 
+describe('DASHBOARD_REQUIRE_SPLIT', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  /** A fresh `config` read with these values in the environment. */
+  async function splitFor(env: Record<string, string>): Promise<[unknown, unknown]> {
+    for (const name of ['DASHBOARD_REQUIRE_SPLIT', 'GM_DASHBOARD_TOKEN', 'GM_EMAILS']) {
+      vi.stubEnv(name, env[name] ?? '');
+    }
+    vi.resetModules();
+    const fresh = await import('./config.js');
+    return [fresh.config.requireSplit, fresh.config.auth.splitEnabled];
+  }
+
+  it('is off unless set, so a local dashboard starts without a split', async () => {
+    expect(await splitFor({})).toEqual([false, false]);
+    expect(await splitFor({ DASHBOARD_REQUIRE_SPLIT: '0' })).toEqual([false, false]);
+  });
+
+  it('is met by the variables the Pi writes into dashboard-access.env', async () => {
+    const on = { DASHBOARD_REQUIRE_SPLIT: '1' };
+    expect(await splitFor({ ...on, GM_DASHBOARD_TOKEN: 'x'.repeat(32) })).toEqual([true, true]);
+    expect(await splitFor({ ...on, GM_EMAILS: 'gm@example.com' })).toEqual([true, true]);
+    expect(await splitFor({ ...on, GM_DASHBOARD_TOKEN: '  ', GM_EMAILS: ' , ' })).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
 describe('DASHBOARD_ALLOWED_HOSTS', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

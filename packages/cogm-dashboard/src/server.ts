@@ -2,7 +2,7 @@ import { config } from './config.js';
 import { Logger } from './logger.js';
 import { McpControlClient } from './feed/mcp-control-client.js';
 import { PollingGameFeed } from './feed/polling-feed.js';
-import { bindRefusal } from './bind-policy.js';
+import { bindRefusal, splitRefusal } from './bind-policy.js';
 import { createDashboard } from './app.js';
 
 /**
@@ -35,7 +35,9 @@ const feed = new PollingGameFeed(client, dashboard.handlers, {
 });
 
 // --- Startup / shutdown ------------------------------------------------------
-const refusal = bindRefusal(config.host, config.auth.gmToken);
+const refusal =
+  splitRefusal(config.requireSplit, config.auth.splitEnabled) ??
+  bindRefusal(config.host, config.auth.gmToken);
 if (refusal) {
   logger.error(refusal);
   process.exit(1);

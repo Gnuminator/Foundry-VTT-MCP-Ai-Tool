@@ -82,6 +82,13 @@ describe('23-docker.sh as text', () => {
     );
   });
 
+  test('compose requires the GM/player split on the dashboard by default', () => {
+    assert.match(
+      read('deploy/pi/compose.yml'),
+      /^ {6}DASHBOARD_REQUIRE_SPLIT: "\$\{DASHBOARD_REQUIRE_SPLIT:-1\}"$/m
+    );
+  });
+
   test('compose passes the player vaults folder to the dashboard and gives Foundry time to stop', () => {
     const compose = read('deploy/pi/compose.yml');
     assert.match(compose, /FOUNDRY_AI_PLAYER_VAULTS_DIR: \$\{FOUNDRY_AI_PLAYER_VAULTS_DIR:-\}/);

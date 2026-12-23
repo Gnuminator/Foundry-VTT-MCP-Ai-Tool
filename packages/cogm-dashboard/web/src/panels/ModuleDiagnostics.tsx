@@ -1,5 +1,5 @@
-// Module diagnostics: the errors and warnings Foundry modules raise in the GM's browser, as the
-// bridge polls them (get-module-errors, feed/polling-feed.ts). They arrive on the live stream
+// Module diagnostics: the errors and warnings Foundry modules raise in the browser that holds the
+// bridge link (no other), as the bridge polls them (get-module-errors, feed/polling-feed.ts). They arrive on the live stream
 // (`errors` events, GM only); this page only shows them. The space note says when the server's
 // disk check (/api/space, space-route.ts) has stopped running.
 import { useQuery } from '@tanstack/react-query';

@@ -21,8 +21,8 @@
     "packages/mcp-server/src/stats/build.ts": 1047,
     "packages/mcp-server/src/tools/character.ts": 1053,
     "packages/mcp-server/src/tools/compendium.ts": 1079,
-    "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1123,
-    "packages/mcp-server/src/tools/quest-creation.ts": 1346,
+    "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1134,
+    "packages/mcp-server/src/tools/quest-creation.ts": 1351,
     "scripts/backlog.mjs": 1088,
     "scripts/green.mjs": 1187,
     "scripts/live-write-sweep.mjs": 1863,
@@ -368,6 +368,18 @@
       "lines": 1053,
       "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
       "pr": "1519"
+    },
+    {
+      "file": "packages/mcp-server/src/tools/dnd5e/add-feature.ts",
+      "lines": 1134,
+      "reason": "refusal checks on each bridge reply (PR 1509); no refactor in the week before G2",
+      "pr": ""
+    },
+    {
+      "file": "packages/mcp-server/src/tools/quest-creation.ts",
+      "lines": 1351,
+      "reason": "refusal checks on journal replies (PR 1509); no refactor in the week before G2",
+      "pr": ""
     }
   ]
 }

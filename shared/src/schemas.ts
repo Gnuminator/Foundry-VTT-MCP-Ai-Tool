@@ -247,6 +247,7 @@ export const WorldInfoSchema = z.object({
   system: z.string(),
   systemVersion: z.string(),
   foundryVersion: z.string(),
+  rulesVersion: z.enum(['2014', '2024']).optional(),
   users: z.array(WorldUserSchema),
 });
 

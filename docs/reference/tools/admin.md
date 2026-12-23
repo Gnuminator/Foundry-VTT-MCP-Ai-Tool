@@ -84,7 +84,7 @@ Parameters:
 
 ## get-module-errors
 
-Return runtime errors/warnings captured from the Foundry client (console.error/warn, uncaught errors, unhandled promise rejections), each with its stack and the module it was attributed to, plus a triage summary of counts by module. Use this when a module misbehaves; filter by module or time.
+Return runtime errors/warnings (console.error/warn, uncaught errors, unhandled promise rejections) captured by the one browser that holds the bridge link; the reply names its user. Other screens are not covered, so an empty list says nothing about them. Each entry has its stack and module, with counts by module. Use this when a module misbehaves; filter by module or time.
 
 Kind: read-only. Title: Get module errors.
 

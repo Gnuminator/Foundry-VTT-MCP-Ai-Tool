@@ -41,6 +41,9 @@ export interface AttackParams {
   rangeFt?: number | undefined;
   longRangeFt?: number | undefined;
   effectiveAbility: string;
+  abilityModifier?: string | undefined;
+  properties: string[];
+  proficient: boolean;
   weaponClass: string;
 }
 

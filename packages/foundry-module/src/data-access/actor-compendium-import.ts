@@ -67,11 +67,16 @@ export class ActorCompendiumImportDataAccess {
       noValidPacksMessage:
         'No valid compendium packs available — check the compendiumPacks parameter. ' +
         'Valid pack IDs for D&D 5e: "dnd5e.monsterfeatures" or "dnd5e.classfeatures" (2014), ' +
-        '"dnd5e.monsterfeatures24" (2024 monster features). ' +
-        'Note: 2024 class features are embedded in class items and cannot be imported with this tool.',
+        '"dnd5e.monsterfeatures24" or "dnd5e.classes24" (2024).',
       // A feature name is semantically unique on an actor regardless of item type.
       isDuplicate: (i: ImportableItem, normalizedName: string) =>
         i.name?.toLowerCase() === normalizedName,
+      // The 2024 class pack (dnd5e.classes24) holds the classes and subclasses beside their
+      // features. Embedding one skips dnd5e's advancement, so it is not a feature.
+      notAFeature: {
+        types: ['class', 'subclass'],
+        reason: 'a class or subclass, not a feature (add it from the actor sheet)',
+      },
       operation: 'addFeaturesFromCompendium',
     });
   }
@@ -97,6 +102,8 @@ export class ActorCompendiumImportDataAccess {
       defaultPacks: string[];
       noValidPacksMessage: string;
       isDuplicate: (item: ImportableItem, normalizedName: string) => boolean;
+      /** Item types this import leaves out of the packs, and the reason it reports. */
+      notAFeature?: { types: string[]; reason: string };
       operation: string;
     }
   ): Promise<CompendiumImportResult> {
@@ -127,6 +134,7 @@ export class ActorCompendiumImportDataAccess {
       }
 
       // Phase B: index each valid Item-typed pack once (lowercase name → _id).
+      const leftOut = new Set<string>();
       const packMaps: Array<{ packId: string; packLabel: string; nameMap: Map<string, string> }> =
         [];
       for (const packId of compendiumPacks) {
@@ -146,9 +154,13 @@ export class ActorCompendiumImportDataAccess {
         }
         const nameMap = new Map<string, string>();
         for (const entry of pack.index.values()) {
-          if (entry.name) {
-            nameMap.set(entry.name.toLowerCase(), entry._id);
+          if (!entry.name) continue;
+          const { type } = entry as { type?: string };
+          if (type && opts.notAFeature?.types.includes(type)) {
+            leftOut.add(entry.name.toLowerCase());
+            continue;
           }
+          nameMap.set(entry.name.toLowerCase(), entry._id);
         }
         packMaps.push({ packId, packLabel: pack.metadata.label, nameMap });
       }
@@ -181,6 +193,10 @@ export class ActorCompendiumImportDataAccess {
           }
         }
         if (!found) {
+          if (opts.notAFeature && leftOut.has(normalizedName)) {
+            skipped.push({ name, reason: opts.notAFeature.reason });
+            continue;
+          }
           notFound.push(name);
           continue;
         }

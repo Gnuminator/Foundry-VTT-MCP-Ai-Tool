@@ -282,6 +282,63 @@ describe('CompendiumTools.handleSearchCompendium', () => {
     expect(result.hasMore).toBe(false);
   });
 
+  it('asks for the total and reports it, not the number the module sent', async () => {
+    const { tools, query } = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', { results: searchResults, total: 137 })
+    );
+    const result = await tools.handleSearchCompendium({ query: 'dragon' });
+
+    expect(query).toHaveBeenCalledWith(
+      'foundry-mcp-bridge.searchCompendium',
+      expect.objectContaining({ withTotal: true })
+    );
+    expect(result).toMatchObject({ totalFound: 137, showing: 2, hasMore: true });
+  });
+
+  it('reads CR fractions in filters, also inside a range', async () => {
+    for (const [given, sent] of [
+      ['1/4', 0.25],
+      [
+        { min: '1/8', max: '1/2' },
+        { min: 0.125, max: 0.5 },
+      ],
+      [0.5, 0.5],
+    ]) {
+      const { tools, query } = makeTools(
+        CompendiumTools,
+        makeQueryWithSystem('dnd5e', searchResults)
+      );
+      await tools.handleSearchCompendium({ query: 'rat', filters: { challengeRating: given } });
+      expect(query).toHaveBeenCalledWith(
+        'foundry-mcp-bridge.searchCompendium',
+        expect.objectContaining({ filters: { challengeRating: sent } })
+      );
+      clearSystemCache();
+    }
+  });
+
+  it('passes a refusal on instead of answering with no results', async () => {
+    const { tools } = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', { success: false, error: 'Access denied' })
+    );
+    await expect(tools.handleSearchCompendium({ query: 'rat' })).rejects.toThrow('Access denied');
+    clearSystemCache();
+    const again = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', { success: false, error: 'Access denied' })
+    );
+    await expect(again.tools.handleListCreaturesByCriteria({})).rejects.toThrow('Access denied');
+  });
+
+  it('refuses a CR that is not a number', async () => {
+    const { tools } = makeTools(CompendiumTools, makeQueryWithSystem('dnd5e', searchResults));
+    await expect(
+      tools.handleSearchCompendium({ query: 'rat', filters: { challengeRating: 'low' } })
+    ).rejects.toThrow();
+  });
+
   it('throws when the Foundry client throws during search', async () => {
     let callCount = 0;
     const { tools } = makeTools(CompendiumTools, (method: string) => {
@@ -771,6 +828,75 @@ describe('CompendiumTools.handleListCreaturesByCriteria', () => {
       ([m]) => m === 'foundry-mcp-bridge.listCreaturesByCriteria'
     );
     expect(listCall![1]).toMatchObject({ challengeRating: { min: 5, max: 10 } });
+  });
+
+  it.each([
+    ['1/8', 0.125],
+    ['1/4', 0.25],
+    [' 1/2 ', 0.5],
+    ['{"min":"1/4","max":2}', { min: 0.25, max: 2 }],
+    ['{"max":0}', { min: 0, max: 0 }],
+    [{ min: '1/2' }, { min: 0.5, max: 30 }],
+    [{ max: '1/4' }, { min: 0, max: 0.25 }],
+  ])('reads challengeRating %j', async (given, sent) => {
+    const { tools, query } = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', bridgeResponse)
+    );
+    await tools.handleListCreaturesByCriteria({ challengeRating: given });
+    expect(query).toHaveBeenCalledWith(
+      'foundry-mcp-bridge.listCreaturesByCriteria',
+      expect.objectContaining({ challengeRating: sent })
+    );
+  });
+
+  it('reports the real total and how to see the rest', async () => {
+    const { response } = bridgeResponse;
+    const { tools } = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', {
+        response: {
+          ...response,
+          searchSummary: { ...response.searchSummary, totalCreaturesFound: 212 },
+        },
+      })
+    );
+    const result = (await tools.handleListCreaturesByCriteria({
+      creatureType: 'humanoid',
+    })) as any;
+    expect(result.totalFound).toBe(212);
+    expect(result.moreResults).toBe(
+      'Showing 2 of 212, lowest CR first; narrow with a CR range or raise limit to see the rest.'
+    );
+  });
+
+  it('does not promise CR order when the module had no creature index', async () => {
+    const { response } = bridgeResponse;
+    const { tools } = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', {
+        response: {
+          creatures: response.creatures,
+          searchSummary: { totalCreaturesFound: 9, fallback: true },
+        },
+      })
+    );
+    const result = (await tools.handleListCreaturesByCriteria({})) as any;
+    expect(result.moreResults).toContain('name matches');
+    expect(result.moreResults).not.toContain('CR first');
+  });
+
+  it('reports zero matches as zero, with no hint', async () => {
+    const { tools } = makeTools(
+      CompendiumTools,
+      makeQueryWithSystem('dnd5e', {
+        response: { creatures: [], searchSummary: { totalCreaturesFound: 0 } },
+      })
+    );
+    const result = (await tools.handleListCreaturesByCriteria({ creatureType: 'ooze' })) as any;
+    expect(result.totalFound).toBe(0);
+    expect(result.creatures).toEqual([]);
+    expect(result).not.toHaveProperty('moreResults');
   });
 
   it('default limit is 50 when not specified', async () => {

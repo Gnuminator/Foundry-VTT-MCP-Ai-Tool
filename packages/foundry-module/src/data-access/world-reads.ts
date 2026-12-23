@@ -4,6 +4,7 @@ import type { SceneInfo, SceneToken, WorldInfo, WorldUser } from './types.js';
 import { isTableViewerUser } from '../table-viewer-user.js';
 import { sceneBackgroundSrc } from '../systems/core.js';
 import { viewedScene } from '../viewed-scene.js';
+import { worldRulesVersion } from '../systems/dnd5e/rules-version.js';
 
 /**
  * Scene members the shared `Scene` declaration does not list. Read from the live
@@ -97,12 +98,14 @@ export class WorldReadsDataAccess {
    * know which system rules apply and who's online.
    */
   async getWorldInfo(): Promise<WorldInfo> {
+    const rulesVersion = worldRulesVersion();
     return {
       id: game.world.id,
       title: game.world.title,
       system: game.system.id,
       systemVersion: game.system.version,
       foundryVersion: game.version,
+      ...(rulesVersion ? { rulesVersion } : {}),
       users: game.users.map(user => this.summarizeUser(user)),
     };
   }

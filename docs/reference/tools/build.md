@@ -40,18 +40,18 @@ Parameters:
 
 ## list-creatures-by-criteria
 
-List creatures by Challenge Rating, type, size, spellcasting or legendary actions (D&D 5e). Returns minimal data for encounter building: pick by name, then pull full details only for the final choices with get-compendium-item.
+List creatures by CR, type, size, spellcasting or legendary actions, lowest CR first. Read the final picks with get-compendium-item.
 
 Kind: read-only. Title: List creatures by criteria.
 
 Parameters:
 
-- `challengeRating` (number or string or object): Filter by Challenge Rating - accepts number, string, or range object. Use ranges for broader discovery (e.g., {"min": 10, "max": 15}) or exact values (12 or "12")
-- `creatureType` (string): Filter by creature type. One of: `humanoid`, `dragon`, `beast`, `undead`, `fey`, `fiend`, `celestial`, `construct`, `elemental`, `giant`, `monstrosity`, `ooze`, `plant`, `aberration`.
-- `size` (string): Filter by creature size. One of: `tiny`, `small`, `medium`, `large`, `huge`, `gargantuan`, `sm`, `med`, `lg`, `grg`.
-- `hasSpells` (boolean): Filter for spellcasting creatures
-- `hasLegendaryActions` (boolean): Filter for creatures with legendary actions (D&D 5e)
-- `limit` (number): Maximum results to return (default 50, max 1000; raise it for a wide survey). Range: 1 to 1000. Default: `50`.
+- `challengeRating` (number or string or object): e.g. 5, "1/4" or {"min": 1, "max": 5}.
+- `creatureType` (string): One of: `humanoid`, `dragon`, `beast`, `undead`, `fey`, `fiend`, `celestial`, `construct`, `elemental`, `giant`, `monstrosity`, `ooze`, `plant`, `aberration`.
+- `size` (string): One of: `tiny`, `small`, `medium`, `large`, `huge`, `gargantuan`, `sm`, `med`, `lg`, `grg`.
+- `hasSpells` (boolean)
+- `hasLegendaryActions` (boolean)
+- `limit` (number): Results returned (default 50, max 1000). Range: 1 to 1000. Default: `50`.
 
 ## create-actor-from-compendium
 
@@ -113,7 +113,7 @@ Parameters:
 - `affectsType` (string): What the area targets. Default "creature". One of: `creature`, `object`, `space`, `""`.
 - `attackType` (string): One of: `melee`, `ranged`.
 - `weaponClass` (string): Weapon category; "natural" for claws, bite, touch. Default "natural". One of: `natural`, `simpleM`, `martialM`, `simpleR`, `martialR`.
-- `abilityModifier` (string): Ability for to-hit and damage. Default STR melee, DEX ranged. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
+- `abilityModifier` (string): Default: better of STR/DEX (fin, melee natural), ranged DEX, else class. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
 - `attackBonus` (number): Flat bonus to the attack roll only (not damage). Default 0. Range: 0 to 10.
 - `proficient` (boolean): Adds the proficiency bonus to hit. Default true.
 - `equipped` (boolean): Equipped (attacks). Default true.
@@ -125,8 +125,8 @@ Parameters:
 - `spellcastingLevel` (number): Class level (1–20); sets the slots. Range: 1 to 20.
 - `spellcastingAbility` (string): Casting ability. Default: the class default. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
 - `spellNames` (array of string): English spell names (exact, case-insensitive), max 50. Items: 1 to 50.
-- `compendiumPacks` (array of string): Pack IDs in priority order. Default ["dnd5e.spells"] (2014); "dnd5e.spells24" for 2024.
-- `sourceRules` (string): Rules edition. Default "2014". One of: `2014`, `2024`.
+- `compendiumPacks` (array of string): Pack IDs in priority order. Default: the SRD spells of sourceRules, else of the world.
+- `sourceRules` (string): Rules edition. Default "2014"; for spells, the world's. One of: `2014`, `2024`.
 - `sourceBook` (string): Source book abbreviation (e.g. "MM'14").
 - `sourcePage` (string)
 
@@ -183,7 +183,7 @@ Parameters:
 
 ## dnd5e-add-features-from-compendium
 
-Direct write. D&D 5e only. Import monster features and class features by name from a compendium pack onto an actor (NPC or PC), copied as they are in the compendium. Examples: "Pack Tactics", "Multiattack", "Action Surge", "Font of Magic". Names must be exact (any case) and in English: translate them first. compendiumPacks is searched in order, first match wins. Default ["dnd5e.monsterfeatures", "dnd5e.classfeatures"] is the 2014 SRD; ["dnd5e.monsterfeatures24"] is 2024 monster features only. Not for: spells or spell slots (use dnd5e-add-feature with featureType "spells" or "spellcasting"); 2024 class features (they live inside the class items, so this cannot import them); homebrew. Returns a report: added, skipped (already on the actor), not found, failed. Find the actor with list-characters or get-character.
+Direct write. D&D 5e only. Import monster features and class features by name from a compendium pack onto an actor (NPC or PC), copied as they are in the compendium. Examples: "Pack Tactics", "Multiattack", "Action Surge", "Font of Magic". Names must be exact (any case) and in English: translate them first. compendiumPacks is searched in order, first match wins. Default: the SRD of the world's rules (monster and class features, 2014 or 2024). Not for: spells or spell slots (use dnd5e-add-feature with featureType "spells" or "spellcasting"); homebrew. Returns a report: added, skipped (with the reason), not found, failed. Find the actor with list-characters or get-character.
 
 Kind: changes something. Title: Add compendium features to actor.
 
@@ -191,7 +191,7 @@ Parameters:
 
 - `actor` (string, required): Name or ID of the target actor (partial name match supported)
 - `featureNames` (array of string, required): English feature names to import (exact match, case-insensitive). Maximum 50 per call. Items: 1 to 50.
-- `compendiumPacks` (array of string): Pack IDs to search in order, first match wins. Default ["dnd5e.monsterfeatures", "dnd5e.classfeatures"] (SRD 2014); "dnd5e.monsterfeatures24" for 2024 monster features. Default: `["dnd5e.monsterfeatures","dnd5e.classfeatures"]`.
+- `compendiumPacks` (array of string): Pack IDs to search in order. 2014: "dnd5e.monsterfeatures", "dnd5e.classfeatures"; 2024: "dnd5e.monsterfeatures24", "dnd5e.classes24".
 
 ## plan-room-setup
 

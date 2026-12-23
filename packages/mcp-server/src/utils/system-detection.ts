@@ -26,6 +26,10 @@ let cachedSystemId: string | null = null;
 /**
  * Detect the active Foundry game system.
  * Results are cached to avoid repeated queries.
+ *
+ * A query that fails or is refused throws its own reason (not connected, no GM holds the link):
+ * reporting that as 'other' told Claude "requires D&D 5e". Nothing is cached then (P-060), so the
+ * next call asks again.
  */
 export async function detectGameSystem(
   foundryClient: FoundryClient,
@@ -35,35 +39,29 @@ export async function detectGameSystem(
     return cachedSystem;
   }
 
+  let reply: unknown;
   try {
-    const reply: unknown = await foundryClient.query('foundry-mcp-bridge.getWorldInfo');
-    if (isBridgeRefusal(reply)) {
-      // The GM gate refused (a non-GM client holds the bridge). Not cached as 'other', so every
-      // call asks again until a GM joins: log at warn, not error, to keep the log readable.
-      if (logger) {
-        logger.warn('World info refused, game system not detected yet', { error: reply.error });
-      }
-      return 'other';
-    }
-    const worldInfo = reply as { system?: unknown } | null;
-    const systemId = typeof worldInfo?.system === 'string' ? worldInfo.system.toLowerCase() : '';
-
-    cachedSystemId = systemId;
-    cachedSystem = systemId === 'dnd5e' ? 'dnd5e' : 'other';
-
-    if (logger) {
-      logger.info('Game system detected', { systemId, detectedAs: cachedSystem });
-    }
-
-    return cachedSystem;
+    reply = await foundryClient.query('foundry-mcp-bridge.getWorldInfo');
   } catch (error) {
-    if (logger) {
-      logger.error('Failed to detect game system, defaulting to other', { error });
-    }
-    // Not cached (P-060): one failed query (Foundry still loading, link down) must not mark a
-    // dnd5e world as 'other' until restart; the next call asks again.
-    return 'other';
+    logger?.warn('Game system not detected: the world query failed', { error });
+    throw error;
   }
+  if (isBridgeRefusal(reply)) {
+    // The GM gate refused (a non-GM client holds the bridge). Warn, not error: every call asks
+    // again until a GM joins.
+    logger?.warn('World info refused, game system not detected yet', { error: reply.error });
+    throw new Error(reply.error);
+  }
+
+  const worldInfo = reply as { system?: unknown } | null;
+  const systemId = typeof worldInfo?.system === 'string' ? worldInfo.system.toLowerCase() : '';
+
+  cachedSystemId = systemId;
+  cachedSystem = systemId === 'dnd5e' ? 'dnd5e' : 'other';
+
+  logger?.info('Game system detected', { systemId, detectedAs: cachedSystem });
+
+  return cachedSystem;
 }
 
 /**

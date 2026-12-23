@@ -38,7 +38,7 @@ export function isLostAnswerMessage(message: string): boolean {
  * dashboard reads it (web/src/lib/guarded.ts) so a form does not send the same thing again, and
  * strips it from what it shows.
  */
-export const RESULT_UNKNOWN_CODE = '[result-unknown]';
+const RESULT_UNKNOWN_CODE = '[result-unknown]';
 
 /** The honest answer for a direct write whose answer never came. */
 export function directWriteLostAnswerMessage(tool: string, timeoutMs: number): string {

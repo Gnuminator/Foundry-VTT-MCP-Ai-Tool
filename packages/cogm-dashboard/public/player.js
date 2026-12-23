@@ -167,8 +167,9 @@ const meKey = (() => {
   }
 })();
 
-// The party stash card (I-175, party-stash.js): only for a player with a link.
-mountPartyStash(elMine, meKey);
+// The party stash card (I-175, party-stash.js): only for a player with a link. It sits after the
+// fight and the feed, so it never pushes the fight off a phone screen.
+mountPartyStash($('card-feed'), meKey);
 
 // One read at a time; a second caller waits for the one in flight instead of skipping it.
 function loadMe() {
@@ -422,10 +423,54 @@ function handoutHtml(h) {
         <div class="content">${h.html}</div></details>`;
 }
 
-function fill(el, list, emptyText) {
-  el.innerHTML = list.length
-    ? list.map(handoutHtml).join('')
-    : `<div class="empty">${emptyText}</div>`;
+// A new handout or a reconnect must not close what the player is reading: a block whose markup did
+// not change keeps its node, and a handout that was open is opened again when it is drawn anew.
+const openHandouts = new Set();
+const drawnHtml = new WeakMap();
+
+function rememberOpenHandouts() {
+  for (const el of [elHandouts, elRecap, elQuests]) {
+    for (const box of el.querySelectorAll('details[data-handout]')) {
+      if (box.open) openHandouts.add(box.dataset.handout);
+      else openHandouts.delete(box.dataset.handout);
+    }
+  }
+}
+
+/** Makes `el` show these blocks, in order. Each block is one element with its own key. */
+function drawBlocks(el, blocks) {
+  const old = new Map([...el.children].map(node => [node.dataset.block, node]));
+  let at = el.firstChild;
+  for (const { key, html } of blocks) {
+    let node = old.get(key);
+    if (!node || drawnHtml.get(node) !== html) {
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const next = template.content.firstElementChild;
+      next.dataset.block = key;
+      drawnHtml.set(next, html);
+      if (next.dataset.handout) next.open = openHandouts.has(next.dataset.handout);
+      if (node && node === at) at = at.nextSibling;
+      if (node) node.remove();
+      node = next;
+    }
+    old.delete(key);
+    if (node === at) at = at.nextSibling;
+    else el.insertBefore(node, at);
+  }
+  while (at) {
+    const next = at.nextSibling;
+    at.remove();
+    at = next;
+  }
+}
+
+const handoutBlock = (h, html) => ({ key: `handout:${h.id}`, html });
+const emptyBlock = text => ({ key: 'empty', html: `<div class="empty">${text}</div>` });
+
+function fill(el, list, emptyText, before = []) {
+  const blocks = list.map(h => handoutBlock(h, handoutHtml(h)));
+  drawBlocks(el, [...before, ...(blocks.length ? blocks : [emptyBlock(emptyText)])]);
 }
 
 // Quest log: open quests with the day they were revealed, finished ones struck through under "Done".
@@ -441,13 +486,13 @@ function questHtml(h) {
 
 function fillQuests(el, quests) {
   if (!quests.length) {
-    el.innerHTML = '<div class="empty">No quests yet.</div>';
+    drawBlocks(el, [emptyBlock('No quests yet.')]);
     return;
   }
   const { active, closed } = groupQuests(quests);
-  el.innerHTML =
-    active.map(questHtml).join('') +
-    (closed.length ? `<h3 class="quest-done-head">Done</h3>${closed.map(questHtml).join('')}` : '');
+  const block = h => handoutBlock(h, questHtml(h));
+  const head = { key: 'done-head', html: '<h3 class="quest-done-head">Done</h3>' };
+  drawBlocks(el, [...active.map(block), ...(closed.length ? [head, ...closed.map(block)] : [])]);
 }
 
 function renderHandouts(handouts) {
@@ -455,14 +500,13 @@ function renderHandouts(handouts) {
   const { recap, quests, rest } = splitHandouts(
     visibleHandouts(lastHandouts, currentWho && currentWho.userId)
   );
-  fill(elRecap, recap ? [recap] : [], 'No recap yet.');
+  rememberOpenHandouts();
   const lastTime = lastTimeLine(recap);
-  if (lastTime) {
-    elRecap.insertAdjacentHTML(
-      'afterbegin',
-      `<p class="last-time"><strong>Last time:</strong> ${escape(lastTime)}</p>`
-    );
-  }
+  const lastTimeBlock = {
+    key: 'last-time',
+    html: `<p class="last-time"><strong>Last time:</strong> ${escape(lastTime)}</p>`,
+  };
+  fill(elRecap, recap ? [recap] : [], 'No recap yet.', lastTime ? [lastTimeBlock] : []);
   fill(
     elHandouts,
     rest,

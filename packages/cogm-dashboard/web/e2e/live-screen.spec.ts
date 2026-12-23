@@ -221,6 +221,43 @@ test('the header Undo undoes the newest change in one click, without a confirm w
   await expect(page.getByRole('dialog', { name: 'Undo' })).toHaveCount(0);
 });
 
+// The stream never sends the fight again here, as when the server's poll missed the damage: only a
+// read after the Undo can put the old numbers back.
+for (const [from, press] of [
+  ['header', async (page: Page): Promise<void> => page.locator('#live-header-undo').click()],
+  [
+    'list',
+    async (page: Page): Promise<void> => {
+      await page
+        .locator('#pane-changes')
+        .getByRole('button', { name: 'Undo: Goblin 1: 5 fire damage' })
+        .click();
+      const dialog = page.getByRole('dialog', { name: 'Destructive action' });
+      await dialog.getByRole('checkbox').check();
+      await dialog.getByRole('button', { name: 'Run destructive action' }).click();
+    },
+  ],
+] as const) {
+  test(`the strip shows the old hit points after Undo from the ${from}`, async ({ page }) => {
+    await setup(page, {
+      override: call => {
+        // ownData: the list's Undo is then the plain undo-change, with no plan to fake.
+        if (call.name === 'list-changes') {
+          return ok({ changes: EVERYONE.changes.map(c => ({ ...c, ownData: c.kind === 'ai' })) });
+        }
+        if (call.name !== 'get-combat-state') return undefined;
+        const healed = { ...MARA, hp: { value: 44, max: 44, temp: 0 } };
+        return ok({ active: true, round: 1, turn: 0, current: healed, combatants: [healed] });
+      },
+    });
+    await load(page);
+    const strip = page.locator('#live-strip');
+    await expect(strip).toContainText('38/44');
+    await press(page);
+    await expect(strip).toContainText('44/44');
+  });
+}
+
 test('What just happened is one list with an AI only box and Undo on each line', async ({
   page,
 }) => {

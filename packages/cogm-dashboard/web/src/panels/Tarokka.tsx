@@ -55,6 +55,12 @@ type SearchResult = { candidates: LinkCandidate[] } | { error: string };
  */
 type RunChange = (planTool: string, args: Record<string, unknown>) => Promise<boolean>;
 
+/**
+ * The reveal text typed per position and card, kept while the page is open: closing the drawer
+ * unmounts the positions. A reveal that went in removes its entry.
+ */
+type RevealDrafts = Map<string, { title: string; text: string }>;
+
 const LINK_LABELS: Record<string, string> = {
   journalPageUuid: 'Journal',
   sceneUuid: 'Scene',
@@ -115,6 +121,8 @@ export function TarokkaDrawer({
   // click before the re-render.
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  // This component stays mounted while the drawer is closed (LazyPanel).
+  const [drafts] = useState<RevealDrafts>(() => new Map());
 
   useEffect(() => {
     if (!open) return;
@@ -265,6 +273,7 @@ export function TarokkaDrawer({
             // Keyed by the card too: an open form stays across reloads, but not onto another card.
             <PositionCard
               key={`${p.position}:${p.cardId}`}
+              drafts={drafts}
               p={p}
               showCards={showCards}
               busy={busy}
@@ -377,7 +386,9 @@ function PositionCard({
   busy,
   change,
   openDocument,
+  drafts,
 }: {
+  drafts: RevealDrafts;
   p: TarokkaPosition;
   showCards: boolean;
   /** A change in the drawer is running: every change button waits for it. */
@@ -393,8 +404,13 @@ function PositionCard({
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<SearchResult | null>(null);
   const searchSeq = useRef(0);
-  const [title, setTitle] = useState('');
-  const [text, setText] = useState('');
+  const draftKey = `${p.position}:${p.cardId}`;
+  const [title, setTitle] = useState(() => drafts.get(draftKey)?.title ?? '');
+  const [text, setText] = useState(() => drafts.get(draftKey)?.text ?? '');
+  useEffect(() => {
+    if (title || text) drafts.set(draftKey, { title, text });
+    else drafts.delete(draftKey);
+  }, [drafts, draftKey, title, text]);
   // "Show it now" is off unless ticked for this reveal, and goes back to off after every attempt.
   const [showNow, setShowNow] = useState(false);
 
@@ -462,6 +478,7 @@ function PositionCard({
       if (!done) return;
       // The text is on the players' page now. Kept in the form, one more click would plan it
       // again as an update of that page.
+      drafts.delete(draftKey);
       setForm(null);
       setTitle('');
       setText('');

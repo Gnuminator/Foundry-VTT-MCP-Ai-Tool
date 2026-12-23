@@ -291,12 +291,16 @@ export function LiveStrip(): JSX.Element {
   if (kept.size !== picked.size) setPicked(kept);
   // 1 round belongs to a pick: with nobody picked (deselected, left the fight) it goes off.
   if (kept.size === 0 && oneRound) setOneRound(false);
+  // Whether the latest pick was made on a card here (else it followed the map): only then may the
+  // damage form take the keyboard.
+  const [pickedHere, setPickedHere] = useState(false);
   // Live screen B: the tokens the GM controls on the map (sent by the Foundry window) are the pick.
   const mapPick = useMapPick();
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (!selectable || mapPick === null) return;
     setOneRound(false);
+    setPickedHere(false);
     setPicked(new Set(rows.filter(c => c.tokenId && mapPick.includes(c.tokenId)).map(c => c.id)));
     // Only a new map pick (or the fight appearing) replaces the pick; a card click stays until then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -614,13 +618,14 @@ export function LiveStrip(): JSX.Element {
               canRemove={!writeOff}
               offNote={offTitle ?? (busy ? 'A change is on its way' : undefined)}
               onRemove={cond => void removeCondition(c, cond)}
-              onPick={() =>
+              onPick={() => {
+                setPickedHere(true);
                 setPicked(old => {
                   const next = new Set(old);
                   if (!next.delete(c.id)) next.add(c.id);
                   return next;
-                })
-              }
+                });
+              }}
             />
           ))}
         </ol>
@@ -660,6 +665,7 @@ export function LiveStrip(): JSX.Element {
                   stale={stale}
                   locked={busy}
                   once={once}
+                  autoFocus={pickedHere}
                   onClose={clearPick}
                 />
               </Suspense>

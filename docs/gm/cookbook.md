@@ -183,7 +183,9 @@ set says so.
   real name under the picture. To stop that, go to **Game Settings**, category **Share Media**,
   **Entity Sharing Settings**, untick **Show Entity Caption** under Actors, click **Validate** and
   answer **Yes** to the reload.
-- **Tip:** someone who joins later does not get it: show it again.
+- **Tip:** after **Show Players**, someone who joins later does not see it: show it again. A Share
+  Media picture shared with all users is different: anyone who missed the pop-up, also a later
+  joiner, finds it in the **Media History** tab in the sidebar (reload the page if it isn't there).
 
 ### Reveal the next handout
 

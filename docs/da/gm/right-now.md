@@ -2,7 +2,7 @@
 source: gm/right-now.md
 title: Lige nu
 description: Siden du har åben, mens I spiller. Vis et billede, løs en sort skærm, tænd en fakkel, skjul et navn, start en kamp og de andre ting, der dukker op ved bordet.
-sourceHash: 49f57ce05c8a
+sourceHash: 64421b70e577
 ---
 
 # Lige nu
@@ -22,10 +22,10 @@ sourceHash: 49f57ce05c8a
 
 En spiller uden rettigheder til et monster ser billedet uden navn. En journal viser sit eget navn og
 sidernes navne, så tjek dem først. Bruger du modulet **Share Media** i stedet: det skriver actorens
-rigtige navn under billedet (medmindre **Show Entity Caption** er slået fra) og når kun spillere,
-der er forbundet lige nu. En spiller, der var forbundet, men missede det, åbner fanen
-**Media History** i sidebjælken og klikker på billedet. Til en, der er kommet til senere, deler du
-det igen.
+rigtige navn under billedet (medmindre **Show Entity Caption** er slået fra), og pop-up'en når kun
+spillere, der er forbundet lige nu. Har du delt det med alle brugere, kan enhver, der missede det,
+også en der kommer til senere, åbne fanen **Media History** i sidebjælken og klikke på billedet
+(genindlæs siden, hvis det ikke er der).
 
 ## En spiller ser kun sort
 

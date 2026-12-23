@@ -1,6 +1,6 @@
 ---
 source: gm/features.md
-sourceHash: 00189c46b736
+sourceHash: 536a038b2254
 title: Funktioner og hvornår du slår dem til
 description: De funktionsknapper i Foundry AI Tool, du bruger ved bordet, hvad hver af dem gør, og hvornår du skal slå dem til.
 ---
@@ -215,8 +215,10 @@ GM Actions. **End session** slår det fra igen, som den slog til. Se
 ## De andre knapper
 
 De ligger i samme kategori i Game Settings. En ændring, de tillader, bliver først udført, når du har
-bekræftet en plan, og den står i Recent Changes med Undo. To skiller sig ud: Campaign pages-knappen,
-der udfører tilføjelser af sig selv, springer bekræftelsen over, og Rules check ændrer intet.
+bekræftet en plan, og den står i Recent Changes med Undo. Fire skiller sig ud: Campaign pages-knappen,
+der udfører tilføjelser af sig selv, springer bekræftelsen over, Combat mood skifter scenen af sig
+selv uden at spørge, en spiller skifter sit eget portræt uden din bekræftelse, og Rules check ændrer
+intet.
 [Asking Claude](asking-claude.md#funktionskontakter) gennemgår dem sammen med de andre.
 
 - **Table viewer** ("AI Tool: Table viewer (writes)"): lader Claude oprette den **Table**-spiller,

@@ -206,8 +206,9 @@ GM Actions. **End session** turns off again what it turned on. See
 ## The other switches
 
 These sit in the same category in Game Settings. A change they allow is made only after you
-confirm a plan, and it shows in Recent Changes with Undo. Two differ: the Campaign pages switch that
-applies additions by itself skips the confirm step, and Rules check changes nothing.
+confirm a plan, and it shows in Recent Changes with Undo. Four differ: the Campaign pages switch that
+applies additions by itself skips the confirm step, Combat mood switches the scene by itself without
+asking, a player changes their own portrait without your confirm, and Rules check changes nothing.
 [Asking Claude](asking-claude.md#feature-switches) lists them with the others.
 
 - **Table viewer** ("AI Tool: Table viewer (writes)"): lets Claude create the **Table** player that

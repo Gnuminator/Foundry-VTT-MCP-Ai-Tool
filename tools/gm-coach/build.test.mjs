@@ -171,6 +171,22 @@ test('the plain Foundry pages are packed and links between pages resolve', () =>
   assert.deepEqual(dead, []);
 });
 
+test('cleanReferencePage keeps the plain name of a form element', () => {
+  const out = cleanReferencePage(
+    'Fields have no `<input>` in Play mode; the name is a `<select name="userId">` (or `<textarea>`).\n'
+  );
+  assert.equal(
+    out,
+    'Fields have no input field in Play mode; the name is a dropdown (or text box).\n'
+  );
+  const files = collectFiles();
+  assert.match(
+    files.get('references/foundry-ui/dnd5e-actor-sheets.md'),
+    /have no input field at all/
+  );
+  assert.match(files.get('references/foundry-ui/join-auth-users.md'), /a dropdown/);
+});
+
 test('SKILL.md drops the fixed opener and looks up house rules only for rulings', () => {
   const skill = readFileSync(new URL('./SKILL.md', import.meta.url), 'utf8');
   assert.doesNotMatch(skill, /From the\s+reference pages/);

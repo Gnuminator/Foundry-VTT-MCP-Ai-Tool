@@ -67,6 +67,9 @@ const isSelector = code =>
 
 const CODE_SPAN = /`([^`\n]+)`/g;
 
+/** What a form element is called in words. */
+const ELEMENT_WORDS = { input: 'input field', select: 'dropdown', textarea: 'text box' };
+
 /** Whether a piece of text holds a selector or a file path. */
 const hasCodeNote = text =>
   [...text.matchAll(CODE_SPAN)].some(m => isFilePath(m[1]) || isSelector(m[1]));
@@ -84,6 +87,8 @@ function stripCodeNotes(text) {
         ''
       )
       .replace(/\s*Selectors?:? (?:`[^`\n]*`(?:,\s*|\s+(?:and|or)\s+)?)+(?: when shown)?\./g, '')
+      // A form element the sentence talks about keeps its plain name.
+      .replace(/`<(input|select|textarea)\b[^`\n]*>`/g, (_, tag) => ELEMENT_WORDS[tag])
       .replace(/\s*`?\[(un)?verified(?::\s*[^\]]*|,[^\]]*)?\]`?/g, '')
       // In a parenthesis, the parts that hold a selector or path go; an empty one goes whole.
       .replace(/(\s*)\(([^()]*)\)/g, (whole, space, inner) => {

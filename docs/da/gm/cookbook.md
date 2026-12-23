@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: 9b1ca472552e
+sourceHash: d4cbce4be744
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -188,7 +188,10 @@ andet set, siger det.
   rigtige navn under billedet. Vil du undgå det, så gå til **Game Settings**, kategorien **Share
   Media**, **Entity Sharing Settings**, fjern fluebenet ved **Show Entity Caption** under Actors, klik
   på **Validate** og svar **Yes** til genindlæsningen.
-- **Tip:** en, der kommer til senere, får det ikke: vis det igen.
+- **Tip:** efter **Show Players** ser en, der kommer til senere, det ikke: vis det igen. Et Share
+  Media-billede, der er delt med alle brugere, er anderledes: enhver, der missede pop-up'en, også en
+  der kommer til senere, finder det i fanen **Media History** i sidebjælken (genindlæs siden, hvis
+  det ikke er der).
 
 ### Afslør den næste handout
 

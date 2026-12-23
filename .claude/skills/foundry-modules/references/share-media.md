@@ -23,13 +23,13 @@ A GM tool to push images and videos to players in four ways: a pop-out window, a
 
 All are `config: false` and edited in the four menus. Keys are `share-media.<key>`.
 
-| Label (menu)   | Key                     | Scope | Default                                                             | Our value / reason                                                          |
-| -------------- | ----------------------- | ----- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Media settings | `mediaSettings`         | world | popout darkness on, fullscreen controls on, video loop and mute off | leave                                                                       |
-| Sidebar        | `mediaSidebarSettings`  | world | enabled, GM only off, all four layers on                            | turn "GM only" on so players do not see the history tab (not verified live) |
-| Entity sharing | `entitySharingSettings` | world | share buttons on for actors, items, tiles                           | leave                                                                       |
-| Blacklist      | `blacklistSettings`     | world | empty                                                               | leave; a change forces a reload                                             |
-| (hidden)       | `mediaHistory`          | world | `{}`                                                                | grows with every share; clear it from the sidebar if it gets long           |
+| Label (menu)   | Key                     | Scope | Default                                                             | Our value / reason                                                                                     |
+| -------------- | ----------------------- | ----- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Media settings | `mediaSettings`         | world | popout darkness on, fullscreen controls on, video loop and mute off | leave                                                                                                  |
+| Sidebar        | `mediaSidebarSettings`  | world | enabled, GM only off, all four layers on                            | leave "GM only" off: a player sees only what was shared with them (read in code) and can open it again |
+| Entity sharing | `entitySharingSettings` | world | share buttons on for actors, items, tiles; entity caption on        | turn **Show Entity Caption** off for actors (needs the GM's OK on the live world)                      |
+| Blacklist      | `blacklistSettings`     | world | empty                                                               | leave; a change forces a reload                                                                        |
+| (hidden)       | `mediaHistory`          | world | `{}`                                                                | grows with every share; clear it from the sidebar if it gets long                                      |
 
 ## How it interacts with the AI Tool
 
@@ -40,6 +40,8 @@ All are `config: false` and edited in the four menus. Keys are `share-media.<key
 
 ## Gotchas on Foundry 14 / dnd5e 6
 
+- **The actor's real name goes under the picture.** With **Show Entity Caption** on (the default), a picture shared from a character or monster sheet shows that actor's name to everyone who gets it, also players with no rights to the actor. Foundry's own **Show Players** shows them no name.
+- **Only connected users receive a share.** "All users" means the users online at that moment, so someone who joins later has nothing in **Media History** either; share it again (read in code).
 - Foundry 14 only (`minimum`, `verified` and `maximum` are all 14). It uses the v14 user query system instead of raw sockets, even though the manifest declares `socket: true`.
 - No network calls and no credentials were found in the code. The media browser can create folders and upload files in the Data folder, only on a GM click.
 - Removing it while `ShareRegion` behaviors exist leaves orphan behaviors (not verified).

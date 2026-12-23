@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: ba5c44ea8e8f
+sourceHash: 8244440ce779
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -174,6 +174,19 @@ andet set, siger det.
   et **R**-mærke pr. creature for dens reaction i denne round.
 - **Tip:** sæt hak ved "in lair" på creaturens sheet i Foundry, så lair-påmindelsen og den ekstra
   legendary-brug tæller med.
+
+### Vis spillerne et billede
+
+- **I Foundry:** klik på portrættet på et character- eller monsterark, åbn menuen med tre prikker i
+  billedvinduet og klik på **Show Players**. I en journal: højreklik på siden i listen til venstre og
+  vælg **Show Players** ([trinene](right-now.md#vis-et-billede-til-alle)).
+- **Hvad der sker:** det åbner hos de spillere, der er forbundet lige nu. En spiller uden
+  rettigheder til et monster ser billedet uden navn.
+- **Med modulet Share Media:** åbn menuen med tre prikker på arket, klik på **Share this Media**,
+  vælg **Popout** og klik på **Validate**. Det skriver actorens rigtige navn under billedet. Vil du
+  undgå det, så gå til **Game Settings**, kategorien **Share Media**, **Entity Sharing Settings**, og
+  fjern fluebenet ved **Show Entity Caption** for actors.
+- **Tip:** en, der kommer til senere, får det ikke: vis det igen.
 
 ### Afslør den næste handout
 

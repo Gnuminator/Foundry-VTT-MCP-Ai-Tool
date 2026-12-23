@@ -1,6 +1,6 @@
 ---
 source: gm/send-players-their-links.md
-sourceHash: 573577bf8b57
+sourceHash: 9a895f3828e7
 title: Send spillerne deres links
 description: Sådan giver du hver spiller adressen til spillersiden, deres eget private My character-link og adressen til D&D-hjælperen.
 ---
@@ -10,8 +10,9 @@ description: Sådan giver du hver spiller adressen til spillersiden, deres eget 
 Gnuminator laver og sender linkene før session 0, så du skal normalt ikke bruge denne side. Brug den,
 når en spiller mister sit link, eller en ny spiller kommer til.
 
-Hver spiller skal have to ting: adressen til spillersiden og deres eget private link til
-**My character**. Adressen til D&D-hjælperen skal du ikke sende: spilleren finder den selv på My
+Hver spiller kan få to ting: adressen til spillersiden og deres eget private link til
+**My character**. Begge dele er frivillige ekstraer: for at spille behøver en spiller kun Foundry.
+Adressen til D&D-hjælperen skal du ikke sende: spilleren finder den selv på My
 character. Det tager nogle få minutter for hele bordet.
 
 Spillerne har allerede deres Foundry-logins. De logger ind på spillersiden og på My character med den

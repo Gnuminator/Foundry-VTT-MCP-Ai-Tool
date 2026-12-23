@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: ef1d6b543f9f
+sourceHash: a8b4b2e9ccb3
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -87,10 +87,12 @@ imens, kan stadig fortrydes senere fra **Recent Changes**.
 
 ## GM-knapper er grå midt på aftenen
 
-Klik på **Start session** i dashboardets header igen. De grå knapper viser årsagen og en
-**Turn on**-knap ved siden af: ét klik slår alt til, det samme som **Start session**. Det sker, når
-dashboardet er genstartet, for en genstart slår GM Actions fra. Intet er tabt. Bliver knapperne ved
-med at være grå, så spil videre i Foundry og sig det til værktøjsadministratoren i pausen.
+De grå knapper viser årsagen og en **Turn on**-knap ved siden af: ét klik slår alt til igen.
+**GM Actions off: Turn on** i dashboardets header åbner listen over knapper med den samme
+**Turn on**-knap. Lad sessionsknappen i headeren være: med en kørende session står der
+**End session**, og den ville afslutte den. Det sker, når dashboardet er genstartet, for en genstart
+slår GM Actions fra. Intet er tabt. Bliver knapperne ved med at være grå, så spil videre i Foundry
+og sig det til værktøjsadministratoren i pausen.
 
 ## Et banner om "update available" dukker op
 

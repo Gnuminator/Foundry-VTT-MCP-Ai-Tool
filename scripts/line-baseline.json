@@ -33,7 +33,7 @@
     "scripts/test-kit/lib/dashboard-controls.mjs": 1318,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
-    "scripts/test-kit/lib/gm-actions.mjs": 1989,
+    "scripts/test-kit/lib/gm-actions.mjs": 1995,
     "scripts/test-kit/lib/monsters.mjs": 1187,
     "scripts/test-kit/lib/origins.mjs": 1050,
     "scripts/test-kit/lib/spells-deep.mjs": 1020
@@ -379,6 +379,12 @@
       "file": "packages/mcp-server/src/tools/quest-creation.ts",
       "lines": 1351,
       "reason": "refusal checks on journal replies (PR 1509); no refactor in the week before G2",
+      "pr": ""
+    },
+    {
+      "file": "scripts/test-kit/lib/gm-actions.mjs",
+      "lines": 1995,
+      "reason": "exerciseActor's restore runs serialized in the Foundry page; the 6 lines that remove spell slot keys a rest added belong in it",
       "pr": ""
     }
   ]

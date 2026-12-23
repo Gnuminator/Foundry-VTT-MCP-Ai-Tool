@@ -7,7 +7,9 @@ description: Read and change the Cloudflare setup (Access, tunnel routes, DNS) t
 
 The connector's `execute` tool runs `cloudflare.request({ method, path, ... })`. The hook
 `.claude/hooks/guard-cloudflare.mjs` lets code with only literal `method: 'GET'` calls run in every
-permission mode. Everything it cannot read as GET-only it treats as a write:
+permission mode, as long as it also has no computed keys (`z.result[i]`), property assignment,
+`this`, `delete`, or non-literal headers or body. Everything it cannot read as GET-only, some reads
+included, it treats as a write:
 
 - in the `default`, `acceptEdits` and `plan` modes the app asks the user, and that prompt is the
   user's approval;

@@ -50,7 +50,9 @@ try {
 // sibling file must not take this guard down: without it every "ask" is a "deny".
 let finalDecision = () => 'deny';
 try {
-  ({ finalDecision } = await import('./guard-remote-commands.mjs'));
+  const m = await import('./guard-remote-commands.mjs');
+  // A renamed or removed export must not leave an undefined call that would crash the hook.
+  if (typeof m.finalDecision === 'function') finalDecision = m.finalDecision;
 } catch {
   // keep the fail-closed default
 }
@@ -385,7 +387,7 @@ function answer(reason, mode) {
   const next =
     decision === 'ask'
       ? 'Approve only the change the user was shown. If this prompt did not appear, remove the allow entry for this execute tool from .claude/settings.local.json.'
-      : `Blocked: this session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Show the user the exact call in chat first; then the user switches this session to a mode that asks (the default permission mode), you retry the same call and they confirm the prompt. A read is not blocked: write it with only literal method: 'GET' calls.`;
+      : `Blocked: this session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Show the user the exact call in chat first; then the user switches this session to a mode that asks (the default permission mode), you retry the same call and they confirm the prompt. A read is not blocked when the guard can see it is one: only literal method: 'GET' calls, no computed keys, property assignment, this, delete, or non-literal headers or body.`;
   return JSON.stringify({
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',

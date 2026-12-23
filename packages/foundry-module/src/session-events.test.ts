@@ -816,6 +816,33 @@ describe('EventTracker combat play-by-play', () => {
     expect(pbp.summary.note).toBeNull();
   });
 
+  it('renames the first entry of a planned fight to who really had the first turn', () => {
+    const t = new EventTracker();
+    t.registerHooks();
+    const rat = { name: 'Rat', actor: { id: 'rat' } };
+    const hero = { name: 'Silvera', actor: { id: 'actor1' } };
+    // The fight starts before initiative, on the rat; the turn then moves to the hero unseen.
+    fire('combatStart', { id: 'c1', round: 1, combatants: { size: 2 }, combatant: rat });
+    fire(
+      'updateCombat',
+      {
+        id: 'c1',
+        round: 1,
+        turn: 1,
+        combatant: rat,
+        previous: { combatantId: 'h' },
+        combatants: { get: (id: string) => (id === 'h' ? hero : rat) },
+      },
+      { turn: 1 }
+    );
+
+    const pbp = t.buildPlayByPlay({ round: 1, started: true });
+    expect(pbp.rounds[0].turns.map((turn: { combatant: string }) => turn.combatant)).toEqual([
+      'Silvera',
+      'Rat',
+    ]);
+  });
+
   it('degrades gracefully to a single round when no timeline was recorded', () => {
     const t = new EventTracker();
     t.registerHooks();

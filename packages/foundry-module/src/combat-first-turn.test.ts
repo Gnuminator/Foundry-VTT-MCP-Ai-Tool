@@ -76,6 +76,23 @@ describe('the first turn of a planned fight', () => {
     expect(later.current()).toBe('a-rat');
   });
 
+  it('does not move the turn back when an advance went unrecorded (no GM open)', () => {
+    const fight = new Fight(['a-rat', 'b-hero', 'c-wolf']);
+    fight.initiative('a-rat', 3);
+    fight.initiative('b-hero', 18);
+    fight.initiative('c-wolf', 10);
+    fight.turn = 1; // a player ended their turn and no GM closed the start
+    fight.initiative('a-rat', 20);
+    expect(fight.current()).toBe('c-wolf');
+  });
+
+  it('still takes the top after a reset moved the index, before any initiative', () => {
+    const fight = new Fight(['a-rat', 'b-hero']);
+    fight.turn = 1;
+    fight.initiative('b-hero', 18);
+    expect(fight.current()).toBe('b-hero');
+  });
+
   it('leaves other combatant changes alone', () => {
     const options: Record<string, unknown> = {};
     holdFirstTurn({ parent: new Fight(['a']) }, { hidden: true }, options);

@@ -16,6 +16,8 @@ export const FIRST_TURN_FLAG = 'firstTurnOpen';
 
 interface CombatLike {
   round?: number;
+  turn?: number | null;
+  combatants?: Iterable<{ initiative?: number | null }>;
   flags?: Record<string, Record<string, unknown> | undefined>;
   update?(data: Record<string, unknown>): Promise<unknown>;
 }
@@ -27,7 +29,13 @@ function startIsOpen(combat: CombatLike | null | undefined): boolean {
 /** Whether the turn still follows the top of the order (a planned start nobody has advanced). */
 export function firstTurnFollowsTop(combat: unknown): boolean {
   const doc = combat as CombatLike | null | undefined;
-  return startIsOpen(doc) && doc?.round === 1;
+  if (!startIsOpen(doc) || doc?.round !== 1) return false;
+  // The turn itself too: with no active GM open when somebody advanced, the flag is still set.
+  // Before any initiative the index can move off 0 (added or reset combatants).
+  return (
+    (doc.turn ?? 0) === 0 ||
+    Array.from(doc.combatants ?? []).every(c => (c.initiative ?? null) === null)
+  );
 }
 
 /** preUpdateCombatant: keep the turn on the top of the order while the start is open. */

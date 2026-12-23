@@ -815,8 +815,27 @@ export class EventTracker {
 
   private onUpdateCombat(combat: unknown, changed: unknown): void {
     if (dig(changed, 'round') !== undefined || dig(changed, 'turn') !== undefined) {
+      this.correctFirstTurn(combat);
       this.recordCombatTurn(combat);
     }
+  }
+
+  /**
+   * A planned fight's first entry is recorded before initiative, and the turn then moves to the
+   * top of the order without a turn change. On the first advance, name who really had that turn.
+   */
+  private correctFirstTurn(combat: unknown): void {
+    const combatId = orNull(dig(combat, 'id'));
+    const entries = this.combatTimeline.filter(entry => entry.combatId === combatId);
+    const first = entries.length === 1 ? entries[0] : undefined;
+    const previousId = dig(combat, 'previous', 'combatantId');
+    if (!first || !previousId) return;
+    const combatants = dig(combat, 'combatants') as { get?(id: unknown): unknown } | undefined;
+    const had = combatants?.get?.(previousId);
+    const name = dig(had, 'name');
+    if (typeof name !== 'string' || !name) return;
+    first.combatantName = name;
+    first.actorId = orNull(dig(had, 'actor', 'id'));
   }
 
   private recordCombatTurn(combat: unknown): void {

@@ -187,7 +187,7 @@ export class LivePlayTools {
               type: 'array',
               items: { type: 'string' },
               description:
-                'Token names on the current scene (preferred: unlinked NPC tokens have their own HP) or actor names.',
+                'Token names on the current scene (preferred: unlinked NPC tokens have their own HP) or actor names. A name that fits several tokens is refused with the IDs to use.',
               ...toolRef(['token', 'actor'], 'name', { filter: AT_THE_TABLE }),
             },
             amount: { type: 'integer', description: 'damage, healing, temp-hp: the amount.' },

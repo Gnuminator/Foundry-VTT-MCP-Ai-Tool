@@ -823,6 +823,8 @@ describe('EventTracker combat play-by-play', () => {
     const hero = { name: 'Silvera', actor: { id: 'actor1' } };
     // The fight starts before initiative, on the rat; the turn then moves to the hero unseen.
     fire('combatStart', { id: 'c1', round: 1, combatants: { size: 2 }, combatant: rat });
+    // Reset initiative moves the index: not an advance, so no second entry.
+    fire('updateCombat', { id: 'c1', round: 1, turn: 1 }, { combatants: [], turn: 1 });
     fire(
       'updateCombat',
       {

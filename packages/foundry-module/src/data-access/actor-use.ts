@@ -165,12 +165,12 @@ export class ActorUseDataAccess {
     const { actorIdentifier, itemIdentifier, targets, options = {} } = params;
 
     // Find the actor
-    // A token id (a combatant has only that) finds an unlinked NPC token's own actor.
-    const actor =
-      shared.findActorByIdentifier(actorIdentifier) ?? shared.findSceneTokenActor(actorIdentifier);
+    // Token-aware: a placed (unlinked) monster uses and spends its own items.
+    const actor = shared.resolveTargetActor(actorIdentifier);
     if (!actor) {
       throw new Error(`Actor not found: ${actorIdentifier}`);
     }
+    const actorName = shared.actorLabel(actor);
 
     // Find the item on the actor
     const item = actor.items.find(
@@ -178,7 +178,7 @@ export class ActorUseDataAccess {
     );
 
     if (!item) {
-      throw new Error(`Item "${itemIdentifier}" not found on actor "${actor.name}"`);
+      throw new Error(`Item "${itemIdentifier}" not found on actor "${actorName}"`);
     }
 
     const itemAny: Item & UsableItemMethods = item;
@@ -215,7 +215,7 @@ export class ActorUseDataAccess {
       }
       if (slotLevel === 'none') {
         throw new Error(
-          `${actor.name} has no spell slot left to cast ${item.name}; nothing was used or rolled`
+          `${actorName} has no spell slot left to cast ${item.name}; nothing was used or rolled`
         );
       }
       if (slotLevel !== undefined) {
@@ -247,28 +247,27 @@ export class ActorUseDataAccess {
       for (const targetIdentifier of targets) {
         // Handle "self" - target the caster's token
         if (targetIdentifier.toLowerCase() === 'self') {
-          // Find token for the caster actor
-          const selfToken = sceneTokens.find(
-            t => t.actor?.id === actor.id || t.actorId === actor.id
+          // Find token for the caster actor. An unlinked token is its own creature: the first
+          // token of the same base actor may be another one.
+          const ownId = (actor as { token?: { id?: string } | null }).token?.id;
+          const selfToken = sceneTokens.find(t =>
+            ownId ? t.id === ownId : t.actor?.id === actor.id || t.actorId === actor.id
           );
           if (selfToken) {
             tokenIds.push(selfToken.id);
-            resolvedTargetNames.push(actor.name);
+            resolvedTargetNames.push(actorName);
           } else {
             console.warn(
-              `[foundry-mcp-bridge] No token found on scene for actor "${actor.name}" (self)`
+              `[foundry-mcp-bridge] No token found on scene for actor "${actorName}" (self)`
             );
           }
           continue;
         }
 
-        // Find token by name or ID
-        const targetToken = sceneTokens.find(
-          t =>
-            t.id === targetIdentifier ||
-            t.name?.toLowerCase() === targetIdentifier.toLowerCase() ||
-            t.actor?.name?.toLowerCase() === targetIdentifier.toLowerCase()
-        );
+        // By ID or token name, else actor name; a name several tokens share is refused.
+        const targetToken =
+          shared.tokenByIdOrName(sceneTokens.contents, targetIdentifier, scene.name) ??
+          shared.tokenByActorName(sceneTokens.contents, targetIdentifier, scene.name);
 
         if (targetToken) {
           tokenIds.push(targetToken.id);
@@ -418,7 +417,7 @@ export class ActorUseDataAccess {
         const chatData = {
           user: game.user?.id,
           speaker: ChatMessage.getSpeaker({ actor }),
-          content: `<h3>${item.name}</h3><p>${actor.name} uses ${item.name}.</p>`,
+          content: `<h3>${item.name}</h3><p>${actorName} uses ${item.name}.</p>`,
         };
         ChatMessage.create(chatData).catch((err: Error) => {
           console.error(`[foundry-mcp-bridge] Error posting use of ${item.name}:`, err);
@@ -437,7 +436,7 @@ export class ActorUseDataAccess {
       const result: UseItemResult = {
         success: true,
         status: 'initiated',
-        message: `Item use initiated for ${actor.name} using ${item.name}${autoUpcast ? ` at level ${autoUpcast} (no slot left at its own level)` : ''}${targetInfo}. ${
+        message: `Item use initiated for ${actorName} using ${item.name}${autoUpcast ? ` at level ${autoUpcast} (no slot left at its own level)` : ''}${targetInfo}. ${
           attackActivity
             ? 'The attack is rolled without a dialog; the roll appears in chat.'
             : headless && systemId === 'dnd5e'
@@ -445,7 +444,7 @@ export class ActorUseDataAccess {
               : 'If a dialog appeared in Foundry VTT, the GM should select options and confirm.'
         } The result will appear in chat.`,
         itemName: item.name,
-        actorName: actor.name,
+        actorName,
         requiresGMInteraction: !(attackActivity ?? (headless && systemId === 'dnd5e')),
       };
 
@@ -479,7 +478,9 @@ export class ActorUseDataAccess {
         i.name?.toLowerCase() === data.itemName.toLowerCase() ||
         i.name?.toLowerCase().includes(data.itemName.toLowerCase()) === true
     );
-    if (!item) throw new Error(`Item "${data.itemName}" not found on "${actor.name}"`);
+    if (!item) {
+      throw new Error(`Item "${data.itemName}" not found on "${shared.actorLabel(actor)}"`);
+    }
 
     const major = shared.systemMajor();
     let attackTotal: number | null = null;
@@ -597,7 +598,7 @@ export class ActorUseDataAccess {
 
     return {
       success: true,
-      actor: actor.name,
+      actor: shared.actorLabel(actor),
       item: item.name,
       hadAttack: usedActivity,
       attackTotal,

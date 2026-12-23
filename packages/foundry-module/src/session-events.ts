@@ -814,6 +814,8 @@ export class EventTracker {
   }
 
   private onUpdateCombat(combat: unknown, changed: unknown): void {
+    // Resetting all initiative can move the turn index: nobody's turn has started.
+    if (dig(changed, 'combatants') !== undefined) return;
     if (dig(changed, 'round') !== undefined || dig(changed, 'turn') !== undefined) {
       this.correctFirstTurn(combat);
       this.recordCombatTurn(combat);

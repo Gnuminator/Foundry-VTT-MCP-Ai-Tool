@@ -40,13 +40,13 @@ export class CombatTools {
       {
         name: 'advance-combat-turn',
         description:
-          "Direct write. Advance combat to the next combatant's turn. Optionally jump directly to a specific combatant with skipTo (their name or actor ID).",
+          "Direct write. Advance combat to the next combatant's turn. Optionally jump directly to a specific combatant with skipTo (their name, combatant ID, token ID or actor ID). A name several combatants share is refused with their IDs.",
         inputSchema: {
           type: 'object',
           properties: {
             skipTo: {
               type: 'string',
-              description: 'Optional combatant name or actor ID to jump to.',
+              description: 'Optional combatant name or ID to jump to.',
               ...toolRef('combatant', 'name'),
             },
           },
@@ -61,7 +61,8 @@ export class CombatTools {
           properties: {
             combatantName: {
               type: 'string',
-              description: 'Combatant or actor name.',
+              description:
+                'Combatant or actor name, or a combatant or token ID. A name several combatants share is refused with their IDs.',
               ...toolRef('combatant', 'name'),
             },
             initiative: { type: 'number', description: 'New initiative value.' },

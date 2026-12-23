@@ -161,6 +161,29 @@ export function bossResources(actor: unknown): BossResources | null {
   return { legendary, resistances, lair };
 }
 
+/**
+ * The combatant `identifier` means: a combatant or token id, else its name, else its actor's name
+ * or id. Several fits are refused with their combatant ids.
+ */
+function findCombatant(combatants: TrackerCombatant[], identifier: string): TrackerCombatant {
+  const lower = identifier.toLowerCase();
+  const tiers: ((c: TrackerCombatant) => boolean)[] = [
+    (c): boolean => c.id === identifier,
+    (c): boolean => ((c as { tokenId?: string | null }).tokenId ?? c.token?.id) === identifier,
+    (c): boolean => c.name?.toLowerCase() === lower,
+    (c): boolean => c.actor?.id === identifier || c.actor?.name?.toLowerCase() === lower,
+  ];
+  for (const fits of tiers) {
+    const found = combatants.filter(fits);
+    if (found.length > 1) {
+      const ids = found.map(c => `${c.name}: ${c.id}`).join(', ');
+      throw new Error(`Several combatants match "${identifier}": use the id (${ids})`);
+    }
+    if (found[0]) return found[0];
+  }
+  throw new Error(`Combatant not found: ${identifier}`);
+}
+
 /** Combat tracker + resolution domain, extracted from FoundryDataAccess. */
 export class CombatDataAccess {
   /**
@@ -292,9 +315,9 @@ export class CombatDataAccess {
   }
 
   /**
-   * Advance the encounter. With `skipTo`, jump straight to the named combatant
-   * (matched by combatant name or actor id); otherwise step to the next turn and
-   * let Foundry handle round rollover.
+   * Advance the encounter. With `skipTo`, jump straight to that combatant (see
+   * `findCombatant`); otherwise step to the next turn and let Foundry handle round
+   * rollover.
    */
   async advanceCombatTurn(
     data: AdvanceCombatTurnRequest
@@ -303,10 +326,8 @@ export class CombatDataAccess {
     const combat = this.requireActiveCombat();
 
     if (data.skipTo) {
-      const target = (combat.turns ?? []).findIndex(
-        c => c.name?.toLowerCase() === data.skipTo!.toLowerCase() || c.actor?.id === data.skipTo
-      );
-      if (target < 0) throw new Error(`Combatant not found: ${data.skipTo}`);
+      const turns = combat.turns ?? [];
+      const target = turns.indexOf(findCombatant(turns, data.skipTo));
       await combat.update({ turn: target });
       return {
         success: true,
@@ -326,9 +347,9 @@ export class CombatDataAccess {
   }
 
   /**
-   * Set a combatant's initiative. The combatant is matched (case-insensitively)
-   * by its own name or its actor's name, preferring the live `combatants`
-   * collection and falling back to the ordered `turns`.
+   * Set a combatant's initiative. The combatant is found by `findCombatant`,
+   * preferring the live `combatants` collection and falling back to the ordered
+   * `turns`.
    */
   async setInitiative(data: {
     combatantName: string;
@@ -337,11 +358,10 @@ export class CombatDataAccess {
     shared.validateFoundryState();
     const combat = this.requireActiveCombat();
 
-    const wanted = data.combatantName.toLowerCase();
-    const combatant = (combat.combatants?.contents ?? combat.turns ?? []).find(
-      c => c.name?.toLowerCase() === wanted || c.actor?.name?.toLowerCase() === wanted
+    const combatant = findCombatant(
+      combat.combatants?.contents ?? combat.turns ?? [],
+      data.combatantName
     );
-    if (!combatant) throw new Error(`Combatant not found: ${data.combatantName}`);
 
     await combat.setInitiative(combatant.id, data.initiative);
     const up = firstTurnFollowsTop(combat) ? combat.combatant?.name : undefined;
@@ -451,7 +471,7 @@ export class CombatDataAccess {
       if (data.dc != null && total != null) {
         success = typeof roll?.isSuccess === 'boolean' ? roll.isSuccess : total >= data.dc;
       }
-      return { target: actor.name, total, success };
+      return { target: shared.actorLabel(actor), total, success };
     });
 
     return {
@@ -501,7 +521,7 @@ export class CombatDataAccess {
       ) as RestResult | null | undefined;
       const hp = actor.system?.attributes?.hp;
       return {
-        target: actor.name,
+        target: shared.actorLabel(actor),
         // dnd5e v4+ reports recovery under `deltas`; v3 used `dhp`/`dhd`.
         hpRecovered: res?.deltas?.hitPoints ?? res?.dhp ?? null,
         hitDiceRecovered: res?.deltas?.hitDice ?? res?.dhd ?? null,
@@ -555,7 +575,7 @@ export class CombatDataAccess {
         results.push(await fn(actor));
       } catch (err) {
         results.push({
-          target: actor.name,
+          target: shared.actorLabel(actor),
           error: err instanceof Error ? err.message : String(err),
         });
       }

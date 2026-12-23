@@ -45,7 +45,8 @@ export class CombatResolutionTools {
             targets: {
               type: 'array',
               items: { type: 'string' },
-              description: 'Token names (preferred) or actor names/IDs to roll for.',
+              description:
+                'Token names (preferred) or actor names/IDs to roll for. A name that fits several tokens is refused with the IDs to use.',
               ...toolRef(['token', 'actor'], 'id'),
             },
             rollType: { type: 'string', enum: ['save', 'check', 'skill'] },
@@ -101,7 +102,7 @@ export class CombatResolutionTools {
             actor: {
               type: 'string',
               description:
-                'NPC actor name or ID. A token on the current scene with this name or ID (or the only token made from this actor) is used first, so an unlinked token spends its own uses.',
+                'NPC actor name or ID. A token on the current scene with this name or ID (or the only token made from this actor) is used first, so an unlinked token spends its own uses. A name that fits several tokens is refused with the IDs to use.',
               ...toolRef('actor', 'id', { filter: { types: ['npc'] } }),
             },
             itemName: {
@@ -138,7 +139,8 @@ export class CombatResolutionTools {
             targets: {
               type: 'array',
               items: { type: 'string' },
-              description: 'Character names or IDs to rest.',
+              description:
+                'Character names or IDs to rest. A name that fits several tokens is refused with the IDs to use.',
               ...toolRef('actor', 'id', { filter: { types: ['character'] } }),
             },
             restType: { type: 'string', enum: ['short', 'long'] },

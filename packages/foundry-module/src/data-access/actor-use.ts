@@ -137,6 +137,23 @@ function attackHasCost(activity: NpcAttackActivity, item: NpcActivityItem): bool
   );
 }
 
+/**
+ * The slot an attack spell is cast with when its own level is empty: a higher one or the pact slot
+ * (as `useItem` does), refused when none is left; undefined leaves the choice to dnd5e.
+ */
+function attackSpellSlot(
+  actor: unknown,
+  item: NpcActivityItem,
+  attack: NpcAttackActivity
+): string | undefined {
+  const slot = slotLevelFor(actor as Actor, item as unknown as Item, undefined, attack);
+  if (slot === 'none' || slot === 'below') {
+    throw new Error(`No spell slot left to cast ${item.name ?? 'the spell'}; nothing was rolled`);
+  }
+  if (slot === undefined) return undefined;
+  return typeof slot === 'object' ? 'pact' : `spell${slot}`;
+}
+
 /** A dnd5e item as `useNpcActivity` drives it: the roll and use methods are not in the core Item declaration. */
 interface NpcActivityItem {
   id: string;
@@ -547,8 +564,12 @@ export class ActorUseDataAccess {
         }
       } else if (attackAct) {
         // An attack roll alone spends nothing: use the activity first when it has a cost.
+        let scaling: unknown;
         if (attackHasCost(attackAct, item)) {
-          await this.useActivity(attackAct, item.name, message);
+          const slot = attackSpellSlot(actor, item, attackAct);
+          const used = await this.useActivity(attackAct, item.name, message, slot);
+          // An upcast spell: dnd5e scales its use card only, so the damage roll is told too.
+          scaling = used.message?.system?.scaling;
         }
         usedActivity = true;
         const atkOut = await attackAct.rollAttack({}, { configure: false }, message);
@@ -558,7 +579,8 @@ export class ActorUseDataAccess {
         formula = atk?.formula ?? null;
         // dnd5e auto-fills the attack's target from a targeted token's AC.
         attackSucceeded = typeof atk?.isSuccess === 'boolean' ? atk.isSuccess : null;
-        const dmgOut = await attackAct.rollDamage({ isCritical }, { configure: false }, message);
+        const damageConfig = { isCritical, ...(scaling ? { scaling } : {}) };
+        const dmgOut = await attackAct.rollDamage(damageConfig, { configure: false }, message);
         const sum = sumDamage(dmgOut);
         damageTotal = sum.total;
         damageByType = sum.byType;
@@ -661,10 +683,15 @@ export class ActorUseDataAccess {
   private async useActivity(
     activity: NpcAttackActivity,
     itemName: string | undefined,
-    message: object
-  ): Promise<void> {
+    message: object,
+    slot?: string
+  ): Promise<{ message?: { system?: { scaling?: unknown } | undefined } | undefined }> {
     const used = await activity.use?.(
-      { subsequentActions: false, create: { measuredTemplate: false } },
+      {
+        subsequentActions: false,
+        create: { measuredTemplate: false },
+        ...(slot ? { spell: { slot } } : {}),
+      },
       { configure: false },
       message
     );
@@ -673,6 +700,7 @@ export class ActorUseDataAccess {
         `${itemName ?? 'The item'} could not be used (no uses, spell slot or legendary actions left?): nothing was rolled`
       );
     }
+    return used;
   }
 
   /** Extract a human-readable message from an unknown thrown value. */

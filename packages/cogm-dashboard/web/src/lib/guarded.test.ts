@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { PLAN_GONE_TAIL } from '@gnuminator/shared';
 
 import { ApiError, errorText } from './api';
-import { failCode, mayHaveApplied, needsConfirm, rewordMayHaveApplied } from './guarded';
+import {
+  failCode,
+  mayHaveApplied,
+  needsConfirm,
+  revealFailText,
+  rewordMayHaveApplied,
+} from './guarded';
 
 // The page reads its token from the URL at load; there is no page here.
 vi.mock('./auth', () => ({ authHeaders: (): Record<string, string> => ({}) }));
@@ -44,6 +50,28 @@ describe('a lost answer from the bridge', () => {
 
   it('does not show the code to the GM', () => {
     expect(errorText(new Error(direct))).not.toContain('result-unknown');
+  });
+});
+
+describe('revealFailText', () => {
+  it('calls a popup or notice with no answer unconfirmed, without the method name', () => {
+    const lost = 'Query timeout: foundry-mcp-bridge.postHandoutNotice';
+    expect(revealFailText('notice', lost)).toBe(
+      'Revealed, but the chat notice is not confirmed: check the chat log.'
+    );
+    expect(revealFailText('popup', 'Connection closed')).toBe(
+      'Revealed, but the popup is not confirmed: ask the players if they see it.'
+    );
+  });
+
+  it('passes another error through in words for the GM', () => {
+    expect(revealFailText('popup', 'No players')).toBe(
+      'Revealed, but the popup failed: No players'
+    );
+    expect(
+      revealFailText('notice', 'Query foundry-mcp-bridge.postHandoutNotice failed: chat is down')
+    ).toBe('Revealed, but no chat notice: chat is down');
+    expect(revealFailText('notice', undefined)).toBe('Revealed, but no chat notice.');
   });
 });
 

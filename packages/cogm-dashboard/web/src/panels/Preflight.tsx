@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, type JSX } from 'react';
 
 import { api } from '../lib/api';
-import { PREFLIGHT_QUIET_DELAY_MS, runQuietPreflight } from '../lib/preflight-quiet';
+import { scheduleQuietPreflight } from '../lib/preflight-quiet';
 import { useBridgeStatus } from '../lib/stream';
 import { Button } from '../ui';
 
@@ -76,30 +76,33 @@ export function counts(result: PreflightResult): {
 
 /**
  * Runs the checks quietly each time Foundry becomes reachable (also on the first status after
- * the page loads), so the header button and the version banner are current. Mounted in App.
+ * the page loads), so the header button and the version banner are current; once more later when
+ * some check could not run yet. Mounted in App.
  */
 export function usePreflightOnReconnect(): void {
   const queryClient = useQueryClient();
   const foundry = useBridgeStatus()?.foundry;
   const wasReachable = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancel = useRef<() => void>(() => undefined);
   useEffect(() => {
     const reachable = foundry === 'reachable';
     if (reachable && !wasReachable.current) {
       // A quiet run: a failure leaves the last result as it was. It waits a moment so the
       // panels' own first reads (the visible part of the page) get the bridge first.
-      clearTimeout(timer.current);
-      timer.current = setTimeout(
-        () => runQuietPreflight(queryClient, PREFLIGHT_KEY, fetchPreflight),
-        PREFLIGHT_QUIET_DELAY_MS
+      cancel.current();
+      cancel.current = scheduleQuietPreflight(
+        queryClient,
+        PREFLIGHT_KEY,
+        fetchPreflight,
+        result => counts(result).unknown > 0
       );
     } else if (!reachable) {
-      clearTimeout(timer.current);
+      cancel.current();
     }
     wasReachable.current = reachable;
   }, [foundry, queryClient]);
   // Only on unmount (a dev double mount must not drop a timer the effect above just set).
-  useEffect(() => (): void => clearTimeout(timer.current), []);
+  useEffect(() => (): void => cancel.current(), []);
 }
 
 /** The header button: it shows the last run's verdict. */

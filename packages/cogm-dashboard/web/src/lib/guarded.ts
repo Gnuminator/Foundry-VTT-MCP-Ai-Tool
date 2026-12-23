@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useMemo } from 'react';
 
 import { focusedElement, useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toasts';
-import { api, ApiError, callTool, errorText, type ToolConfirm } from './api';
+import { api, ApiError, callTool, errorText, plainText, type ToolConfirm } from './api';
 import {
   applySwitchesWrite,
   shortName,
@@ -135,6 +135,20 @@ export function mayHaveApplied(err: unknown): boolean {
     return true;
   }
   return err.kind === undefined && err.status >= 500;
+}
+
+/**
+ * The toast when a reveal went in but its popup or chat notice did not report success. With no
+ * answer (a timeout, a closed link) it may still have arrived, so it is called unconfirmed.
+ */
+export function revealFailText(part: 'popup' | 'notice', error: string | undefined): string {
+  if (error && /query timeout|connection closed/i.test(error)) {
+    return part === 'popup'
+      ? 'Revealed, but the popup is not confirmed: ask the players if they see it.'
+      : 'Revealed, but the chat notice is not confirmed: check the chat log.';
+  }
+  const head = part === 'popup' ? 'Revealed, but the popup failed' : 'Revealed, but no chat notice';
+  return error ? `${head}: ${plainText(error)}` : `${head}.`;
 }
 
 /** How a guarded change ended; the Tool runner shows done and failed under its form. */
@@ -531,10 +545,10 @@ export function useGuardedTools(): GuardedTools {
       }
       if (applied.copy && typeof applied.note === 'string') toast(applied.note, 'ok');
       if (applied.shown?.ok === false) {
-        toast(`Revealed, but the popup failed: ${applied.shown.error ?? ''}`, 'warn');
+        toast(revealFailText('popup', applied.shown.error), 'warn');
       }
       if (applied.noticed?.ok === false) {
-        toast(`Revealed, but no chat notice: ${applied.noticed.error ?? ''}`, 'warn');
+        toast(revealFailText('notice', applied.noticed.error), 'warn');
       }
       // Not awaited: the Undo toast must not wait for it.
       if (applied.shown?.ok === true) {

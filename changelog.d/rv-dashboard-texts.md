@@ -1,5 +1,5 @@
 ### Dashboard
 
 - **Handouts say what they know:** a tick means the player opened the handout on the player page (reading it in Foundry is not counted). "Show it now" now says "sent to players", a second message names who was connected and who was not, and a failed chat notice is shown.
-- **A lost answer is no longer treated as "nothing happened":** when the bridge gets no answer from Foundry it says so with a fixed code, and the forms keep what you typed from being sent twice.
-- **Pre-flight no longer says "ready" when it could not check:** the header button and the panel count the checks that did not run ("could not check 3"), and two help texts were reworded for an outage.
+- **A lost answer is no longer treated as "nothing happened":** when the bridge gets no answer from Foundry it says so with a fixed code, and the forms keep what you typed from being sent twice. "Post results to chat" and "Nudge" say "check chat" instead of posting again, and a popup or chat notice with no answer reads as not confirmed.
+- **Pre-flight no longer says "ready" when it could not check:** the header button and the panel count the checks that did not run ("could not check 3"), and two help texts were reworded for an outage. Switches that could not be read count as not checked, and right after a restart a player vault that has not had its first pass yet is only a note, with one more quiet run shortly after when something could not be checked.

@@ -32,7 +32,8 @@ export class EffectsTools {
           properties: {
             actor: {
               type: 'string',
-              description: 'Actor name or ID.',
+              description:
+                'Actor or token name or ID. A token on the current scene is read; a name that fits several is refused with their IDs.',
               ...toolRef('actor', 'id', { filter: AT_THE_TABLE }),
             },
           },

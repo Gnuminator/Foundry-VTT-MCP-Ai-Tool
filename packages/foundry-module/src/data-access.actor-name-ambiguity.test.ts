@@ -97,6 +97,61 @@ describe('resolveTargetActor with an ambiguous world name', () => {
   });
 });
 
+describe('resolveTargetActor with placed tokens', () => {
+  /** The sidebar "Wolf" plus one token per entry, unlinked unless `linked`. */
+  function place(tokens: Array<{ name: string; linked?: boolean }>): void {
+    world.actors.add(makeActor({ id: 'wolf', name: 'Wolf', type: 'npc' }));
+    world.addScene({
+      id: 's1',
+      name: 'Cellar',
+      active: true,
+      tokens: tokens.map(({ name, linked }, i) =>
+        makeToken({
+          id: `t${i}`,
+          name,
+          actorId: 'wolf',
+          actorLink: !!linked,
+          actor: linked
+            ? world.actors.get('wolf')!
+            : makeActor({ id: 'wolf', name: `copy ${i}`, type: 'npc' }),
+        })
+      ),
+    });
+  }
+
+  it('refuses same-named tokens with their ids, and takes an id', () => {
+    place([{ name: 'Wolf' }, { name: 'Wolf' }]);
+    expect(() => resolveTargetActor('wolf')).toThrow(
+      'Several tokens are named "wolf" on Cellar: use the id (t0, t1)'
+    );
+    expect(resolveTargetActor('t1')?.name).toBe('copy 1');
+  });
+
+  it('refuses an actor name with several tokens; the actor id means the sidebar actor', () => {
+    place([{ name: 'Wolf 2' }, { name: 'Wolf 3' }]);
+    expect(() => resolveTargetActor('Wolf')).toThrow(
+      'use the id (Wolf 2: t0, Wolf 3: t1), or wolf for the sidebar actor'
+    );
+    // The mock's ids are case-sensitive, so "wolf" is the id and "Wolf" the name.
+    expect(resolveTargetActor('wolf')?.name).toBe('Wolf');
+    expect(resolveTargetActor('wolf 3')?.name).toBe('copy 1');
+  });
+
+  it('takes the one placed token by the actor name or id', () => {
+    place([{ name: 'Wolf 3' }]);
+    expect(resolveTargetActor('Wolf')?.name).toBe('copy 0');
+    expect(resolveTargetActor('wolf')?.name).toBe('copy 0');
+  });
+
+  it('several linked tokens are one actor, not an ambiguity', () => {
+    place([
+      { name: 'Wolf', linked: true },
+      { name: 'Wolf', linked: true },
+    ]);
+    expect(resolveTargetActor('Wolf')?.id).toBe('wolf');
+  });
+});
+
 describe('findActor (the plan-ownership-change lookup) with an ambiguous name', () => {
   it('starts the error with the text the bridge looks for', () => {
     expect(AMBIGUOUS_ACTOR_PREFIX).toBe(SHARED_AMBIGUOUS_ACTOR_PREFIX);

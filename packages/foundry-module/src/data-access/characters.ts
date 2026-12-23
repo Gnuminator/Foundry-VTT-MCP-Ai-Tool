@@ -62,7 +62,7 @@ export class CharacterDataAccess {
    *
    * Lookup order: a 16-character identifier is tried as an actor id first, then
    * any identifier is matched against actor names (case-insensitive, exact).
-   * A token on the current scene wins (see {@link shared.findSceneTokenActor}), so an
+   * A token on the current scene wins (see {@link shared.resolveTargetActor}), so an
    * unlinked boss shows its own HP and spent legendary actions, not the world actor's.
    * Throws `CHARACTER_NOT_FOUND` when nothing matches. `system` and every item's
    * `system` are passed through {@link shared.sanitizeData} so tool output is
@@ -153,10 +153,8 @@ export class CharacterDataAccess {
 
     const { characterIdentifier, query, type, category, limit = 20 } = params;
 
-    // A token id (a combatant has only that) finds an unlinked NPC token's own actor.
-    const actor =
-      shared.findActorByIdentifier(characterIdentifier) ??
-      shared.findSceneTokenActor(characterIdentifier);
+    // Token-aware: a placed (unlinked) monster's own items, by token id or name.
+    const actor = shared.resolveTargetActor(characterIdentifier);
     if (!actor) {
       throw new Error(`Character not found: ${characterIdentifier}`);
     }
@@ -241,7 +239,7 @@ export class CharacterDataAccess {
       totalMatches: number;
     } = {
       characterId: actor.id || '',
-      characterName: actor.name || '',
+      characterName: shared.actorLabel(actor) || '',
       matches,
       totalMatches: matches.length,
     };
@@ -279,18 +277,13 @@ export class CharacterDataAccess {
 
   // ===== getCharacterInfo internals =====
 
-  /** The world actor by {@link resolveActorById16OrName}, or its token on the current scene. */
+  /**
+   * A token on the current scene, else the world actor by {@link resolveActorById16OrName}
+   * (see {@link shared.resolveTargetActor}, which also refuses a name several tokens share).
+   */
   private resolveCharacter(identifier: string): Actor {
-    let world: Actor | undefined;
-    let notFound: unknown;
-    try {
-      world = this.resolveActorById16OrName(identifier);
-    } catch (err) {
-      notFound = err;
-    }
-    const actor = shared.findSceneTokenActor(identifier, world?.id) ?? world;
-    if (!actor) throw notFound;
-    return actor;
+    // The lookup throws when nothing matches, so there is always an actor.
+    return shared.resolveTargetActor(identifier, id => this.resolveActorById16OrName(id))!;
   }
 
   /**

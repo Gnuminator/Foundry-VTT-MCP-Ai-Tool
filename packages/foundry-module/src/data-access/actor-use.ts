@@ -108,6 +108,7 @@ interface NpcAttackActivity {
   name?: string | undefined;
   type?: string | undefined;
   activation?: { type?: string | undefined } | undefined;
+  consumption?: { targets?: unknown[] | undefined; spellSlot?: boolean | undefined } | undefined;
   save?:
     | { ability?: Iterable<string> | undefined; dc?: { value?: number | null } | undefined }
     | undefined;
@@ -122,11 +123,45 @@ interface NpcActivityCollection {
   contents?: NpcAttackActivity[] | undefined;
 }
 
+/**
+ * True when an attack costs something only dnd5e's `use` spends (rolling alone spends nothing):
+ * a legendary action, uses or a recharge (a consumption target), or a spell slot.
+ */
+function attackHasCost(activity: NpcAttackActivity, item: NpcActivityItem): boolean {
+  if (activity.activation?.type === 'legendary') return true;
+  if ((activity.consumption?.targets?.length ?? 0) > 0) return true;
+  return (
+    activity.consumption?.spellSlot === true &&
+    item.type === 'spell' &&
+    (item.system?.level ?? 0) > 0
+  );
+}
+
+/**
+ * The slot an attack spell is cast with when its own level is empty: a higher one or the pact slot
+ * (as `useItem` does), refused when none is left; undefined leaves the choice to dnd5e.
+ */
+function attackSpellSlot(
+  actor: unknown,
+  item: NpcActivityItem,
+  attack: NpcAttackActivity
+): string | undefined {
+  const slot = slotLevelFor(actor as Actor, item as unknown as Item, undefined, attack);
+  if (slot === 'none' || slot === 'below') {
+    throw new Error(`No spell slot left to cast ${item.name ?? 'the spell'}; nothing was rolled`);
+  }
+  if (slot === undefined) return undefined;
+  return typeof slot === 'object' ? 'pact' : `spell${slot}`;
+}
+
 /** A dnd5e item as `useNpcActivity` drives it: the roll and use methods are not in the core Item declaration. */
 interface NpcActivityItem {
   id: string;
   name?: string | undefined;
-  system?: { activities?: NpcActivityCollection | undefined } | undefined;
+  type?: string | undefined;
+  system?:
+    | { activities?: NpcActivityCollection | undefined; level?: number | undefined }
+    | undefined;
   use(config: object, dialog: object, message?: object): Promise<unknown>;
   rollAttack(options: object): Promise<NpcRollResult | null | undefined>;
   rollDamage(options: object): Promise<NpcRollResult | null | undefined>;
@@ -165,12 +200,12 @@ export class ActorUseDataAccess {
     const { actorIdentifier, itemIdentifier, targets, options = {} } = params;
 
     // Find the actor
-    // A token id (a combatant has only that) finds an unlinked NPC token's own actor.
-    const actor =
-      shared.findActorByIdentifier(actorIdentifier) ?? shared.findSceneTokenActor(actorIdentifier);
+    // Token-aware: a placed (unlinked) monster uses and spends its own items.
+    const actor = shared.resolveTargetActor(actorIdentifier);
     if (!actor) {
       throw new Error(`Actor not found: ${actorIdentifier}`);
     }
+    const actorName = shared.actorLabel(actor);
 
     // Find the item on the actor
     const item = actor.items.find(
@@ -178,7 +213,7 @@ export class ActorUseDataAccess {
     );
 
     if (!item) {
-      throw new Error(`Item "${itemIdentifier}" not found on actor "${actor.name}"`);
+      throw new Error(`Item "${itemIdentifier}" not found on actor "${actorName}"`);
     }
 
     const itemAny: Item & UsableItemMethods = item;
@@ -215,7 +250,7 @@ export class ActorUseDataAccess {
       }
       if (slotLevel === 'none') {
         throw new Error(
-          `${actor.name} has no spell slot left to cast ${item.name}; nothing was used or rolled`
+          `${actorName} has no spell slot left to cast ${item.name}; nothing was used or rolled`
         );
       }
       if (slotLevel !== undefined) {
@@ -247,28 +282,27 @@ export class ActorUseDataAccess {
       for (const targetIdentifier of targets) {
         // Handle "self" - target the caster's token
         if (targetIdentifier.toLowerCase() === 'self') {
-          // Find token for the caster actor
-          const selfToken = sceneTokens.find(
-            t => t.actor?.id === actor.id || t.actorId === actor.id
+          // Find token for the caster actor. An unlinked token is its own creature: the first
+          // token of the same base actor may be another one.
+          const ownId = (actor as { token?: { id?: string } | null }).token?.id;
+          const selfToken = sceneTokens.find(t =>
+            ownId ? t.id === ownId : t.actor?.id === actor.id || t.actorId === actor.id
           );
           if (selfToken) {
             tokenIds.push(selfToken.id);
-            resolvedTargetNames.push(actor.name);
+            resolvedTargetNames.push(actorName);
           } else {
             console.warn(
-              `[foundry-mcp-bridge] No token found on scene for actor "${actor.name}" (self)`
+              `[foundry-mcp-bridge] No token found on scene for actor "${actorName}" (self)`
             );
           }
           continue;
         }
 
-        // Find token by name or ID
-        const targetToken = sceneTokens.find(
-          t =>
-            t.id === targetIdentifier ||
-            t.name?.toLowerCase() === targetIdentifier.toLowerCase() ||
-            t.actor?.name?.toLowerCase() === targetIdentifier.toLowerCase()
-        );
+        // By ID or token name, else actor name; a name several tokens share is refused.
+        const targetToken =
+          shared.tokenByIdOrName(sceneTokens.contents, targetIdentifier, scene.name) ??
+          shared.tokenByActorName(sceneTokens.contents, targetIdentifier, scene.name);
 
         if (targetToken) {
           tokenIds.push(targetToken.id);
@@ -418,7 +452,7 @@ export class ActorUseDataAccess {
         const chatData = {
           user: game.user?.id,
           speaker: ChatMessage.getSpeaker({ actor }),
-          content: `<h3>${item.name}</h3><p>${actor.name} uses ${item.name}.</p>`,
+          content: `<h3>${item.name}</h3><p>${actorName} uses ${item.name}.</p>`,
         };
         ChatMessage.create(chatData).catch((err: Error) => {
           console.error(`[foundry-mcp-bridge] Error posting use of ${item.name}:`, err);
@@ -437,7 +471,7 @@ export class ActorUseDataAccess {
       const result: UseItemResult = {
         success: true,
         status: 'initiated',
-        message: `Item use initiated for ${actor.name} using ${item.name}${autoUpcast ? ` at level ${autoUpcast} (no slot left at its own level)` : ''}${targetInfo}. ${
+        message: `Item use initiated for ${actorName} using ${item.name}${autoUpcast ? ` at level ${autoUpcast} (no slot left at its own level)` : ''}${targetInfo}. ${
           attackActivity
             ? 'The attack is rolled without a dialog; the roll appears in chat.'
             : headless && systemId === 'dnd5e'
@@ -445,7 +479,7 @@ export class ActorUseDataAccess {
               : 'If a dialog appeared in Foundry VTT, the GM should select options and confirm.'
         } The result will appear in chat.`,
         itemName: item.name,
-        actorName: actor.name,
+        actorName,
         requiresGMInteraction: !(attackActivity ?? (headless && systemId === 'dnd5e')),
       };
 
@@ -479,7 +513,9 @@ export class ActorUseDataAccess {
         i.name?.toLowerCase() === data.itemName.toLowerCase() ||
         i.name?.toLowerCase().includes(data.itemName.toLowerCase()) === true
     );
-    if (!item) throw new Error(`Item "${data.itemName}" not found on "${actor.name}"`);
+    if (!item) {
+      throw new Error(`Item "${data.itemName}" not found on "${shared.actorLabel(actor)}"`);
+    }
 
     const major = shared.systemMajor();
     let attackTotal: number | null = null;
@@ -527,9 +563,13 @@ export class ActorUseDataAccess {
           formula = first?.formula ?? null;
         }
       } else if (attackAct) {
-        // An attack roll alone does not spend a legendary action: use the activity first.
-        if (attackAct.activation?.type === 'legendary') {
-          await this.useActivity(attackAct, item.name, message);
+        // An attack roll alone spends nothing: use the activity first when it has a cost.
+        let scaling: unknown;
+        if (attackHasCost(attackAct, item)) {
+          const slot = attackSpellSlot(actor, item, attackAct);
+          const used = await this.useActivity(attackAct, item.name, message, slot);
+          // An upcast spell: dnd5e scales its use card only, so the damage roll is told too.
+          scaling = used.message?.system?.scaling;
         }
         usedActivity = true;
         const atkOut = await attackAct.rollAttack({}, { configure: false }, message);
@@ -539,7 +579,8 @@ export class ActorUseDataAccess {
         formula = atk?.formula ?? null;
         // dnd5e auto-fills the attack's target from a targeted token's AC.
         attackSucceeded = typeof atk?.isSuccess === 'boolean' ? atk.isSuccess : null;
-        const dmgOut = await attackAct.rollDamage({ isCritical }, { configure: false }, message);
+        const damageConfig = { isCritical, ...(scaling ? { scaling } : {}) };
+        const dmgOut = await attackAct.rollDamage(damageConfig, { configure: false }, message);
         const sum = sumDamage(dmgOut);
         damageTotal = sum.total;
         damageByType = sum.byType;
@@ -597,7 +638,7 @@ export class ActorUseDataAccess {
 
     return {
       success: true,
-      actor: actor.name,
+      actor: shared.actorLabel(actor),
       item: item.name,
       hadAttack: usedActivity,
       attackTotal,
@@ -642,18 +683,24 @@ export class ActorUseDataAccess {
   private async useActivity(
     activity: NpcAttackActivity,
     itemName: string | undefined,
-    message: object
-  ): Promise<void> {
+    message: object,
+    slot?: string
+  ): Promise<{ message?: { system?: { scaling?: unknown } | undefined } | undefined }> {
     const used = await activity.use?.(
-      { subsequentActions: false, create: { measuredTemplate: false } },
+      {
+        subsequentActions: false,
+        create: { measuredTemplate: false },
+        ...(slot ? { spell: { slot } } : {}),
+      },
       { configure: false },
       message
     );
     if (!used) {
       throw new Error(
-        `${itemName ?? 'The item'} could not be used (no uses or legendary actions left?): nothing was rolled`
+        `${itemName ?? 'The item'} could not be used (no uses, spell slot or legendary actions left?): nothing was rolled`
       );
     }
+    return used;
   }
 
   /** Extract a human-readable message from an unknown thrown value. */

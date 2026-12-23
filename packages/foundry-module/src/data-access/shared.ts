@@ -270,45 +270,115 @@ function ambiguousActorMessage(identifier: string, actors: Actor[]): string {
   return `${AMBIGUOUS_ACTOR_PREFIX} "${identifier}": ${shown}${more}. Use the exact name or the 16-character id.`;
 }
 
-/**
- * Resolve a damage/roll target to an Actor. Prefers a token on the current
- * scene (so unlinked NPC tokens use their own synthetic actor/HP), then the one
- * token on that scene made from the world actor named or id'd (the dashboard's
- * actor picker sends ids), then falls back to that world actor.
- */
-export function resolveTargetActor(identifier: string): Actor | undefined {
-  let worldActor: Actor | undefined;
-  try {
-    worldActor = findActorByIdentifier(identifier);
-  } catch (err) {
-    // Several world actors fit, but a token on the scene named exactly so is unambiguous.
-    const token = findSceneTokenActor(identifier);
-    if (token) return token;
-    throw err;
-  }
-  return findSceneTokenActor(identifier, worldActor?.id) ?? worldActor;
+/** What the token lookups read of a scene token. */
+export interface PlacedToken {
+  id?: string | null;
+  name?: string | null;
+  actorId?: string | null;
+  actor?: unknown;
+}
+
+/** One token per actor: linked tokens share the world actor, an unlinked one has its own. */
+function onePerActor<T extends PlacedToken>(tokens: T[]): T[] {
+  const seen = new Set<unknown>();
+  return tokens.filter(t => {
+    const key = (t.actor as { uuid?: string } | null | undefined)?.uuid ?? t.actor ?? t;
+    return !seen.has(key) && seen.add(key);
+  });
+}
+
+/** "Several tokens on ... match": differently named candidates, each with its id. */
+function severalMatch(
+  tokens: PlacedToken[],
+  identifier: string,
+  sceneName: string | null | undefined,
+  also = ''
+): Error {
+  const ids = tokens.map(t => `${t.name}: ${t.id}`).join(', ');
+  return new Error(
+    `Several tokens on ${sceneName || 'the current scene'} match "${identifier}": use the id (${ids})${also}`
+  );
 }
 
 /**
- * The actor of a token on the current scene: the token named or id'd by `identifier`,
- * else the one token made from the world actor `worldActorId` (default: `identifier`).
- * Several tokens from one actor are ambiguous: `undefined` then, so callers keep the
- * world actor. A linked token's actor is the world actor itself.
+ * The token `identifier` means: by id, else by name (case-insensitive). Same-named tokens with
+ * their own actors are refused with their ids, so nothing lands on the first one by chance.
  */
-export function findSceneTokenActor(
+export function tokenByIdOrName<T extends PlacedToken>(
+  tokens: T[],
   identifier: string,
-  worldActorId?: string
-): Actor | null | undefined {
+  sceneName?: string | null
+): T | undefined {
+  const byId = tokens.find(t => t.id === identifier);
+  if (byId) return byId;
+  const lower = identifier.toLowerCase();
+  const matches = tokens.filter(t => t.name?.toLowerCase() === lower);
+  // A token without an actor only counts when no same-named one has an actor.
+  const withActor = matches.filter(t => t.actor);
+  const named = onePerActor(withActor.length > 0 ? withActor : matches);
+  if (named.length > 1) {
+    const ids = named.map(t => String(t.id)).join(', ');
+    throw new Error(
+      `Several tokens are named "${identifier}" on ${sceneName || 'the current scene'}: use the id (${ids})`
+    );
+  }
+  return named[0];
+}
+
+/**
+ * The token placed from the world actor `actorId`, which `identifier` named. Several with their
+ * own actors: the actor's own id still means the sidebar actor (`undefined`), a name is refused.
+ */
+export function tokenOfActor<T extends PlacedToken>(
+  tokens: T[],
+  actorId: string,
+  identifier: string,
+  sceneName?: string | null
+): T | undefined {
+  const placed = onePerActor(tokens.filter(t => t.actorId === actorId && t.actor));
+  if (placed.length <= 1) return placed[0];
+  if (identifier === actorId) return undefined;
+  throw severalMatch(placed, identifier, sceneName, `, or ${actorId} for the sidebar actor`);
+}
+
+/** The token whose actor is named `identifier`; several with their own actors are refused. */
+export function tokenByActorName<T extends PlacedToken>(
+  tokens: T[],
+  identifier: string,
+  sceneName?: string | null
+): T | undefined {
+  const lower = identifier.toLowerCase();
+  const found = onePerActor(
+    tokens.filter(t => (t.actor as { name?: string } | null)?.name?.toLowerCase() === lower)
+  );
+  if (found.length > 1) throw severalMatch(found, identifier, sceneName);
+  return found[0];
+}
+
+/**
+ * Resolve a damage/roll/use target to an Actor. A token on the current scene by id or name wins
+ * (so unlinked NPC tokens use their own synthetic actor/HP), then the one token on that scene
+ * made from the world actor named or id'd (the dashboard's actor picker sends ids), then that
+ * world actor. A name that fits several tokens with their own actors throws, listing ids.
+ * `findWorld` is how the world actor is looked up.
+ */
+export function resolveTargetActor(
+  identifier: string,
+  findWorld: (identifier: string) => Actor | undefined = findActorByIdentifier
+): Actor | undefined {
   // `?.`: test mocks may have no scenes collection.
   const scene = viewedScene(game.scenes);
-  if (!scene) return undefined;
-  const tokens = scene.tokens.contents;
-  const lower = identifier.toLowerCase();
-  const token = tokens.find(t => t.id === identifier || t.name?.toLowerCase() === lower);
-  if (token?.actor) return token.actor;
-  const actorId = worldActorId ?? identifier;
-  const fromActor = tokens.filter(t => t.actorId === actorId);
-  return fromActor.length === 1 ? fromActor[0]?.actor : undefined;
+  const tokens = scene?.tokens.contents ?? [];
+  const named = tokenByIdOrName(tokens, identifier, scene?.name);
+  if (named?.actor) return named.actor;
+  const world = findWorld(identifier);
+  const placed = tokenOfActor(tokens, world?.id ?? identifier, identifier, scene?.name);
+  return placed?.actor ?? world;
+}
+
+/** The name the table sees: an unlinked token's own ("Wolf 3"), else the actor's. */
+export function actorLabel(actor: { name: string }): string {
+  return (actor as { token?: { name?: string | null } | null }).token?.name || actor.name;
 }
 
 /**

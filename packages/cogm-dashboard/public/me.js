@@ -226,28 +226,67 @@ function showClientUpdate(update) {
   $('me-update-en').textContent = ok ? update.en : '';
 }
 
+/** A read gives up after this long, so a stuck line shows as old numbers, not as a quiet page. */
+const READ_TIMEOUT_MS = 10000;
+let reading = false;
+let failedReads = 0;
+let lastReadAt = null;
+
+const clockTime = date => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** The bar at the top: after two failed reads in a row the numbers below may be old. */
+function showStale() {
+  const bar = $('me-stale');
+  const stale = failedReads >= 2;
+  bar.hidden = !stale;
+  const text = !stale
+    ? ''
+    : lastReadAt
+      ? `Last updated ${clockTime(lastReadAt)}, not refreshing`
+      : 'Not refreshing: the table may be offline';
+  // Only on change, so a screen reader does not repeat it every 8 seconds.
+  if (bar.textContent !== text) bar.textContent = text;
+}
+
 async function load() {
   if (!key) {
     $('me-main').innerHTML = '<p class="me-empty">Open the link your GM sent you.</p>';
     return;
   }
+  // One read at a time: a slow one must not be overtaken and counted twice.
+  if (reading) return;
+  reading = true;
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), READ_TIMEOUT_MS);
   try {
-    const res = await fetch('/api/me', { headers: { 'X-CoGM-Me': key } });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || 'Could not load your sheet. Ask your GM.');
+    const res = await fetch('/api/me', { headers: { 'X-CoGM-Me': key }, signal: giveUp.signal });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body) {
+      throw new Error(body?.error || 'Could not load your sheet. Ask your GM.');
+    }
     data = body;
     applyTheme(body.theme);
     showClientUpdate(body.clientUpdate);
     render();
-    $('me-updated').textContent =
-      `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    failedReads = 0;
+    lastReadAt = new Date();
+    showStale();
+    $('me-updated').textContent = `Updated ${clockTime(lastReadAt)}`;
   } catch (err) {
+    failedReads += 1;
+    showStale();
     if (!data) {
+      // Network and timeout errors carry browser wording; only the server's own sentence shows.
       const text =
-        err instanceof TypeError ? 'Could not load your sheet. Ask your GM.' : err.message;
+        err instanceof TypeError || err.name === 'AbortError'
+          ? 'Could not load your sheet. Ask your GM.'
+          : err.message;
       $('me-main').innerHTML = `<p class="me-empty">${esc(String(text))}</p>`;
     }
     $('me-updated').textContent = 'Not updated: the table may be offline.';
+  } finally {
+    clearTimeout(timer);
+    reading = false;
   }
 }
 

@@ -63,6 +63,20 @@ button {
   color: inherit;
   cursor: pointer;
 }
+/* The numbers below are old: stays on screen while scrolling, and reads on every theme. */
+.me-stale {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font-weight: 600;
+  background: var(--warn);
+  color: #111;
+}
+.me-stale[hidden] {
+  display: none;
+}
 .me-head {
   display: flex;
   flex-wrap: wrap;

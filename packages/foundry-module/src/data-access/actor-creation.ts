@@ -9,6 +9,7 @@ import type {
   TokenPlacementResult,
 } from './types.js';
 import { viewedScene } from '../viewed-scene.js';
+import { layoutTokens } from './token-layout.js';
 
 /** Actor folder that all AI-created creatures are filed under. */
 const CREATURES_FOLDER = 'Foundry MCP Creatures';
@@ -267,7 +268,7 @@ export class ActorCreationDataAccess {
     // (`data.level ??= this.parent?.initialLevel?.id`, the fallback this avoids).
     const level = currentLevelId(scene);
 
-    const tokenData: Record<string, unknown>[] = [];
+    const prepared: { actorId: string; tokenDoc: Record<string, unknown> }[] = [];
     const errors: string[] = [];
 
     for (const actorId of placement.actorIds) {
@@ -279,26 +280,26 @@ export class ActorCreationDataAccess {
         }
 
         const tokenDoc: Record<string, unknown> = actor.prototypeToken.toObject();
-        const position = this.calculateTokenPosition(
-          placement.placement,
-          scene,
-          tokenData.length,
-          placement.coordinates
-        );
         this.prepareTokenCopy(tokenDoc);
-
-        tokenData.push({
-          ...tokenDoc,
-          x: position.x,
-          y: position.y,
-          ...(level !== undefined ? { level } : {}),
-          actorId,
-          hidden: placement.hidden,
-        });
+        prepared.push({ actorId, tokenDoc });
       } catch (error) {
         errors.push(`Failed to prepare token for actor ${actorId}: ${this.errorMessage(error)}`);
       }
     }
+
+    const positions = this.tokenPositions(
+      placement,
+      scene,
+      level,
+      prepared.map(p => p.tokenDoc)
+    );
+    const tokenData: Record<string, unknown>[] = prepared.map(({ actorId, tokenDoc }, index) => ({
+      ...tokenDoc,
+      ...positions[index],
+      ...(level !== undefined ? { level } : {}),
+      actorId,
+      hidden: placement.hidden,
+    }));
 
     const createdTokens = await scene.createEmbeddedDocuments('Token', tokenData);
 
@@ -365,56 +366,58 @@ export class ActorCreationDataAccess {
   }
 
   /**
-   * Compute a token position for the given placement strategy. `coordinates`
-   * uses the per-index point (falling back to a grid layout when absent);
-   * `center` fans out along the scene midline; `grid` (and the default) lay out
-   * a square grid; `random` scatters within scene bounds.
+   * Pixel positions for the new tokens (see `token-layout.ts`): inside the map, clear of each other
+   * and of the tokens already on the same level.
    */
-  private calculateTokenPosition(
-    placement: 'random' | 'grid' | 'center' | 'coordinates',
+  private tokenPositions(
+    placement: SceneTokenPlacement,
     scene: Scene,
-    index: number,
-    coordinates?: { x: number; y: number }[]
-  ): { x: number; y: number } {
-    const gridSize = scene.grid?.size || 100;
+    level: string | undefined,
+    tokenDocs: Record<string, unknown>[]
+  ): { x: number; y: number }[] {
+    const view = scene as unknown as SceneLayoutView;
+    const gridSize = view.grid?.size || 100;
+    const rect = view.dimensions?.sceneRect;
+    const squares = (value: unknown): number =>
+      typeof value === 'number' && value > 0 ? value : 1;
+    const existing = view.tokens?.contents ?? [];
 
-    switch (placement) {
-      case 'coordinates': {
-        if (coordinates?.[index]) {
-          return coordinates[index];
-        }
-        // No coordinate for this index → fall back to a grid layout.
-        const fallbackCols = Math.ceil(Math.sqrt(index + 1));
-        const fallbackRow = Math.floor(index / fallbackCols);
-        const fallbackCol = index % fallbackCols;
-        return {
-          x: gridSize + fallbackCol * gridSize * 2,
-          y: gridSize + fallbackRow * gridSize * 2,
-        };
-      }
-
-      case 'center':
-        return {
-          x: scene.width / 2 + index * gridSize,
-          y: scene.height / 2,
-        };
-
-      case 'grid': {
-        const cols = Math.ceil(Math.sqrt(index + 1));
-        const row = Math.floor(index / cols);
-        const col = index % cols;
-        return {
-          x: gridSize + col * gridSize * 2,
-          y: gridSize + row * gridSize * 2,
-        };
-      }
-
-      case 'random':
-      default:
-        return {
-          x: Math.random() * (scene.width - gridSize),
-          y: Math.random() * (scene.height - gridSize),
-        };
-    }
+    return layoutTokens({
+      layout: placement.placement,
+      map: {
+        x: rect?.x ?? 0,
+        y: rect?.y ?? 0,
+        width: rect?.width ?? view.width,
+        height: rect?.height ?? view.height,
+      },
+      gridSize,
+      sizes: tokenDocs.map(doc => ({ width: squares(doc.width), height: squares(doc.height) })),
+      taken: existing
+        .filter(token => level === undefined || !token.level || token.level === level)
+        .map(token => ({
+          x: token.x ?? 0,
+          y: token.y ?? 0,
+          width: squares(token.width) * gridSize,
+          height: squares(token.height) * gridSize,
+        })),
+      ...(placement.coordinates && { coordinates: placement.coordinates }),
+    });
   }
+}
+
+/** The parts of a Scene document the token layout reads. */
+interface SceneLayoutView {
+  width: number;
+  height: number;
+  grid?: { size?: number };
+  dimensions?: { sceneRect?: { x?: number; y?: number; width?: number; height?: number } };
+  tokens?: {
+    contents?: {
+      x?: number;
+      y?: number;
+      width?: number;
+      height?: number;
+      level?: string | null;
+    }[];
+  };
 }

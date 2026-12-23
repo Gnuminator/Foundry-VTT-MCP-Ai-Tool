@@ -95,12 +95,15 @@ use_stack "stage 39 (restore a world)"
 [ ! -L "$world_dir" ] || die "$world_dir is a link: look at it by hand before any restore. Nothing was changed"
 [ ! -e "$TOOL_DATA/kit-session.env" ] || die "a kit session is up ($TOOL_DATA/kit-session.env exists): run kit-session.sh MODE=down first. Nothing was changed"
 refuse_during_system_trial "stage 39"
-if have_systemd; then
-  # A oneshot service is "activating" while it runs; the nightly backup starts Foundry again in the middle of a swap.
+# A oneshot service is "activating" while it runs; the nightly backup starts Foundry again in the middle of a swap. Asked
+# here and again right before the stops: the restore from restic takes long enough for a backup to start meanwhile.
+refuse_during_backup() {
+  have_systemd || return 0
   case "$(systemctl is-active foundry-backup.service 2>/dev/null || true)" in
-    active | activating | reloading) die "the nightly restic backup is running (foundry-backup.service): wait for it to finish. Nothing was changed" ;;
+    active | activating | reloading) die "the restic backup is running (foundry-backup.service): wait for it to finish. Nothing was changed" ;;
   esac
-fi
+}
+refuse_during_backup
 
 # The user's storage rule (stage 10): below 20% free it warns, below 5% it stops.
 check_space() { # $1 a path on the filesystem
@@ -141,12 +144,22 @@ put_back() {
       warn "Foundry does not stop, so the worlds were not moved again: the restored $WORLD is installed and the old one is in $prev/worlds/$WORLD. Once Foundry stops, MODE=undo WORLD=$WORLD PREV=prev-$stamp puts it back"
       return 0
     fi
-    # Also a half-copied folder (a move across filesystems that failed) must be out of the way first.
+    # Also a half-copied folder (a move across filesystems that failed) must be out of the way first. mv -T everywhere:
+    # plain mv would put a world inside a folder that is still there and call it done.
     if [ -e "$world_dir" ]; then
-      install -d -m 700 "$prev/failed" && mv "$world_dir" "$prev/failed/$WORLD" && warn "the restored copy is kept in $prev/failed/$WORLD"
+      if install -d -m 700 "$prev/failed" && mv -T "$world_dir" "$prev/failed/$WORLD"; then
+        warn "the restored copy is kept in $prev/failed/$WORLD"
+      else
+        if [ "$moved_old" = 1 ]; then
+          warn "the restored copy could NOT be moved aside and is still in $world_dir, so the old $WORLD stays in $prev/worlds/$WORLD. Foundry and the Assistant GM are left stopped. Fix what stopped the move, then MODE=undo WORLD=$WORLD PREV=prev-$stamp puts the old world back and starts them"
+        else
+          warn "the restored copy could NOT be moved aside and is still in $world_dir (there was no $WORLD before this run). Foundry and the Assistant GM are left stopped: look at that folder by hand before starting them"
+        fi
+        return 0
+      fi
     fi
     if [ "$moved_old" = 1 ]; then
-      if mv "$prev/worlds/$WORLD" "$world_dir"; then
+      if mv -T "$prev/worlds/$WORLD" "$world_dir"; then
         ok "the old $WORLD is back in $world_dir"
       else
         warn "the old $WORLD could NOT be moved back: it is in $prev/worlds/$WORLD"
@@ -213,12 +226,17 @@ verify_rc=0
 (
   # The logins reach Node through the environment, never a command line, and are never printed.
   unset GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD
-  set -a
-  # shellcheck disable=SC1090,SC1091
-  [ ! -f "$TOOL_ETC/assistant-gm.env" ] || . "$TOOL_ETC/assistant-gm.env"
-  # shellcheck disable=SC1090
-  [ ! -f "$TOOL_ETC/world-$WORLD.env" ] || . "$TOOL_ETC/world-$WORLD.env"
-  set +a
+  # Read the way compose reads them, never sourced: in an unquoted "Assistant GM" the second word would run as a command.
+  load_login() { # FILE NAME...: exports each NAME the FILE gives a value
+    local file="$1" name value
+    shift
+    for name in "$@"; do
+      value="$(env_file_value "$file" "$name")"
+      [ -z "$value" ] || export "$name=$value"
+    done
+  }
+  load_login "$TOOL_ETC/assistant-gm.env" ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD
+  load_login "$TOOL_ETC/world-$WORLD.env" GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD
   "$NODE_DIR/bin/node" --input-type=module - "$level" "$staged" "$work/verify" "$WORLD" <<'NODE'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { pbkdf2Sync, timingSafeEqual } from 'node:crypto';
@@ -337,6 +355,7 @@ find "$staged" -type f -exec chmod 644 {} +
 svc_active foundry && was_foundry=1 || [ $? != 2 ] || die "the Docker daemon does not answer, so whether Foundry runs is unknown. Nothing was changed"
 svc_active gm-browser && was_gm=1 || [ $? != 2 ] || die "the Docker daemon does not answer, so whether the Assistant GM runs is unknown. Nothing was changed"
 if svc_wanted gm-browser; then want_gm=1; fi
+refuse_during_backup
 require_quiet "restoring $WORLD (it stops Foundry)"
 say "stopping the Assistant GM and Foundry"
 # Set before the stops: a stop that fails halfway must still be followed by a start.
@@ -353,13 +372,13 @@ ok "both read back stopped"
 say "swapping $WORLD"
 install -d -m 700 "$prev" "$prev/worlds"
 if [ -e "$world_dir" ]; then
-  mv "$world_dir" "$prev/worlds/$WORLD"
+  mv -T "$world_dir" "$prev/worlds/$WORLD"
   moved_old=1
   ok "the old $WORLD moved to $prev/worlds/$WORLD"
 else
   ok "there was no $WORLD on the Pi"
 fi
-mv "$staged" "$world_dir"
+mv -T "$staged" "$world_dir"
 installed=1
 ok "$WORLD installed from $source_word (owner $FOUNDRY_USER, folders 755, files 644)"
 
@@ -420,4 +439,5 @@ if [ "$moved_old" = 1 ]; then
 fi
 [ "$launch" = "$WORLD" ] || out "    Foundry launches ${launch:-no world}, so the restored $WORLD was not opened: launch it once to see it opens"
 out "    only the world folder came back: images outside it, modules and systems are as they were before the run"
+out "    the Undo list and the session log are kept outside the world and still describe the world this run replaced: do not use Undo on entries from before this run"
 [ "$login_differs" = 0 ] || out "    REMEMBER: the login files in $TOOL_ETC do not match the restored users (DIFFERS above)"

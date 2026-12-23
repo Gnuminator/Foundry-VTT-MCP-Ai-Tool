@@ -35,7 +35,7 @@ file can come back without restoring the whole system. A second scheduled task, 
 copy", copies every new Pi snapshot into `E:\PiBackup\restic` every day at 12:30 and 15 minutes
 after you log on (`scripts/pi/pull-restic.ps1`; set up once with
 `scripts/pi/register-restic-task.ps1`, removed with `-Remove`). It only reads on the Pi (restic over
-SFTP with this PC's SSH key). It keeps 14 daily, 8 weekly and 12 monthly snapshots, once a month
+SFTP with this PC's SSH key). It keeps 14 daily, 8 weekly and 12 monthly snapshots (and everything from the last two days), once a month
 reads 10 % of the data and restores the newest snapshot's worlds into a temporary folder to prove the
 copies work, and logs to `E:\PiBackup\logs\restic-<month>.log`. It needs restic on this PC
 (`winget install restic.restic`).
@@ -67,7 +67,8 @@ this PC.
 ## Restoring one world on the Pi
 
 Stage 39 (`scripts/pi/remote/39-restore-world.sh`) puts one world back from the Pi's own restic
-repository, which holds the last 7 nightly snapshots. Nothing else is restored: no other world, no
+repository, which keeps the newest snapshot of each of the last 7 days and every snapshot from the
+last two days (so a backup after a session does not remove that morning's). Nothing else is restored: no other world, no
 module, no system, no settings file, and no image outside the world's own folder.
 
 Restore a world from restic, never from the `dietpi-backup` copy: `dietpi-backup` runs while Foundry
@@ -84,7 +85,9 @@ cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39
 
 It takes the newest snapshot that holds the world; add `SNAPSHOT=<id>` from the list for an older
 one. A Foundry so broken that it no longer answers cannot say who is online, so the run stops; once
-you know nobody is playing, add `FORCE=1`. In order, the run:
+you know nobody is playing, add `FORCE=1`. If a world was already broken when a backup ran (the
+night's, or one after a session), the newest snapshot holds the broken world: list them and name an
+older one. In order, the run:
 
 1. Restores the world into a scratch folder under `/var/lib/foundry-import` and checks it there:
    `world.json` names this world, the users and settings databases exist, and every database opens
@@ -120,6 +123,10 @@ and set the passwords in User Management back to the ones in those files.
 
 If Foundry launches another world than the one restored, the run says so: launch the restored world
 once to see that it opens.
+
+**Undo list and session log:** the bridge keeps them outside the world folder, so a restore does not
+touch them. They still describe the replaced world: do not use Undo on entries from before the
+restore, and read the session log as the record of what was played, not of what the world holds now.
 
 Container test: `PI_STAGE39_CONTAINER=1 node --test scripts/pi/restore-world-stage.test.mjs`.
 

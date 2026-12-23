@@ -99,6 +99,7 @@ case "$cmd" in
       shift
     done
     [ ! -f /tmp/s39/restore-fail ] || { echo "Fatal: fake restore failure" >&2; exit 1; }
+    [ ! -f /tmp/s39/backup-starts ] || : >/tmp/s39/backup-running # the backup begins while the world is restored
     mkdir -p "$target$(dirname "$include")"
     [ ! -d "/tmp/s39/snaps/$id$include" ] || cp -a "/tmp/s39/snaps/$id$include" "$target$include"
     echo "Summary: Restored 9 files/dirs in 0:00"
@@ -106,7 +107,13 @@ case "$cmd" in
   *) echo "fake restic: unknown $cmd" >&2; exit 1 ;;
 esac
 EOF
-chmod 755 "$BIN/systemctl" "$BIN/journalctl" "$BIN/curl" "$BIN/restic"
+cat >"$BIN/mv" <<'EOF'
+#!/usr/bin/env bash
+# mv, failing for a move into a prev-<time>/failed folder when /tmp/s39/mv-fail is there.
+if [ -f /tmp/s39/mv-fail ]; then case "${*: -1}" in */failed/*) echo "fake mv: cannot move" >&2; exit 1 ;; esac; fi
+exec /usr/bin/mv "$@"
+EOF
+chmod 755 "$BIN/systemctl" "$BIN/journalctl" "$BIN/curl" "$BIN/restic" "$BIN/mv"
 
 GM_PASS=gsecret-of-then
 AGM_PASS=asecret-of-then
@@ -226,7 +233,7 @@ if [ "$(stat -c '%U:%G %a' "$data/worlds/curse-of-strahd")" = "foundry:foundry 7
 else fail "restore modes: $(stat -c '%U:%G %a' "$data/worlds/curse-of-strahd" "$data/worlds/curse-of-strahd/data/users/CURRENT")"; fi
 stamp="${p##*/}"
 if echo "$out" | grep -q "MODE=undo WORLD=curse-of-strahd PREV=$stamp" && ls "$IMPORT"/restore-run-*.log >/dev/null 2>&1 &&
-  [ "$(mark other-world)" = the-pi ]; then
+  [ "$(mark other-world)" = the-pi ] && echo "$out" | grep -q 'do not use Undo on entries from before this run'; then
   pass "restore: prints the undo, logs the run, leaves other worlds alone"
 else fail "restore summary: $out"; fi
 
@@ -287,6 +294,17 @@ if [ "$rc" != 0 ] && [ "$(mark curse-of-strahd)" = the-broken-night ] && [ "$(ca
   pass "a restored world that does not open: the old one is back and running, the restored copy kept in prev/failed"
 else fail "put back (rc $rc): $out; $(stops)"; fi
 
+# 9b. the restored copy cannot be moved out of the way: the old world is not moved into it, and both stay stopped
+fresh_pi
+touch "$S/snaps/bbbb2222$data/worlds/curse-of-strahd/BROKEN" "$S/mv-fail"
+run MODE=restore WORLD=curse-of-strahd
+p="$(prev_dir)"
+if [ "$rc" != 0 ] && echo "$out" | grep -q 'could NOT be moved aside' && ! echo "$out" | grep -q 'is back in' &&
+  [ "$(mark curse-of-strahd)" = bbbb2222 ] && [ ! -e "$data/worlds/curse-of-strahd/curse-of-strahd" ] &&
+  [ "$(cat "$p/worlds/curse-of-strahd/MARK")" = the-broken-night ] && [ -f /tmp/stopped-foundry.service ] && no_scratch; then
+  pass "the restored copy cannot be moved aside: said, the old world stays in prev, nothing nested, Foundry left stopped"
+else fail "mv fails (rc $rc): $out; $(stops)"; fi
+
 # 10. a container step after the swap fails
 fresh_pi
 cut_over_pi
@@ -340,6 +358,14 @@ if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && echo "$out" | gr
   pass "another GM password: restored, and said which login no longer matches, no password printed"
 else fail "login differs (rc $rc): $out"; fi
 
+# 14b. an unquoted value with a space in a login file (compose reads it whole; a shell would run its second word)
+fresh_pi
+printf 'ASSISTANT_GM_USER=Assistant GM\nASSISTANT_GM_PASSWORD=%s\n' "$AGM_PASS" >"$TOOL_ETC/assistant-gm.env"
+run MODE=restore WORLD=curse-of-strahd CHECK=1
+if [ "$rc" = 0 ] && echo "$out" | grep -q 'the login of "Assistant GM" in assistant-gm.env opens' && ! echo "$out" | grep -q 'not found' && ! secrets_shown; then
+  pass "an unquoted 'Assistant GM' is read, not run"
+else fail "unquoted env (rc $rc): $out"; fi
+
 # 15. request refusals
 refuse() { # refuse TEXT VAR=value...
   local want="$1"
@@ -363,6 +389,12 @@ fresh_pi
 touch "$S/backup-running"
 run MODE=restore WORLD=curse-of-strahd
 if [ "$rc" != 0 ] && echo "$out" | grep -q 'backup is running' && untouched; then pass "refused while the nightly backup runs"; else fail "backup running (rc $rc): $out"; fi
+fresh_pi
+touch "$S/backup-starts"
+run MODE=restore WORLD=curse-of-strahd
+if [ "$rc" != 0 ] && echo "$out" | grep -q 'checking the restored' && echo "$out" | grep -q 'backup is running' && untouched; then
+  pass "a backup that starts during the restore from restic: refused before anything stops"
+else fail "backup starts (rc $rc): $out; $(stops)"; fi
 fresh_pi
 : >"$TOOL_DATA/kit-session.env"
 run MODE=restore WORLD=curse-of-strahd

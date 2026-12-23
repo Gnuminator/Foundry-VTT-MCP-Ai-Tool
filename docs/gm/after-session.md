@@ -77,11 +77,21 @@ The Pi copies everything by itself in the night, so until then tonight's play is
 This takes a few minutes and needs a login to the Pi (SSH), so the GM does not do it: tell the person
 who runs the tool that the session is over. They do this from the PC that holds the backups.
 
+**Did something break during play** (a world that will not open, things that are gone)? Say so to
+the person who runs the tool, and skip this step: they restore first. A backup now would save the
+broken world as the newest copy.
+
 - [ ] Check that everyone has left Foundry, you too. The backup waits while anyone is online.
 - [ ] Start the Pi's backup. Foundry stops for a minute or two and starts again, and the command
       ends when the backup is done:
 
       ssh foundry-pi systemctl start foundry-backup.service
+
+      If it has not ended after a few minutes, someone may still be online. The command then waits
+      for up to 3 hours without printing anything, and Ctrl+C on your PC does not cancel the backup.
+      To cancel it:
+
+      ssh foundry-pi systemctl stop foundry-backup.service
 
 - [ ] Copy it to the PC (PowerShell):
 

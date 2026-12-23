@@ -269,6 +269,52 @@ describe('target resolution', () => {
     expect(byId.targets[0]?.target).toBe('Wolf 1');
   });
 
+  describe('several placed tokens', () => {
+    /** The sidebar "Wolf" plus unlinked tokens of it with their own actors. */
+    function place(names: string[]): void {
+      addActor({ id: 'a', name: 'Wolf' });
+      const tokens = names.map((name, i) => {
+        const synthetic = addActor({
+          id: `syn${i}`,
+          name: 'Wolf',
+          uuid: `Scene.s.Token.t${i}.Actor.a`,
+        });
+        world.actors.delete(`syn${i}`);
+        return makeToken({ id: `t${i}`, name, actorId: 'a', actor: synthetic });
+      });
+      world.addScene({ id: 's', name: 'Arena', active: true, tokens });
+    }
+    const damage = (target: string): Promise<any> =>
+      planLiveChange(hpRequest({ action: 'damage', amount: 3, targets: [target] }));
+
+    it('refuses same-named tokens with their ids', async () => {
+      place(['Wolf', 'Wolf']);
+      await expect(damage('wolf')).rejects.toThrow(
+        'Several tokens are named "wolf" on Arena: use the id (t0, t1)'
+      );
+      expect((await damage('t1')).targets[0]?.actorUuid).toBe('Scene.s.Token.t1.Actor.a');
+    });
+
+    it('refuses an actor name with several numbered tokens; its id stays the sidebar actor', async () => {
+      place(['Wolf 2', 'Wolf 3']);
+      await expect(damage('Wolf')).rejects.toThrow(
+        'use the id (Wolf 2: t0, Wolf 3: t1), or a for the sidebar actor'
+      );
+      expect((await damage('a')).targets[0]?.actorUuid).toBe('Actor.a');
+      expect((await damage('Wolf 3')).targets[0]?.actorUuid).toBe('Scene.s.Token.t1.Actor.a');
+    });
+
+    it("takes the one placed token by the actor's name, and says its name", async () => {
+      place(['Wolf 3']);
+      const plan = await damage('Wolf');
+      expect(plan.targets[0]).toMatchObject({
+        target: 'Wolf 3',
+        actorUuid: 'Scene.s.Token.t0.Actor.a',
+      });
+      expect(plan.summary).toContain('Wolf 3');
+    });
+  });
+
   describe('a combatant of a fight on another scene', () => {
     function fightElsewhere(tokenExists = true): void {
       const synthetic = addActor({

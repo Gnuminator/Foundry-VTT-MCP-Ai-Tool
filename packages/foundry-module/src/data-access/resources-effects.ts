@@ -185,7 +185,8 @@ export class ResourcesEffectsDataAccess {
   async getCharacterResources(data: { identifier: string }): Promise<CharacterResourcesResult> {
     shared.validateFoundryState();
 
-    const actor = shared.findActorByIdentifier(data.identifier);
+    // Token-aware: a placed (unlinked) monster shows its own spent slots and uses.
+    const actor = shared.resolveTargetActor(data.identifier);
     if (!actor) {
       throw new Error(`${ERROR_MESSAGES.CHARACTER_NOT_FOUND}: ${data.identifier}`);
     }
@@ -195,7 +196,7 @@ export class ResourcesEffectsDataAccess {
     return {
       success: true,
       actorId: actor.id,
-      actorName: actor.name,
+      actorName: shared.actorLabel(actor),
       system: game.system?.id,
       spellSlots: this.readSpellSlots(sys),
       classResources: this.readClassResources(sys),
@@ -214,7 +215,7 @@ export class ResourcesEffectsDataAccess {
   async getActiveEffects(data: { identifier: string }): Promise<ActiveEffectsResult> {
     shared.validateFoundryState();
 
-    const actor = shared.findActorByIdentifier(data.identifier);
+    const actor = shared.resolveTargetActor(data.identifier);
     if (!actor) {
       throw new Error(`${ERROR_MESSAGES.CHARACTER_NOT_FOUND}: ${data.identifier}`);
     }
@@ -233,7 +234,7 @@ export class ResourcesEffectsDataAccess {
     return {
       success: true,
       actorId: actor.id,
-      actorName: actor.name,
+      actorName: shared.actorLabel(actor),
       count: effects.length,
       effects,
     };

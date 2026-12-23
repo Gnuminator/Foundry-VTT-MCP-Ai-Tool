@@ -40,14 +40,14 @@ export class CombatTools {
       {
         name: 'advance-combat-turn',
         description:
-          "Direct write. Advance combat to the next combatant's turn. Optionally jump directly to a specific combatant with skipTo (their name or actor ID).",
+          "Direct write. Advance combat to the next combatant's turn. Optionally jump directly to a specific combatant with skipTo (their name, combatant ID, token ID or actor ID). A name several combatants share is refused with their IDs.",
         inputSchema: {
           type: 'object',
           properties: {
             skipTo: {
               type: 'string',
-              description: 'Optional combatant name or actor ID to jump to.',
-              ...toolRef('combatant', 'name'),
+              description: 'Optional combatant name or ID to jump to.',
+              ...toolRef('combatant', 'id'),
             },
           },
         },
@@ -55,14 +55,15 @@ export class CombatTools {
       {
         name: 'set-initiative',
         description:
-          "Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn.",
+          "Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn. In a fight started by plan-combat-change where nobody has advanced yet, the top of the order is up.",
         inputSchema: {
           type: 'object',
           properties: {
             combatantName: {
               type: 'string',
-              description: 'Combatant or actor name.',
-              ...toolRef('combatant', 'name'),
+              description:
+                'Combatant or actor name, or a combatant or token ID. A name several combatants share is refused with their IDs.',
+              ...toolRef('combatant', 'id'),
             },
             initiative: { type: 'number', description: 'New initiative value.' },
           },
@@ -141,7 +142,14 @@ export class CombatTools {
       if (response?.success === false) {
         throw new Error(response.error || 'Failed to set initiative');
       }
-      return response ? { ...response, note: SET_INITIATIVE_NOTE } : response;
+      if (!response) return response;
+      const up = (response as { firstTurn?: string }).firstTurn;
+      return {
+        ...response,
+        note: up
+          ? `Nobody has had a turn yet: ${up} is up, top of the order.`
+          : SET_INITIATIVE_NOTE,
+      };
     } catch (error: unknown) {
       this.logger.error('Error setting initiative', error);
       if (error instanceof z.ZodError) {

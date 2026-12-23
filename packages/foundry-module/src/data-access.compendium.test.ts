@@ -701,7 +701,7 @@ describe('FoundryDataAccess: searchCompendium: matches in later packs', () => {
 
   it('counts the whole fallback list and cuts it at the limit', async () => {
     packs();
-    const result = await da.listCreaturesByCriteria({ creatureType: 'goblin', limit: 3 });
+    const result = (await da.listCreaturesByCriteria({ creatureType: 'goblin', limit: 3 })) as any;
     expect(result.creatures).toHaveLength(3);
     expect(result.searchSummary.totalCreaturesFound).toBe(121);
   });
@@ -745,7 +745,7 @@ describe('FoundryDataAccess: listCreaturesByCriteria (enhanced index matching)',
     (await da.listCreaturesByCriteria(criteria)).creatures.map(c => c.name).sort();
 
   it('reports how many match, not only how many fit the limit', async () => {
-    const result = await da.listCreaturesByCriteria({ limit: 2 });
+    const result = (await da.listCreaturesByCriteria({ limit: 2 })) as any;
     expect(result.creatures).toHaveLength(2);
     expect(result.searchSummary.totalCreaturesFound).toBe(5);
   });

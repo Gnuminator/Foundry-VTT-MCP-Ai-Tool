@@ -660,7 +660,10 @@ describe('FoundryDataAccess: addAttackWithSaveToActor', () => {
     );
     const sys = world.actors.getName('AWS Target')!.items.getName('Hex Brand').system;
     expect(sys.proficient).toBe(0);
-    expect(Object.values(sys.activities).find(a => a.type === 'attack').attack.ability).toBe('cha');
+    const attack = Object.values(sys.activities as Record<string, any>).find(
+      a => a.type === 'attack'
+    );
+    expect(attack.attack.ability).toBe('cha');
   });
 
   it('saveOnSave defaults to none when omitted', async () => {

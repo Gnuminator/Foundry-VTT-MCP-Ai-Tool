@@ -861,7 +861,9 @@ describe('CompendiumTools.handleListCreaturesByCriteria', () => {
         },
       })
     );
-    const result = await tools.handleListCreaturesByCriteria({ creatureType: 'humanoid' });
+    const result = (await tools.handleListCreaturesByCriteria({
+      creatureType: 'humanoid',
+    })) as any;
     expect(result.totalFound).toBe(212);
     expect(result.moreResults).toBe(
       'Showing 2 of 212, lowest CR first; narrow with a CR range or raise limit to see the rest.'
@@ -879,7 +881,7 @@ describe('CompendiumTools.handleListCreaturesByCriteria', () => {
         },
       })
     );
-    const result = await tools.handleListCreaturesByCriteria({});
+    const result = (await tools.handleListCreaturesByCriteria({})) as any;
     expect(result.moreResults).toContain('name matches');
     expect(result.moreResults).not.toContain('CR first');
   });
@@ -891,7 +893,7 @@ describe('CompendiumTools.handleListCreaturesByCriteria', () => {
         response: { creatures: [], searchSummary: { totalCreaturesFound: 0 } },
       })
     );
-    const result = await tools.handleListCreaturesByCriteria({ creatureType: 'ooze' });
+    const result = (await tools.handleListCreaturesByCriteria({ creatureType: 'ooze' })) as any;
     expect(result.totalFound).toBe(0);
     expect(result.creatures).toEqual([]);
     expect(result).not.toHaveProperty('moreResults');

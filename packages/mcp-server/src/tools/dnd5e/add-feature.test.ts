@@ -656,19 +656,19 @@ describe('DnD5eAddFeatureTool: attack', () => {
 
   it('message names what a finesse attack without a chosen ability will use', async () => {
     const { tools } = addFeatureHarness();
-    const result = await tools.handleAddFeature({ ...BASE_ARGS, properties: ['fin'] });
+    const result = (await tools.handleAddFeature({ ...BASE_ARGS, properties: ['fin'] })) as any;
 
     expect(result.message).toContain('better of STR and DEX (finesse)');
   });
 
   it('sends the chosen ability and proficient:false, and the message names both', async () => {
     const { tools, query } = addFeatureHarness();
-    const result = await tools.handleAddFeature({
+    const result = (await tools.handleAddFeature({
       ...BASE_ARGS,
       abilityModifier: 'cha',
       properties: ['fin'],
       proficient: false,
-    });
+    })) as any;
 
     expect(query).toHaveBeenCalledWith(
       'foundry-mcp-bridge.addAttackToActor',
@@ -1377,7 +1377,7 @@ describe('DnD5eAddFeatureTool: spells', () => {
       )
     );
 
-    const result = await tools.handleAddFeature({ ...BASE_ARGS, ...extra });
+    const result = (await tools.handleAddFeature({ ...BASE_ARGS, ...extra })) as any;
 
     expect(query).toHaveBeenCalledWith(
       'foundry-mcp-bridge.addSpellsToActor',

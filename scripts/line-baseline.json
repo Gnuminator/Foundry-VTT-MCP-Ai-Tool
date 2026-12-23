@@ -29,7 +29,7 @@
     "scripts/pi/remote/24-compose.sh": 1352,
     "scripts/pi/remote/assistant-gm.mjs": 1012,
     "scripts/pi/remote/kit-session.mjs": 1039,
-    "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
+    "scripts/test-kit/lib/dashboard-controls.mjs": 1318,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
     "scripts/test-kit/lib/gm-actions.mjs": 1989,
@@ -336,6 +336,12 @@
       "file": "scripts/pi/remote/24-compose.sh",
       "lines": 1352,
       "reason": "stage 24 is one piped script: the bot, tunnel and Syncthing moves share its helpers, state files and rollback order (D-142); splitting it would add a third piped file to every run",
+      "pr": ""
+    },
+    {
+      "file": "scripts/test-kit/lib/dashboard-controls.mjs",
+      "lines": 1318,
+      "reason": "catalogue: one line per control",
       "pr": ""
     }
   ]

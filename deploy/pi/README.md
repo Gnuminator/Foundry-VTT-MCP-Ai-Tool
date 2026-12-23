@@ -47,9 +47,10 @@ An env file must not set the ports or the folder variables above: `environment:`
 `dashboard-access.env` stays optional to compose, but the dashboard needs what it holds: with neither
 `GM_DASHBOARD_TOKEN` nor `GM_EMAILS` it logs `REFUSING TO START` and exits, so its container restarts and never turns
 healthy, instead of making every visitor the GM. `scripts/pi/remote/set-dashboard-access.sh` writes the file and
-recreates the dashboard. On a new Pi run it before the cutover (the dashboard is one of the services the cutover waits
-for), or set `DASHBOARD_REQUIRE_SPLIT=0` in `deploy/pi/.env` until it has run (stage 23 keeps the line; remove it
-afterwards). `compose.test.yml` sets `0`, because the test stack has no access file.
+recreates the dashboard. Stage 24 (`up`, `cutover`) and stage 5 on a container stack check for the split first and
+refuse with nothing changed, so on a new Pi run it before the cutover, or set `DASHBOARD_REQUIRE_SPLIT=0` in
+`deploy/pi/.env` until it has run (stage 23 keeps the line; remove it afterwards). `compose.test.yml` sets `0`, because
+the test stack has no access file.
 
 ## Rehearse beside the live stack
 

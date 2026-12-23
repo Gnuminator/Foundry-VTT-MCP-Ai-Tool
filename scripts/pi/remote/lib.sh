@@ -147,12 +147,13 @@ BOT_UNIT=foundry-ai-tool-discord-bot.service
 
 # env_file_value FILE NAME: the value a compose .env FILE gives NAME, read the way compose reads it ("" when the file or the
 # name is absent): the last assignment wins, whitespace around the name and the value is dropped, an unquoted value ends at a
-# whitespace-then-# comment, one pair of matching quotes is removed (what is inside them is kept as it is). The one reader
-# for deploy/pi/.env (stage 24); scripts/pi/cutover-guard.test.mjs tests it.
+# whitespace-then-# comment, one pair of matching quotes is removed (what is inside them is kept as it is); a leading
+# `export ` is dropped, as compose does. The one reader for deploy/pi/.env (stage 24) and the dashboard's env files
+# (require_dashboard_split); scripts/pi/cutover-guard.test.mjs tests it.
 env_file_value() {
   local v=""
   if [ -f "$1" ]; then
-    v="$(sed -n "s/^[[:space:]]*$2[[:space:]]*=//p" "$1" | tail -n 1)"
+    v="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$2[[:space:]]*=//p" "$1" | tail -n 1)"
     v="${v#"${v%%[![:space:]]*}"}"
     case "$v" in
       \"*) v="${v#\"}" v="${v%%\"*}" ;;
@@ -712,16 +713,42 @@ require_snapshot_after() {
   ok "dietpi-backup snapshot from after the trial began ($last_when)"
 }
 
-# warn_dashboard_split: the co-GM dashboard treats every caller as the GM until GM_DASHBOARD_TOKEN or GM_EMAILS is set
-# (by set-dashboard-access.sh, in $TOOL_ETC/dashboard-access.env). Without them everyone who reaches port 3000 (over
-# Tailscale or the tunnel) sees the GM view. Reads names only, never values. Returns 0 when the split is on.
+# require_dashboard_split COMPOSE_DIR: before a stage changes the container stack. With DASHBOARD_REQUIRE_SPLIT in
+# compose.yml the dashboard refuses to start without the GM/player split, so the stage refuses first, while nothing has
+# changed. Reads what compose reads: the switch from the shell, else COMPOSE_DIR/.env, else 1 (on as the dashboard reads
+# it: 1, true, yes, on); the dashboard service's env files, in compose.yml's order (a later file's line wins), from
+# TOOL_ETC_DIR (shell, else .env, else $TOOL_ETC). Prints no value.
+require_dashboard_split() {
+  local dir="$1" req etc f name v token="" emails=""
+  grep -Eq '^[[:space:]]*DASHBOARD_REQUIRE_SPLIT:' "$dir/compose.yml" 2>/dev/null || return 0
+  if [ -n "${DASHBOARD_REQUIRE_SPLIT+set}" ]; then req="$DASHBOARD_REQUIRE_SPLIT"; else req="$(env_file_value "$dir/.env" DASHBOARD_REQUIRE_SPLIT)"; fi
+  req="$(printf '%s' "${req:-1}" | tr -d '[:space:]' | tr 'A-Z' 'a-z')"
+  case "$req" in 1 | true | yes | on) ;; *) return 0 ;; esac
+  if [ -n "${TOOL_ETC_DIR+set}" ]; then etc="$TOOL_ETC_DIR"; else etc="$(env_file_value "$dir/.env" TOOL_ETC_DIR)"; fi
+  etc="${etc:-$TOOL_ETC}"
+  for f in dashboard dashboard-access player-connector; do
+    [ -f "$etc/$f.env" ] || continue
+    for name in GM_DASHBOARD_TOKEN GM_EMAILS; do
+      grep -Eq "^[[:space:]]*(export[[:space:]]+)?$name[[:space:]]*=" "$etc/$f.env" || continue
+      v="$(env_file_value "$etc/$f.env" "$name" | tr -d '[:space:]')"
+      if [ "$name" = GM_EMAILS ]; then emails="${v//,/}"; else token="$v"; fi
+    done
+  done
+  [ -z "$token$emails" ] || return 0
+  die "the dashboard in this compose.yml refuses to start without the GM/player split, and neither $etc/dashboard.env nor $etc/dashboard-access.env sets GM_DASHBOARD_TOKEN or GM_EMAILS: run set-dashboard-access.sh first (docs/dev/REMOTE-ACCESS.md, Part C, step 10). Nothing was changed"
+}
+
+# warn_dashboard_split: until GM_DASHBOARD_TOKEN or GM_EMAILS is set (by set-dashboard-access.sh, in
+# $TOOL_ETC/dashboard-access.env) there is no GM/player split: on containers the dashboard refuses to start
+# (DASHBOARD_REQUIRE_SPLIT in compose.yml), on the systemd units everyone who reaches port 3000 (over Tailscale or the
+# tunnel) sees the GM view. Reads names only, never values. Returns 0 when the split is on.
 warn_dashboard_split() {
   local f="$TOOL_ETC/dashboard-access.env"
   if [ -f "$f" ] && grep -Eq '^(GM_DASHBOARD_TOKEN|GM_EMAILS)=.+' "$f"; then
     ok "dashboard player/GM split is on ($f sets a GM token or GM emails)"
     return 0
   fi
-  warn "the dashboard player/GM split is OFF: $f has no GM_DASHBOARD_TOKEN or GM_EMAILS, so everyone who reaches port 3000 (Tailscale, the tunnel) is treated as the GM and sees spoilers. Run scripts/pi/remote/set-dashboard-access.sh in your own SSH session (docs/dev/REMOTE-ACCESS.md, Part C, step 10)"
+  warn "the dashboard player/GM split is OFF: $f has no GM_DASHBOARD_TOKEN or GM_EMAILS: on containers the dashboard refuses to start, on the systemd units everyone who reaches port 3000 (Tailscale, the tunnel) is treated as the GM and sees spoilers. Run scripts/pi/remote/set-dashboard-access.sh in your own SSH session (docs/dev/REMOTE-ACCESS.md, Part C, step 10)"
   return 1
 }
 

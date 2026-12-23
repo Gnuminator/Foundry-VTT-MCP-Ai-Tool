@@ -437,7 +437,7 @@ need_env "$TOOL_ETC/dashboard.env" DASHBOARD_FOUNDRY_URL warn "the GM page canno
 need_env "$TOOL_ETC/dashboard.env" OBSIDIAN_VAULT_NAME warn "dashboard links into Obsidian stay off; run stage 7"
 need_env "$TOOL_ETC/bridge.env" FOUNDRY_AI_OBSIDIAN_DIR warn "the Obsidian export has no folder; run stage 7"
 need_env "$TOOL_ETC/bridge.env" FOUNDRY_AI_OPEN_BASE warn "'Open in Foundry' links stay off; run stage 7 with OPEN_BASE"
-need_env "$TOOL_ETC/dashboard-access.env" 'GM_DASHBOARD_TOKEN|GM_EMAILS' warn "everyone who reaches port 3000 is treated as the GM and sees spoilers; run set-dashboard-access.sh"
+need_env "$TOOL_ETC/dashboard-access.env" 'GM_DASHBOARD_TOKEN|GM_EMAILS' warn "no GM/player split: on containers the dashboard refuses to start, on the systemd units everyone who reaches port 3000 is treated as the GM and sees spoilers; run set-dashboard-access.sh"
 if [ -f "$TOOL_ETC/assistant-gm.env" ]; then
   need_env "$TOOL_ETC/assistant-gm.env" ASSISTANT_GM_PASSWORD warn "the headless GM cannot log in"
 else

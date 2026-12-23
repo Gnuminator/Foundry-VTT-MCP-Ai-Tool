@@ -6,10 +6,17 @@ description: Read and change the Cloudflare setup (Access, tunnel routes, DNS) t
 # Cloudflare work
 
 The connector's `execute` tool runs `cloudflare.request({ method, path, ... })`. The hook
-`.claude/hooks/guard-cloudflare.mjs` lets code with only literal `method: 'GET'` calls run and makes
-the app ask the user for everything else it cannot read as GET-only. The prompt is the user's
-approval. The hook only exists in a session started after it was merged, from a checkout that has
-it. If no prompt appears for a write, tell the user; never edit `.claude/settings.local.json`.
+`.claude/hooks/guard-cloudflare.mjs` lets code with only literal `method: 'GET'` calls run in every
+permission mode. Everything it cannot read as GET-only it treats as a write:
+
+- in the `default`, `acceptEdits` and `plan` modes the app asks the user, and that prompt is the
+  user's approval;
+- in any other mode (bypass permissions, auto, don't ask) a prompt would be answered without the
+  user, so the call is **denied**. Show the user the exact call in chat, ask them to switch the
+  session to a mode that asks, then retry it. Never switch the mode yourself.
+
+The hook only exists in a session started after it was merged, from a checkout that has it. If a
+write runs with no prompt, tell the user; never edit `.claude/settings.local.json`.
 
 ## Rules
 

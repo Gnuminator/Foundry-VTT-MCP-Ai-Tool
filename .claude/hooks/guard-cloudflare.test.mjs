@@ -11,11 +11,15 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.join(here, 'guard-cloudflare.mjs');
 const TOOL = 'mcp__abc-123__execute';
 // The connector takes one async arrow function; test snippets are statements, so wrap them.
-const wrap = code => (typeof code === 'string' && !/^async \(\) =>/.test(code) ? `async () => {\n${code}\n}` : code);
+const wrap = code =>
+  typeof code === 'string' && !/^async \(\) =>/.test(code) ? `async () => {\n${code}\n}` : code;
 const call = code => decide(TOOL, { code: wrap(code) });
 
 test('GET-only code runs (single and double quotes, several calls)', () => {
-  assert.equal(call("return await cloudflare.request({ method: 'GET', path: '/accounts' });"), null);
+  assert.equal(
+    call("return await cloudflare.request({ method: 'GET', path: '/accounts' });"),
+    null
+  );
   assert.equal(call('return await cloudflare.request({ method: "GET", path: `/zones` });'), null);
   assert.equal(
     call(
@@ -27,12 +31,17 @@ test('GET-only code runs (single and double quotes, several calls)', () => {
 
 test('each write method asks and the reason names the method and the path', () => {
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-    const reason = call(`await cloudflare.request({ method: '${method}', path: '/x/y', body: {} })`);
+    const reason = call(
+      `await cloudflare.request({ method: '${method}', path: '/x/y', body: {} })`
+    );
     assert.ok(reason, method);
     assert.match(reason, new RegExp(method));
     assert.match(reason, /\/x\/y/);
   }
-  assert.ok(call("await cloudflare.request({ method: 'put', path: '/x' })"), 'lower case is not the literal GET');
+  assert.ok(
+    call("await cloudflare.request({ method: 'put', path: '/x' })"),
+    'lower case is not the literal GET'
+  );
 });
 
 test('a method held in a variable or computed asks', () => {
@@ -44,10 +53,16 @@ test('a method held in a variable or computed asks', () => {
 
 test('a call with no method, options built elsewhere, a spread or an alias asks', () => {
   assert.ok(call("await cloudflare.request({ path: '/a' })"), 'no method');
-  assert.ok(call("const o = { method: 'GET', path: '/a' }; await cloudflare.request(o)"), 'options elsewhere');
+  assert.ok(
+    call("const o = { method: 'GET', path: '/a' }; await cloudflare.request(o)"),
+    'options elsewhere'
+  );
   assert.ok(call("await cloudflare.request({ ...opts, method: 'GET', path: '/a' })"), 'spread');
   assert.ok(call("const r = cloudflare.request; await r({ method: 'POST', path: '/a' })"), 'alias');
-  assert.ok(call("const { request } = cloudflare; await request({ method: 'POST', path: '/a' })"), 'destructured');
+  assert.ok(
+    call("const { request } = cloudflare; await request({ method: 'POST', path: '/a' })"),
+    'destructured'
+  );
   assert.ok(call("await cloudflare['request']({ method: 'POST', path: '/a' })"), 'bracket call');
   assert.ok(call('await cloudflare.request()'), 'no arguments');
 });
@@ -73,7 +88,10 @@ test('mixed code (a GET and a write) asks', () => {
 });
 
 test('a nested body key called method is data, not the HTTP method', () => {
-  assert.equal(call("await cloudflare.request({ method: 'GET', path: '/a', body: { method: 'POST' } })"), null);
+  assert.equal(
+    call("await cloudflare.request({ method: 'GET', path: '/a', body: { method: 'POST' } })"),
+    null
+  );
 });
 
 test('review H1 bypass shapes all ask', () => {
@@ -127,7 +145,12 @@ test('review H1 bypass shapes all ask', () => {
 
 test('Cloudflare code that is not exactly one async arrow function asks', () => {
   const g = "cloudflare.request({ method: 'GET', path: '/x' })";
-  for (const code of [g, `(function () { return ${g} })()`, `async function f() { return ${g} } f()`, `async () => ${g};\nasync () => 1`]) {
+  for (const code of [
+    g,
+    `(function () { return ${g} })()`,
+    `async function f() { return ${g} } f()`,
+    `async () => ${g};\nasync () => 1`,
+  ]) {
     assert.ok(decide(TOOL, { code }), code);
   }
   assert.equal(decide(TOOL, { code: `async () => ${g}` }), null);
@@ -139,7 +162,10 @@ test('a missing parser or unparseable code asks', () => {
 });
 
 test('a nested method key cannot stand in for the top-level one', () => {
-  assert.ok(call("await cloudflare.request({ body: { method: 'GET' }, path: '/a' })"), 'only nested GET');
+  assert.ok(
+    call("await cloudflare.request({ body: { method: 'GET' }, path: '/a' })"),
+    'only nested GET'
+  );
 });
 
 test('an unbalanced or unreadable call asks', () => {
@@ -151,37 +177,86 @@ test('an unbalanced or unreadable call asks', () => {
 });
 
 test('a non-Cloudflare execute and other tools pass', () => {
-  assert.equal(call("return await other.send({ method: 'POST', url: 'https://example.com' })"), null);
-  assert.ok(call("return await fetch('https://example.com', { method: 'POST' })"), 'fetch is on the blocklist, so it asks');
+  assert.equal(
+    call("return await other.send({ method: 'POST', url: 'https://example.com' })"),
+    null
+  );
+  assert.ok(
+    call("return await fetch('https://example.com', { method: 'POST' })"),
+    'fetch is on the blocklist, so it asks'
+  );
   assert.equal(call('return 1 + 1'), null);
   assert.equal(decide('Bash', { command: "cloudflare.request({method:'POST'})" }), null);
   assert.equal(decide('mcp__abc__search', { code: "cloudflare.request({method:'POST'})" }), null);
   assert.equal(classify('return 1').kind, 'other');
 });
 
-test('run prints an ask decision for a write and nothing for a read', () => {
-  const out = run({ tool_name: TOOL, tool_input: { code: "cloudflare.request({ method: 'POST', path: '/nope' })" } });
-  const j = JSON.parse(out);
-  assert.equal(j.hookSpecificOutput.hookEventName, 'PreToolUse');
-  assert.equal(j.hookSpecificOutput.permissionDecision, 'ask');
-  assert.match(j.hookSpecificOutput.permissionDecisionReason, /POST \/nope/);
-  assert.equal(run({ tool_name: TOOL, tool_input: { code: wrap("cloudflare.request({ method: 'GET', path: '/a' })") } }), '');
+const WRITE = "async () => cloudflare.request({ method: 'POST', path: '/nope' })";
+const ASKING = ['default', 'acceptEdits', 'plan'];
+const NOT_ASKING = ['bypassPermissions', 'auto', 'dontAsk', 'something-new', undefined, 42];
+const answerFor = (permission_mode, code) =>
+  run({ tool_name: TOOL, permission_mode, tool_input: { code } });
+
+test('a write asks in the modes that ask and the reason names the call', () => {
+  for (const mode of ASKING) {
+    const j = JSON.parse(answerFor(mode, WRITE));
+    assert.equal(j.hookSpecificOutput.hookEventName, 'PreToolUse');
+    assert.equal(j.hookSpecificOutput.permissionDecision, 'ask', mode);
+    assert.match(j.hookSpecificOutput.permissionDecisionReason, /POST \/nope/);
+    assert.doesNotMatch(j.hookSpecificOutput.permissionDecisionReason, /Blocked/);
+  }
 });
 
-test('the hook as a process: write asks, read is silent, garbage stdin asks', () => {
+test('a write is denied in a mode that does not ask, and the reason says what to do', () => {
+  for (const mode of NOT_ASKING) {
+    const o = JSON.parse(answerFor(mode, WRITE)).hookSpecificOutput;
+    assert.equal(o.permissionDecision, 'deny', String(mode));
+    assert.match(o.permissionDecisionReason, /POST \/nope/);
+    assert.match(o.permissionDecisionReason, /Show the user the exact call/);
+    assert.match(o.permissionDecisionReason, /switches this session to a mode that asks/);
+    assert.match(o.permissionDecisionReason, /retry/);
+  }
+  // Code the guard cannot read counts as a write.
+  const unread = JSON.parse(answerFor('bypassPermissions', 'async () => {')).hookSpecificOutput;
+  assert.equal(unread.permissionDecision, 'deny');
+});
+
+test('GET calls pass in every mode, also with computed paths', () => {
+  const reads = [
+    "async () => cloudflare.request({ method: 'GET', path: '/a' })",
+    "async () => { const z = await cloudflare.request({ method: 'GET', path: '/zones' });\nreturn cloudflare.request({ method: 'GET', path: `/zones/${z.result[0].id}/dns_records` }); }",
+    "async () => { const p = '/accounts/' + accountId; return cloudflare.request({ method: 'GET', path: p }); }",
+    "async () => cloudflare.request({ method: 'GET', path: ['', 'zones'].join('/') })",
+  ];
+  for (const code of reads) {
+    for (const mode of [...ASKING, ...NOT_ASKING])
+      assert.equal(answerFor(mode, code), '', `${mode}: ${code}`);
+  }
+});
+
+test('the hook as a process: the mode picks ask or deny, a read is silent, garbage is denied', () => {
   const go = stdin => spawnSync(process.execPath, [HOOK], { input: stdin, encoding: 'utf8' });
-  const w = go(JSON.stringify({ tool_name: TOOL, tool_input: { code: "cloudflare.request({ method: 'PUT', path: '/a' })" } }));
+  const payload = (permission_mode, code) =>
+    JSON.stringify({ tool_name: TOOL, permission_mode, tool_input: { code } });
+  const decisionOf = r => JSON.parse(r.stdout).hookSpecificOutput.permissionDecision;
+  const put = "async () => cloudflare.request({ method: 'PUT', path: '/a' })";
+  const w = go(payload('default', put));
   assert.equal(w.status, 0);
-  assert.equal(JSON.parse(w.stdout).hookSpecificOutput.permissionDecision, 'ask');
-  const r = go(JSON.stringify({ tool_name: TOOL, tool_input: { code: wrap("cloudflare.request({ method: 'GET', path: '/a' })") } }));
+  assert.equal(decisionOf(w), 'ask');
+  assert.equal(decisionOf(go(payload('bypassPermissions', put))), 'deny');
+  const r = go(
+    payload('bypassPermissions', wrap("cloudflare.request({ method: 'GET', path: '/a' })"))
+  );
   assert.equal(r.status, 0);
   assert.equal(r.stdout, '');
-  const g = go('not json');
-  assert.equal(JSON.parse(g.stdout).hookSpecificOutput.permissionDecision, 'ask');
+  assert.equal(decisionOf(go('not json')), 'deny');
 });
 
-test('the skill\'s read-only drift code is classified as a read and has no trailing semicolon', () => {
-  const skill = readFileSync(path.join(here, '..', 'skills', 'cloudflare-work', 'SKILL.md'), 'utf8');
+test("the skill's read-only drift code is classified as a read and has no trailing semicolon", () => {
+  const skill = readFileSync(
+    path.join(here, '..', 'skills', 'cloudflare-work', 'SKILL.md'),
+    'utf8'
+  );
   const m = /```text\n(async \(\) => \{[\s\S]*?\n\})\n```/.exec(skill);
   assert.ok(m, 'the skill holds the code in a text fence');
   assert.equal(classify(m[1]).kind, 'read');

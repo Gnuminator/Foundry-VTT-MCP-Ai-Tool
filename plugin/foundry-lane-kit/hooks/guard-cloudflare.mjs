@@ -24,6 +24,10 @@
 // passes. A parse error, a missing parser, a non-string `code` or an odd payload asks (fail closed).
 // The reason lists the methods and paths found.
 //
+// An "ask" only reaches the user in some permission modes. In the others (bypass permissions and the
+// like) it goes through unprompted (measured 2026-11-13), so there every "ask" above is a "deny".
+// The mode rule is the one in guard-remote-commands.mjs (`finalDecision`).
+//
 // Anything the hook cannot read as GET-only asks, even when it is harmless. Whether "ask" beats an
 // allow-list entry was tested headless (see PR); if the user's `.claude/settings.local.json` still
 // allows the tool and no prompt appears, remove that entry.
@@ -40,6 +44,15 @@ try {
   acorn = await import(pathToFileURL((await import('node:module')).createRequire(path.join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), 'x.js')).resolve('acorn')).href);
 } catch {
   acorn = null; // asks for every call below
+}
+
+// The mode rule shared with the Pi guard. A hook that crashes lets the call run, so a broken
+// sibling file must not take this guard down: without it every "ask" is a "deny".
+let finalDecision = () => 'deny';
+try {
+  ({ finalDecision } = await import('./guard-remote-commands.mjs'));
+} catch {
+  // keep the fail-closed default
 }
 
 const MAX_CODE = 200_000;
@@ -282,7 +295,7 @@ export function classify(code) {
   return { kind: mentions ? 'read' : 'other', calls, problems: [] };
 }
 
-/** The ask reason for a tool call, or null when the call may run. */
+/** Why a tool call needs the user's approval, or null when it may run. */
 export function decide(toolName, input) {
   if (!/^mcp__.+__execute$/.test(toolName)) return null;
   const code = input && typeof input === 'object' ? input.code : undefined;
@@ -293,7 +306,23 @@ export function decide(toolName, input) {
   if (r.kind !== 'ask') return null;
   const seen = r.calls.map(c => `${c.method} ${c.path}`);
   const list = seen.length ? ` Calls found: ${[...new Set(seen)].join('; ')}.` : '';
-  return `this Cloudflare call is not provably read-only (${r.problems.join('; ')}).${list} Approve only the change the user was shown. If this prompt did not appear, remove the allow entry for this execute tool from .claude/settings.local.json.`;
+  return `this Cloudflare call is not provably read-only (${r.problems.join('; ')}).${list}`;
+}
+
+/** The hook's JSON answer for a call that needs approval, by the session's permission mode. */
+function answer(reason, mode) {
+  const decision = finalDecision('ask', mode);
+  const next =
+    decision === 'ask'
+      ? 'Approve only the change the user was shown. If this prompt did not appear, remove the allow entry for this execute tool from .claude/settings.local.json.'
+      : `Blocked: this session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Show the user the exact call in chat first; then the user switches this session to a mode that asks (the default permission mode), you retry the same call and they confirm the prompt. A read is not blocked: write it with only literal method: 'GET' calls.`;
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: decision,
+      permissionDecisionReason: `Cloudflare guard (.claude/hooks/guard-cloudflare.mjs): ${reason} ${next}`,
+    },
+  });
 }
 
 export function run(input) {
@@ -304,13 +333,8 @@ export function run(input) {
     reason = 'the guard failed to classify this execute call (failing closed).';
   }
   if (!reason) return '';
-  return JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'ask',
-      permissionDecisionReason: `Cloudflare guard (.claude/hooks/guard-cloudflare.mjs): ${reason}`,
-    },
-  });
+  const mode = typeof input?.permission_mode === 'string' ? input.permission_mode : undefined;
+  return answer(reason, mode);
 }
 
 function main() {
@@ -318,10 +342,8 @@ function main() {
   try {
     input = JSON.parse(readFileSync(0, 'utf8'));
   } catch {
-    // Unparseable payload on a matched execute tool: fail closed.
-    process.stdout.write(
-      `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: 'Cloudflare guard: the hook payload could not be read (failing closed).' } })}\n`
-    );
+    // Unparseable payload on a matched execute tool: fail closed (the mode is unknown too).
+    process.stdout.write(`${answer('the hook payload could not be read (failing closed).')}\n`);
     return;
   }
   const out = run(input);

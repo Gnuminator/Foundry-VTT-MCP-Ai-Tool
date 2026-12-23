@@ -28,13 +28,18 @@
 //     --restored <file>           a Plan B push-back: the record restore.ps1 wrote (restored-files.tsv), which lists the
 //                                 files the Pi had at the backup. A path is "carried" by the bundle when it is under
 //                                 worlds/<world>/, modules/<--modules>/, ddb-images/ or tokenizer/. A carried path that
-//                                 is missing and was never restored is missing on the Pi too (not a problem), and a
-//                                 wrong-case path whose file is restored and unchanged is as it is on the Pi. Any other
+//                                 is missing and was never restored is missing on the Pi too (not a problem). Any other
 //                                 path: missing, or restored and unchanged (size, and time within 1 s), is fine; a file
-//                                 added or changed on this PC is "newOnPc" (a problem: the Pi does not get it). core,
-//                                 systems and the bridge module are checked as without it. An active module with no
-//                                 folder and no restored file is a stale setting and is not reported.
+//                                 added or changed on this PC is "newOnPc" (a problem: the Pi does not get it). A
+//                                 wrong-case path whose file is restored and unchanged is listed as "piCase" (a warning:
+//                                 this Windows copy cannot show that it loads on the Pi). core, systems and the bridge
+//                                 module are checked as without it. An active module with no folder and no restored file
+//                                 is a stale setting and is not reported. The whole Data folder is compared with the
+//                                 record too: every added or changed file the bundle does not carry is newOnPc, named by
+//                                 a scanned path or not (not the files a plain start rewrites, see isRewrittenOnStart).
 //     --allow-new                 with --restored: newOnPc is listed but is not a problem
+//     --assets a,b                with --restored: extra ddb-images/ or tokenizer/ folders the bundle carries
+//                                 (push-world.ps1 -Assets)
 //
 // Exit code 0: nothing to fix. 2: problems (the report is printed anyway). Setting VALUES are never
 // printed, only the names of keys that look like secrets.
@@ -353,6 +358,41 @@ export function restoredFiles(root, files) {
 }
 
 /**
+ * Files a plain start of Plan B writes by itself, measured on a restored copy that was started once:
+ * the compendium databases (packs/), the README.txt at the top of each package folder, the bridge
+ * module (start.ps1 rewrites its module.json; stage 5 installs it on the Pi) and lock files.
+ */
+export function isRewrittenOnStart(rel) {
+  return (
+    /^(?:assets|modules|systems|worlds)\/README\.txt$/.test(rel) ||
+    /^(?:modules|systems|worlds)\/[^/]+\/packs\//.test(rel) ||
+    rel.startsWith('modules/foundry-mcp-bridge/') ||
+    /(?:^|\/)LOCK$|\.lock$/.test(rel)
+  );
+}
+
+/**
+ * Every file under `root` (the Data folder) that is not restored and unchanged and that the bundle
+ * does not carry: not under worlds/<world>/, modules/<modules>/ or one of the asset `folders`.
+ */
+export function changedNotCarried(root, restored, { world, modules, folders = [] }) {
+  const carried = [`worlds/${world}`, ...modules.map(m => `modules/${m}`), ...folders].map(
+    f => f + '/'
+  );
+  const found = [];
+  const walk = dir => {
+    for (const e of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = dir + e.name;
+      if (carried.some(c => (rel + '/').startsWith(c))) continue;
+      if (e.isDirectory()) walk(rel + '/');
+      else if (!isRewrittenOnStart(rel) && !restored.same(rel)) found.push(rel);
+    }
+  };
+  walk('');
+  return found.sort();
+}
+
+/**
  * Check one path against the disk with its exact name: NTFS ignores case, the Pi does not. root is the
  * Data folder, rel a path inside it, cache a Map that remembers each folder listing.
  * Returns { state: 'ok' } | { state: 'missing' } | { state: 'case', actual }. A `*` in the last part
@@ -406,7 +446,7 @@ export function checkExactPath(root, rel, cache = new Map()) {
  * on disk too: if the file is there, push-world would not copy it, so it is always a problem
  * (`otherPresent`), whatever the list says.
  * `restored` (restoredFiles, a Plan B push-back) adds the rules of --restored in the header: piHas (a
- * count), piLacksToo and newOnPc. Without it the result is as if those rules did not exist.
+ * count), piLacksToo, newOnPc and piCase. Without it the result is as if those rules did not exist.
  */
 export function summarize(
   paths,
@@ -425,6 +465,7 @@ export function summarize(
   const allowedMissing = [];
   const piLacksToo = [];
   const newOnPc = [];
+  const piCase = [];
   let piHas = 0;
   // What a push-back bundle brings with it; everything else stays as the Pi has it.
   const carried = c =>
@@ -449,8 +490,9 @@ export function summarize(
         if (r.state === 'missing') {
           if (restored.has(p)) piHas++;
           else piLacksToo.push(p);
-        } else if (restored.same(onDisk)) piHas++;
-        else newOnPc.push(p);
+        } else if (!restored.same(onDisk)) newOnPc.push(onDisk);
+        else if (r.state === 'case') piCase.push(`case differs: ${p} vs ${r.actual}`);
+        else piHas++;
         continue;
       }
       if (r.state === 'missing' && !restored.has(p)) {
@@ -458,7 +500,7 @@ export function summarize(
         continue;
       }
       if (r.state === 'case' && restored.same(onDisk)) {
-        piHas++;
+        piCase.push(`case differs: ${p} vs ${r.actual}`);
         // the folder by its name on disk: the bundle must not make a second one that differs in case
         const folder = classifyPath(onDisk).folder;
         if (folder) folders.add(folder);
@@ -487,7 +529,7 @@ export function summarize(
     folders: [...folders].sort(),
     problems,
     allowedMissing,
-    ...(restored ? { piHas, piLacksToo, newOnPc } : {}),
+    ...(restored ? { piHas, piLacksToo, newOnPc, piCase } : {}),
   };
 }
 
@@ -538,6 +580,7 @@ export function parseArgs(argv) {
     listActive: false,
     restored: '',
     allowNew: false,
+    assets: [],
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -547,6 +590,11 @@ export function parseArgs(argv) {
       o.restored = argv[++i] ?? '';
       if (!o.restored) throw new Error('--restored needs the file restore.ps1 wrote');
     } else if (a === '--allow-new') o.allowNew = true;
+    else if (a === '--assets')
+      o.assets = (argv[++i] ?? '')
+        .split(',')
+        .map(f => f.replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
+        .filter(Boolean);
     else if (a === '--data') o.data = argv[++i];
     else if (a === '--world') o.world = argv[++i];
     else if (a === '--modules') o.modules = (argv[++i] ?? '').split(',').filter(Boolean);
@@ -692,18 +740,33 @@ async function main() {
       passwordOk: o.gmPasswordOk,
     },
   };
+  // What the record says was added or changed: the scanned paths' findings and the whole Data folder's.
+  const newOnPc = restored
+    ? [
+        ...new Set([
+          ...s.newOnPc,
+          ...changedNotCarried(o.data, restored, {
+            world: o.world,
+            modules: o.modules,
+            folders: [...s.folders, ...o.assets],
+          }),
+        ]),
+      ].sort()
+    : [];
   if (restored)
     Object.assign(result, {
       piHasCount: s.piHas,
       piLacksTooCount: s.piLacksToo.length,
       piLacksToo: s.piLacksToo.slice(0, 50),
-      newOnPcCount: s.newOnPc.length,
-      newOnPc: s.newOnPc.slice(0, 50),
+      piCaseCount: s.piCase.length,
+      piCase: s.piCase.slice(0, 50),
+      newOnPcCount: newOnPc.length,
+      newOnPc: newOnPc.slice(0, 50),
       newAllowed: o.allowNew,
     });
   const p = result.problems;
   result.ok = !(
-    (restored && s.newOnPc.length && !o.allowNew) ||
+    (newOnPc.length && !o.allowNew) ||
     p.foreignModules.length ||
     p.foreignWorlds.length ||
     p.missingCount ||
@@ -755,9 +818,14 @@ async function main() {
           `${s.piLacksToo.length} missing paths the Pi lacks too (not problems; first ${Math.min(50, s.piLacksToo.length)}):\n` +
             result.piLacksToo.map(x => '  ' + x).join('\n')
         );
-      if (s.newOnPc.length)
+      if (s.piCase.length)
         console.log(
-          `${o.allowNew ? 'allowed by --allow-new:' : 'PROBLEM'} ${s.newOnPc.length} files added or changed on this PC, which the Pi does not have (first ${result.newOnPc.length}):\n` +
+          `WARNING ${s.piCase.length} paths differ in letter case from their file; the Pi is case-sensitive, so check that they load there (first ${result.piCase.length}):\n` +
+            result.piCase.map(x => '  ' + x).join('\n')
+        );
+      if (newOnPc.length)
+        console.log(
+          `${o.allowNew ? 'allowed by --allow-new:' : 'PROBLEM'} ${newOnPc.length} files added or changed on this PC, which the Pi does not have (first ${result.newOnPc.length}):\n` +
             result.newOnPc.map(x => '  ' + x).join('\n')
         );
     }

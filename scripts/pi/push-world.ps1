@@ -196,8 +196,10 @@ if ($NewerThanSnapshot) {
 Step "checking that $World is not running on this PC ($FoundryUrl)"
 $status = $null
 try { $status = Invoke-RestMethod -Uri "$FoundryUrl/api/status" -TimeoutSec 3 } catch { }
-if ($status -and $status.world -eq $World) { Fail "stop the world first, LevelDB files are in use ($World is the active world on $FoundryUrl)" }
-if ($status) { Write-Host "    Foundry answers; active world: $(if ($status.world) { $status.world } else { 'none' })" } else { Write-Host '    no Foundry answers (fine)' }
+# Foundry leaves "world" out when none is active, and push-back.ps1 runs this script under strict mode.
+$activeWorld = if ($status -and $status.PSObject.Properties['world']) { [string]$status.world } else { '' }
+if ($activeWorld -eq $World) { Fail "stop the world first, LevelDB files are in use ($World is the active world on $FoundryUrl)" }
+if ($status) { Write-Host "    Foundry answers; active world: $(if ($activeWorld) { $activeWorld } else { 'none' })" } else { Write-Host '    no Foundry answers (fine)' }
 
 # --- 3. the asset scan ------------------------------------------------------------------------------
 $assetFolders = [System.Collections.Generic.SortedSet[string]]::new()
@@ -212,6 +214,8 @@ if ($SkipRefs) {
   $LevelArgs = if ($LevelModule) { @('--level-module', $LevelModule) } else { @() }
   $RestoredArgs = if ($RestoredList) { @('--restored', $RestoredList) } else { @() }
   if ($AllowNewFiles) { $RestoredArgs = @($RestoredArgs) + '--allow-new' }
+  # The extra -Assets folders are in the bundle too, so a new file in one of them is carried.
+  if ($RestoredList -and $Assets.Count) { $RestoredArgs = @($RestoredArgs) + '--assets' + ($Assets -join ',') }
   $refsJson = & node (Join-Path $PSScriptRoot 'world-refs.mjs') --data $DataPath --world $World --modules ($Modules -join ',') --allow-secret-keys ($AllowSettingKeys -join ',') $AllowMissingArgs $PiModuleArgs --gm-user $GmUser $PushBackArgs $RestoredArgs $LevelArgs --json
   $refsRc = $LASTEXITCODE
   if ($refsRc -eq 1 -or -not $refsJson) { Fail "world-refs failed to run (exit $refsRc); see the message above" }
@@ -228,9 +232,13 @@ if ($SkipRefs) {
       Write-Host "    $($refs.piLacksTooCount) missing paths the Pi lacks too (not problems; first $($refs.piLacksToo.Count)):"
       $refs.piLacksToo | ForEach-Object { Write-Host "      $_" }
     }
+    if ($refs.piCaseCount) {
+      Write-Host "    WARNING: $($refs.piCaseCount) paths differ in letter case from their file. The Pi is case-sensitive and this Windows copy cannot show that they load there; check them on the Pi (first $($refs.piCase.Count)):" -ForegroundColor Yellow
+      $refs.piCase | ForEach-Object { Write-Host "      $_" -ForegroundColor Yellow }
+    }
     if ($refs.newOnPcCount) {
       $color = if ($AllowNewFiles) { 'Yellow' } else { 'Red' }
-      Write-Host "    $($refs.newOnPcCount) asset paths point to files that were added or changed on this PC after the restore (first $($refs.newOnPc.Count)):" -ForegroundColor $color
+      Write-Host "    $($refs.newOnPcCount) files were added or changed on this PC after the restore and are not in the bundle (first $($refs.newOnPc.Count)):" -ForegroundColor $color
       $refs.newOnPc | ForEach-Object { Write-Host "      $_" -ForegroundColor $color }
       Write-Host '    The Pi does not have them: the bundle carries only the world, modules, ddb-images and tokenizer.' -ForegroundColor $color
       if ($AllowNewFiles) {
@@ -274,15 +282,17 @@ $sources += $assetFolders | ForEach-Object { [pscustomobject]@{ Rel = $_; Abs = 
 $total = 0L
 $count = 0
 foreach ($s in $sources) {
-  $items = Get-ChildItem -LiteralPath $s.Abs -Recurse -Force -File -ErrorAction Stop | Where-Object { $_.Name -ne 'LOCK' -and $_.Name -notlike '*.lock' }
+  # Arrays and a guarded sum: push-back.ps1 runs this script under strict mode, where .Count on one file and .Sum on none throw.
+  $items = @(Get-ChildItem -LiteralPath $s.Abs -Recurse -Force -File -ErrorAction Stop | Where-Object { $_.Name -ne 'LOCK' -and $_.Name -notlike '*.lock' })
   $bad = $items | Where-Object { $_.Name -like '*.env' -or $_.Name -like 'dbb.env*' -or $_.FullName.Substring($DataPath.Length) -match '(?i)ddb-proxy|adventure-muncher|cookie' }
   if ($bad) {
     $examples = ($bad | Select-Object -First 3 | ForEach-Object { $_.FullName.Substring($DataPath.Length + 1) }) -join ', '
     Fail "refusing $($s.Rel): it holds files that must stay on this PC, for example $examples"
   }
-  $total += ($items | Measure-Object Length -Sum).Sum
+  $sourceBytes = if ($items.Count) { ($items | Measure-Object Length -Sum).Sum } else { 0 }
+  $total += $sourceBytes
   $count += $items.Count
-  Write-Host ("    {0,-60} {1,8} files {2,10}" -f $s.Rel, $items.Count, (Format-Size (($items | Measure-Object Length -Sum).Sum)))
+  Write-Host ("    {0,-60} {1,8} files {2,10}" -f $s.Rel, $items.Count, (Format-Size $sourceBytes))
 }
 Write-Host ("    total {0} files, {1}" -f $count, (Format-Size $total))
 
@@ -331,7 +341,7 @@ $global:LASTEXITCODE = 0
 
 Step 'checksums'
 $dataRoot = Join-Path $stage 'Data'
-$files = Get-ChildItem -LiteralPath $dataRoot -Recurse -File -Force
+$files = @(Get-ChildItem -LiteralPath $dataRoot -Recurse -File -Force)
 $prefix = $stage.TrimEnd('\') + '\'
 $prefixLen = $prefix.Length
 $sums = $files | ForEach-Object -ThrottleLimit 8 -Parallel {

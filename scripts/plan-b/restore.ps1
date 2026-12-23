@@ -135,12 +135,16 @@ if (-not (Test-Path -LiteralPath $worldJson)) {
 Write-Step 'moving the restored files into place'
 $liveData = Join-Path $L.DataDir 'Data'
 if ($moveAside) {
+  # Laid out like a Plan B root (data\Data, tool, secrets, the record, a copy of state.json), so that
+  # push-back.ps1 -Root <this folder> can still take that night back to the Pi.
   $prev = Join-Path $Root 'previous' (Get-Date -Format 'yyyyMMdd-HHmmss')
-  New-Item -ItemType Directory -Force -Path $prev | Out-Null
-  foreach ($p in @($liveData, $L.ToolDir, $L.SecretsDir, $L.RestoredList)) {
+  New-Item -ItemType Directory -Force -Path $prev, (Join-Path $prev 'data') | Out-Null
+  if (Test-Path -LiteralPath $L.StateFile) { Copy-Item -LiteralPath $L.StateFile -Destination (Join-Path $prev 'state.json') }
+  if (Test-Path -LiteralPath $liveData) { Move-Item -LiteralPath $liveData -Destination (Join-Path $prev 'data' 'Data') }
+  foreach ($p in @($L.ToolDir, $L.SecretsDir, $L.RestoredList)) {
     if (Test-Path -LiteralPath $p) { Move-Item -LiteralPath $p -Destination (Join-Path $prev (Split-Path $p -Leaf)) }
   }
-  Write-Host "    the played data was moved to $prev"
+  Write-Host "    the played data was moved to $prev (to push that night back: push-back.ps1 -Root `"$prev`")"
 } else {
   # A rehearsal's data is only a copy of a backup.
   foreach ($p in @($liveData, $L.ToolDir, $L.SecretsDir, $L.RestoredList)) {
@@ -149,6 +153,19 @@ if ($moveAside) {
 }
 New-Item -ItemType Directory -Force -Path $L.DataDir, $L.ToolDir, $L.SecretsDir, $L.LogDir | Out-Null
 Move-Item -LiteralPath $stData -Destination $liveData
+# Recorded at once: if anything below fails (the record, permissions, a missing Foundry zip), the data is still known
+# as this restore and the next run can replace it.
+Write-PlanBState $L ([pscustomobject]@{
+  world      = $World
+  snapshot   = [pscustomobject]@{ id = $pick.id; short = $pick.short_id; time = $pickTime.ToString('o') }
+  restoredAt = (Get-Date).ToString('o')
+  # An old point the user chose on purpose: start.ps1 -GameNight does not ask again.
+  oldAccepted = ($Snapshot -ne 'latest') -or ([bool]$AllowOld -and $ageHours -gt 36)
+  played     = $false
+  playedAt   = $null
+  mode       = $null
+  services   = $null
+})
 # Before anything can change them: what the Pi had, so push-back.ps1 can tell it from what the night adds.
 $recorded = Write-PlanBRestoredList $liveData $pick.id $L.RestoredList
 Write-Host "    recorded $recorded restored files in $($L.RestoredList)"
@@ -213,17 +230,6 @@ if (-not (Test-Path -LiteralPath $L.LicenseFile)) {
   }
 }
 
-# --- state ------------------------------------------------------------------------------------
-$newState = [pscustomobject]@{
-  world      = $World
-  snapshot   = [pscustomobject]@{ id = $pick.id; short = $pick.short_id; time = $pickTime.ToString('o') }
-  restoredAt = (Get-Date).ToString('o')
-  played     = $false
-  playedAt   = $null
-  mode       = $null
-  services   = $null
-}
-Write-PlanBState $L $newState
 Write-Host ''
 Write-Host "Restored '$World' from $($pickTime.ToString('yyyy-MM-dd HH\:mm')) into $Root."
 Write-Host 'Next: .\scripts\plan-b\start.ps1 (a rehearsal) or .\scripts\plan-b\start.ps1 -GameNight (the Pi is down).'

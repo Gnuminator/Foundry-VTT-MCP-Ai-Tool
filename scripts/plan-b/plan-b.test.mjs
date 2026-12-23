@@ -669,16 +669,20 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
     assert.equal(r.layout, out);
   });
 
-  test('restore.ps1 writes the record, -Force moves it aside with the played data, stop -Clean removes it', () => {
-    const dir = mkdtempSync(path.join(tmp, 'restore-record-'));
+  /**
+   * A Plan B root with Foundry 14.370 "installed", and restore.ps1 on it with a restic that "restores"
+   * one world into --target (snapshot aaaaaaaabbbbbbbb, taken now).
+   */
+  function fakeRestore(root, world) {
+    const dir = mkdtempSync(path.join(tmp, 'fake-restic-'));
     const repo = path.join(dir, 'repo');
-    const root = path.join(dir, 'root');
     mkdirSync(repo);
     writeFileSync(path.join(repo, 'config'), 'x');
     const pass = path.join(dir, 'pass');
     writeFileSync(pass, 'x');
-    mkdirSync(path.join(root, 'app'), { recursive: true });
-    writeFileSync(path.join(root, 'app', 'package.json'), '{"version":"14.370.0"}');
+    const app = path.join(root, 'app', 'package.json');
+    mkdirSync(path.dirname(app), { recursive: true });
+    writeFileSync(app, '{"version":"14.370.0"}');
     const json = JSON.stringify([
       {
         id: 'aaaaaaaabbbbbbbb',
@@ -687,46 +691,89 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
         paths: ['/var/lib/foundry'],
       },
     ]);
-    // a restic that "restores" one world into --target
     const fake = path.join(dir, 'fake-restic.ps1');
     writeFileSync(
       fake,
       [
         `if ($args[0] -eq 'snapshots') { '${json}'; exit 0 }`,
         `$target = $args[[array]::IndexOf($args, '--target') + 1]`,
-        `$world = Join-Path $target 'var' 'lib' 'foundry' 'Data' 'worlds' 'curse-of-strahd'`,
+        `$world = Join-Path $target 'var' 'lib' 'foundry' 'Data' 'worlds' '${world}'`,
         `New-Item -ItemType Directory -Force -Path $world | Out-Null`,
         `Set-Content -LiteralPath (Join-Path $world 'world.json') -Value '{"coreVersion":"14.370"}'`,
         'exit 0',
       ].join('\n')
     );
-    const run = (script, ...extra) =>
+    const restore = (...extra) =>
       spawnSync(
         'pwsh',
         [
           '-NoProfile',
           '-NonInteractive',
           '-File',
-          path.join(here, script),
+          path.join(here, 'restore.ps1'),
           '-Root',
           root,
+          '-World',
+          world,
+          '-Repo',
+          repo,
+          '-PassFile',
+          pass,
+          '-Restic',
+          fake,
+          '-LicenseFrom',
+          path.join(dir, 'no-license'),
           ...extra,
         ],
         { encoding: 'utf8' }
       );
-    const restore = (...extra) =>
-      run(
-        'restore.ps1',
-        '-Repo',
-        repo,
-        '-PassFile',
-        pass,
-        '-Restic',
-        fake,
-        '-LicenseFrom',
-        path.join(dir, 'no-license'),
-        ...extra
-      );
+    return { restore, app, zip: path.join(dir, 'no-such.zip') };
+  }
+  const readState = root => JSON.parse(readFileSync(path.join(root, 'state.json'), 'utf8'));
+  const writeState = (root, state) =>
+    writeFileSync(path.join(root, 'state.json'), JSON.stringify(state));
+
+  test('restore.ps1 records the restore before anything can fail: a missing Foundry zip can be rerun', () => {
+    const root = mkdtempSync(path.join(tmp, 'restore-zip-'));
+    const { restore, app, zip } = fakeRestore(root, 'curse-of-strahd');
+    writeFileSync(app, '{"version":"14.360.0"}');
+    const failed = restore('-FoundryZip', zip);
+    assert.notEqual(failed.status, 0, failed.stdout);
+    assert.match(failed.stderr + failed.stdout, /Foundry 14\.370 is needed/);
+    const state = readState(root);
+    assert.ok(state.restoredAt);
+    assert.deepEqual([state.played, state.snapshot.id], [false, 'aaaaaaaabbbbbbbb']);
+    writeFileSync(app, '{"version":"14.370.0"}');
+    const again = restore('-FoundryZip', zip);
+    assert.equal(again.status, 0, again.stdout + again.stderr);
+  });
+
+  test('a deliberate old restore (-AllowOld or -Snapshot) is recorded and not asked again', () => {
+    const root = mkdtempSync(path.join(tmp, 'restore-chosen-'));
+    const { restore } = fakeRestore(root, 'curse-of-strahd');
+    assert.equal(restore().status, 0);
+    assert.equal(readState(root).oldAccepted, false);
+    // a fresh backup was not an old one, whatever switch was given
+    assert.equal(restore('-AllowOld').status, 0);
+    assert.equal(readState(root).oldAccepted, false);
+    assert.equal(restore('-Snapshot', 'aaaaaaaa').status, 0);
+    assert.equal(readState(root).oldAccepted, true);
+    const r = ps(`
+      $now = [datetime]'2026-12-23T19:00:00'
+      $at = { param($played, $playedAt)
+        [pscustomobject]@{ snapshot = [pscustomobject]@{ time = $now.AddHours(-200).ToString('o') }; played = $played; playedAt = $playedAt; oldAccepted = $true } }
+      @{
+        unplayed = Resolve-PlanBRestoreAge (& $at $false $null) $now
+        played = (Resolve-PlanBRestoreAge (& $at $true '2026-12-01') $now).Ok
+      }`);
+    assert.equal(r.unplayed.Ok, true);
+    assert.match(r.unplayed.Warning, /200 hours old.*restore\.ps1 was told to/);
+    assert.equal(r.played, false, 'a played copy is judged by when it was played');
+  });
+
+  test('restore.ps1 writes the record, -Force moves it aside with the played data, stop -Clean removes it', () => {
+    const root = mkdtempSync(path.join(tmp, 'restore-record-'));
+    const { restore } = fakeRestore(root, 'curse-of-strahd');
     const record = path.join(root, 'restored-files.tsv');
     const first = restore();
     assert.equal(first.status, 0, first.stdout + first.stderr);
@@ -736,22 +783,31 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
       /^# snapshot aaaaaaaabbbbbbbb\r?\nworlds\/curse-of-strahd\/world\.json\t\d+\t\d+/
     );
 
-    // played data is moved aside with its record
-    const state = JSON.parse(readFileSync(path.join(root, 'state.json'), 'utf8'));
-    writeFileSync(
-      path.join(root, 'state.json'),
-      JSON.stringify({ ...state, played: true, playedAt: '2026-10-09' })
-    );
+    // played data is moved aside with its record and state, laid out like a root
+    writeState(root, { ...readState(root), played: true, playedAt: '2026-10-09' });
     const forced = restore('-Force');
     assert.equal(forced.status, 0, forced.stdout + forced.stderr);
     const [aside] = readdirSync(path.join(root, 'previous'));
-    assert.equal(
-      readFileSync(path.join(root, 'previous', aside, 'restored-files.tsv'), 'utf8'),
-      text
-    );
+    const prev = path.join(root, 'previous', aside);
+    assert.equal(readFileSync(path.join(prev, 'restored-files.tsv'), 'utf8'), text);
+    assert.equal(readState(prev).played, true);
+    assert.ok(existsSync(path.join(prev, 'data', 'Data', 'worlds', 'curse-of-strahd')));
+    assert.equal(readState(root).played, false);
     assert.ok(existsSync(record));
 
-    const clean = run('stop.ps1', '-Clean');
+    const clean = spawnSync(
+      'pwsh',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-File',
+        path.join(here, 'stop.ps1'),
+        '-Root',
+        root,
+        '-Clean',
+      ],
+      { encoding: 'utf8' }
+    );
     assert.equal(clean.status, 0, clean.stdout + clean.stderr);
     assert.equal(existsSync(record), false);
   });
@@ -783,6 +839,8 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
       put('worlds/training/world.json', '{}');
       put('modules/dae/module.json', '{"id":"dae","version":"1.2.3"}');
       put('assets/kept.png', 'pi');
+      // a shipped source folder with exactly one file (strict mode: .Count on a single file)
+      put('tokenizer/x/one.png', 'pi');
       await db('settings', [
         [
           '!settings!s1',
@@ -794,6 +852,7 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
       await db('actors', [
         ['!actors!a1', { img: 'assets/kept.png' }],
         ['!actors!a2', { img: 'modules/gone-book/a.webp' }],
+        ['!actors!a3', { img: 'tokenizer/x/one.png' }],
       ]);
       // the record as restore.ps1 writes it, then a file added on this PC
       writeFileSync(
@@ -834,6 +893,7 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
       const manifest = readFileSync(path.join(root, 'ok', 'stage', 'MANIFEST.txt'), 'utf8');
       assert.match(manifest, /^pi-modules: dae@1\.2\.3$/m);
       assert.match(manifest, /^based-on-snapshot: 2026-10-09T02:30:00\.000Z$/m);
+      assert.match(ok.stdout, /tokenizer\/x +1 files/);
 
       put('assets/new.png', 'x');
       await db('items', [['!items!i1', { img: 'assets/new.png' }]]);
@@ -843,6 +903,31 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
       assert.match(refused.stdout, /-AllowNewFiles/);
       const allowed = run('allowed', '-AllowNewFiles');
       assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+
+      // restore -Force moves the played night aside; it can still be pushed back from there
+      const { restore } = fakeRestore(root, 'training');
+      const forced = restore('-Force');
+      assert.equal(forced.status, 0, forced.stdout + forced.stderr);
+      const [aside] = readdirSync(path.join(root, 'previous'));
+      const prev = path.join(root, 'previous', aside);
+      const later = spawnSync(
+        'pwsh',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-File',
+          path.join(here, 'push-back.ps1'),
+          '-Root',
+          prev,
+          '-OutDir',
+          path.join(root, 'from-previous'),
+          '-AllowNewFiles',
+        ],
+        { encoding: 'utf8' }
+      );
+      assert.equal(later.status, 0, later.stdout + later.stderr);
+      assert.match(later.stdout, /Shipping 0 module\(s\); 1 named as already on the Pi/);
+      assert.match(later.stdout, /1 asset paths the Pi has already/);
     }
   );
 

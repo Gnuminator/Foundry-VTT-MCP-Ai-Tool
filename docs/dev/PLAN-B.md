@@ -97,6 +97,7 @@ repo's main checkout.
 
    It refuses a copy from a backup more than 36 hours old, and a copy played before yesterday that
    was never pushed back; a copy played today or yesterday resumes. `-AllowOld` starts it anyway.
+   An old backup you chose at restore (`-AllowOld` or `-Snapshot`) is not asked about again.
    It warns when the restored module and the tool on your PC differ in version.
 
 4. **Check:**
@@ -139,9 +140,15 @@ night; changes made by hand in Foundry need no dashboard.
      aitool-content, the Player's Handbook and Actor Studio are shipped);
    - reads `restored-files.tsv`: asset files the Pi already has, or lacks too, do not stop it;
    - stops on a file you added or changed on the PC that the bundle does not carry (it carries the
-     world, the shipped modules, `ddb-images` and `tokenizer`). Upload it into the world folder in
-     Foundry and point the world at that copy, or copy it to the Pi by hand (a Pi change, your OK)
-     and run with `-AllowNewFiles`.
+     world, the shipped modules and the `ddb-images` and `tokenizer` folders the world uses). Upload
+     it into the world folder in Foundry and point the world at that copy, or copy it to the Pi by
+     hand (a Pi change, your OK) and run with `-AllowNewFiles`. Compendium databases (`packs/`) of
+     modules that are not shipped are not compared;
+   - warns about a path whose letter case differs from its file: check those on the Pi.
+
+   **A night that `restore.ps1 -Force` moved aside** is in `C:\FoundryPlanB\previous\<time>\`. It can
+   still go back: `.\scripts\plan-b\push-back.ps1 -Root C:\FoundryPlanB\previous\<time>` (it reads
+   the world with the test server's Foundry). The same change check on the Pi applies.
 
    The rest is a Pi change, so a session does it after your OK (the Pi rule in
    CLAUDE.md): it takes a `dietpi-backup 1` snapshot, runs `push-back.ps1 -Upload`, and then runs

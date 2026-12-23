@@ -22,10 +22,12 @@ import { fileURLToPath } from 'node:url';
 import { resolveRootPath } from '../data-folder.mjs';
 import {
   activeModules,
+  changedNotCarried,
   checkExactPath,
   classifyPath,
   collectPaths,
   gmUserCheck,
+  isRewrittenOnStart,
   normalizeAssetPath,
   parseArgs,
   parseRestoredList,
@@ -983,7 +985,12 @@ test('summarize with a restore record: what the Pi has or lacks too is no proble
     ]);
     const check = p => checkExactPath(root, p, new Map());
     const s = summarize(paths, { world: 'w', modules: [], check, restored });
-    assert.equal(s.piHas, 5, 'kept, pikeeps, other/a, the art case and the ddb case');
+    assert.equal(s.piHas, 3, 'kept, pikeeps and other/a');
+    // wrong case: not counted as fine, listed for a look on the Pi, and no refusal
+    assert.deepEqual(s.piCase.sort(), [
+      'case differs: ddb-images/other/books/c.png vs ddb-images/Other/Books/c.png',
+      'case differs: worlds/w/art/b.png vs worlds/w/Art/b.png',
+    ]);
     assert.deepEqual(s.piLacksToo.sort(), [
       'assets/never.png',
       'ddb-images/none/here/d.png',
@@ -1019,6 +1026,56 @@ test('summarize with a restore record: what the Pi has or lacks too is no proble
   }
 });
 
+test('the whole Data folder against the record: added or changed files the bundle does not carry', () => {
+  const { root, put, lines } = restoredFixture(
+    ['assets/kept.png', 'assets/edited.png', 'modules/dae/module.json', 'assets/removed.png'],
+    [
+      // no slash, and an extension the path scan does not look for
+      'map.png',
+      'assets/handout.pdf',
+      'modules/dae/new.js',
+      'worlds/x/data/actors/000003.log',
+      'ddb-images/loose/a.png',
+      // carried by the bundle
+      'worlds/w/new.pdf',
+      'modules/shipped/new.png',
+      'ddb-images/used/a.png',
+      'tokenizer/extra/a.png',
+      // written by a plain start
+      'assets/README.txt',
+      'worlds/README.txt',
+      'modules/dae/packs/items/000005.ldb',
+      'systems/dnd5e/packs/spells/MANIFEST-000002',
+      'modules/foundry-mcp-bridge/module.json',
+      'assets/LOCK',
+    ]
+  );
+  try {
+    rmSync(path.join(root, 'assets/removed.png'));
+    put('assets/edited.png', 'longer than before');
+    const restored = restoredFiles(root, parseRestoredList(lines.join('\n')));
+    const found = changedNotCarried(root, restored, {
+      world: 'w',
+      modules: ['shipped'],
+      folders: ['ddb-images/used', 'tokenizer/extra'],
+    });
+    assert.deepEqual(found, [
+      'assets/edited.png',
+      'assets/handout.pdf',
+      'ddb-images/loose/a.png',
+      'map.png',
+      'modules/dae/new.js',
+      'worlds/x/data/actors/000003.log',
+    ]);
+    assert.equal(isRewrittenOnStart('assets/packs/map.png'), false, 'only a package packs folder');
+    assert.deepEqual(parseArgs(['--world', 'w', '--assets', 'tokenizer\\extra/,']).assets, [
+      'tokenizer/extra',
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('--list-active, --restored and --allow-new on the command line', () => {
   const o = parseArgs(['--world', 'w']);
   assert.deepEqual([o.listActive, o.restored, o.allowNew], [false, '', false]);
@@ -1043,6 +1100,9 @@ test(
         await level.close();
       };
       put('worlds/w/world.json', '{}');
+      // as in a Plan B root, the record lies outside the Data folder
+      const record = `${root}.restored.tsv`;
+      writeFileSync(record, lines.join('\n'));
       await db('settings', [
         [
           '!settings!s1',
@@ -1054,8 +1114,6 @@ test(
       ]);
       await db('users', [['!users!u1', { name: 'Gamemaster', role: 4, password: '' }]]);
       await db('actors', [['!actors!a1', { img: 'assets/kept.png' }]]);
-      const record = path.join(root, 'restored-files.tsv');
-      writeFileSync(record, lines.join('\n'));
       const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'world-refs.mjs');
       const run = (...args) =>
         spawnSync(
@@ -1088,11 +1146,15 @@ test(
       const refused = run(...flags);
       assert.equal(refused.status, 2, refused.stderr);
       assert.deepEqual(JSON.parse(refused.stdout).newOnPc, ['assets/new.png']);
+      // a file no scanned path names counts too: the whole Data folder is compared
+      put('map.png', 'x');
+      assert.deepEqual(JSON.parse(run(...flags).stdout).newOnPc, ['assets/new.png', 'map.png']);
       const allowed = run(...flags, '--allow-new');
       assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
-      assert.equal(JSON.parse(allowed.stdout).newOnPcCount, 1);
+      assert.equal(JSON.parse(allowed.stdout).newOnPcCount, 2);
     } finally {
       rmSync(root, { recursive: true, force: true });
+      rmSync(`${root}.restored.tsv`, { force: true });
     }
   }
 );

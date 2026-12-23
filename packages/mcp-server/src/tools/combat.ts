@@ -47,7 +47,7 @@ export class CombatTools {
             skipTo: {
               type: 'string',
               description: 'Optional combatant name or ID to jump to.',
-              ...toolRef('combatant', 'name'),
+              ...toolRef('combatant', 'id'),
             },
           },
         },
@@ -63,7 +63,7 @@ export class CombatTools {
               type: 'string',
               description:
                 'Combatant or actor name, or a combatant or token ID. A name several combatants share is refused with their IDs.',
-              ...toolRef('combatant', 'name'),
+              ...toolRef('combatant', 'id'),
             },
             initiative: { type: 'number', description: 'New initiative value.' },
           },

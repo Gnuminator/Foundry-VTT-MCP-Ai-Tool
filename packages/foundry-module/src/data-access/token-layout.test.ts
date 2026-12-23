@@ -70,6 +70,19 @@ describe('layoutTokens', () => {
     expect(boxes(placed.slice(1)).every(inside)).toBe(true);
   });
 
+  it.each(['grid', 'center', 'random'] as const)(
+    'keeps %s tokens on grid squares when the map starts between them',
+    kind => {
+      const offset = { x: 163, y: 188, width: 1000, height: 800 };
+      const sizes = Array.from({ length: 5 }, () => medium);
+      for (const p of layout({ layout: kind, map: offset, sizes })) {
+        expect([p.x % 100, p.y % 100]).toEqual([0, 0]);
+        expect(p.x).toBeGreaterThanOrEqual(offset.x);
+        expect(p.y).toBeGreaterThanOrEqual(offset.y);
+      }
+    }
+  );
+
   it('still answers when the map is full', () => {
     const tiny = { x: 0, y: 0, width: 100, height: 100 };
     const placed = layoutTokens({

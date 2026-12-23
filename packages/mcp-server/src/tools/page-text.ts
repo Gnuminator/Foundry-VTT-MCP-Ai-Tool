@@ -12,17 +12,22 @@ function withoutTags(html: string): string {
   return text;
 }
 
-/** A journal page's words only: no tags, no spacing, and the entities Foundry writes decoded. */
+/**
+ * What is compared between the text sent and the page saved: plain letters and digits only.
+ * Foundry rewrites saved HTML (`&mdash;` becomes a dash, `&` becomes `&amp;`), so entity
+ * references, punctuation, accented letters and spacing are left out of the comparison.
+ */
 export function pageText(html: string): string {
-  const entities: Record<string, string> = {
-    amp: '&',
-    lt: '<',
-    gt: '>',
-    quot: '"',
-    '#39': "'",
-    nbsp: ' ',
-  };
   return withoutTags(html)
-    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_all, name: string) => entities[name] ?? '')
-    .replace(/\s+/g, '');
+    .replace(/&(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#x[0-9a-fA-F]+);/g, '')
+    .replace(/[^a-zA-Z0-9]/g, '');
+}
+
+/** Verified means the saved page holds the new text, not merely that something changed. */
+export function assertPageHolds(saved: unknown, added: string): void {
+  if (!pageText(typeof saved === 'string' ? saved : '').includes(pageText(added))) {
+    throw new Error(
+      'Journal update verification failed: the new text is not in the saved page. Check the journal before trying again.'
+    );
+  }
 }

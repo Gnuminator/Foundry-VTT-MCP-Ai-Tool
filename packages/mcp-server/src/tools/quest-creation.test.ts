@@ -643,32 +643,52 @@ describe('QuestCreationTools.handleLinkQuestToNPC: failure handling', () => {
 // handleUpdateQuestJournal
 // ---------------------------------------------------------------------------
 
-describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path (no read cycle)', () => {
-  it('dispatches only one updateJournalContent call with newPageName', async () => {
-    const { tools, query } = makeTools(QuestCreationTools, () => ({
-      success: true,
-      pageId: 'page-new',
-      pageName: 'Session 2 Notes',
-    }));
+describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path', () => {
+  /** A bridge that saves what it is sent; `saved` overrides what a read gives back. */
+  const pageCreator = (
+    pageName: string,
+    saved?: string
+  ): ReturnType<typeof makeTools<QuestCreationTools>> => {
+    let written = '';
+    return makeTools(QuestCreationTools, (method: string, data: any) => {
+      if (method === 'foundry-mcp-bridge.updateJournalContent') {
+        written = data.content;
+        return { success: true, pageId: 'page-new', pageName };
+      }
+      return { content: saved ?? written, success: true };
+    });
+  };
+
+  it('writes once with newPageName and reads the new page back', async () => {
+    const { tools, query } = pageCreator('Session 2 Notes');
     await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'The party arrived.',
       updateType: 'progress',
       newPageName: 'Session 2 Notes',
     });
-    expect(query).toHaveBeenCalledOnce();
+    expect(query).toHaveBeenCalledTimes(2);
     const [method, params] = query.mock.calls[0] as [string, any];
     expect(method).toBe('foundry-mcp-bridge.updateJournalContent');
     expect(params.journalId).toBe('j1');
     expect(params.newPageName).toBe('Session 2 Notes');
+    expect(query.mock.calls[1]?.[1]).toMatchObject({ pageId: 'page-new' });
+  });
+
+  it('does not say verified when the new page lacks the text', async () => {
+    const { tools } = pageCreator('P', '<p></p>');
+    await expect(
+      tools.handleUpdateQuestJournal({
+        journalId: 'j1',
+        newContent: 'Lost words.',
+        updateType: 'progress',
+        newPageName: 'P',
+      })
+    ).rejects.toThrow();
   });
 
   it('returns success:true with pageId, pageName, and verified:true', async () => {
-    const { tools } = makeTools(QuestCreationTools, () => ({
-      success: true,
-      pageId: 'page-new',
-      pageName: 'Session 2 Notes',
-    }));
+    const { tools } = pageCreator('Session 2 Notes');
     const result = await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'New page content.',
@@ -682,11 +702,7 @@ describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path (no read
   });
 
   it('newPageName content is wrapped in section tag with appropriate heading for progress', async () => {
-    const { tools, query } = makeTools(QuestCreationTools, () => ({
-      success: true,
-      pageId: 'p1',
-      pageName: 'P',
-    }));
+    const { tools, query } = pageCreator('P');
     await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'Party explored the cave.',

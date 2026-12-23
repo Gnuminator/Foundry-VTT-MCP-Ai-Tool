@@ -4,7 +4,7 @@ import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
 import { ErrorHandler, throwIfRefused } from '../utils/error-handler.js';
 
-import { pageText } from './page-text.js';
+import { assertPageHolds } from './page-text.js';
 import type {
   QuestBridgeReply,
   QuestJournalListReply,
@@ -434,6 +434,12 @@ export class QuestCreationTools {
           throw new Error(errorText(result?.error, 'Failed to create new journal page'));
         }
 
+        const saved = await this.queryReply('foundry-mcp-bridge.getJournalPageContent', {
+          journalId: request.journalId,
+          pageId: result.pageId,
+        });
+        assertPageHolds(saved?.content, this.formatUpdateContentForFoundry(request.newContent));
+
         return {
           success: true,
           updateType: request.updateType,
@@ -519,13 +525,7 @@ export class QuestCreationTools {
         verifyContent = verifyResult?.content || '';
       }
 
-      // Verified means the saved page holds the new text, not merely that something changed.
-      const added = this.formatUpdateContentForFoundry(request.newContent);
-      if (!pageText(verifyContent).includes(pageText(added))) {
-        throw new Error(
-          'Journal update verification failed: the new text is not in the saved page. Check the journal before trying again.'
-        );
-      }
+      assertPageHolds(verifyContent, this.formatUpdateContentForFoundry(request.newContent));
 
       return {
         success: true,

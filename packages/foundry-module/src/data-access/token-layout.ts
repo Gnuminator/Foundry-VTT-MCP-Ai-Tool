@@ -71,8 +71,19 @@ function freeSpot(
   );
 }
 
+/**
+ * The part of the map that lies on whole grid squares. Grid lines count from the canvas origin,
+ * while a map with a background offset starts between them.
+ */
+function onGrid(map: Box, gridSize: number): Box {
+  const x = Math.ceil(map.x / gridSize) * gridSize;
+  const y = Math.ceil(map.y / gridSize) * gridSize;
+  return { x, y, width: map.width - (x - map.x), height: map.height - (y - map.y) };
+}
+
 export function layoutTokens(request: LayoutRequest): { x: number; y: number }[] {
-  const { layout, map, gridSize, sizes, coordinates } = request;
+  const { layout, gridSize, sizes, coordinates } = request;
+  const map = onGrid(request.map, gridSize);
   const random = request.random ?? Math.random;
   const taken = [...request.taken];
   // Counted once: a column count that grew per token put the fifth one on top of another.

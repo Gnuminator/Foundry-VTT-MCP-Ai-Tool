@@ -73,7 +73,9 @@ test('a refused link says the link no longer works, not that the table is offlin
   await expect(page.locator('#me-updated')).toContainText('Updated');
 
   read = 'refused';
-  await page.clock.runFor(16_000);
+  await page.clock.runFor(8000);
+  await expect(page.locator('#me-updated')).toContainText('Not updated');
+  await page.clock.runFor(8000);
   await expect(page.locator('#me-stale')).toContainText('Your link no longer works');
 });
 

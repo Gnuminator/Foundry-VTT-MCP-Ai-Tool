@@ -618,6 +618,26 @@ describe('FoundryDataAccess: suggestBalancedEncounter', () => {
     ]);
   });
 
+  it('suggests the fractional CRs a low budget allows', async () => {
+    const config = CONFIG as unknown as { DND5E: { CR_EXP_LEVELS?: number[] } };
+    const before = config.DND5E.CR_EXP_LEVELS;
+    config.DND5E.CR_EXP_LEVELS = [10, 200, 450, 700];
+    try {
+      // Level 1 moderate (2014 table) x 4 = 200 XP.
+      const result = await da.suggestBalancedEncounter({ partyLevels: [1, 1, 1, 1] });
+      expect(result.xpBudget).toBe(200);
+      expect(result.suggestions.singleCreatureMaxCR).toBe(1);
+      expect(result.suggestions.mixes).toEqual([
+        { count: 1, crEach: 1, xpEach: 200, totalXp: 200 },
+        { count: 2, crEach: 0.5, xpEach: 100, totalXp: 200 },
+        { count: 4, crEach: 0.25, xpEach: 50, totalXp: 200 },
+        { count: 6, crEach: 0.125, xpEach: 25, totalXp: 150 },
+      ]);
+    } finally {
+      config.DND5E.CR_EXP_LEVELS = before;
+    }
+  });
+
   it("maps difficulty 'high' to the 2014 'deadly' column", async () => {
     // T[5] deadly (col 3) = 1100
     const result = await da.suggestBalancedEncounter({ partyLevels: [5], difficulty: 'high' });

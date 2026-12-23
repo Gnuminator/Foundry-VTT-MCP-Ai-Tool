@@ -406,7 +406,7 @@ Parameters:
 
 ## use-npc-activity
 
-Direct write. Trigger an NPC's attack (or other item activity) and report the attack roll total, hit/miss vs an AC, critical, and damage. Use for running the monster side of combat. D&D 5e only.
+Direct write. Trigger an NPC's attack (or other item activity) and report the attack roll total, hit/miss vs an AC, critical, and damage. A limited attack spends its use, recharge or spell slot (do not spend it again). Use for running the monster side of combat. D&D 5e only.
 
 Kind: changes something. Title: Use NPC attack or activity.
 

@@ -108,6 +108,7 @@ interface NpcAttackActivity {
   name?: string | undefined;
   type?: string | undefined;
   activation?: { type?: string | undefined } | undefined;
+  consumption?: { targets?: unknown[] | undefined; spellSlot?: boolean | undefined } | undefined;
   save?:
     | { ability?: Iterable<string> | undefined; dc?: { value?: number | null } | undefined }
     | undefined;
@@ -122,11 +123,28 @@ interface NpcActivityCollection {
   contents?: NpcAttackActivity[] | undefined;
 }
 
+/**
+ * True when an attack costs something only dnd5e's `use` spends (rolling alone spends nothing):
+ * a legendary action, uses or a recharge (a consumption target), or a spell slot.
+ */
+function attackHasCost(activity: NpcAttackActivity, item: NpcActivityItem): boolean {
+  if (activity.activation?.type === 'legendary') return true;
+  if ((activity.consumption?.targets?.length ?? 0) > 0) return true;
+  return (
+    activity.consumption?.spellSlot === true &&
+    item.type === 'spell' &&
+    (item.system?.level ?? 0) > 0
+  );
+}
+
 /** A dnd5e item as `useNpcActivity` drives it: the roll and use methods are not in the core Item declaration. */
 interface NpcActivityItem {
   id: string;
   name?: string | undefined;
-  system?: { activities?: NpcActivityCollection | undefined } | undefined;
+  type?: string | undefined;
+  system?:
+    | { activities?: NpcActivityCollection | undefined; level?: number | undefined }
+    | undefined;
   use(config: object, dialog: object, message?: object): Promise<unknown>;
   rollAttack(options: object): Promise<NpcRollResult | null | undefined>;
   rollDamage(options: object): Promise<NpcRollResult | null | undefined>;
@@ -528,8 +546,8 @@ export class ActorUseDataAccess {
           formula = first?.formula ?? null;
         }
       } else if (attackAct) {
-        // An attack roll alone does not spend a legendary action: use the activity first.
-        if (attackAct.activation?.type === 'legendary') {
+        // An attack roll alone spends nothing: use the activity first when it has a cost.
+        if (attackHasCost(attackAct, item)) {
           await this.useActivity(attackAct, item.name, message);
         }
         usedActivity = true;
@@ -652,7 +670,7 @@ export class ActorUseDataAccess {
     );
     if (!used) {
       throw new Error(
-        `${itemName ?? 'The item'} could not be used (no uses or legendary actions left?): nothing was rolled`
+        `${itemName ?? 'The item'} could not be used (no uses, spell slot or legendary actions left?): nothing was rolled`
       );
     }
   }

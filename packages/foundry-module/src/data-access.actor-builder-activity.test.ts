@@ -479,6 +479,32 @@ describe('FoundryDataAccess: useNpcActivity on an unlinked token', () => {
       expect(plain.attack.rollAttack).toHaveBeenCalledTimes(1);
     });
 
+    it('uses a limited attack or a levelled spell attack first, and not a cantrip', async () => {
+      // A recharge or daily attack (the giant spider's Web) has a consumption target.
+      const limited = cloudItem();
+      limited.attack.consumption = { targets: [{ type: 'itemUses' }] };
+      npcWith('Bandit', [limited.item]);
+      await da.useNpcActivity({ actorName: 'Bandit', itemName: 'Mucus Cloud', activity: 'Swipe' });
+      expect(limited.attack.use).toHaveBeenCalledTimes(1);
+
+      const spell = (level: number): ReturnType<typeof cloudItem> => {
+        const s = cloudItem();
+        s.attack.consumption = { targets: [], spellSlot: true };
+        s.item.type = 'spell';
+        s.item.system.level = level;
+        return s;
+      };
+      const levelled = spell(1);
+      world.addActor({ name: 'Mage', type: 'npc', items: [levelled.item] });
+      await da.useNpcActivity({ actorName: 'Mage', itemName: 'Mucus Cloud', activity: 'Swipe' });
+      expect(levelled.attack.use).toHaveBeenCalledTimes(1);
+
+      const cantrip = spell(0);
+      world.addActor({ name: 'Acolyte', type: 'npc', items: [cantrip.item] });
+      await da.useNpcActivity({ actorName: 'Acolyte', itemName: 'Mucus Cloud', activity: 'Swipe' });
+      expect(cantrip.attack.use).not.toHaveBeenCalled();
+    });
+
     it('reports the legendary actions spent before and after', async () => {
       const { item, attack } = cloudItem({ legendary: true });
       const actor = npcWith('Bandit', [item]);

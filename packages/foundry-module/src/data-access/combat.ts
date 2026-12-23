@@ -678,15 +678,20 @@ export class CombatDataAccess {
     const xpBudget = Math.round(base.xpBudget * toughness);
 
     const crExp = cfg.CR_EXP_LEVELS ?? [];
-    let singleCreatureMaxCR = 0;
-    for (let cr = 0; cr < crExp.length; cr++) {
-      if ((crExp[cr] ?? Infinity) <= xpBudget) singleCreatureMaxCR = cr;
-    }
+    // The table holds whole CRs only; dnd5e values a fraction at 200 x CR.
+    const ratings = crExp.length
+      ? [
+          { cr: 0, xp: crExp[0] ?? 0 },
+          ...[0.125, 0.25, 0.5].map(cr => ({ cr, xp: 200 * cr })),
+          ...crExp.slice(1).map((xp, i) => ({ cr: i + 1, xp })),
+        ]
+      : [];
+    const bestWithin = (budget: number): { cr: number; xp: number } =>
+      ratings.filter(r => r.xp <= budget).at(-1) ?? { cr: 0, xp: crExp[0] ?? 0 };
+    const singleCreatureMaxCR = bestWithin(xpBudget).cr;
     const mixes = [1, 2, 4, 6].map(n => {
-      const per = xpBudget / n;
-      let cr = 0;
-      for (let c = 0; c < crExp.length; c++) if ((crExp[c] ?? Infinity) <= per) cr = c;
-      return { count: n, crEach: cr, xpEach: crExp[cr] ?? 0, totalXp: (crExp[cr] ?? 0) * n };
+      const best = bestWithin(xpBudget / n);
+      return { count: n, crEach: best.cr, xpEach: best.xp, totalXp: best.xp * n };
     });
 
     return {

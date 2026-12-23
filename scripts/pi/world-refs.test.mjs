@@ -4,7 +4,16 @@
 import assert from 'node:assert/strict';
 import { pbkdf2Sync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -19,7 +28,9 @@ import {
   gmUserCheck,
   normalizeAssetPath,
   parseArgs,
+  parseRestoredList,
   pathsInString,
+  restoredFiles,
   secretSettingKeys,
   summarize,
   unshippedActive,
@@ -878,6 +889,210 @@ test(
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);
+
+// --- Plan B push-back: the restore record (--restored) ------------------------------------------
+
+/** A temp Data folder: `restored` files with their record lines, `added` files the record does not name. */
+function restoredFixture(restored, added = []) {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'world-refs-restored-'));
+  const put = (rel, text) => {
+    mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    writeFileSync(path.join(root, rel), text);
+  };
+  const lines = ['# snapshot abc'];
+  for (const rel of restored) {
+    put(rel, 'pi');
+    const s = statSync(path.join(root, rel));
+    lines.push(`${rel}\t${s.size}\t${Math.floor(s.mtimeMs / 1000)}`);
+  }
+  for (const rel of added) put(rel, 'new on this PC');
+  return { root, put, lines };
+}
+
+test('the restore record: parsed, and a file is the same only when restored and unchanged', () => {
+  const { root, put, lines } = restoredFixture(['assets/a.png', 'assets/w/wolf1.webp']);
+  try {
+    const files = parseRestoredList(
+      String.fromCharCode(0xfeff) + [...lines, 'assets/gone.png\t2\t1700000000', ''].join('\r\n')
+    );
+    assert.deepEqual([...files.keys()], ['assets/a.png', 'assets/w/wolf1.webp', 'assets/gone.png']);
+    assert.throws(() => parseRestoredList('assets/a.png\t2\t1'), /# snapshot/);
+    assert.throws(() => parseRestoredList('# snapshot x\nassets/a.png 2 1'), /line 2/);
+    const r = restoredFiles(root, files);
+    assert.equal(r.has('assets/a.png'), true);
+    assert.equal(r.has('assets/A.png'), false, 'the Pi is case-sensitive');
+    assert.equal(r.has('assets/w/wolf*.webp'), true);
+    assert.equal(r.has('assets/wolf*.webp'), false, 'a wildcard stays in its own folder');
+    assert.equal(r.same('assets/a.png'), true);
+    assert.equal(r.same('assets/gone.png'), false);
+    assert.equal(r.same('assets/w/wolf*.webp'), true);
+    assert.equal(r.hasUnder('assets/w/'), true);
+    assert.equal(r.hasUnder('modules/x/'), false);
+    // a second matching file that was not restored: the wildcard is no longer the same
+    put('assets/w/wolf2.webp', 'x');
+    assert.equal(r.same('assets/w/wolf*.webp'), false);
+    // a changed size
+    put('assets/a.png', 'longer than before');
+    assert.equal(r.same('assets/a.png'), false);
+    // the same size, a changed time
+    put('assets/a.png', 'PI');
+    utimesSync(path.join(root, 'assets/a.png'), new Date('2020-01-01'), new Date('2020-01-01'));
+    assert.equal(r.same('assets/a.png'), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('summarize with a restore record: what the Pi has or lacks too is no problem, new files are', () => {
+  const { root, lines } = restoredFixture(
+    [
+      'assets/kept.png',
+      'assets/pikeeps.png',
+      'modules/other/a.png',
+      'worlds/w/Art/b.png',
+      'worlds/w/deleted.png',
+      'ddb-images/Other/Books/c.png',
+    ],
+    ['assets/new.png', 'worlds/w/added.png', 'worlds/x/y.png', 'modules/added-mod/z.png']
+  );
+  try {
+    rmSync(path.join(root, 'assets/pikeeps.png'));
+    rmSync(path.join(root, 'worlds/w/deleted.png'));
+    const restored = restoredFiles(root, parseRestoredList(lines.join('\n')));
+    const paths = new Set([
+      'assets/kept.png',
+      'assets/pikeeps.png',
+      'assets/never.png',
+      'assets/new.png',
+      'modules/other/a.png',
+      'modules/dmg/missing.png',
+      'modules/added-mod/z.png',
+      'worlds/x/y.png',
+      'worlds/w/added.png',
+      'worlds/w/art/b.png',
+      'worlds/w/deleted.png',
+      'worlds/w/never.png',
+      'ddb-images/other/books/c.png',
+      'ddb-images/none/here/d.png',
+      'systems/dnd5e/gone.png',
+      'modules/foundry-mcp-bridge/gone.png',
+      'icons/svg/x.svg',
+    ]);
+    const check = p => checkExactPath(root, p, new Map());
+    const s = summarize(paths, { world: 'w', modules: [], check, restored });
+    assert.equal(s.piHas, 5, 'kept, pikeeps, other/a, the art case and the ddb case');
+    assert.deepEqual(s.piLacksToo.sort(), [
+      'assets/never.png',
+      'ddb-images/none/here/d.png',
+      'modules/dmg/missing.png',
+      'worlds/w/never.png',
+    ]);
+    assert.deepEqual(s.newOnPc.sort(), [
+      'assets/new.png',
+      'modules/added-mod/z.png',
+      'worlds/x/y.png',
+    ]);
+    assert.deepEqual([...s.problems.foreignModules], []);
+    assert.deepEqual([...s.problems.foreignWorlds], []);
+    assert.deepEqual(s.problems.otherPresent, []);
+    assert.deepEqual(s.problems.other, []);
+    assert.deepEqual(s.problems.caseMismatch, []);
+    // deleted on this PC although the Pi had it; core, systems and the bridge stay as before
+    assert.deepEqual(s.problems.missing.sort(), [
+      'modules/foundry-mcp-bridge/gone.png',
+      'systems/dnd5e/gone.png',
+      'worlds/w/deleted.png',
+    ]);
+    // the folder by its name on disk, and none for a path the Pi lacks too
+    assert.deepEqual(s.folders, ['ddb-images/Other/Books']);
+
+    // without the record the same paths are judged as always, and the result has no new keys
+    const plain = summarize(paths, { world: 'w', modules: [], check });
+    assert.deepEqual(Object.keys(plain), ['counts', 'folders', 'problems', 'allowedMissing']);
+    assert.equal(plain.problems.otherPresent.length, 2);
+    assert.deepEqual([...plain.problems.foreignWorlds], ['x']);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--list-active, --restored and --allow-new on the command line', () => {
+  const o = parseArgs(['--world', 'w']);
+  assert.deepEqual([o.listActive, o.restored, o.allowNew], [false, '', false]);
+  const p = parseArgs(['--world', 'w', '--list-active', '--restored', 'r.tsv', '--allow-new']);
+  assert.deepEqual([p.listActive, p.restored, p.allowNew], [true, 'r.tsv', true]);
+  assert.throws(() => parseArgs(['--world', 'w', '--restored']), /--restored needs/);
+});
+
+test(
+  'world-refs as push-back runs it: active modules, the restore record, a stale module',
+  { skip: !existsSync(levelPath) && `no classic-level at ${levelPath}` },
+  async () => {
+    const { ClassicLevel } = createRequire(import.meta.url)(levelPath);
+    const { root, put, lines } = restoredFixture(['modules/dae/module.json', 'assets/kept.png']);
+    try {
+      const db = async (name, entries) => {
+        const dir = path.join(root, 'worlds', 'w', 'data', name);
+        mkdirSync(path.dirname(dir), { recursive: true });
+        const level = new ClassicLevel(dir, { valueEncoding: 'utf8' });
+        await level.open();
+        for (const [k, v] of entries) await level.put(k, JSON.stringify(v));
+        await level.close();
+      };
+      put('worlds/w/world.json', '{}');
+      await db('settings', [
+        [
+          '!settings!s1',
+          {
+            key: 'core.moduleConfiguration',
+            value: JSON.stringify({ dae: true, stale: true, off: false }),
+          },
+        ],
+      ]);
+      await db('users', [['!users!u1', { name: 'Gamemaster', role: 4, password: '' }]]);
+      await db('actors', [['!actors!a1', { img: 'assets/kept.png' }]]);
+      const record = path.join(root, 'restored-files.tsv');
+      writeFileSync(record, lines.join('\n'));
+      const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'world-refs.mjs');
+      const run = (...args) =>
+        spawnSync(
+          process.execPath,
+          [script, '--data', root, '--world', 'w', '--level-module', levelPath, ...args],
+          { encoding: 'utf8' }
+        );
+
+      const listed = run('--list-active');
+      assert.equal(listed.status, 0, listed.stderr);
+      assert.deepEqual(JSON.parse(listed.stdout), ['dae', 'stale']);
+
+      const flags = ['--pi-modules', 'dae', '--restored', record, '--json'];
+      const clean = run(...flags);
+      assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+      const ok = JSON.parse(clean.stdout);
+      assert.equal(ok.piHasCount, 1);
+      assert.equal(ok.newOnPcCount, 0);
+      assert.deepEqual(
+        ok.problems.activeNotShipped,
+        [],
+        'stale has no folder and no restored file'
+      );
+      const strict = JSON.parse(run('--pi-modules', 'dae', '--json').stdout);
+      assert.deepEqual(strict.problems.activeNotShipped, ['stale']);
+      assert.ok(!('piHasCount' in strict) && !('newOnPc' in strict));
+
+      put('assets/new.png', 'x');
+      await db('items', [['!items!i1', { img: 'assets/new.png' }]]);
+      const refused = run(...flags);
+      assert.equal(refused.status, 2, refused.stderr);
+      assert.deepEqual(JSON.parse(refused.stdout).newOnPc, ['assets/new.png']);
+      const allowed = run(...flags, '--allow-new');
+      assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+      assert.equal(JSON.parse(allowed.stdout).newOnPcCount, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   }
 );

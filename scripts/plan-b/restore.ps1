@@ -137,18 +137,21 @@ $liveData = Join-Path $L.DataDir 'Data'
 if ($moveAside) {
   $prev = Join-Path $Root 'previous' (Get-Date -Format 'yyyyMMdd-HHmmss')
   New-Item -ItemType Directory -Force -Path $prev | Out-Null
-  foreach ($p in @($liveData, $L.ToolDir, $L.SecretsDir)) {
+  foreach ($p in @($liveData, $L.ToolDir, $L.SecretsDir, $L.RestoredList)) {
     if (Test-Path -LiteralPath $p) { Move-Item -LiteralPath $p -Destination (Join-Path $prev (Split-Path $p -Leaf)) }
   }
   Write-Host "    the played data was moved to $prev"
 } else {
   # A rehearsal's data is only a copy of a backup.
-  foreach ($p in @($liveData, $L.ToolDir, $L.SecretsDir)) {
+  foreach ($p in @($liveData, $L.ToolDir, $L.SecretsDir, $L.RestoredList)) {
     if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
   }
 }
 New-Item -ItemType Directory -Force -Path $L.DataDir, $L.ToolDir, $L.SecretsDir, $L.LogDir | Out-Null
 Move-Item -LiteralPath $stData -Destination $liveData
+# Before anything can change them: what the Pi had, so push-back.ps1 can tell it from what the night adds.
+$recorded = Write-PlanBRestoredList $liveData $pick.id $L.RestoredList
+Write-Host "    recorded $recorded restored files in $($L.RestoredList)"
 foreach ($sub in 'vault', 'dashboard') {
   $src = Join-Path $stTool $sub
   if (Test-Path -LiteralPath $src) { Move-Item -LiteralPath $src -Destination (Join-Path $L.ToolDir $sub) }

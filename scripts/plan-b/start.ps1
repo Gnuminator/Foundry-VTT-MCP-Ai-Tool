@@ -23,6 +23,12 @@
   it first. -GameNight also marks the data as played, so stop.ps1 -Clean and restore.ps1 refuse to
   delete it before it is back on the Pi.
 
+  -GameNight refuses an old copy: a backup more than 36 hours old, or a copy played before yesterday
+  that is still here (it may not be back on the Pi). A copy played today or yesterday resumes;
+  -AllowOld starts it anyway.
+
+  Both modes warn when the restored copy's bridge module and the tool in this checkout differ in version.
+
   -Tunnel starts the spare Cloudflare tunnel. Its routes are fixed in Cloudflare: plan-b.<domain>
   goes to port 30000 (game night), plan-b-test.<domain> to port 30100 (a rehearsal), so a rehearsal
   tests the tunnel without the Pi's ports.
@@ -46,6 +52,8 @@ param(
   # The Pi is unplugged: start -GameNight even though this PC's Tailscale is not connected. The Pi's
   # addresses are still checked, and an answer still refuses.
   [switch]$PiUnplugged,
+  # -GameNight with a restore that is old or was played before yesterday.
+  [switch]$AllowOld,
   [switch]$NoAssistantGm
 )
 
@@ -92,6 +100,12 @@ if ($problems.Count) {
   exit 1
 }
 if ($GameNight) {
+  $age = Resolve-PlanBRestoreAge $state (Get-Date) -AllowOld:$AllowOld
+  if (-not $age.Ok) {
+    [Console]::Error.WriteLine("REFUSED: $($age.Message)")
+    exit 1
+  }
+  if ($age.Warning) { Write-Warning $age.Warning }
   $up = @($PlanBDefaults.PiAddresses | Where-Object { Test-PlanBPortOpen 30000 $_ 1500 })
   $piDown = Resolve-PiDown $up (Get-PlanBTailscaleState) -PiUnplugged:$PiUnplugged
   if (-not $piDown.Ok) {
@@ -106,6 +120,8 @@ $server = Join-Path $PlanBRepoRoot 'packages' 'cogm-dashboard' 'dist' 'server.js
 foreach ($f in $standalone, $server) {
   if (-not (Test-Path -LiteralPath $f)) { Fail "not built: $f (run npm ci and npm run build in $PlanBRepoRoot)" }
 }
+$versionNote = Get-PlanBToolVersionNote $L
+if ($versionNote) { Write-Warning "${versionNote}: look in Foundry and check.ps1 that they work together." }
 $node = Get-PlanBNodeExe $L
 $chromium = $null
 if (-not $NoAssistantGm) {

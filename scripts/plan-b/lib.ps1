@@ -25,6 +25,8 @@ $ErrorActionPreference = 'Stop'
 
 $PlanBRepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..' '..')).Path
 $PlanBModuleId = 'foundry-mcp-bridge'
+# The modules a push-back of the campaign ships: push-world.ps1's own default (a test keeps the two equal).
+$PlanBShippedModules = @('aitool-content', 'dnd-players-handbook', 'foundryvtt-actor-studio')
 
 # Machine paths (drives and folders) for Plan B, pull-restic.ps1 and the module archive live in
 # scripts/machine-paths.json. The scheduled-task registrars and the other pull scripts under
@@ -184,6 +186,8 @@ function Get-PlanBLayout([string]$Root) {
     LogDir    = Join-Path $Root 'logs'
     StagingDir = Join-Path $Root 'staging'
     StateFile = Join-Path $Root 'state.json'
+    # The files restore.ps1 put in data\Data, with size and time: what the Pi had at the backup.
+    RestoredList = Join-Path $Root 'restored-files.tsv'
   }
   $layout.WorldsDir = Join-Path $layout.DataDir 'Data' 'worlds'
   $layout.ModuleJson = Join-Path $layout.DataDir 'Data' 'modules' $PlanBModuleId 'module.json'
@@ -452,7 +456,92 @@ function Resolve-PlanBPushBack($State, [string[]]$Running = @()) {
   return @{ Ok = $true; Message = 'ok'; World = $world; BasedOn = $basedOn; FoundryPort = $port; PlayedAt = [string]$State.playedAt }
 }
 
-# --- processes, files and network (not unit tested) -----------------------------------------------
+# The modules a push-back names as already on the Pi (push-world.ps1 -PiModules): the given ones, plus every module
+# the world has switched on that is not shipped, has a module.json in the restored copy (Installed) and came with the
+# restore (Recorded). The bridge module (stage 5 installs it) and ddb-importer (it stays on this PC) never.
+function Get-PlanBPiModules([string[]]$Given = @(), [string[]]$Active = @(), [string[]]$Shipped = @(), [string[]]$Installed = @(), [string[]]$Recorded = @()) {
+  $out = [System.Collections.Generic.List[string]]::new()
+  foreach ($id in @($Given)) { if ($id -and $out -notcontains $id) { $out.Add($id) } }
+  foreach ($id in @($Active)) {
+    if (-not $id -or $out -contains $id -or $Shipped -contains $id -or $id -in $PlanBModuleId, 'ddb-importer') { continue }
+    if ($Installed -contains $id -and $Recorded -contains $id) { $out.Add($id) }
+  }
+  return , $out.ToArray()
+}
+
+# Whether start.ps1 -GameNight may play this restored copy. A copy played today or yesterday resumes (a night that
+# runs past midnight, a restart). A copy played before that may not be back on the Pi, and a copy never played whose
+# backup is more than 36 hours old would take the game back further than one night: both refuse without -AllowOld.
+# Returns Ok, Message, and Warning when -AllowOld let it through.
+function Resolve-PlanBRestoreAge($State, [datetime]$Now, [switch]$AllowOld) {
+  $played = $State.PSObject.Properties['played'] -and $State.played
+  if ($played) {
+    $value = if ($State.PSObject.Properties['playedAt']) { $State.playedAt } else { $null }
+    $day = $null
+    if ($value -is [datetime]) { $day = $value.Date }
+    elseif ([string]$value -match '^\d{4}-\d{2}-\d{2}') { $day = [datetime]::ParseExact($Matches[0], 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }
+    if ($day -and $day -ge $Now.Date.AddDays(-1)) { return @{ Ok = $true; Message = 'played today or yesterday: going on with it'; Warning = $null } }
+    $when = if ($day) { $day.ToString('yyyy-MM-dd') } else { 'an unknown date' }
+    $why = "this copy was played on a game night on $when and is still here, so it was never pushed back to the Pi and cleaned away"
+    $todo = 'push it back first (docs/dev/PLAN-B.md, "After the night"), then stop.ps1 -Clean -PushedBack and restore.ps1'
+  } else {
+    $hours = ($Now.ToUniversalTime() - (ConvertTo-PlanBUtc $State.snapshot.time)).TotalHours
+    if ($hours -le 36) { return @{ Ok = $true; Message = 'the backup is recent'; Warning = $null } }
+    $why = "the restored copy is from a backup $([math]::Round($hours, 1)) hours old (more than 36)"
+    $todo = 'run restore.ps1 for the newest backup'
+  }
+  if ($AllowOld) { return @{ Ok = $true; Message = 'allowed by -AllowOld'; Warning = "${why}: going on because of -AllowOld" } }
+  return @{ Ok = $false; Message = "${why}: $todo. To play this copy anyway: start.ps1 -GameNight -AllowOld."; Warning = $null }
+}
+
+# One line when the restored copy's bridge module (the Pi's version) and the tool in this checkout (shared/dist, what
+# runs the bridge and the dashboard here) differ; $null when they are the same or one cannot be read.
+function Get-PlanBVersionNote([string]$ModuleJsonText, [string]$VersionJsText) {
+  try { $module = [string]($ModuleJsonText | ConvertFrom-Json).version } catch { return $null }
+  if ($VersionJsText -notmatch 'TOOL_VERSION\s*=\s*[''"]([^''"]+)[''"]') { return $null }
+  $here = $Matches[1]
+  if (-not $module -or $module -eq $here) { return $null }
+  return "the restored copy has the bridge module $module (the Pi's), the tool that runs here is $here"
+}
+
+# --- processes, files and network (not unit tested, but the restore record is, on temporary folders) --------------
+
+function Get-PlanBToolVersionNote($Layout) {
+  $versionJs = Join-Path $PlanBRepoRoot 'shared' 'dist' 'version.js'
+  if (-not (Test-Path -LiteralPath $Layout.ModuleJson) -or -not (Test-Path -LiteralPath $versionJs)) { return $null }
+  return Get-PlanBVersionNote (Get-Content -LiteralPath $Layout.ModuleJson -Raw) (Get-Content -LiteralPath $versionJs -Raw)
+}
+
+# The record of a restore: "# snapshot <id>", then "path<TAB>size<TAB>mtime in Unix seconds" for every file under
+# the Data folder, relative to it with forward slashes (world-refs.mjs --restored reads it). Returns the file count.
+function Write-PlanBRestoredList([string]$DataRoot, [string]$SnapshotId, [string]$OutFile) {
+  $base = (Resolve-Path -LiteralPath $DataRoot).ProviderPath.TrimEnd('\', '/')
+  $lines = [System.Collections.Generic.List[string]]::new()
+  $lines.Add("# snapshot $SnapshotId")
+  foreach ($f in [System.IO.DirectoryInfo]::new($base).EnumerateFiles('*', [System.IO.SearchOption]::AllDirectories)) {
+    $rel = $f.FullName.Substring($base.Length + 1).Replace('\', '/')
+    $lines.Add("$rel`t$($f.Length)`t$([DateTimeOffset]::new($f.LastWriteTimeUtc).ToUnixTimeSeconds())")
+  }
+  Set-Content -LiteralPath $OutFile -Value $lines -Encoding utf8NoBOM
+  return $lines.Count - 1
+}
+
+# Whether the record belongs to the restored snapshot, and the ids of the modules it holds files of.
+function Read-PlanBRestoredList([string]$Path, [string]$SnapshotId) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    return @{ Ok = $false; Message = "no restore record at $Path (restore.ps1 writes it)"; Modules = @() }
+  }
+  $first = $null
+  $modules = [System.Collections.Generic.HashSet[string]]::new()
+  foreach ($line in [System.IO.File]::ReadLines((Resolve-Path -LiteralPath $Path).ProviderPath)) {
+    if ($null -eq $first) { $first = $line; continue }
+    if ($line -match '^modules/([^/\t]+)/') { [void]$modules.Add($Matches[1]) }
+  }
+  if (-not $SnapshotId -or $first -ne "# snapshot $SnapshotId") {
+    return @{ Ok = $false; Message = "the restore record at $Path is not of the backup state.json names"; Modules = @() }
+  }
+  return @{ Ok = $true; Message = 'ok'; Modules = @($modules) }
+}
 
 # This PC's Tailscale: 'online', 'offline' or 'missing' (from tailscale status --json).
 function Get-PlanBTailscaleState {

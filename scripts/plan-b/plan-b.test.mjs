@@ -6,13 +6,26 @@
 // Needs PowerShell 7 (pwsh); skipped where it is missing.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { resolveRootPath } from '../data-folder.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// classic-level from the test server's Foundry, for the case that needs a LevelDB (skipped without it).
+const serverLevel = resolveRootPath('C:/FoundryTest/app/node_modules/classic-level');
 const pwshProbe = spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major']);
 const hasPwsh = pwshProbe.status === 0 && Number(String(pwshProbe.stdout).trim()) >= 7;
 
@@ -551,6 +564,287 @@ describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' },
     assert.match(both.stderr + both.stdout, /no module\.json for -PiModules module aitool-content/);
     assert.doesNotMatch(both.stderr + both.stdout, /in both -Modules and -PiModules/);
   });
+
+  test("push-back ships push-world's default modules for the campaign", () => {
+    const shipped = ps('$PlanBShippedModules');
+    const pushWorld = readFileSync(path.join(here, '..', 'pi', 'push-world.ps1'), 'utf8');
+    const line = /\[string\[\]\]\$Modules = @\(([^)]*)\)/.exec(pushWorld);
+    assert.deepEqual(
+      shipped,
+      line[1].split(',').map(s => s.trim().replace(/'/g, ''))
+    );
+  });
+
+  test('modules named as already on the Pi: active, not shipped, installed and restored', () => {
+    const r = ps(`
+      @{
+        some = Get-PlanBPiModules -Given @('given-one') -Active @('dae', 'shipped', 'foundry-mcp-bridge', 'ddb-importer', 'added-here', 'stale', 'given-one') -Shipped @('shipped') -Installed @('dae', 'shipped', 'foundry-mcp-bridge', 'ddb-importer', 'added-here') -Recorded @('dae', 'shipped', 'foundry-mcp-bridge', 'ddb-importer', 'stale')
+        none = (Get-PlanBPiModules -Active @('dae') -Installed @('dae')).Count
+      }`);
+    assert.deepEqual(r.some, ['given-one', 'dae']);
+    assert.equal(r.none, 0, 'without a restore record nothing is taken to be on the Pi');
+  });
+
+  test('game night: an old restore needs -AllowOld; a copy played today or yesterday resumes', () => {
+    const r = ps(`
+      $now = [datetime]'2026-12-23T19:00:00'
+      $at = { param($hoursAgo, $played, $playedAt)
+        [pscustomobject]@{ snapshot = [pscustomobject]@{ time = $now.AddHours(-$hoursAgo).ToString('o') }; played = $played; playedAt = $playedAt } }
+      @{
+        fresh = Resolve-PlanBRestoreAge (& $at 15 $false $null) $now
+        edge = (Resolve-PlanBRestoreAge (& $at 36 $false $null) $now).Ok
+        old = Resolve-PlanBRestoreAge (& $at 40 $false $null) $now
+        oldAllowed = Resolve-PlanBRestoreAge (& $at 40 $false $null) $now -AllowOld
+        today = (Resolve-PlanBRestoreAge (& $at 60 $true '2026-12-23') $now).Ok
+        yesterday = (Resolve-PlanBRestoreAge (& $at 60 $true '2026-12-22') $now).Ok
+        earlier = Resolve-PlanBRestoreAge (& $at 15 $true '2026-12-21') $now
+        earlierAllowed = (Resolve-PlanBRestoreAge (& $at 15 $true '2026-12-21') $now -AllowOld).Ok
+        noDate = (Resolve-PlanBRestoreAge (& $at 15 $true $null) $now).Ok
+      }`);
+    assert.equal(r.fresh.Ok, true);
+    assert.equal(r.fresh.Warning, null);
+    assert.equal(r.edge, true);
+    assert.equal(r.old.Ok, false);
+    assert.match(r.old.Message, /40 hours old \(more than 36\).*restore\.ps1.*-AllowOld/);
+    assert.equal(r.oldAllowed.Ok, true);
+    assert.match(r.oldAllowed.Warning, /40 hours old/);
+    assert.equal(r.today, true);
+    assert.equal(r.yesterday, true);
+    assert.equal(r.earlier.Ok, false);
+    assert.match(r.earlier.Message, /2026-12-21.*never pushed back.*-AllowOld/);
+    assert.equal(r.earlierAllowed, true);
+    assert.equal(r.noDate, false);
+    const start = readFileSync(path.join(here, 'start.ps1'), 'utf8');
+    assert.match(start, /if \(\$GameNight\) \{\s+\$age = Resolve-PlanBRestoreAge \$state/);
+  });
+
+  test('a version difference between the restored module and the tool here is named', () => {
+    const r = ps(`
+      $js = "export const TOOL_VERSION = '0.36.1';"
+      @{
+        differs = Get-PlanBVersionNote '{"version":"0.35.0"}' $js
+        same = $null -eq (Get-PlanBVersionNote '{"version":"0.36.1"}' $js)
+        unreadable = $null -eq (Get-PlanBVersionNote 'not json' $js)
+        noTool = $null -eq (Get-PlanBVersionNote '{"version":"0.35.0"}' '')
+      }`);
+    assert.match(r.differs, /bridge module 0\.35\.0 .*0\.36\.1/);
+    assert.deepEqual([r.same, r.unreadable, r.noTool], [true, true, true]);
+    for (const script of ['start.ps1', 'check.ps1'])
+      assert.match(readFileSync(path.join(here, script), 'utf8'), /Get-PlanBToolVersionNote \$L/);
+    // an answering Pi is a problem on a game night, information in a rehearsal
+    assert.match(
+      readFileSync(path.join(here, 'check.ps1'), 'utf8'),
+      /\$piUp -and \$state\.mode -eq 'game-night'\) \{\s+Line 'pi' \$false/
+    );
+  });
+
+  test('the restore record: every file with size and time, tied to its snapshot', () => {
+    const dir = mkdtempSync(path.join(tmp, 'record-'));
+    const data = path.join(dir, 'Data');
+    mkdirSync(path.join(data, 'modules', 'dae'), { recursive: true });
+    mkdirSync(path.join(data, 'assets', 'a b'), { recursive: true });
+    writeFileSync(path.join(data, 'modules', 'dae', 'module.json'), '{}');
+    writeFileSync(path.join(data, 'assets', 'a b', 'bjørn.png'), 'four');
+    const when = new Date('2026-11-10T10:00:00Z');
+    utimesSync(path.join(data, 'assets', 'a b', 'bjørn.png'), when, when);
+    const out = path.join(dir, 'restored-files.tsv');
+    const r = ps(`
+      $n = Write-PlanBRestoredList '${data}' 'snap1' '${out}'
+      @{
+        count = $n
+        ok = Read-PlanBRestoredList '${out}' 'snap1'
+        other = Read-PlanBRestoredList '${out}' 'snap2'
+        none = Read-PlanBRestoredList '${out}.no' 'snap1'
+        layout = (Get-PlanBLayout '${dir}').RestoredList
+      }`);
+    assert.equal(r.count, 2);
+    const lines = readFileSync(out, 'utf8').split(/\r?\n/).filter(Boolean);
+    assert.equal(lines[0], '# snapshot snap1');
+    assert.ok(lines.includes(`assets/a b/bjørn.png\t4\t${when.getTime() / 1000}`), lines.join('|'));
+    assert.equal(r.ok.Ok, true);
+    assert.deepEqual(r.ok.Modules, ['dae']);
+    assert.equal(r.other.Ok, false);
+    assert.match(r.other.Message, /not of the backup/);
+    assert.equal(r.none.Ok, false);
+    assert.equal(r.layout, out);
+  });
+
+  test('restore.ps1 writes the record, -Force moves it aside with the played data, stop -Clean removes it', () => {
+    const dir = mkdtempSync(path.join(tmp, 'restore-record-'));
+    const repo = path.join(dir, 'repo');
+    const root = path.join(dir, 'root');
+    mkdirSync(repo);
+    writeFileSync(path.join(repo, 'config'), 'x');
+    const pass = path.join(dir, 'pass');
+    writeFileSync(pass, 'x');
+    mkdirSync(path.join(root, 'app'), { recursive: true });
+    writeFileSync(path.join(root, 'app', 'package.json'), '{"version":"14.370.0"}');
+    const json = JSON.stringify([
+      {
+        id: 'aaaaaaaabbbbbbbb',
+        short_id: 'aaaaaaaa',
+        time: new Date().toISOString(),
+        paths: ['/var/lib/foundry'],
+      },
+    ]);
+    // a restic that "restores" one world into --target
+    const fake = path.join(dir, 'fake-restic.ps1');
+    writeFileSync(
+      fake,
+      [
+        `if ($args[0] -eq 'snapshots') { '${json}'; exit 0 }`,
+        `$target = $args[[array]::IndexOf($args, '--target') + 1]`,
+        `$world = Join-Path $target 'var' 'lib' 'foundry' 'Data' 'worlds' 'curse-of-strahd'`,
+        `New-Item -ItemType Directory -Force -Path $world | Out-Null`,
+        `Set-Content -LiteralPath (Join-Path $world 'world.json') -Value '{"coreVersion":"14.370"}'`,
+        'exit 0',
+      ].join('\n')
+    );
+    const run = (script, ...extra) =>
+      spawnSync(
+        'pwsh',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-File',
+          path.join(here, script),
+          '-Root',
+          root,
+          ...extra,
+        ],
+        { encoding: 'utf8' }
+      );
+    const restore = (...extra) =>
+      run(
+        'restore.ps1',
+        '-Repo',
+        repo,
+        '-PassFile',
+        pass,
+        '-Restic',
+        fake,
+        '-LicenseFrom',
+        path.join(dir, 'no-license'),
+        ...extra
+      );
+    const record = path.join(root, 'restored-files.tsv');
+    const first = restore();
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const text = readFileSync(record, 'utf8');
+    assert.match(
+      text,
+      /^# snapshot aaaaaaaabbbbbbbb\r?\nworlds\/curse-of-strahd\/world\.json\t\d+\t\d+/
+    );
+
+    // played data is moved aside with its record
+    const state = JSON.parse(readFileSync(path.join(root, 'state.json'), 'utf8'));
+    writeFileSync(
+      path.join(root, 'state.json'),
+      JSON.stringify({ ...state, played: true, playedAt: '2026-10-09' })
+    );
+    const forced = restore('-Force');
+    assert.equal(forced.status, 0, forced.stdout + forced.stderr);
+    const [aside] = readdirSync(path.join(root, 'previous'));
+    assert.equal(
+      readFileSync(path.join(root, 'previous', aside, 'restored-files.tsv'), 'utf8'),
+      text
+    );
+    assert.ok(existsSync(record));
+
+    const clean = run('stop.ps1', '-Clean');
+    assert.equal(clean.status, 0, clean.stdout + clean.stderr);
+    assert.equal(existsSync(record), false);
+  });
+
+  test(
+    'push-back.ps1 builds the bundle of a played world: active modules on the Pi, restored assets no problem',
+    {
+      skip:
+        (process.platform !== 'win32' && 'building the bundle needs Windows') ||
+        // this root has no app folder, so the scripts fall back to the test server's classic-level
+        (!existsSync(serverLevel) && `no classic-level at ${serverLevel}`),
+    },
+    async () => {
+      const { ClassicLevel } = createRequire(import.meta.url)(serverLevel);
+      const root = mkdtempSync(path.join(tmp, 'push-back-full-'));
+      const data = path.join(root, 'data', 'Data');
+      const put = (rel, text) => {
+        mkdirSync(path.dirname(path.join(data, rel)), { recursive: true });
+        writeFileSync(path.join(data, rel), text);
+      };
+      const db = async (name, entries) => {
+        const dir = path.join(data, 'worlds', 'training', 'data', name);
+        mkdirSync(path.dirname(dir), { recursive: true });
+        const level = new ClassicLevel(dir, { valueEncoding: 'utf8' });
+        await level.open();
+        for (const [k, v] of entries) await level.put(k, JSON.stringify(v));
+        await level.close();
+      };
+      put('worlds/training/world.json', '{}');
+      put('modules/dae/module.json', '{"id":"dae","version":"1.2.3"}');
+      put('assets/kept.png', 'pi');
+      await db('settings', [
+        [
+          '!settings!s1',
+          { key: 'core.moduleConfiguration', value: JSON.stringify({ dae: true, stale: true }) },
+        ],
+        ['!settings!s2', { key: 'ddb-importer.some-new-setting', value: '"compendium"' }],
+      ]);
+      await db('users', [['!users!u1', { name: 'Gamemaster', role: 4, password: '' }]]);
+      await db('actors', [
+        ['!actors!a1', { img: 'assets/kept.png' }],
+        ['!actors!a2', { img: 'modules/gone-book/a.webp' }],
+      ]);
+      // the record as restore.ps1 writes it, then a file added on this PC
+      writeFileSync(
+        path.join(root, 'state.json'),
+        JSON.stringify({
+          world: 'training',
+          snapshot: { id: 'abc123', short: 'abc123', time: '2026-10-09T04:30:00+02:00' },
+          restoredAt: '2026-10-09T18:00:00+02:00',
+          played: true,
+          playedAt: '2026-10-09',
+          services: null,
+          ports: { Foundry: 9 },
+        })
+      );
+      ps(`Write-PlanBRestoredList '${data}' 'abc123' '${path.join(root, 'restored-files.tsv')}'`);
+      const run = (out, ...extra) =>
+        spawnSync(
+          'pwsh',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-File',
+            path.join(here, 'push-back.ps1'),
+            '-Root',
+            root,
+            '-OutDir',
+            path.join(root, out),
+            ...extra,
+          ],
+          { encoding: 'utf8' }
+        );
+
+      const ok = run('ok');
+      assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+      assert.match(ok.stdout, /Shipping 0 module\(s\); 1 named as already on the Pi/);
+      assert.match(ok.stdout, /1 asset paths the Pi has already/);
+      assert.match(ok.stdout, /1 missing paths the Pi lacks too/);
+      const manifest = readFileSync(path.join(root, 'ok', 'stage', 'MANIFEST.txt'), 'utf8');
+      assert.match(manifest, /^pi-modules: dae@1\.2\.3$/m);
+      assert.match(manifest, /^based-on-snapshot: 2026-10-09T02:30:00\.000Z$/m);
+
+      put('assets/new.png', 'x');
+      await db('items', [['!items!i1', { img: 'assets/new.png' }]]);
+      const refused = run('refused');
+      assert.notEqual(refused.status, 0, refused.stdout);
+      assert.match(refused.stdout, /added or changed on this PC after the restore/);
+      assert.match(refused.stdout, /-AllowNewFiles/);
+      const allowed = run('allowed', '-AllowNewFiles');
+      assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+    }
+  );
 
   test('clean decision: played data stays until it is back on the Pi; data with no restore is never ours', () => {
     const r = ps(`

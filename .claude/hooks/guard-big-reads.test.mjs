@@ -116,6 +116,37 @@ test('filtered, redirected, counted and small output passes', () => {
   assert.equal(go(shell('cat big.mjs', 'Bash', { agent_id: 'a1' })), '');
 });
 
+test('a file over 8 MB is denied whole but a short part passes', () => {
+  const huge = make(path.join(root, 'huge.log'), line.repeat(90_000));
+  assert.equal(decision(go(read(huge))), 'deny');
+  assert.equal(decision(go(read(huge, { limit: 100000 }))), 'deny');
+  assert.equal(go(read(huge, { offset: 1, limit: 20 })), '');
+});
+
+test('a command that runs over several lines, or in a group, is not taken for a dump', () => {
+  for (const command of [
+    'cat big.mjs \\\n  | grep x',
+    '{ cat half-a.py; cat big.mjs; } > out.txt',
+    '(\ncat big.mjs\n) | grep x',
+  ]) {
+    assert.equal(go(shell(command)), '', command);
+  }
+  for (const command of [
+    'Get-Content big.mjs `\n  -TotalCount 40',
+    'Get-Content big.mjs\n  | Select-String x',
+    '$t = @(\n  Get-Content big.mjs\n)',
+  ]) {
+    assert.equal(go(shell(command, 'PowerShell')), '', command);
+  }
+});
+
+test('throwing stderr away is still a dump, also after a closed group', () => {
+  for (const command of ['cat big.mjs 2>/dev/null', 'cat big.mjs 2>&1', '(ls); cat big.mjs']) {
+    assert.equal(decision(go(shell(command))), 'deny', command);
+  }
+  assert.equal(decision(go(shell('gc big.mjs 2>$null', 'PowerShell'))), 'deny');
+});
+
 test('a long vault note under the limit gets one hint per session, not a deny', () => {
   const out = JSON.parse(go(read(long)));
   assert.match(out.hookSpecificOutput.additionalContext, /note-reader/);

@@ -26,6 +26,8 @@ import { maskQuotes, splitBodies } from './guard-shell-edits.mjs';
 export const LIMIT_BYTES = 24_000;
 export const LINE_LIMIT = 300;
 const MAX_BYTES = 8 * 1024 * 1024;
+/** Lines of a file over MAX_BYTES that one Read may ask for. */
+const HUGE_FILE_PART = 200;
 /** Read renders these instead of dumping text. */
 const RENDERED = /\.(png|jpe?g|gif|webp|bmp|pdf|ipynb)$/i;
 
@@ -86,6 +88,8 @@ function onRead(input, env, tmp) {
   const found = readLines(file);
   if (!found) return '';
   const { size, lines } = found;
+  // Too big to measure by line: a short part is let through.
+  if (!lines && Number(ti.limit) > 0 && Number(ti.limit) <= HUGE_FILE_PART) return '';
   const partial = ti.offset != null || ti.limit != null;
   const isNote = inside(vaultDir(env), file) && /\.md$/i.test(file);
 
@@ -98,7 +102,9 @@ function onRead(input, env, tmp) {
   const bytes = part ? part.reduce((n, l) => n + Buffer.byteLength(l), 0) : size;
   if (bytes > LIMIT_BYTES && (!part || part.length > 2)) {
     const average = part ? bytes / part.length : 0;
-    const fits = average ? `limit ${Math.max(Math.floor(LIMIT_BYTES / average), 1)} or less` : 'a small limit';
+    const fits = average
+      ? `limit ${Math.max(Math.floor(LIMIT_BYTES / average), 1)} or less`
+      : 'a small limit';
     const reader = isNote ? ' For a vault note, ask the "note-reader" agent (model "haiku").' : '';
     return deny(
       `this Read brings ${Math.round(bytes / 1000)}k characters of ${path.basename(file)} into your context for every later turn (limit ${LIMIT_BYTES / 1000}k). Grep for what you need, or Read one part with offset and ${fits}, or hand wide reading to a subagent (Explore, model "haiku").${reader}`
@@ -135,7 +141,10 @@ function expand(word, cwd) {
   const base = path.basename(full);
   if (!/[*?]/.test(base)) return [full];
   const re = new RegExp(
-    `^${base.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`,
+    `^${base
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.')}$`,
     'i'
   );
   try {
@@ -147,12 +156,29 @@ function expand(word, cwd) {
   }
 }
 
-/** The files a command prints whole: `cat` and `Get-Content` segments without a pipe or redirect. */
+/** How deep in `{ }` and `( )` the masked text stands after `shape`. */
+function depthAfter(depth, shape) {
+  for (const c of shape) {
+    if (c === '{' || c === '(') depth++;
+    else if ((c === '}' || c === ')') && depth > 0) depth--;
+  }
+  return depth;
+}
+
+/**
+ * The files a command prints whole: `cat` and `Get-Content` segments without a pipe or redirect.
+ * A command inside `{ }` or `( )` is left alone: what happens to its output is decided outside.
+ */
 export function dumpedFiles(command, startCwd, tool = 'Bash') {
-  const { outer } = splitBodies(command);
+  // Join a command that runs over several lines: a trailing `\` (or PowerShell backtick), or a next
+  // line that starts with a pipe.
+  const continuation = tool === 'PowerShell' ? /`\n/g : /\\\n/g;
+  const outer = splitBodies(command)
+    .outer.replace(continuation, '  ')
+    .replace(/\n(?=[ \t]*\|(?!\|))/g, ' ');
   const masked = maskQuotes(outer);
-  const names =
-    tool === 'PowerShell' ? /^(cat|gc|type|get-content)$/i : /^(cat)$/;
+  let depth = 0;
+  const names = tool === 'PowerShell' ? /^(cat|gc|type|get-content)$/i : /^(cat)$/;
   const files = [];
   let cwd = startCwd || process.cwd();
   let from = 0;
@@ -165,7 +191,13 @@ export function dumpedFiles(command, startCwd, tool = 'Bash') {
     const [name, ...args] = words(segment.trim());
     if (name && /^(cd|set-location)$/i.test(name) && args.length) {
       cwd = localPath(args[args.length - 1], cwd);
-    } else if (name && names.test(name) && !/[|<>]/.test(shape)) {
+    } else if (
+      name &&
+      depth === 0 &&
+      names.test(name) &&
+      // Throwing stderr away does not stop the file from being printed.
+      !/[|<>]/.test(shape.replace(/2>\s*(?:&1|\/dev\/null|\$null)/g, ''))
+    ) {
       const counted = args.some(a => /^-(totalcount|head|first|tail|last)/i.test(a));
       if (!(tool === 'PowerShell' && counted)) {
         for (const a of args) {
@@ -176,6 +208,7 @@ export function dumpedFiles(command, startCwd, tool = 'Bash') {
         }
       }
     }
+    depth = depthAfter(depth, shape);
     if (m.index >= masked.length) break;
   }
   return files;

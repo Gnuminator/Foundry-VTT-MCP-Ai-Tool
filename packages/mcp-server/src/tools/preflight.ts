@@ -93,7 +93,7 @@ function unnamedSceneNote(scenes: readonly PreflightUnnamedScene[]): string | nu
   }
   if (later > 0) {
     parts.push(
-      `${plural(later, shown.length > 0 ? 'other scene' : 'scene')} without a Navigation Name ${later === 1 ? 'shows its' : 'show their'} real name to players once you go there.`
+      `${plural(later, shown.length > 0 ? 'other scene' : 'scene')} without a Navigation Name ${later === 1 ? 'shows its' : 'show their'} real name to players once activated or added to their navigation.`
     );
   }
   parts.push('Set a Navigation Name in the scene settings.');

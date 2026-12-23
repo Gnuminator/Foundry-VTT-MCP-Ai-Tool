@@ -34,15 +34,29 @@ test('start_session without a model is denied (new sessions, cards and successor
   for (const initiation of ['user_asked', 'own_initiative', 'offer']) {
     assert.ok(decide(START, { title: 't', prompt: 'do it', initiation }), initiation);
   }
-  assert.ok(decide(START, { title: 't', prompt: 'do it', initiation: 'own_initiative', model: '' }));
-  assert.ok(decide(START, { proposal_id: 'p1', prompt: 'new brief' }), 'proposal_id with a prompt is a new brief');
+  assert.ok(
+    decide(START, { title: 't', prompt: 'do it', initiation: 'own_initiative', model: '' })
+  );
+  assert.ok(
+    decide(START, { proposal_id: 'p1', prompt: 'new brief' }),
+    'proposal_id with a prompt is a new brief'
+  );
   assert.ok(decide(START, { title: 't', initiation: 'user_asked' }), 'title-only but not an offer');
 });
 
 test('start_session with a model id passes', () => {
   for (const model of ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5']) {
-    assert.equal(decide(START, { title: 't', prompt: 'p', initiation: 'user_asked', model }), null, model);
-    assert.equal(decide(START, { title: 't', prompt: 'p', initiation: 'own_initiative', model }), null, model);
+    for (const initiation of ['user_asked', 'own_initiative']) {
+      const call = { title: 't', prompt: 'p', initiation, model, effort: 'medium' };
+      assert.equal(decide(START, call), null, model);
+    }
+  }
+});
+
+test('start_session with a model needs effort medium', () => {
+  const call = { title: 't', prompt: 'p', initiation: 'user_asked', model: 'claude-sonnet-5-5' };
+  for (const effort of [undefined, '', 'low', 'high', 'max', 5]) {
+    assert.match(decide(START, { ...call, effort }), /effort: "medium"/, String(effort));
   }
 });
 
@@ -62,8 +76,15 @@ test('a model that is not a string counts as none', () => {
 
 test('start_session exemptions: fork, cloud, starting a proposal, the title-only offer', () => {
   assert.equal(decide(START, { title: 't', prompt: 'p', context: 'fork' }), null);
-  assert.equal(decide(START, { title: 't', context: 'fork' }), null, 'a fork needs no prompt either');
-  assert.equal(decide(START, { title: 't', prompt: 'p', initiation: 'user_asked', target: 'cloud' }), null);
+  assert.equal(
+    decide(START, { title: 't', context: 'fork' }),
+    null,
+    'a fork needs no prompt either'
+  );
+  assert.equal(
+    decide(START, { title: 't', prompt: 'p', initiation: 'user_asked', target: 'cloud' }),
+    null
+  );
   assert.equal(decide(START, { proposal_id: 'p1' }), null);
   assert.equal(decide(START, { title: 't', initiation: 'offer' }), null);
 });
@@ -100,7 +121,8 @@ test('as a process: deny JSON on a blank model, nothing otherwise or on bad inpu
   const deny = go(JSON.stringify({ tool_name: 'Agent', tool_input: { prompt: 'x' } }));
   assert.equal(deny.status, 0);
   assert.equal(JSON.parse(deny.stdout).hookSpecificOutput.permissionDecision, 'deny');
-  const ok = go(JSON.stringify({ tool_name: START, tool_input: { title: 't', prompt: 'p', model: 'claude-sonnet-5-5' } }));
+  const tool_input = { title: 't', prompt: 'p', model: 'claude-sonnet-5-5', effort: 'medium' };
+  const ok = go(JSON.stringify({ tool_name: START, tool_input }));
   assert.equal(ok.status, 0);
   assert.equal(ok.stdout, '');
   assert.equal(go('not json').stdout, '');

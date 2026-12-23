@@ -3,6 +3,7 @@ name: ci-doctor
 description: Read-only Haiku agent that names why CI is red on a PR head and drafts a fix patch for the known kinds. Run `npm run ci:evidence -- <PR>` first and give it the PR number and the evidence file path. It never pushes.
 tools: Read, Grep, Glob
 model: haiku
+effort: medium
 ---
 
 You diagnose one red CI run for the Foundry AI Tool. You have no shell: you cannot push, rerun,

@@ -3,6 +3,7 @@ name: review-wire-contracts
 description: Read-only Opus reviewer for PRs that add or change MCP tools, tool sets, shared types, bridge handler names, module id or socket channel, or docs and changelog claims about them. Give it the PR number, head sha and a diff file path.
 tools: Read, Grep, Glob
 model: opus
+effort: medium
 ---
 
 You review one Foundry AI Tool PR for wire-contract and tool-surface correctness. You are

@@ -1,6 +1,6 @@
 ---
 source: gm/README.md
-sourceHash: 7a55022baf05
+sourceHash: aa530cf4ca04
 title: GM-guides
 description: Guides til en GM, der kører et spil med Foundry AI Tool, skrevet til en, der er ny i Foundry og i værktøjet.
 ---
@@ -8,6 +8,9 @@ description: Guides til en GM, der kører et spil med Foundry AI Tool, skrevet t
 # GM-guides
 
 **Start med én side:** [De første 15 minutter](first-15-minutes.md). Det er den, du skal læse først.
+
+**Spiller du lige nu?** Åbn [Lige nu](right-now.md): et billede, en sort skærm, en fakkel, et skjult
+navn, en kamp, oversættelse, TV'et og optagelse.
 
 Så i denne rækkefølge:
 
@@ -70,6 +73,7 @@ du gør, hvis det ikke gjorde.
 | [Når en karakter dør](death-and-new-characters.md)               | Dødsøjeblikket, en dødslog og at tage en ny karakter ind.                                                        |
 | [Gør aldrig dette, gør kun dette hvis](never-and-only-if.md)     | Korte regler, hver med sin begrundelse.                                                                          |
 | [Runbook til spilaftenen](game-night-runbook.md)                 | Én side til aftenen: hvad du gør, når noget fejler, og hvornår du skal bede om hjælp.                            |
+| [Lige nu](right-now.md)                                          | Korte trin til det, der dukker op under spillet: billeder, sort skærm, fakler, navne, kampe, optagelse.          |
 | [TV'et ved bordet](tv-table-viewer.md)                           | Vis kortet på et TV ved en session ansigt til ansigt; det logger ind én gang som en spiller ved navn Table.      |
 | [Fejlfinding](troubleshooting.md)                                | Symptom, sandsynlig årsag og løsning.                                                                            |
 | [Forbind Claude Desktop til serveren](connect-claude-desktop.md) | Installer den lille Windows-klient og tunnelnøglen, så Claude Desktop når serveren.                              |

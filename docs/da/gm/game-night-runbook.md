@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: d11587865971
+sourceHash: ef1d6b543f9f
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -8,7 +8,9 @@ description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller,
 # Spilaftenens runbook
 
 Hold den her side åben på spilaftenen. Hvert problem har, hvad du gør i de første to minutter, og
-hvornår du råber om hjælp. De længere forklaringer står i [Fejlfinding](troubleshooting.md).
+hvornår du råber om hjælp. De længere forklaringer står i [Fejlfinding](troubleshooting.md). Til de
+daglige ting under spillet (vis et billede, sort skærm, en fakkel, en kamp) så åbn
+[Lige nu](right-now.md).
 
 **Reglen for ethvert problem: spillet er Foundry.** Hvis Claude, dashboardet, noterne eller
 optagelsen holder op med at virke, så bliv ved med at spille i Foundry og ret det i pausen eller

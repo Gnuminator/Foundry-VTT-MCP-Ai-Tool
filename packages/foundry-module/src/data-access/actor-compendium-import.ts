@@ -67,8 +67,7 @@ export class ActorCompendiumImportDataAccess {
       noValidPacksMessage:
         'No valid compendium packs available — check the compendiumPacks parameter. ' +
         'Valid pack IDs for D&D 5e: "dnd5e.monsterfeatures" or "dnd5e.classfeatures" (2014), ' +
-        '"dnd5e.monsterfeatures24" (2024 monster features). ' +
-        'Note: 2024 class features are embedded in class items and cannot be imported with this tool.',
+        '"dnd5e.monsterfeatures24" or "dnd5e.classes24" (2024).',
       // A feature name is semantically unique on an actor regardless of item type.
       isDuplicate: (i: ImportableItem, normalizedName: string) =>
         i.name?.toLowerCase() === normalizedName,

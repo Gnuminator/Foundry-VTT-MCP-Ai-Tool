@@ -72,6 +72,15 @@ interface SearchPack extends IndexedPack {
   index: { values(): Iterable<unknown>; get(id: string): unknown };
 }
 
+/** Most results a name search returns. */
+const SEARCH_RESULT_CAP = 50;
+
+/** A name search's kept results and how many matched before the cut. */
+export interface CompendiumSearchPage {
+  results: CompendiumSearchResult[];
+  total: number;
+}
+
 /** Creature criteria shared by the structured search and its text fallback. */
 export interface CreatureCriteria {
   challengeRating?: number | { min?: number; max?: number };
@@ -157,10 +166,11 @@ interface CompendiumDocLike {
   >;
 }
 
-/** A pack and the index entries whose names matched. */
-interface PackHits {
+/** An index entry whose name matched, with the result built from its plain index data. */
+interface NameHit {
   pack: SearchPack;
-  entries: Array<{ _id?: string }>;
+  entry: { _id?: string };
+  result: CompendiumSearchResult;
 }
 
 /**
@@ -174,7 +184,7 @@ export const INDEX_WAIT_MS = 8000;
 export const INDEX_BUILDING_MESSAGE =
   'The creature index is building (after a module update or a compendium change). Try again in a minute.';
 
-/** Thrown by {@link CompendiumDataAccess.listCreaturesByCriteria} while the index builds. */
+/** Thrown by the creature list and the filtered Actor search while the index builds. */
 class CreatureIndexBuildingError extends Error {
   constructor() {
     super(INDEX_BUILDING_MESSAGE);
@@ -191,60 +201,57 @@ export class CompendiumDataAccess {
   /**
    * Search compendium packs for entries whose name contains every query term
    * (case-insensitive, AND semantics). `packType` restricts to one document type
-   * (Scene packs are always excluded); `filters` enables creature-aware ranking
-   * and, when the enhanced index is enabled, a structured fast path. Results are
-   * sorted exact-match-first then by relevance/name and capped at 50.
+   * (Scene packs are always excluded). Creature filters without a `packType` mean
+   * Actor packs; with the enhanced index on they are answered from it. Results are
+   * sorted exact-match-first and capped at {@link SEARCH_RESULT_CAP}.
    */
   async searchCompendium(
     query: string,
     packType?: string,
-    filters?: {
-      challengeRating?: number | { min?: number; max?: number };
-      creatureType?: string;
-      size?: string;
-      alignment?: string;
-      hasLegendaryActions?: boolean;
-      spellcaster?: boolean;
-    }
+    filters?: SearchFilters
   ): Promise<CompendiumSearchResult[]> {
+    return (await this.searchCompendiumWithTotal(query, packType, filters)).results;
+  }
+
+  /** {@link searchCompendium} plus the number of matches before the cut. */
+  async searchCompendiumWithTotal(
+    query: string,
+    packType?: string,
+    filters?: SearchFilters
+  ): Promise<CompendiumSearchPage> {
     if (!query || typeof query !== 'string' || query.trim().length < 2) {
       throw new Error('Search query must be a string with at least 2 characters');
     }
 
-    // Fast path: a filtered Actor search can be served straight from the enhanced
+    const creatureFilters = hasCreatureFilters(filters) ? filters : undefined;
+    const type = packType || (creatureFilters ? 'Actor' : undefined);
+
+    // Fast path: a filtered Actor search is served straight from the enhanced
     // creature index when it's enabled. Returns null to fall through to basic search.
-    const enhanced = await this.tryEnhancedActorSearch(packType, filters);
-    if (enhanced) {
-      return enhanced;
+    if (creatureFilters && type === 'Actor') {
+      const enhanced = await this.tryEnhancedActorSearch(query, creatureFilters);
+      if (enhanced) return enhanced;
     }
 
-    return this.basicNameSearch(query, packType, filters);
+    return this.basicNameSearch(query, type, filters);
   }
 
   /**
    * Plain pack-index name search: the default path when the enhanced index is
-   * off, and the fallback when an enhanced attempt fails.
+   * off, and the fallback when an enhanced attempt fails. Every match is collected
+   * before the sort and the cut, so a match in a late pack is not lost.
    */
   private async basicNameSearch(
     query: string,
     packType?: string,
-    filters?: SearchFilters
-  ): Promise<CompendiumSearchResult[]> {
-    const searchTerms = query
-      .toLowerCase()
-      .trim()
-      .split(' ')
-      .filter(term => term && typeof term === 'string' && term.length > 0);
+    filters?: SearchFilters,
+    cap: number = SEARCH_RESULT_CAP
+  ): Promise<CompendiumSearchPage> {
+    const searchTerms = searchTermsOf(query);
 
-    if (searchTerms.length === 0) {
-      throw new Error('Search query must contain valid search terms');
-    }
-
-    // Name matches against each pack's plain index, at most 100 in all
-    const hits: PackHits[] = [];
-    let found = 0;
+    // Name matches against each pack's plain index
+    const hits: NameHit[] = [];
     for (const pack of await this.loadIndexes(this.searchablePacks(packType))) {
-      const entries: PackHits['entries'] = [];
       try {
         for (const entry of Array.from(pack.index.values())) {
           try {
@@ -271,28 +278,30 @@ export class CompendiumDataAccess {
               continue;
             }
 
-            entries.push(entry as PackHits['entries'][number]);
-            found += 1;
+            hits.push({
+              pack,
+              entry: entry as NameHit['entry'],
+              result: this.toIndexResult(typedEntry, pack),
+            });
           } catch (entryError) {
             console.warn(
               `[${MODULE_ID}] Error processing entry in pack ${pack.metadata.id}:`,
               entryError
             );
-            continue;
           }
-
-          if (found >= 100) break;
         }
       } catch (error) {
         console.warn(`[${MODULE_ID}] Failed to search pack ${pack.metadata.id}:`, error);
       }
-
-      if (entries.length > 0) hits.push({ pack, entries });
-      if (found >= 100) break;
     }
 
-    // Summary fields only for the Item packs that matched, all at once, within the budget
-    const itemPacks = hits.filter(hit => hit.pack.metadata.type === 'Item').map(hit => hit.pack);
+    hits.sort((a, b) => this.compareSearchResults(a.result, b.result, filters, query));
+    const kept = hits.slice(0, cap);
+
+    // Summary fields only for the Item packs of the kept entries, at once, within the budget
+    const itemPacks = [...new Set(kept.map(hit => hit.pack))].filter(
+      pack => pack.metadata.type === 'Item'
+    );
     if (itemPacks.length > 0) {
       const loaded = await withinBudget(
         Promise.all(itemPacks.map(pack => this.loadSummaryFields(pack))),
@@ -306,17 +315,11 @@ export class CompendiumDataAccess {
       }
     }
 
-    const results: CompendiumSearchResult[] = [];
-    for (const { pack, entries } of hits) {
-      for (const entry of entries) {
-        // A fresh index may hold a new object for the entry; the old one still has the name
-        const indexed = pack.index.get(entry._id ?? '') ?? entry;
-        results.push(this.toIndexResult(indexed, pack));
-      }
-    }
-
-    results.sort((a, b) => this.compareSearchResults(a, b, filters, query));
-    return results.slice(0, 50);
+    // A fresh index may hold a new object for the entry; the old one still has the name
+    const results = kept.map(({ pack, entry }) =>
+      this.toIndexResult(pack.index.get(entry._id ?? '') ?? entry, pack)
+    );
+    return { results, total: hits.length };
   }
 
   /** Packs eligible for a search: type-matched (when given) and never Scenes. */
@@ -528,17 +531,17 @@ export class CompendiumDataAccess {
     try {
       const enhancedCreatures = await this.enhancedIndexWithin(INDEX_WAIT_MS);
 
-      const filteredCreatures = enhancedCreatures
+      const matches = enhancedCreatures
         .filter(creature => this.passesEnhancedCriteria(creature, criteria))
-        .sort((a, b) => {
-          const crA = a.challengeRating;
-          const crB = b.challengeRating;
-          return crA !== crB ? crA - crB : a.name.localeCompare(b.name);
-        })
-        .slice(0, limit);
+        .sort(byChallengeRatingThenName);
 
-      const results = filteredCreatures.map(creature => this.toEnhancedResult(creature));
-      const searchSummary = this.buildEnhancedSummary(enhancedCreatures, results, criteria);
+      const results = matches.slice(0, limit).map(creature => this.toEnhancedResult(creature));
+      const searchSummary = this.buildEnhancedSummary(
+        enhancedCreatures,
+        results,
+        matches.length,
+        criteria
+      );
 
       return { creatures: results, searchSummary };
     } catch (error) {
@@ -591,6 +594,7 @@ export class CompendiumDataAccess {
   private buildEnhancedSummary(
     enhancedCreatures: EnhancedCreatureIndex[],
     results: CreatureHit[],
+    total: number,
     criteria: CreatureCriteria
   ): CreatureSearchSummary {
     const resultsByPack = new Map<string, number>();
@@ -607,7 +611,7 @@ export class CompendiumDataAccess {
     return {
       packsSearched: uniquePacks.length,
       topPacks,
-      totalCreaturesFound: results.length,
+      totalCreaturesFound: total,
       resultsByPack: Object.fromEntries(resultsByPack),
       criteria,
       indexMetadata: {
@@ -628,15 +632,13 @@ export class CompendiumDataAccess {
   /** Whether a dnd5e creature index entry satisfies every supplied criterion. */
   private passesDnD5eCriteria(
     creature: DnD5eCreatureIndex,
-    criteria: {
-      challengeRating?: number | { min?: number; max?: number };
-      creatureType?: string;
-      size?: string;
-      hasSpells?: boolean;
-      hasLegendaryActions?: boolean;
-    }
+    criteria: CreatureCriteria & { alignment?: string }
   ): boolean {
-    if (criteria.challengeRating !== undefined) {
+    if (criteria.alignment && !alignmentMatches(creature.alignment, criteria.alignment)) {
+      return false;
+    }
+
+    if (criteria.challengeRating !== undefined && criteria.challengeRating !== null) {
       if (typeof criteria.challengeRating === 'number') {
         if (creature.challengeRating !== criteria.challengeRating) return false;
       } else if (typeof criteria.challengeRating === 'object') {
@@ -696,14 +698,14 @@ export class CompendiumDataAccess {
     }
 
     const searchQuery = searchTerms.join(' ') || 'monster';
-    const basicResults = await this.searchCompendium(searchQuery, 'Actor');
+    const basic = await this.basicNameSearch(searchQuery, 'Actor', undefined, limit);
 
     return {
-      creatures: basicResults.slice(0, limit),
+      creatures: basic.results,
       searchSummary: {
         packsSearched: 0,
         topPacks: [],
-        totalCreaturesFound: basicResults.length,
+        totalCreaturesFound: basic.total,
         resultsByPack: {},
         criteria,
         fallback: true,
@@ -741,49 +743,56 @@ export class CompendiumDataAccess {
   }
 
   /**
-   * Enhanced fast path for filtered Actor searches. Returns mapped results when
-   * the enhanced index is enabled and applicable, or `null` to fall through to
-   * the basic name search (also on any enhanced failure).
+   * Enhanced fast path for filtered Actor searches: the name terms and every filter are
+   * applied to the whole index before the sort and the cut. Returns `null` to fall through
+   * to the basic name search (index off, or it failed). While the index builds it throws
+   * {@link CreatureIndexBuildingError}: the name heuristics would drop real matches.
    */
   private async tryEnhancedActorSearch(
-    packType: string | undefined,
-    filters: SearchFilters | undefined
-  ): Promise<CompendiumSearchResult[] | null> {
-    if (!filters || packType !== 'Actor') return null;
-    // `challengeRating` 0 is a real CR, so test it for presence, not truthiness.
-    const hasCr = filters.challengeRating !== undefined && filters.challengeRating !== null;
-    if (!(hasCr || Boolean(filters.creatureType) || filters.hasLegendaryActions === true)) {
-      return null;
-    }
+    query: string,
+    filters: SearchFilters
+  ): Promise<CompendiumSearchPage | null> {
     if (!game.settings.get(MODULE_ID, 'enableEnhancedCreatureIndex')) return null;
+    const searchTerms = searchTermsOf(query);
+    const { spellcaster, ...rest } = filters;
+    const criteria = {
+      ...rest,
+      ...(spellcaster !== undefined ? { hasSpells: spellcaster } : {}),
+    };
 
     try {
-      const criteria: CreatureCriteria = { limit: 100 };
-      if (hasCr && filters.challengeRating !== undefined) {
-        criteria.challengeRating = filters.challengeRating;
-      }
-      if (filters.creatureType) criteria.creatureType = filters.creatureType;
-      if (filters.size) criteria.size = filters.size;
-      if (filters.hasLegendaryActions) criteria.hasLegendaryActions = filters.hasLegendaryActions;
+      const exact = query.toLowerCase().trim();
+      const matches = (await this.enhancedIndexWithin(INDEX_WAIT_MS))
+        .filter(
+          creature =>
+            this.nameMatchesAllTerms(creature.name, searchTerms) &&
+            this.passesEnhancedCriteria(creature, criteria)
+        )
+        .sort(
+          (a, b) =>
+            Number(b.name.toLowerCase() === exact) - Number(a.name.toLowerCase() === exact) ||
+            byChallengeRatingThenName(a, b)
+        );
 
-      const enhancedResult = await this.listCreaturesByCriteria(criteria);
-
-      // The enhanced index is already filtered, no extra name filtering needed.
-      return enhancedResult.creatures.map(creature => ({
-        id: creature.id || creature.name,
-        name: creature.name,
-        type: creature.type || 'npc',
-        pack: creature.pack,
-        packLabel: creature.packLabel || creature.pack,
-        description: creature.description || '',
-        hasImage: creature.hasImage || !!creature.img,
-        summary: `CR ${creature.challengeRating} ${creature.creatureType} from ${creature.packLabel}`,
-        challengeRating: creature.challengeRating,
-        creatureType: creature.creatureType,
-        size: creature.size,
-        hasLegendaryActions: creature.hasLegendaryActions,
-      }));
+      return {
+        total: matches.length,
+        results: matches.slice(0, SEARCH_RESULT_CAP).map(creature => ({
+          id: creature.id || creature.name,
+          name: creature.name,
+          type: creature.type || 'npc',
+          pack: creature.pack,
+          packLabel: creature.packLabel || creature.pack,
+          description: creature.description || '',
+          hasImage: !!creature.img,
+          summary: `CR ${creature.challengeRating} ${creature.creatureType} from ${creature.packLabel}`,
+          challengeRating: creature.challengeRating,
+          creatureType: creature.creatureType,
+          size: creature.size,
+          hasLegendaryActions: creature.hasLegendaryActions,
+        })),
+      };
     } catch (error) {
+      if (error instanceof CreatureIndexBuildingError) throw error;
       console.warn(`[${MODULE_ID}] Enhanced search failed, falling back to basic search:`, error);
       return null;
     }
@@ -844,6 +853,50 @@ export class CompendiumDataAccess {
 
     return fullEntry;
   }
+}
+
+/** The lower-cased words of a search query; all of them must be in a name. */
+function searchTermsOf(query: string): string[] {
+  const terms = query
+    .toLowerCase()
+    .trim()
+    .split(' ')
+    .filter(term => term.length > 0);
+  if (terms.length === 0) {
+    throw new Error('Search query must contain valid search terms');
+  }
+  return terms;
+}
+
+/** True when at least one creature filter is set (`false` counts: it is a filter too). */
+function hasCreatureFilters(filters: SearchFilters | undefined): filters is SearchFilters {
+  return (
+    !!filters &&
+    Object.values(filters).some(value => value !== undefined && value !== null && value !== '')
+  );
+}
+
+/**
+ * Every word of the wanted alignment is a word of the creature's ("evil" matches "neutral
+ * evil"). "neutral" alone means the neutral alignment, not every alignment with that word.
+ */
+function alignmentMatches(actual: string, wanted: string): boolean {
+  const words = (value: string): string[] =>
+    value
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter(word => word.length > 0 && word !== 'typically' && word !== 'true');
+  const has = words(actual);
+  const want = words(wanted);
+  if (want.length === 1 && want[0] === 'neutral') return has.join(' ') === 'neutral';
+  return want.every(word => has.includes(word));
+}
+
+/** Creature list order: lowest CR first, then name. */
+function byChallengeRatingThenName(a: EnhancedCreatureIndex, b: EnhancedCreatureIndex): number {
+  return a.challengeRating !== b.challengeRating
+    ? a.challengeRating - b.challengeRating
+    : a.name.localeCompare(b.name);
 }
 
 /** True when `work` settles within `ms`; false when the budget ran out first. */

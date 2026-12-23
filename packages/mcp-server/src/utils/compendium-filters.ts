@@ -23,19 +23,70 @@ export const CreatureSizeInputs = [...CreatureSizes, 'sm', 'med', 'lg', 'grg'] a
 export type CreatureSizeInput = (typeof CreatureSizeInputs)[number];
 
 /**
+ * A challenge rating written as text: "5", "0.25" or a fraction such as "1/4"
+ * (`parseFloat` would read that as 1). NaN when it is none of these.
+ */
+function parseChallengeRating(value: string): number {
+  const text = value.trim();
+  const fraction = /^(\d+)\s*\/\s*(\d+)$/.exec(text);
+  const cr = fraction ? Number(fraction[1]) / Number(fraction[2]) : Number(text || NaN);
+  return Number.isFinite(cr) ? cr : NaN;
+}
+
+/** One CR, as a number or as text. */
+const ChallengeRatingValue = z.union([
+  z.number(),
+  z
+    .string()
+    .refine(val => !Number.isNaN(parseChallengeRating(val)), {
+      message: 'Challenge rating must be a number or a fraction such as "1/4"',
+    })
+    .transform(parseChallengeRating),
+]);
+
+/** A CR range; at least one side is wanted by the callers that fill in the other. */
+const ChallengeRatingRange = z.object({
+  min: ChallengeRatingValue.optional(),
+  max: ChallengeRatingValue.optional(),
+});
+
+/** An exact CR or a range, each value a number or text. */
+const ChallengeRatingSchema = z.union([ChallengeRatingValue, ChallengeRatingRange]);
+
+/**
+ * The `challengeRating` of the creature list: an exact CR or a range (the range may also
+ * come as a JSON string). A missing side of a range is filled with 0 or 30.
+ */
+export const CreatureListChallengeRatingSchema = z.union([
+  ChallengeRatingValue,
+  z
+    .union([
+      ChallengeRatingRange,
+      z
+        .string()
+        .transform((val, ctx): unknown => {
+          try {
+            return JSON.parse(val);
+          } catch {
+            ctx.addIssue({ code: 'custom', message: 'Challenge rating range is not valid JSON' });
+            return z.NEVER;
+          }
+        })
+        .pipe(
+          ChallengeRatingRange.refine(range => range.min !== undefined || range.max !== undefined, {
+            message: 'Challenge rating range needs min or max',
+          })
+        ),
+    ])
+    .transform(range => ({ min: range.min ?? 0, max: range.max ?? 30 })),
+]);
+
+/**
  * D&D 5e creature/actor filter schema, used as the optional `filters` input on
  * the compendium search tool.
  */
 export const GenericFiltersSchema = z.object({
-  challengeRating: z
-    .union([
-      z.number(),
-      z.object({
-        min: z.number().optional(),
-        max: z.number().optional(),
-      }),
-    ])
-    .optional(),
+  challengeRating: ChallengeRatingSchema.optional(),
   creatureType: z.string().optional(),
   size: z.enum(CreatureSizeInputs).optional(),
   alignment: z.string().optional(),

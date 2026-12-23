@@ -46,6 +46,8 @@ interface ModulesResult {
 /** Result of `getModuleErrors`. */
 interface ModuleErrorsResult {
   success: true;
+  /** The user of this browser: the buffer holds only what this browser saw. */
+  capturedBy: { userName: string; isGM: boolean };
   count: number;
   summary: ReturnType<typeof diagnostics.summary>;
   errors: DiagnosticEntry[];
@@ -193,6 +195,7 @@ export class ModulesDataAccess {
 
     return {
       success: true,
+      capturedBy: { userName: game.user?.name ?? 'unknown', isGM: game.user?.isGM === true },
       count: errors.length,
       summary: diagnostics.summary(),
       errors,

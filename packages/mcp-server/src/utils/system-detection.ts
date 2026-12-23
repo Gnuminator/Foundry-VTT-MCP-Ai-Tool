@@ -40,6 +40,34 @@ export async function detectGameSystem(
     return cachedSystem;
   }
 
+  const worldInfo = (await readWorldInfo(foundryClient, logger)) as { system?: unknown } | null;
+  const systemId = typeof worldInfo?.system === 'string' ? worldInfo.system.toLowerCase() : '';
+
+  cachedSystemId = systemId;
+  cachedSystem = systemId === 'dnd5e' ? 'dnd5e' : 'other';
+
+  logger?.info('Game system detected', { systemId, detectedAs: cachedSystem });
+
+  return cachedSystem;
+}
+
+/**
+ * The world's D&D rules edition as the module reports it, asked every time (the GM can change
+ * the setting). Undefined when the module does not say (an older one). Fails like
+ * {@link detectGameSystem}, before anything is written.
+ */
+export async function detectWorldRules(
+  foundryClient: FoundryClient,
+  logger?: Logger
+): Promise<'2014' | '2024' | undefined> {
+  const info = (await readWorldInfo(foundryClient, logger)) as { rulesVersion?: unknown } | null;
+  return info?.rulesVersion === '2014' || info?.rulesVersion === '2024'
+    ? info.rulesVersion
+    : undefined;
+}
+
+/** `getWorldInfo` for a check before a write; a refusal or failure throws its own reason. */
+async function readWorldInfo(foundryClient: FoundryClient, logger?: Logger): Promise<unknown> {
   let reply: unknown;
   try {
     reply = await foundryClient.query('foundry-mcp-bridge.getWorldInfo');
@@ -62,15 +90,7 @@ export async function detectGameSystem(
     throw new Error(reply.error);
   }
 
-  const worldInfo = reply as { system?: unknown } | null;
-  const systemId = typeof worldInfo?.system === 'string' ? worldInfo.system.toLowerCase() : '';
-
-  cachedSystemId = systemId;
-  cachedSystem = systemId === 'dnd5e' ? 'dnd5e' : 'other';
-
-  logger?.info('Game system detected', { systemId, detectedAs: cachedSystem });
-
-  return cachedSystem;
+  return reply;
 }
 
 /**

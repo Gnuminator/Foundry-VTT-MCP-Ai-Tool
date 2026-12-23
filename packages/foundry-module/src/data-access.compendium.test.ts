@@ -576,17 +576,134 @@ describe('FoundryDataAccess: listCreaturesByCriteria (enhanced OFF → fallback)
 // ---------------------------------------------------------------------------
 
 describe('FoundryDataAccess: searchCompendium: enhanced fast path', () => {
-  it('passes challengeRating 0 to the enhanced index instead of dropping it', async () => {
+  const creature = (name: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    id: name,
+    name,
+    type: 'npc',
+    pack: 'world.monsters',
+    packLabel: 'Monsters',
+    challengeRating: 1,
+    creatureType: 'undead',
+    size: 'med',
+    hasSpells: false,
+    hasLegendaryActions: false,
+    alignment: 'neutral evil',
+    ...over,
+  });
+
+  function useIndex(creatures: unknown[]): void {
     world.setSetting('foundry-mcp-bridge', 'enableEnhancedCreatureIndex', true);
-    const compendium = (da as any).compendium;
-    const spy = vi
-      .spyOn(compendium, 'listCreaturesByCriteria')
-      .mockResolvedValue({ creatures: [{ id: 'rat', name: 'Rat', pack: 'p', packLabel: 'P' }] });
+    const index = (da as any).compendium.persistentIndex;
+    vi.spyOn(index, 'getEnhancedIndex').mockResolvedValue(creatures);
+  }
 
-    const result = await da.searchCompendium('rat', 'Actor', { challengeRating: 0 });
+  const names = async (query: string, filters: Record<string, unknown>): Promise<string[]> =>
+    (await da.searchCompendium(query, 'Actor', filters)).map(r => r.name);
 
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ challengeRating: 0 }));
-    expect(result.map(r => r.name)).toEqual(['Rat']);
+  const undead = [
+    creature('Zombie', { challengeRating: 0.25 }),
+    creature('Ghoul'),
+    creature('Lich', {
+      challengeRating: 21,
+      hasSpells: true,
+      hasLegendaryActions: true,
+    }),
+    creature('Demilich', { challengeRating: 18, size: 'tiny' }),
+    creature('Rat', { challengeRating: 0, creatureType: 'beast', alignment: 'unaligned' }),
+    creature('Wight', { challengeRating: 3, alignment: 'neutral' }),
+  ];
+
+  it('matches the searched name together with the type filter', async () => {
+    useIndex(undead);
+    expect(await names('lich', { creatureType: 'undead' })).toEqual(['Lich', 'Demilich']);
+  });
+
+  it('requires every name term', async () => {
+    useIndex(undead);
+    expect(await names('demi lich', { creatureType: 'undead' })).toEqual(['Demilich']);
+  });
+
+  it('applies challengeRating 0 instead of dropping it', async () => {
+    useIndex(undead);
+    expect(await names('rat', { challengeRating: 0 })).toEqual(['Rat']);
+    expect(await names('zombie', { challengeRating: 0 })).toEqual([]);
+  });
+
+  it.each([
+    ['size', { size: 'tiny' }, ['Demilich']],
+    ['spellcaster true', { spellcaster: true }, ['Lich']],
+    ['spellcaster false', { spellcaster: false }, ['Demilich']],
+    ['legendary', { hasLegendaryActions: true }, ['Lich']],
+    ['CR range', { challengeRating: { min: 19 } }, ['Lich']],
+    ['alignment word', { alignment: 'Evil' }, ['Lich', 'Demilich']],
+    ['alignment pair', { alignment: 'neutral evil' }, ['Lich', 'Demilich']],
+    ['neutral alone', { alignment: 'neutral' }, []],
+  ])('takes the index path for the %s filter alone', async (_label, filters, expected) => {
+    useIndex(undead);
+    expect(await names('lich', filters)).toEqual(expected);
+  });
+
+  it('treats creature filters without a packType as an Actor search', async () => {
+    useIndex(undead);
+    world.addPack({
+      id: 'world.items',
+      label: 'Items',
+      type: 'Item',
+      documents: [makeActor({ id: 'l1', name: 'Lich Staff', type: 'weapon' })],
+    });
+    const search = async (packType?: string, filters = {}): Promise<string[]> =>
+      (await da.searchCompendium('lich', packType, filters)).map(r => r.name);
+    expect(await search(undefined, { creatureType: 'undead' })).toEqual(['Lich', 'Demilich']);
+    // Without creature filters, or with another packType, packs are searched as before
+    expect(await search(undefined)).toEqual(['Lich Staff']);
+    expect(await search('Item', { creatureType: 'undead' })).toEqual(['Lich Staff']);
+  });
+
+  it('cuts to 50 after filtering and reports the real total', async () => {
+    useIndex([
+      ...Array.from({ length: 60 }, (_, i) => creature(`Zombie ${i}`, { challengeRating: 1 })),
+      creature('Zombie', { challengeRating: 9 }),
+    ]);
+    const page = await da.searchCompendiumWithTotal('zombie', 'Actor', { creatureType: 'undead' });
+    expect(page.total).toBe(61);
+    expect(page.results).toHaveLength(50);
+    // The exact name comes first although its CR sorts last
+    expect(page.results[0].name).toBe('Zombie');
+  });
+});
+
+describe('FoundryDataAccess: searchCompendium: matches in later packs', () => {
+  function packs(): void {
+    world.addPack({
+      id: 'world.first',
+      label: 'First',
+      type: 'Actor',
+      documents: Array.from({ length: 120 }, (_, i) =>
+        makeActor({ id: `a${i}`, name: `Goblin ${i}`, type: 'npc' })
+      ),
+    });
+    world.addPack({
+      id: 'world.last',
+      label: 'Last',
+      type: 'Actor',
+      documents: [makeActor({ id: 'exact', name: 'Goblin', type: 'npc' })],
+    });
+  }
+
+  it('sorts all matches before the cut, and counts them', async () => {
+    packs();
+    const page = await da.searchCompendiumWithTotal('goblin');
+    expect(page.total).toBe(121);
+    expect(page.results).toHaveLength(50);
+    expect(page.results[0]).toMatchObject({ name: 'Goblin', pack: 'world.last' });
+    expect(await da.searchCompendium('goblin')).toEqual(page.results);
+  });
+
+  it('counts the whole fallback list and cuts it at the limit', async () => {
+    packs();
+    const result = await da.listCreaturesByCriteria({ creatureType: 'goblin', limit: 3 });
+    expect(result.creatures).toHaveLength(3);
+    expect(result.searchSummary.totalCreaturesFound).toBe(121);
   });
 });
 
@@ -626,6 +743,12 @@ describe('FoundryDataAccess: listCreaturesByCriteria (enhanced index matching)',
 
   const names = async (criteria: Record<string, unknown>): Promise<string[]> =>
     (await da.listCreaturesByCriteria(criteria)).creatures.map(c => c.name).sort();
+
+  it('reports how many match, not only how many fit the limit', async () => {
+    const result = await da.listCreaturesByCriteria({ limit: 2 });
+    expect(result.creatures).toHaveLength(2);
+    expect(result.searchSummary.totalCreaturesFound).toBe(5);
+  });
 
   it('matches a size given as the display word or as the dnd5e key (found in M3)', async () => {
     expect(await names({ size: 'medium' })).toEqual(['Mage', 'Wolf']);
@@ -736,7 +859,7 @@ describe('FoundryDataAccess: listCreaturesByCriteria while the creature index bu
     expect(result.searchSummary).toMatchObject({ fallback: true, searchMethod: 'basic_fallback' });
   });
 
-  it('search-compendium with creature filters falls back to the name search meanwhile', async () => {
+  it('search-compendium with creature filters says the index is building, too', async () => {
     world.addPack({
       id: 'world.actors',
       label: 'Monsters',
@@ -744,9 +867,25 @@ describe('FoundryDataAccess: listCreaturesByCriteria while the creature index bu
       documents: [makeActor({ id: 'w1', name: 'Dire Wolf', type: 'npc' })],
     });
     slowIndex();
-    const search = da.searchCompendium('wolf', 'Actor', { creatureType: 'wolf' });
+    const outcome = da.searchCompendium('wolf', 'Actor', { creatureType: 'beast' }).then(
+      () => 'answered',
+      (error: Error) => error.message
+    );
     await vi.advanceTimersByTimeAsync(INDEX_WAIT_MS);
-    expect((await search).map(r => r.name)).toEqual(['Dire Wolf']);
+    expect(await outcome).toBe(INDEX_BUILDING_MESSAGE);
+  });
+
+  it('search-compendium with creature filters falls back to the name search when the index fails', async () => {
+    world.addPack({
+      id: 'world.actors',
+      label: 'Monsters',
+      type: 'Actor',
+      documents: [makeActor({ id: 'w1', name: 'Dire Wolf', type: 'npc' })],
+    });
+    const index = (da as any).compendium.persistentIndex;
+    vi.spyOn(index, 'getEnhancedIndex').mockRejectedValue(new Error('disk full'));
+    const results = await da.searchCompendium('wolf', 'Actor', { creatureType: 'wolf' });
+    expect(results.map(r => r.name)).toEqual(['Dire Wolf']);
   });
 });
 

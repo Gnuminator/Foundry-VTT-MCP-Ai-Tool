@@ -449,7 +449,7 @@ describe('FoundryDataAccess: addAttackToActor', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it('2024 source rules adds the mastery field and an activity.attack.ability', async () => {
+  it('2024 source rules adds the mastery field and leaves an unchosen melee ability to dnd5e', async () => {
     addTargetActor('Atk Target');
     await da.addAttackToActor(
       attackData({ featureName: 'Maul', sourceRules: '2024', effectiveAbility: 'str' })
@@ -458,7 +458,45 @@ describe('FoundryDataAccess: addAttackToActor', () => {
     expect(sys.mastery).toBe('');
     const activity = Object.values(sys.activities)[0] as any;
     expect(activity.attack.type.classification).toBe('');
-    expect(activity.attack.ability).toBe('str');
+    expect(activity.attack.ability).toBe('');
+  });
+
+  it.each(['2014', '2024'])(
+    'keeps the chosen ability and proficient:false under %s rules',
+    async sourceRules => {
+      addTargetActor('Atk Target');
+      await da.addAttackToActor(
+        attackData({
+          featureName: `Gaze ${sourceRules}`,
+          sourceRules,
+          abilityModifier: 'cha',
+          effectiveAbility: 'cha',
+          proficient: false,
+        })
+      );
+      const sys = world.actors.getName('Atk Target')!.items.getName(`Gaze ${sourceRules}`).system;
+      expect(sys.proficient).toBe(0);
+      expect((Object.values(sys.activities)[0] as any).attack.ability).toBe('cha');
+    }
+  );
+
+  it.each([
+    ['a ranged natural attack', ['mgc'], 'dex'],
+    ['a ranged finesse weapon', ['fin'], ''],
+  ])('without a chosen ability, %s gets "%s"', async (_label, properties, ability) => {
+    addTargetActor('Atk Target');
+    await da.addAttackToActor(
+      attackData({
+        featureName: 'Spit',
+        attackType: 'ranged',
+        rangeFt: 30,
+        weaponClass: 'natural',
+        properties,
+        effectiveAbility: 'dex',
+      })
+    );
+    const sys = world.actors.getName('Atk Target')!.items.getName('Spit').system;
+    expect((Object.values(sys.activities)[0] as any).attack.ability).toBe(ability);
   });
 
   it('extra damage parts beyond the first go into the activity damage.parts', async () => {
@@ -615,6 +653,16 @@ describe('FoundryDataAccess: addAttackWithSaveToActor', () => {
     ]);
   });
 
+  it('keeps the chosen ability and proficient:false under 2014 rules', async () => {
+    addTargetActor('AWS Target');
+    await da.addAttackWithSaveToActor(
+      awsData({ featureName: 'Hex Brand', abilityModifier: 'cha', proficient: false })
+    );
+    const sys = world.actors.getName('AWS Target')!.items.getName('Hex Brand').system;
+    expect(sys.proficient).toBe(0);
+    expect(Object.values(sys.activities).find(a => a.type === 'attack').attack.ability).toBe('cha');
+  });
+
   it('saveOnSave defaults to none when omitted', async () => {
     addTargetActor('AWS Target');
     await da.addAttackWithSaveToActor(awsData({ featureName: 'No OnSave', saveOnSave: undefined }));
@@ -623,10 +671,10 @@ describe('FoundryDataAccess: addAttackWithSaveToActor', () => {
     expect(save.damage.onSave).toBe('none');
   });
 
-  it('2024 source rules adds mastery + activity ability on the attack activity', async () => {
+  it('2024 source rules adds mastery + the chosen ability on the attack activity', async () => {
     addTargetActor('AWS Target');
     await da.addAttackWithSaveToActor(
-      awsData({ featureName: 'Modern Brand', sourceRules: '2024', effectiveAbility: 'dex' })
+      awsData({ featureName: 'Modern Brand', sourceRules: '2024', abilityModifier: 'dex' })
     );
     const sys = world.actors.getName('AWS Target')!.items.getName('Modern Brand').system;
     expect(sys.mastery).toBe('');

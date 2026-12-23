@@ -216,7 +216,9 @@ little of the spotlight.
 
 ### Module Diagnostics
 
-Errors and warnings from Foundry modules, caught in the GM's browser. Hover a line for details.
+Errors and warnings from Foundry modules, caught in one browser only: the one the tool is
+connected through (on a server setup that can be a browser nobody is looking at). An empty list
+says nothing about your own screen or a player's. Hover a line for details.
 Useful when something in Foundry misbehaves mid-session. Old entries can stay listed after a
 reload.
 

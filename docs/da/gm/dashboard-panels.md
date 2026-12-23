@@ -1,6 +1,6 @@
 ---
 source: gm/dashboard-panels.md
-sourceHash: beeef6a8d337
+sourceHash: 3fbb28df9d59
 title: 'Dashboardet: panelerne'
 description: "During layouts, Combat Tracker, Tonight's stats, Session notes, Live Feed, Module Diagnostics og Recent Changes."
 ---
@@ -219,9 +219,11 @@ karakter, der har haft lidt af spotlightet.
 
 ### Module Diagnostics
 
-Fejl og advarsler fra Foundry-modulerne, fanget i GM'ens browser. Hold musen over en linje for
-detaljer. Nyttigt, når noget i Foundry opfører sig forkert midt i en session. Gamle poster kan blive
-stående på listen efter en genindlæsning.
+Fejl og advarsler fra Foundry-modulerne, fanget i kun én browser: den, som værktøjet er forbundet
+gennem (i en serveropsætning kan det være en browser, ingen kigger på). En tom liste siger intet om
+din egen skærm eller en spillers. Hold musen over en linje for detaljer. Nyttigt, når noget i
+Foundry opfører sig forkert midt i en session. Gamle poster kan blive stående på listen efter en
+genindlæsning.
 
 Øverst siger en gul linje, når serverens tjek af lagerplads ikke har kørt i over 3 timer. Der er
 ikke noget galt endnu, men ingen holder øje med pladsen: sig det til den, der driver serveren.

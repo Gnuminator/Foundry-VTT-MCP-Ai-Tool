@@ -15,6 +15,10 @@ claude plugin install foundry-lane-kit@foundry-ai-tool
 Inside this repo's own checkout and worktrees `.claude/` already loads the same skills and hooks, so do not
 install the plugin there as well: the hooks would run twice.
 
+The plugin does not carry the `acorn` parser that the Cloudflare guard needs: the hook loads it from the project
+folder you work in. In a project without `acorn` (no `npm ci`), every connector `execute` call asks for approval,
+reads included, and is denied in the permission modes that do not ask (bypass permissions, auto, don't ask).
+
 ## Update
 
 ```powershell

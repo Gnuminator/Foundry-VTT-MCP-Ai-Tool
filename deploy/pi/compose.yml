@@ -131,6 +131,10 @@ services:
       NODE_ENV: production
       PORT: "${DASHBOARD_PORT:-3000}"
       DASHBOARD_HOST: 127.0.0.1
+      # The dashboard refuses to start without a GM/player split (GM_DASHBOARD_TOKEN or GM_EMAILS, in
+      # dashboard-access.env): without it every visitor is the GM. DASHBOARD_REQUIRE_SPLIT=0 in deploy/pi/.env
+      # is the deliberate way out (a fresh Pi before set-dashboard-access.sh has run).
+      DASHBOARD_REQUIRE_SPLIT: "${DASHBOARD_REQUIRE_SPLIT:-1}"
       # The Pi's tailnet name for the DNS rebinding guard (stage 5 reads it from `tailscale status`; stage 23
       # writes it into deploy/pi/.env). Empty = loopback names only.
       DASHBOARD_ALLOWED_HOSTS: ${DASHBOARD_ALLOWED_HOSTS:-}

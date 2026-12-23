@@ -33,7 +33,8 @@ export class ResourceTools {
           properties: {
             actor: {
               type: 'string',
-              description: 'Character name or actor ID.',
+              description:
+                'Character or token name or ID. A token on the current scene is read; a name that fits several is refused with their IDs.',
               ...toolRef('actor', 'id', { filter: AT_THE_TABLE }),
             },
           },

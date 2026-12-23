@@ -94,6 +94,17 @@ export function pickLabel(pick: RollPick): string {
   return pick.what;
 }
 
+/**
+ * What a chat post (results, nudge) left behind: `sent`, `unsure` when the answer never came (it
+ * may be in chat, so the button must not post it again), or null (press again).
+ */
+export type PostState = 'sent' | 'unsure';
+
+export function postState(outcome: { status: string; mayHaveApplied?: boolean }): PostState | null {
+  if (outcome.status === 'done') return 'sent';
+  return outcome.status === 'failed' && outcome.mayHaveApplied ? 'unsure' : null;
+}
+
 /** The request-player-rolls arguments for one character. */
 export function rollArgs(pick: RollPick, target: string): Record<string, unknown> {
   const sep = pick.what.indexOf(':');

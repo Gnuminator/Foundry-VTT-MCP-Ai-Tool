@@ -40,7 +40,7 @@ free plan you use the file `foundry-gm-coach.zip` from the person who built the 
 ## Done when it looks like this
 
 Start a new chat and type: _GM coach: how do I start combat?_ Claude answers with Foundry steps and
-says it is using the GM coach pages.
+names the page it used.
 
 ## If it does not work
 
@@ -73,5 +73,5 @@ Upload only a few pages.
 3. Open `SKILL.md` in Notepad, copy everything below the second `---` line and paste it into the
    project's instructions.
 4. Upload two or three pages from the `references` folder as project knowledge, for example
-   `references/foundry/in-world-layout.md`, `references/foundry/combat-tracker.md` and
+   `references/foundry/screen-tour.md`, `references/foundry/combat.md` and
    `references/gm/game-night-runbook.md`.

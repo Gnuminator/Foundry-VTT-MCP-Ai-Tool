@@ -88,7 +88,9 @@ test('runs the checks on open and shows the verdict', async ({ page }) => {
   await fakePreflight(page, preflightBody(CHECKS, false, SCAN));
   const drawer = await openPreflight(page);
 
-  await expect(drawer.getByRole('status')).toHaveText('Not ready: 1 to fix, 1 to look at.');
+  await expect(drawer.getByRole('status')).toHaveText(
+    'Not ready: 1 to fix, 1 to look at, could not check 1.'
+  );
   await expect(drawer.getByRole('status')).toHaveClass(/pf-fail/);
   await expect(drawer.locator('.drawer-sub')).toHaveText(/^GM only\. Last run \d\d.\d\d\.$/);
 
@@ -118,6 +120,15 @@ test('all clear says so, in the drawer and on the header button', async ({ page 
   await expect(drawer.getByRole('status')).toHaveClass(/pf-ok/);
   await expect(header(page)).toHaveText('✈ Pre-flight: ready');
   await expect(drawer.locator('.preflight-findings')).toHaveCount(0);
+});
+
+test('a check that could not run is never called ready', async ({ page }) => {
+  await fakeStream(page, []);
+  await fakePreflight(page, preflightBody([CHECKS[0], CHECKS[3]]));
+  const drawer = await openPreflight(page);
+  await expect(drawer.getByRole('status')).toHaveText('Could not check 1.');
+  await expect(drawer.getByRole('status')).toHaveClass(/pf-warn/);
+  await expect(header(page)).toHaveText('✈ Pre-flight: could not check 1');
 });
 
 test('the findings fold away and stay open across a new run', async ({ page }) => {

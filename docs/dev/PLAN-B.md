@@ -1,9 +1,11 @@
 # Plan B: the Pi is down on game night
 
-If the Orange Pi dies on game night, you run Foundry on your own PC from last night's backup and
-the players reach it through a spare tunnel (decision D-097, item 6). This page has the steps for
-you. The GM's side (what Danni sees and does) is in the
-[game night runbook](../gm/game-night-runbook.md#the-server-is-down).
+If the Orange Pi dies on game night, you run Foundry on your own PC from last night's backup
+(decision D-097, item 6). This page has the steps for you. The GM's side (what Danni sees and does)
+is in the [game night runbook](../gm/game-night-runbook.md#the-server-is-down).
+
+**Plan B works at the table only.** Online players cannot reach your PC: there is no tunnel on the PC
+yet (the [spare tunnel](#spare-tunnel-finished-once-part-c-is-live) is not set up).
 
 What you get: the Curse of Strahd world as it was at the Pi's last nightly backup (04:30), with
 the same users and passwords, the same modules and maps, the bridge, the dashboard and the
@@ -30,6 +32,7 @@ is down, and read the backup copies in `E:\PiBackup\restic` without locking them
 | `C:\FoundryPlanB\secrets`    | The Assistant GM login from the backup, readable by you only            |
 | `C:\FoundryPlanB\logs`       | One log per service                                                     |
 | `C:\FoundryPlanB\state.json` | What was restored and started                                           |
+| `restored-files.tsv`         | What the backup held (file, size, time); `push-back.ps1` reads it       |
 
 Two port sets:
 
@@ -64,11 +67,11 @@ once). Real players never join the test server, and they join Plan B only on a g
       `restore.ps1` installs it when the world needs it, and refuses a mismatch: a newer Foundry
       would migrate the world so the Pi could not open it again.
 - [ ] One rehearsal (below) since the last Pi update.
-- [ ] The spare tunnel, once Part C is live (below).
 
 ## On the night
 
-Open PowerShell 7 in the repo's main checkout.
+At the table only: online players cannot reach the PC (no tunnel on it yet). Open PowerShell 7 in the
+repo's main checkout.
 
 1. **Is the Pi really down?** Open the game's address yourself. Try one power cycle of the Pi (pull
    the plug, wait 10 seconds, plug in, wait 3 minutes). If Foundry is not back, **unplug the Pi and
@@ -89,11 +92,14 @@ Open PowerShell 7 in the repo's main checkout.
 3. **Start everything:**
 
    ```powershell
-   .\scripts\plan-b\start.ps1 -GameNight -Tunnel -PublicHost plan-b.<domain>
+   .\scripts\plan-b\start.ps1 -GameNight
    ```
 
-   Without the spare tunnel (Part C not live yet, or an in-person night): leave out `-Tunnel` and
-   `-PublicHost`.
+   It refuses a copy from a backup more than 36 hours old, and a copy played before yesterday that
+   was never pushed back; a copy played today or yesterday resumes. `-AllowOld` starts it anyway.
+   An old backup you chose at restore (`-AllowOld` or `-Snapshot`) is not asked about again for 24
+   hours; after that it is refused like any other old copy.
+   It warns when the restored module and the tool on your PC differ in version.
 
 4. **Check:**
 
@@ -104,10 +110,9 @@ Open PowerShell 7 in the repo's main checkout.
    It ends with "Plan B is up." or names each problem and what to do. Right after the start it waits
    up to 90 seconds for the Assistant GM to join the world (it says so); that is normal.
 
-5. **Tell the players.** Post the address in Discord: `https://plan-b.<domain>` (remote), or
-   `http://<your PC's address>:30000` at the table on your home network (`ipconfig` shows the
-   address; Windows asks once whether Node.js may use private networks: allow it). Same user
-   names and passwords as always.
+5. **Tell the players at the table** the address: `http://<your PC's address>:30000` on your home
+   network (`ipconfig` shows the address; Windows asks once whether Node.js may use private
+   networks: allow it). Same user names and passwords as always.
 6. **Claude for you (optional).** Your Claude Desktop connectors point at the Pi. To point them at
    Plan B: quit Claude Desktop from the tray icon first (it rewrites its settings when it quits),
    run `.\scripts\plan-b\connectors.ps1 -To planb` in a terminal, then start Claude Desktop again
@@ -116,6 +121,10 @@ Open PowerShell 7 in the repo's main checkout.
 
 The dashboard runs at `http://localhost:3000` on your PC only. The GM does not get it on a Plan B
 night; changes made by hand in Foundry need no dashboard.
+
+**Do not upload player portraits or make AI art or handouts with the tool on a Plan B night.** Those
+files (`assets/players/` and `assets/ai-art/`) are not carried back to the Pi and stop the push-back.
+If one was made, copy the files the push-back lists somewhere else before `stop.ps1 -Clean`.
 
 ## After the night
 
@@ -131,7 +140,22 @@ night; changes made by hand in Foundry need no dashboard.
    ```
 
    It refuses while Plan B still runs (run `stop.ps1` first) and when the copy was never played on
-   a game night. The rest is a Pi change, so a session does it after your OK (the Pi rule in
+   a game night. On its own it:
+   - names the world's active modules that came with the restore as already on the Pi (only
+     aitool-content, the Player's Handbook and Actor Studio are shipped);
+   - reads `restored-files.tsv`: asset files the Pi already has, or lacks too, do not stop it;
+   - stops on a file you added or changed on the PC that the bundle does not carry (it carries the
+     world, the shipped modules and the `ddb-images` and `tokenizer` folders the world uses). Upload
+     it into the world folder in Foundry and point the world at that copy, or copy it to the Pi by
+     hand (a Pi change, your OK) and run with `-AllowNewFiles`. Compendium databases (`packs/`) of
+     modules that are not shipped are not compared;
+   - warns about a path whose letter case differs from its file: check those on the Pi.
+
+   **A night that `restore.ps1 -Force` moved aside** is in `C:\FoundryPlanB\previous\<time>\`. It can
+   still go back: `.\scripts\plan-b\push-back.ps1 -Root C:\FoundryPlanB\previous\<time>` (it reads
+   the world with the test server's Foundry). The same change check on the Pi applies.
+
+   The rest is a Pi change, so a session does it after your OK (the Pi rule in
    CLAUDE.md): it takes a `dietpi-backup 1` snapshot, runs `push-back.ps1 -Upload`, and then runs
    the stage 11 command that prints (`REPLACE_WORLD=1 KIT_WORLD=`: the Pi's world is replaced, the
    kit world is left for the next normal push). Foundry on the Pi stops for a few minutes.
@@ -170,14 +194,13 @@ night; changes made by hand in Foundry need no dashboard.
    vault by hand is not advised (the Pi bridge writes it all the time); that needs a stage script with a
    snapshot and a stopped bridge, which does not exist yet.
 
-   **Modules:** the bundle carries the modules Plan B restored from the Pi backup. One that was
+   **Modules:** the bundle carries the shipped modules as Plan B restored them from the Pi backup. One that was
    updated on the Pi after that backup (a higher version in its `module.json`) is kept and named
    in the output; a push-back never downgrades a module. When either version cannot be read as
    numbers (a missing `version`, `beta`, a broken `module.json`), the Pi's copy is kept too and the
    output says so: install the bundle's copy by hand if it is the right one.
-   For a world other than the campaign whose modules the Pi already has (a drill on the training
-   world, say), build with `-Modules '' -PiModules id1,id2` (the ids of its active modules): the
-   bundle ships none and stage 11 checks that the Pi has each one at the same or a newer version
+   For a world other than the campaign (a drill on the training world, say) the bundle ships no
+   modules by default; stage 11 checks that the Pi has each active one at the same or a newer version
    (versions that cannot be compared only warn). The stage 11 command printed for such a world
    carries `LAUNCH=curse-of-strahd`, the world Foundry keeps launching.
 
@@ -321,6 +344,7 @@ names, so on the night nothing in Cloudflare has to change: `plan-b` reaches the
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `restore.ps1`: not a restic repository         | Drive E: is not connected, or the copy task never ran.                                                                                            |
 | `restore.ps1`: REFUSED, backup over 36 hours   | The Pi's nightly backup or the PC's copy task stopped. Check the logs in `E:\PiBackup\logs`; restore the old one anyway with `-AllowOld`.         |
+| `start.ps1`: REFUSED, old restore              | Run `restore.ps1` again; a played copy is pushed back first. To play this copy anyway, `start.ps1 -GameNight -AllowOld`.                          |
 | `start.ps1`: FAIL, one line                    | The line says what is missing (not restored, not built, no login, no Edge, no tunnel token). Fix that and start again.                            |
 | `restore.ps1`: Foundry x is needed             | Download that version's Node.js zip from foundryvtt.com and give it with `-FoundryZip`.                                                           |
 | `start.ps1`: REFUSED, a port is in use         | The line names the port. Close what holds it, or (rehearsal only) stop the test server.                                                           |

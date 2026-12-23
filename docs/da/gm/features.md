@@ -1,6 +1,6 @@
 ---
 source: gm/features.md
-sourceHash: 0d71d1d52af0
+sourceHash: 536a038b2254
 title: Funktioner og hvornår du slår dem til
 description: De funktionsknapper i Foundry AI Tool, du bruger ved bordet, hvad hver af dem gør, og hvornår du skal slå dem til.
 ---
@@ -214,8 +214,11 @@ GM Actions. **End session** slår det fra igen, som den slog til. Se
 
 ## De andre knapper
 
-De ligger i samme kategori i Game Settings. Bortset fra den sidste bliver en ændring, de tillader, først
-udført, når du har bekræftet en plan, og den står i Recent Changes med Undo.
+De ligger i samme kategori i Game Settings. En ændring, de tillader, bliver først udført, når du har
+bekræftet en plan, og den står i Recent Changes med Undo. Fire skiller sig ud: Campaign pages-knappen,
+der udfører tilføjelser af sig selv, springer bekræftelsen over, Combat mood skifter scenen af sig
+selv uden at spørge, en spiller skifter sit eget portræt uden din bekræftelse, og Rules check ændrer
+intet.
 [Asking Claude](asking-claude.md#funktionskontakter) gennemgår dem sammen med de andre.
 
 - **Table viewer** ("AI Tool: Table viewer (writes)"): lader Claude oprette den **Table**-spiller,
@@ -226,6 +229,28 @@ udført, når du har bekræftet en plan, og den står i Recent Changes med Undo.
   under `assets/players`, og en ekstra ændring opdaterer de tokens, der allerede står på scener,
   når spilleren valgte "Portrait and token". Begge vises i Recent Changes med Undo. Starter slået
   til. Slår du den fra, forsvinder knappen fra spillersiden.
+- **Campaign pages** ("AI Tool: Campaign pages (writes)"): lader Claude tilføje til kampagnens
+  journals, som kun GM kan se (NPCs, Creatures, Locations, Lore, Threads, Sessions, Table med flere),
+  hver ændring med en Undo. Starter slået til. Slå den fra, hvis Claude skal lade de journals være.
+- **Campaign pages uden bekræftelse** ("AI Tool: Campaign pages, apply additions without
+  confirming"): nye sider og nye tidslinjer, relationer og links, som Claude laver en plan for,
+  bliver udført med det samme, markeret som nye, hver med en Undo. Ændringer i eksisterende tekst
+  spørger stadig. Starter slået fra. Den gør intet, mens Campaign pages er slået fra. Slå den til,
+  når det bliver trættende at bekræfte hver ny linje.
+- **Actor images** ("AI Tool: Actor images (writes)"): lader Claude sætte en actors portræt og
+  token-billede fra en billedfil i en tilladt mappe på den computer, der kører AI Tool (filen
+  kopieres til `assets/ai-art`). Tokens, der allerede står på scener, beholder deres billede.
+  Starter slået til. Slå den fra, hvis Claude skal lade billeder være.
+- **Token rings** ("AI Tool: Token rings (writes)"): slår den runde dynamic token ring til eller fra,
+  på actors' standard-tokens eller på tokens, der allerede står på scener, i portioner. Starter slået
+  fra. Slå den til, når du vil have Claude til at sætte dem.
+- **Foundry setup** ("AI Tool: Foundry setup (writes)"): lader Claude ændre Foundry-indstillinger,
+  slå moduler til eller fra, ændre brugerroller og hvem der må åbne en compendium pack, journal eller
+  scene. Den ændrer aldrig passwords, en Gamemaster eller disse knapper. Starter slået fra. Slå den
+  til til den ændring, du vil have, og slå den fra igen.
+- **Macro forge** ("AI Tool: Macro forge (writes)"): lader Claude skrive en script-macro, som kun du
+  kan se og køre. Planen viser hele scriptet, og det må ikke bruge netværket, browserens lager eller
+  dynamisk kode. Starter slået fra. Slå den til, når du beder Claude om en macro.
 - **Undo for everything** ("AI Tool: Undo for everything"): lader værktøjet fortryde og gentage
   alles ændringer (spillernes, dine og Claudes) fra Changes-listen, én ændring ad gangen eller alt
   siden på det samme. Starter slået til.

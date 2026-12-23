@@ -24,11 +24,35 @@
 //                                 (allowedMissingCount). A wrong-case path, or a path outside the bundle that exists on
 //                                 disk, stays a problem. No .., no leading slash, no empty entry, and a * needs a root and
 //                                 a folder before it (modules/<id>/*, ddb-images/adventures/<book>/*).
+//     --list-active               only print a JSON array of the world's active module ids and exit 0
+//     --restored <file>           a Plan B push-back: the record restore.ps1 wrote (restored-files.tsv), which lists the
+//                                 files the Pi had at the backup. A path is "carried" by the bundle when it is under
+//                                 worlds/<world>/, modules/<--modules>/, ddb-images/ or tokenizer/. A carried path that
+//                                 is missing and was never restored is missing on the Pi too (not a problem). Any other
+//                                 path: missing, or restored and unchanged (size, and time within 1 s), is fine; a file
+//                                 added or changed on this PC is "newOnPc" (a problem: the Pi does not get it). A
+//                                 wrong-case path whose file is restored and unchanged is listed as "piCase" (a warning:
+//                                 this Windows copy cannot show that it loads on the Pi). core, systems and the bridge
+//                                 module are checked as without it. An active module with no folder and no restored file
+//                                 is a stale setting and is not reported. The whole Data folder is compared with the
+//                                 record too: every added or changed file the bundle does not carry is newOnPc, named by
+//                                 a scanned path or not (not the files a plain start rewrites, see isRewrittenOnStart).
+//     --allow-new                 with --restored: newOnPc is listed but is not a problem
+//     --assets a,b                with --restored: extra ddb-images/ or tokenizer/ folders the bundle carries
+//                                 (push-world.ps1 -Assets)
 //
 // Exit code 0: nothing to fix. 2: problems (the report is printed anyway). Setting VALUES are never
 // printed, only the names of keys that look like secrets.
 import { pbkdf2Sync } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -257,6 +281,117 @@ export function gmUserCheck(users, name, { passwordOk = false } = {}) {
   return { found: !!gm, hasPassword, problems };
 }
 
+/** A file name with `*` in it, as a whole-name pattern. */
+function wildcard(name) {
+  return new RegExp('^' + name.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$');
+}
+
+/**
+ * The record a Plan B restore wrote (scripts/plan-b/restore.ps1): a "# snapshot <id>" line, then
+ * "path<TAB>size<TAB>mtime in Unix seconds" for every restored file, relative to Data with forward
+ * slashes. Returns a Map path -> { size, mtime }.
+ */
+export function parseRestoredList(text) {
+  // a byte order mark (char code 0xFEFF) before the first line is allowed
+  const lines = (text.charCodeAt(0) === 0xfeff ? text.slice(1) : text).split(/\r?\n/);
+  if (!lines[0]?.startsWith('# snapshot '))
+    throw new Error('--restored: the first line is not "# snapshot <id>"');
+  const files = new Map();
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i] === '') continue;
+    const [rel, size, mtime, rest] = lines[i].split('\t');
+    if (!rel || !/^\d+$/.test(size ?? '') || !/^-?\d+$/.test(mtime ?? '') || rest !== undefined)
+      throw new Error(`--restored: line ${i + 1} is not path, size and time`);
+    files.set(rel, { size: Number(size), mtime: Number(mtime) });
+  }
+  return files;
+}
+
+/**
+ * What summarize needs to know about the restored files under `root` (the Data folder):
+ * has(rel): the Pi had it (a `*` in the last part: any matching file);
+ * same(rel): the file on disk, or every file matching a `*`, is restored and unchanged;
+ * hasUnder(prefix): the Pi had any file under this folder ("modules/dae/").
+ */
+export function restoredFiles(root, files) {
+  const split = rel => {
+    const at = rel.lastIndexOf('/');
+    return { dir: rel.slice(0, at + 1), name: rel.slice(at + 1) };
+  };
+  const unchanged = rel => {
+    const was = files.get(rel);
+    if (!was) return false;
+    let now;
+    try {
+      now = statSync(path.join(root, rel));
+    } catch {
+      return false;
+    }
+    return now.size === was.size && Math.abs(Math.floor(now.mtimeMs / 1000) - was.mtime) <= 1;
+  };
+  return {
+    has(rel) {
+      const { dir, name } = split(rel);
+      if (!name.includes('*')) return files.has(rel);
+      const re = wildcard(name);
+      return [...files.keys()].some(
+        k => k.startsWith(dir) && !k.slice(dir.length).includes('/') && re.test(k.slice(dir.length))
+      );
+    },
+    same(rel) {
+      const { dir, name } = split(rel);
+      if (!name.includes('*')) return unchanged(rel);
+      const re = wildcard(name);
+      let entries;
+      try {
+        entries = readdirSync(path.join(root, dir), { withFileTypes: true });
+      } catch {
+        return false;
+      }
+      const matches = entries.filter(e => !e.isDirectory() && re.test(e.name));
+      return matches.length > 0 && matches.every(e => unchanged(dir + e.name));
+    },
+    hasUnder(prefix) {
+      return [...files.keys()].some(k => k.startsWith(prefix));
+    },
+  };
+}
+
+/**
+ * Files a plain start of Plan B writes by itself, measured on a restored copy that was started once:
+ * the compendium databases (packs/), the README.txt at the top of each package folder, the bridge
+ * module (start.ps1 rewrites its module.json; stage 5 installs it on the Pi) and lock files.
+ */
+export function isRewrittenOnStart(rel) {
+  return (
+    /^(?:assets|modules|systems|worlds)\/README\.txt$/.test(rel) ||
+    /^(?:modules|systems|worlds)\/[^/]+\/packs\//.test(rel) ||
+    rel.startsWith('modules/foundry-mcp-bridge/') ||
+    /(?:^|\/)LOCK$|\.lock$/.test(rel)
+  );
+}
+
+/**
+ * Every file under `root` (the Data folder) that is not restored and unchanged and that the bundle
+ * does not carry: not under worlds/<world>/, modules/<modules>/ or one of the asset `folders`.
+ */
+export function changedNotCarried(root, restored, { world, modules, folders = [] }) {
+  const carried = [`worlds/${world}`, ...modules.map(m => `modules/${m}`), ...folders].map(
+    f => f + '/'
+  );
+  const found = [];
+  const walk = dir => {
+    for (const e of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = dir + e.name;
+      if (carried.some(c => (rel + '/').startsWith(c))) continue;
+      if (e.isDirectory()) walk(rel + '/');
+      else if (!isRewrittenOnStart(rel) && !restored.same(rel)) found.push(rel);
+    }
+  };
+  walk('');
+  return found.sort();
+}
+
 /**
  * Check one path against the disk with its exact name: NTFS ignores case, the Pi does not. root is the
  * Data folder, rel a path inside it, cache a Map that remembers each folder listing.
@@ -285,9 +420,7 @@ export function checkExactPath(root, rel, cache = new Map()) {
     if (!entries) return { state: 'missing' };
     const part = parts[i];
     if (i === parts.length - 1 && part.includes('*')) {
-      const re = new RegExp(
-        '^' + part.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*') + '$'
-      );
+      const re = wildcard(part);
       return entries.some(e => re.test(e))
         ? { state: caseDiffers ? 'case' : 'ok', actual: [...actual, part].join('/') }
         : { state: 'missing' };
@@ -312,10 +445,12 @@ export function checkExactPath(root, rel, cache = new Map()) {
  * A wrong-case match stays a problem (a rename fixes it). A path in no known root ('other') is looked up
  * on disk too: if the file is there, push-world would not copy it, so it is always a problem
  * (`otherPresent`), whatever the list says.
+ * `restored` (restoredFiles, a Plan B push-back) adds the rules of --restored in the header: piHas (a
+ * count), piLacksToo, newOnPc and piCase. Without it the result is as if those rules did not exist.
  */
 export function summarize(
   paths,
-  { world, modules, piModules = [], exists, check, allowMissing = [] }
+  { world, modules, piModules = [], exists, check, allowMissing = [], restored = null }
 ) {
   const counts = {};
   const folders = new Set();
@@ -328,6 +463,16 @@ export function summarize(
     otherPresent: [],
   };
   const allowedMissing = [];
+  const piLacksToo = [];
+  const newOnPc = [];
+  const piCase = [];
+  let piHas = 0;
+  // What a push-back bundle brings with it; everything else stays as the Pi has it.
+  const carried = c =>
+    c.root === 'ddb-images' ||
+    c.root === 'tokenizer' ||
+    (c.root === 'worlds' && c.id === world) ||
+    (c.root === 'modules' && modules.includes(c.id));
   for (const p of [...paths].sort()) {
     const c = classifyPath(p);
     counts[c.root] = (counts[c.root] ?? 0) + 1;
@@ -337,6 +482,30 @@ export function summarize(
     if (allowed) {
       allowedMissing.push(p);
       continue;
+    }
+    const bridge = c.root === 'modules' && c.id === 'foundry-mcp-bridge';
+    if (restored && c.root !== 'systems' && !bridge) {
+      const onDisk = r.state === 'case' ? r.actual : p;
+      if (!carried(c)) {
+        if (r.state === 'missing') {
+          if (restored.has(p)) piHas++;
+          else piLacksToo.push(p);
+        } else if (!restored.same(onDisk)) newOnPc.push(onDisk);
+        else if (r.state === 'case') piCase.push(`case differs: ${p} vs ${r.actual}`);
+        else piHas++;
+        continue;
+      }
+      if (r.state === 'missing' && !restored.has(p)) {
+        piLacksToo.push(p);
+        continue;
+      }
+      if (r.state === 'case' && restored.same(onDisk)) {
+        piCase.push(`case differs: ${p} vs ${r.actual}`);
+        // the folder by its name on disk: the bundle must not make a second one that differs in case
+        const folder = classifyPath(onDisk).folder;
+        if (folder) folders.add(folder);
+        continue;
+      }
     }
     if (c.root === 'other') {
       (r.state === 'missing' ? problems.other : problems.otherPresent).push(p);
@@ -355,7 +524,13 @@ export function summarize(
     if (r.state === 'missing') problems.missing.push(p);
     else if (r.state === 'case') problems.caseMismatch.push(`case differs: ${p} vs ${r.actual}`);
   }
-  return { counts, folders: [...folders].sort(), problems, allowedMissing };
+  return {
+    counts,
+    folders: [...folders].sort(),
+    problems,
+    allowedMissing,
+    ...(restored ? { piHas, piLacksToo, newOnPc, piCase } : {}),
+  };
 }
 
 // ---- LevelDB reading (CLI only) ----------------------------------------------------------------
@@ -402,10 +577,24 @@ export function parseArgs(argv) {
     allowMissing: [],
     gmUser: 'Gamemaster',
     gmPasswordOk: false,
+    listActive: false,
+    restored: '',
+    allowNew: false,
+    assets: [],
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--json') o.json = true;
+    else if (a === '--list-active') o.listActive = true;
+    else if (a === '--restored') {
+      o.restored = argv[++i] ?? '';
+      if (!o.restored) throw new Error('--restored needs the file restore.ps1 wrote');
+    } else if (a === '--allow-new') o.allowNew = true;
+    else if (a === '--assets')
+      o.assets = (argv[++i] ?? '')
+        .split(',')
+        .map(f => f.replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
+        .filter(Boolean);
     else if (a === '--data') o.data = argv[++i];
     else if (a === '--world') o.world = argv[++i];
     else if (a === '--modules') o.modules = (argv[++i] ?? '').split(',').filter(Boolean);
@@ -440,6 +629,25 @@ async function main() {
   const worldDir = path.join(o.data, 'worlds', o.world);
   if (!existsSync(path.join(worldDir, 'world.json')))
     throw new Error(`no world.json in ${worldDir}`);
+
+  if (o.listActive) {
+    const db = path.join(worldDir, 'data', 'settings');
+    if (!isLevelDb(db)) throw new Error(`no settings database in ${db}`);
+    const tmp = mkdtempSync(path.join(os.tmpdir(), 'world-refs-'));
+    const docs = [];
+    try {
+      await readDb(ClassicLevel, db, tmp, (_k, doc) => {
+        if (doc && typeof doc === 'object') docs.push(doc);
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    console.log(JSON.stringify(activeModules(docs)));
+    return;
+  }
+  const restored = o.restored
+    ? restoredFiles(o.data, parseRestoredList(readFileSync(o.restored, 'utf8')))
+    : null;
 
   // --pi-modules are neither scanned for packs nor read for module.json: they are not in the bundle.
   const dbs = [
@@ -489,9 +697,16 @@ async function main() {
     piModules: o.piModules,
     check,
     allowMissing: o.allowMissing,
+    restored,
   });
   const secrets = secretSettingKeys(settings, o.allow);
-  const active = activeModules(settings);
+  // With a restore record: a module switched on that has no folder here and was not on the Pi either is a stale setting.
+  const active = activeModules(settings).filter(
+    id =>
+      !restored ||
+      existsSync(path.join(o.data, 'modules', id)) ||
+      restored.hasUnder(`modules/${id}/`)
+  );
   const gm = gmUserCheck(users, o.gmUser, { passwordOk: o.gmPasswordOk });
   const result = {
     world: o.world,
@@ -525,8 +740,33 @@ async function main() {
       passwordOk: o.gmPasswordOk,
     },
   };
+  // What the record says was added or changed: the scanned paths' findings and the whole Data folder's.
+  const newOnPc = restored
+    ? [
+        ...new Set([
+          ...s.newOnPc,
+          ...changedNotCarried(o.data, restored, {
+            world: o.world,
+            modules: o.modules,
+            folders: [...s.folders, ...o.assets],
+          }),
+        ]),
+      ].sort()
+    : [];
+  if (restored)
+    Object.assign(result, {
+      piHasCount: s.piHas,
+      piLacksTooCount: s.piLacksToo.length,
+      piLacksToo: s.piLacksToo.slice(0, 50),
+      piCaseCount: s.piCase.length,
+      piCase: s.piCase.slice(0, 50),
+      newOnPcCount: newOnPc.length,
+      newOnPc: newOnPc.slice(0, 50),
+      newAllowed: o.allowNew,
+    });
   const p = result.problems;
   result.ok = !(
+    (newOnPc.length && !o.allowNew) ||
     p.foreignModules.length ||
     p.foreignWorlds.length ||
     p.missingCount ||
@@ -571,6 +811,24 @@ async function main() {
       console.log(
         `${s.allowedMissing.length} known missing paths allowed by --allow-missing (not problems)`
       );
+    if (restored) {
+      console.log(`${s.piHas} paths the Pi has already (from the restore record)`);
+      if (s.piLacksToo.length)
+        console.log(
+          `${s.piLacksToo.length} missing paths the Pi lacks too (not problems; first ${Math.min(50, s.piLacksToo.length)}):\n` +
+            result.piLacksToo.map(x => '  ' + x).join('\n')
+        );
+      if (s.piCase.length)
+        console.log(
+          `WARNING ${s.piCase.length} paths differ in letter case from their file; the Pi is case-sensitive, so check that they load there (first ${result.piCase.length}):\n` +
+            result.piCase.map(x => '  ' + x).join('\n')
+        );
+      if (newOnPc.length)
+        console.log(
+          `${o.allowNew ? 'allowed by --allow-new:' : 'PROBLEM'} ${newOnPc.length} files added or changed on this PC, which the Pi does not have (first ${result.newOnPc.length}):\n` +
+            result.newOnPc.map(x => '  ' + x).join('\n')
+        );
+    }
     for (const id of p.activeNotShipped)
       console.log(
         id === 'ddb-importer'

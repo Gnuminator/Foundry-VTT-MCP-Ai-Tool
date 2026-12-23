@@ -155,12 +155,21 @@ const bridge: Answer = call => {
       return ok({
         changeId: `ch-${planId}`,
         summary,
-        ...(planId === 'rv1' ? { shown: { ok: true, users: 4 } } : {}),
+        ...(planId === 'rv1' ? { shown: { ok: true, users: [] } } : {}),
       });
     }
     case 'undo-change':
       return ok({ changeId: 'u1', summary: `Undid ${String(call.args['changeId'])}` });
     case 'list-ref-choices': {
+      // The players, for the toast after "Show it now": who was connected.
+      if (call.args['kind'] === 'user') {
+        return ok({
+          choices: [
+            { id: 'anna', name: 'Anna', detail: 'Player, online' },
+            { id: 'bo', name: 'Bo', detail: 'Player, offline' },
+          ],
+        });
+      }
       const high = call.args['parent'] === 'ally' || call.args['parent'] === 'strahdLocation';
       return ok({
         choices: high
@@ -660,7 +669,8 @@ test('Reveal asks first; Cancel keeps the draft, Confirm applies with both flags
   await confirm.getByRole('checkbox').check();
   await run.click();
   await expect(confirm).toBeHidden();
-  await expect(toast(page, '✓ Applied: Revealed Tome and shown to players')).toBeVisible();
+  await expect(toast(page, '✓ Applied: Revealed Tome and sent to players')).toBeVisible();
+  await expect(toast(page, 'Sent to Anna. Not connected: Bo.')).toBeVisible();
   expect(calls.find(c => c.name === 'apply-planned-change')).toEqual({
     name: 'apply-planned-change',
     args: { planId: 'rv1' },
@@ -710,7 +720,7 @@ test('focus goes back to Plan reveal after a Cancel, and to Reveal to players af
   await planButton.click();
   await confirm.getByRole('checkbox').check();
   await confirm.getByRole('button', { name: 'Run destructive action' }).click();
-  await expect(toast(page, '✓ Applied: Revealed Tome and shown to players')).toBeVisible();
+  await expect(toast(page, '✓ Applied: Revealed Tome and sent to players')).toBeVisible();
   await expect(tome.getByRole('button', { name: 'Reveal to players', exact: true })).toBeFocused();
 });
 

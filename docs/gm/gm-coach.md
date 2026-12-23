@@ -22,7 +22,7 @@ It knows every page of these guides, so you can also ask it about the dashboard,
 the feature switches, the checklists before and after a session, the game night runbook and the
 TV at the table. On game night it gives you the runbook steps first.
 
-It answers from its pages first and says so. When the pages don't cover something, it may answer
+It answers from its pages first and names the page it used. When the pages don't cover something, it may answer
 from general knowledge but tells you, because many guides online describe older Foundry versions.
 It never searches the web, and it has no book or campaign text.
 

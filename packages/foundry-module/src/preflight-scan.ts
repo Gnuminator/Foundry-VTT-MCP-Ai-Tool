@@ -28,10 +28,11 @@ import type {
   PreflightScan,
   PreflightSettingFinding,
   PreflightSeverity,
+  PreflightUnnamedScene,
 } from '@gnuminator/shared';
 
 import { tokenNameForPlayers, UNKNOWN_CREATURE } from './player-visibility.js';
-import { viewedScene } from './viewed-scene.js';
+import { playerScene } from './viewed-scene.js';
 
 /** Query name (mirror of the shared `PREFLIGHT_QUERY`). */
 export const PREFLIGHT_QUERY = 'getPreflightScan';
@@ -317,8 +318,7 @@ export function collectPlayerVisibleNames(): PlayerVisibleName[] {
 
   for (const scene of contentsOf(g?.scenes)) {
     const s = rec(scene);
-    const shown = s?.active === true || (s?.navigation === true && anyPlayer(scene, 'LIMITED'));
-    if (!shown) continue;
+    if (!sceneShownToPlayers(scene)) continue;
     const navName = str(s?.navName);
     pushName(out, {
       kind: 'scene',
@@ -327,7 +327,7 @@ export function collectPlayerVisibleNames(): PlayerVisibleName[] {
     });
   }
 
-  const active = rec(viewedScene(rec(g?.scenes)));
+  const active = rec(playerScene(rec(g?.scenes)));
   for (const token of contentsOf(active?.tokens)) {
     const t = rec(token);
     if (!t || t.hidden === true) continue;
@@ -358,6 +358,31 @@ export function collectPlayerVisibleNames(): PlayerVisibleName[] {
   }
 
   return out;
+}
+
+/** Whether players see this scene now: the active one, or one in their navigation bar. */
+function sceneShownToPlayers(scene: unknown): boolean {
+  const s = rec(scene);
+  return s?.active === true || (s?.navigation === true && anyPlayer(scene, 'LIMITED'));
+}
+
+/**
+ * Scenes without a Navigation Name: players see their real name in the navigation and loading
+ * bars as soon as they are active or in their navigation. The ones shown now come first.
+ */
+function collectScenesWithoutNavName(): PreflightUnnamedScene[] {
+  const out: PreflightUnnamedScene[] = [];
+  for (const scene of contentsOf(rec(game)?.scenes)) {
+    const s = rec(scene);
+    const navName = str(s?.navName)?.trim();
+    if (!s || navName) continue;
+    out.push({
+      id: str(s.id) ?? '',
+      name: str(s.name) ?? '',
+      shown: sceneShownToPlayers(scene),
+    });
+  }
+  return out.sort((a, b) => Number(b.shown) - Number(a.shown));
 }
 
 // ---------------------------------------------------------------------------
@@ -526,6 +551,7 @@ export function getPreflightScan(): PreflightScan {
     settingsChecked: stored.length,
     settings: scanSettings(stored),
     names: collectPlayerVisibleNames(),
+    scenesWithoutNavName: collectScenesWithoutNavName(),
     modules: scanModules(installedModules()),
     characterBuilding: scanCharacterBuilding(),
   };

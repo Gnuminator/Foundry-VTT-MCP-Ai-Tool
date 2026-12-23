@@ -117,6 +117,23 @@ describe('push-world.ps1: the Pi is the truth', { skip: !hasPwsh && 'no pwsh' },
     }
   );
 
+  test('-RestoredList and -AllowNewFiles belong to -PushBack only, and the record must exist', () => {
+    for (const extra of [['-AllowNewFiles'], ['-RestoredList', path.join(tmp, 'r.tsv')]]) {
+      const r = run('-FirstInstall', ...extra);
+      assert.notEqual(r.status, 0, r.text);
+      assert.match(r.text, /-RestoredList and -AllowNewFiles belong to -PushBack only/);
+    }
+    const missing = run(
+      '-PushBack',
+      '-BasedOnSnapshot',
+      '2026-11-15T04:30:00Z',
+      '-RestoredList',
+      path.join(tmp, 'no-such-record.tsv')
+    );
+    assert.notEqual(missing.status, 0, missing.text);
+    assert.match(missing.text, /no restore record at/);
+  });
+
   test('another world is not held to the rule', { skip: buildSkip }, () => {
     mkdirSync(path.join(data, 'worlds', 'frostmaiden-training'), { recursive: true });
     writeFileSync(path.join(data, 'worlds', 'frostmaiden-training', 'world.json'), '{}');

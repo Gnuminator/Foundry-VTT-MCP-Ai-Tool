@@ -79,7 +79,8 @@ export class CharacterTools {
           properties: {
             actor: {
               type: 'string',
-              description: 'Character name or ID to look up',
+              description:
+                'Character or token name or ID to look up. A name that fits several tokens is refused with their IDs.',
               ...toolRef('actor', 'id', { filter: AT_THE_TABLE }),
             },
           },
@@ -95,7 +96,8 @@ export class CharacterTools {
           properties: {
             actor: {
               type: 'string',
-              description: 'Character name or ID',
+              description:
+                'Character or token name or ID. A name that fits several tokens is refused with their IDs.',
               ...toolRef('actor', 'id', { filter: AT_THE_TABLE }),
             },
             entityIdentifier: {
@@ -126,7 +128,8 @@ export class CharacterTools {
           properties: {
             actor: {
               type: 'string',
-              description: 'Character using the item (name or ID)',
+              description:
+                'Character or token using the item (name or ID). A token on the current scene is used; a name that fits several is refused with their IDs.',
               ...toolRef('actor', 'id', { filter: AT_THE_TABLE }),
             },
             itemIdentifier: {
@@ -263,7 +266,8 @@ export class CharacterTools {
           properties: {
             actor: {
               type: 'string',
-              description: 'Character name or ID to search within',
+              description:
+                'Character or token name or ID to search within. A token on the current scene is read; a name that fits several is refused with their IDs.',
               ...toolRef('actor', 'id', { filter: AT_THE_TABLE }),
             },
             query: {

@@ -3,12 +3,13 @@
  * Build the "Foundry GM coach" skill for the GM's own Claude account (D-097): SKILL.md from this
  * folder plus reference pages, as a folder and as the zip claude.ai takes (Settings, Plugins, Skills).
  *
- *   references/foundry/  the Foundry 14 / dnd5e 6 UI pages of .claude/skills/foundry-core-ui,
- *                        without the parts that only serve automation and our test server
- *   references/gm/       docs/gm (the GM guides, the same pages as the dashboard help)
- *   references/player/   docs/player (so the coach can help players too)
+ *   references/foundry/     docs/foundry (plain steps with Foundry's own words)
+ *   references/foundry-ui/  the Foundry 14 / dnd5e 6 UI pages of .claude/skills/foundry-core-ui,
+ *                           without the parts that only serve automation and our test server
+ *   references/gm/          docs/gm (the GM guides, the same pages as the dashboard help)
+ *   references/player/      docs/player (so the coach can help players too)
  *
- * No campaign or book text goes in: only those three sources, all in the public repo.
+ * No campaign or book text goes in: only those four sources, all in the public repo.
  *
  *   node tools/gm-coach/build.mjs              build into tools/gm-coach/dist/
  *   node tools/gm-coach/build.mjs --out <dir>  build somewhere else (tests, the docs site)
@@ -25,7 +26,9 @@ const repo = path.resolve(here, '..', '..');
 
 /** Where each reference folder comes from. */
 export const SOURCES = [
-  { from: '.claude/skills/foundry-core-ui/reference', to: 'references/foundry', clean: true },
+  { from: '.claude/skills/foundry-core-ui/reference', to: 'references/foundry-ui', clean: true },
+  // Named like its repo folder, so the guides' `../foundry/...` links resolve inside the skill.
+  { from: 'docs/foundry', to: 'references/foundry', clean: false },
   { from: 'docs/gm', to: 'references/gm', clean: false },
   { from: 'docs/player', to: 'references/player', clean: false },
 ];
@@ -38,9 +41,76 @@ export const DROPPED_SECTIONS = [
   'Sources',
 ];
 
+/** The one status line of a packed Foundry reference page that has no "verified on" stamp. */
+export const DRAFT_STATUS =
+  "> Status: draft, read from Foundry's documentation and code; mostly not clicked through in a running game.";
+
+/** Paragraphs that only tell the page's author how it was written or tested. */
+const AUTHOR_PARAGRAPHS = /^(Tag legend|Test-world facts|Ground truth)\b/;
+
+/** A code span that is a file of the source code or a folder on somebody's PC. */
+const isFilePath = code =>
+  /^[A-Za-z]:[\\/]/.test(code) ||
+  /\.(mjs|hbs|pegjs)\b/.test(code) ||
+  (code.includes('/') && /\.(cjs|js|css|ts|json|md|ps1)\b/.test(code)) ||
+  /^(app(-[\d.]+)?|templates|client|common|public|dist|lang)\//.test(code);
+
+/** A code span that is a CSS selector or an HTML element or attribute. */
+const isSelector = code =>
+  /^<[a-z-]+[ >]/.test(code) ||
+  /^[#.][A-Za-z_-]/.test(code) ||
+  /^\[(data-|aria-|name=)/.test(code) ||
+  /^(button|div|input|a|img|li|ul|aside|nav|form|select|section|span|dialog|header|footer|textarea|label|prose-mirror|search|p|h\d)([[.#:]| \S*\[)/.test(
+    code
+  ) ||
+  /^(data-[a-z]|aria-[a-z]+=|role=)/.test(code);
+
+const CODE_SPAN = /`([^`\n]+)`/g;
+
+/** What a form element is called in words. */
+const ELEMENT_WORDS = { input: 'input field', select: 'dropdown', textarea: 'text box' };
+
+/** Whether a piece of text holds a selector or a file path. */
+const hasCodeNote = text =>
+  [...text.matchAll(CODE_SPAN)].some(m => isFilePath(m[1]) || isSelector(m[1]));
+
 /**
- * A Foundry reference page without the dropped `## ` sections and without "Source:" / "Sources:"
- * paragraphs (local file paths of the code the page was read from).
+ * A page without "Automation:" notes, `[unverified]` marks, CSS selectors and file paths: the coach
+ * answers a person, who cannot use any of them.
+ * @param {string} text
+ */
+function stripCodeNotes(text) {
+  return (
+    text
+      .replace(
+        /\s*Automation(?: gotcha|-relevant `game` methods)?:[\s\S]*?(?=\s*(?:Gotcha:|\[unverified|\[verified)|\n\s*\n|\n\s*- |\n#|$)/g,
+        ''
+      )
+      .replace(/\s*Selectors?:? (?:`[^`\n]*`(?:,\s*|\s+(?:and|or)\s+)?)+(?: when shown)?\./g, '')
+      // A form element the sentence talks about keeps its plain name.
+      .replace(/`<(input|select|textarea)\b[^`\n]*>`/g, (_, tag) => ELEMENT_WORDS[tag])
+      .replace(/\s*`?\[(un)?verified(?::\s*[^\]]*|,[^\]]*)?\]`?/g, '')
+      // In a parenthesis, the parts that hold a selector or path go; an empty one goes whole.
+      .replace(/(\s*)\(([^()]*)\)/g, (whole, space, inner) => {
+        if (!hasCodeNote(inner)) return whole;
+        const kept = (inner.match(/(`[^`]*`|[^,;`])+/g) ?? []).filter(part => !hasCodeNote(part));
+        return kept.length > 0 ? `${space}(${kept.join(',').trim()})` : '';
+      })
+      // Elsewhere the sentence needs something in the gap.
+      .replace(CODE_SPAN, (whole, code) => {
+        if (isFilePath(code)) return "Foundry's files";
+        return isSelector(code) ? '…' : whole;
+      })
+      // The pages name the test server's address; the GM's server is another one.
+      .replace(/http:\/\/localhost:\d+/g, '<server address>')
+      .replace(/[ \t]+$/gm, '')
+  );
+}
+
+/**
+ * A Foundry reference page as the coach gets it: one status line, without the dropped `## `
+ * sections, the "Source:" / "Sources:" paragraphs, the paragraphs for the page's author, and the
+ * selectors and file paths.
  * @param {string} text
  */
 export function cleanReferencePage(text) {
@@ -54,18 +124,23 @@ export function cleanReferencePage(text) {
       inSources = false;
     }
     if (skipping) continue;
-    if (/^(- )?Sources?:/.test(line)) {
+    if (/^(- )?Sources?( for [^:]*)?:/.test(line) || AUTHOR_PARAGRAPHS.test(line)) {
       inSources = true;
       continue;
     }
     if (inSources) {
-      // A Sources paragraph runs to the next blank line, heading or bullet.
+      // Such a paragraph runs to the next blank line, heading or bullet.
       if (line.trim() === '' || /^(#|- )/.test(line)) inSources = false;
       else continue;
     }
+    if (line.startsWith('> Status:')) {
+      // A real "verified on ..." stamp stays; a draft gets the one short line.
+      out.push(/^> Status:\s*verified on /i.test(line) ? line : DRAFT_STATUS);
+      continue;
+    }
     out.push(line);
   }
-  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+  return stripCodeNotes(out.join('\n')).replace(/\n{3,}/g, '\n\n');
 }
 
 /**

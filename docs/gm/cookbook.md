@@ -170,6 +170,23 @@ set says so.
 - **Tip:** tick "in lair" on the creature's sheet in Foundry, so the lair reminder and the extra
   legendary use count.
 
+### Show the players a picture
+
+- **In Foundry:** click the portrait on a character or monster sheet (with the sheet's edit switch
+  off), open the menu with three dots in the picture window and click **Show Players**. For a
+  journal, right-click the page in the list on the left and choose **Show Players** ([the
+  steps](right-now.md#show-a-picture-to-everyone)).
+- **What happens:** it opens for the players who are connected now. A player with no rights to a
+  monster sees the picture without a name.
+- **With the Share Media module:** on the sheet, open the menu with three dots, click **Share this
+  Media** and then **Validate** (**Popout**, the first icon, is already picked). It writes the actor's
+  real name under the picture. To stop that, go to **Game Settings**, category **Share Media**,
+  **Entity Sharing Settings**, untick **Show Entity Caption** under Actors, click **Validate** and
+  answer **Yes** to the reload.
+- **Tip:** after **Show Players**, someone who joins later does not see it: show it again. A Share
+  Media picture shared with all users is different: anyone who missed the pop-up, also a later
+  joiner, finds it in the **Media History** tab in the sidebar (reload the page if it isn't there).
+
 ### Reveal the next handout
 
 - **Click:** **Reveal next** in **📜 Handouts**, or **say:** "Reveal the next queued handout for

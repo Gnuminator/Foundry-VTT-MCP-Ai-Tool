@@ -463,6 +463,7 @@ export const PI_CONTAINER_MATRIX = [
   { name: 'stage 31', env: 'PI_STAGE31_CONTAINER', test: 'gm-vault-peers.test.mjs' },
   { name: 'stage 33', env: 'PI_STAGE33_CONTAINER', test: 'obsidian-plugin-stage.test.mjs' },
   { name: 'stage 34', env: 'PI_STAGE34_CONTAINER', test: 'map-upscale-stage.test.mjs' },
+  { name: 'stage 39', env: 'PI_STAGE39_CONTAINER', test: 'restore-world-stage.test.mjs' },
   { name: 'stage 16', env: 'PI_STAGE16_CONTAINER', test: 'board-status.test.mjs' },
   { name: 'stage 17', env: 'PI_STAGE17_CONTAINER', test: 'gh-runner.test.mjs' },
   {

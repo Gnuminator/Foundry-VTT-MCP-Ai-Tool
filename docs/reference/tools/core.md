@@ -16,7 +16,7 @@ Kind: read-only. Title: Get character.
 
 Parameters:
 
-- `actor` (string, required): Character name or ID to look up
+- `actor` (string, required): Character or token name or ID to look up. A name that fits several tokens is refused with their IDs.
 
 ## get-character-entity
 
@@ -26,7 +26,7 @@ Kind: read-only. Title: Get character item or effect.
 
 Parameters:
 
-- `actor` (string, required): Character name or ID
+- `actor` (string, required): Character or token name or ID. A name that fits several tokens is refused with their IDs.
 - `entityIdentifier` (string, required): Item or effect name or ID (a spell, weapon, feature or effect)
 
 ## list-characters
@@ -47,7 +47,7 @@ Kind: read-only. Title: Search character items.
 
 Parameters:
 
-- `actor` (string, required): Character name or ID to search within
+- `actor` (string, required): Character or token name or ID to search within. A token on the current scene is read; a name that fits several is refused with their IDs.
 - `query` (string): Text to search for in item names and descriptions (case-insensitive). Leave empty to return all items of specified type.
 - `type` (string): Filter by dnd5e item type: equipment covers armor and shields, feat is features, race is species, effect is active effects. Leave empty to search all types. One of: `spell`, `weapon`, `equipment`, `consumable`, `tool`, `loot`, `container`, `feat`, `class`, `subclass`, `background`, `race`, `effect`, `facility`.
 - `category` (string): Additional category filter. For spells: "cantrip" or "prepared". For weapons and equipment: "equipped". One of: `cantrip`, `prepared`, `equipped`.

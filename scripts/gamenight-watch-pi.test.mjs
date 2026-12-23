@@ -115,6 +115,19 @@ test('probeDashboard: healthy, bridge lost, unhealthy, HTTP error, no answer', a
     jsonRes(200, { ok: true, controlChannel: 'disconnected' })
   );
   assert.match(lost.error, /lost the bridge/);
+  const splitOn = await probeDashboard('http://d', 1000, async () =>
+    jsonRes(200, { ok: true, controlChannel: 'connected', splitEnabled: true })
+  );
+  assert.equal(splitOn.ok, true);
+  const splitOff = await probeDashboard('http://d', 1000, async () =>
+    jsonRes(200, { ok: true, controlChannel: 'connected', splitEnabled: false })
+  );
+  assert.equal(splitOff.ok, false);
+  assert.match(splitOff.error, /split is off/);
+  assert.equal(
+    formatCheckAlert({ key: 'dashboard', label: 'The dashboard' }, 'down', splitOff),
+    'The dashboard is not working (the GM/player split is off, so every visitor sees the GM page).'
+  );
   assert.equal(
     (await probeDashboard('http://d', 1000, async () => jsonRes(200, { ok: false }))).ok,
     false

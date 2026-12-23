@@ -61,7 +61,7 @@ describe('direct write timeout truth', () => {
       connector.query('foundry-mcp-bridge.sendChat', {})
     );
     const rejected = expect(run).rejects.toThrow(
-      /no answer from Foundry in 30 s.*may or may not have happened.*chat log or the change list before trying again/
+      /no answer from Foundry in 30 s.*may or may not have happened.*chat log or the change list before trying again. \[result-unknown\]$/
     );
     await vi.advanceTimersByTimeAsync(10_001);
     // Past the default timeout the call is still waiting.
@@ -117,7 +117,7 @@ describe('direct write timeout truth', () => {
         throw new Error('Connection closed');
       })
     ).rejects.toThrow(
-      /no answer from Foundry, the link closed first.*may or may not have happened/
+      /no answer from Foundry, the link closed first.*may or may not have happened.*\[result-unknown\]$/
     );
   });
 

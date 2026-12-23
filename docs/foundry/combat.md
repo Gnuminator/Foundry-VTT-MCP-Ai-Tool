@@ -18,8 +18,8 @@ An encounter is a list of fighters in turn order, kept in the **Combat Encounter
 ![The Combat Encounters tab with an encounter made, before initiative is rolled (the loop above shows the rolls and the start)](../images/foundry/combat-start.png)
 
 1. Switch to the token controls on the left and right-click a token on the map. The token HUD opens around it.
-2. Click the crossed swords button, **Enter Combat**. If there is no encounter yet, Foundry makes one. You can also open the **Combat Encounters** tab and click the **+** at the top, **Create Combat**.
-3. To add several at once, select them all (drag a box, or Shift+click), then do the same on one of them. All the selected tokens join.
+2. Click the crossed swords button, **Enter Combat**. If there is no encounter yet, Foundry makes one. Do not start with **Create Combat** (the **+** at the top of the **Combat Encounters** tab): it makes an empty encounter and ignores your selected tokens, and **Start Combat** then runs round 1 with nobody in it.
+3. To add several at once, select them all (drag a box, or Shift+click), then click **Enter Combat** on one of them. All the selected tokens join.
 4. Open the **Combat Encounters** tab. Each token has a row. Before the fight starts the header says **Not Started**.
 5. Roll initiative. Click the d20 icon on a row, **Roll Initiative**, to roll for that fighter. Two icon buttons at the top left, **Roll All** and **Roll NPCs**, roll for everyone who has not rolled, or for the non-player fighters only.
 6. Click **Start Combat** at the bottom. The header changes to **Round 1** and the top row has the turn.

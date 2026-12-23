@@ -626,6 +626,30 @@ describe('SceneTools.switchScene', () => {
     expect(result).toBe(payload);
   });
 
+  it.each([
+    ['Current scene', true],
+    ['The old mill', false],
+  ])('warns when players see the scene as "%s": %s', async (playerName, warns) => {
+    const { tools } = makeTools(SceneTools, name =>
+      name === 'foundry-mcp-bridge.switch-scene'
+        ? { success: true, sceneId: 's1', sceneName: 'Death House' }
+        : { schema: 1, scene: { id: 's1', name: playerName }, tokens: [] }
+    );
+    const result = (await tools.switchScene({ scene: 'Death House' })) as { warning?: string };
+    expect(typeof result.warning === 'string').toBe(warns);
+  });
+
+  it('switches without a warning when the players view cannot be read', async () => {
+    const { tools } = makeTools(SceneTools, name => {
+      if (name !== 'foundry-mcp-bridge.switch-scene') throw new Error('bridge offline');
+      return { success: true, sceneId: 's1' };
+    });
+    await expect(tools.switchScene({ scene: 'Death House' })).resolves.toEqual({
+      success: true,
+      sceneId: 's1',
+    });
+  });
+
   it('defaults optimize_view to true when not provided', async () => {
     const { tools, query } = makeTools(SceneTools, () => ({ success: true }));
     await tools.switchScene({ scene: 'Forest' });

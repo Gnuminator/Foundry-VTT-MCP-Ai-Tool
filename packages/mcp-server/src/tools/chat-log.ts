@@ -72,7 +72,7 @@ export class ChatLogTools {
       {
         name: 'send-chat-message',
         description:
-          'Direct write. Post a chat message as a character or as the GM. Types: in-character (ic), out-of-character (ooc), emote, whisper.',
+          'Direct write. Post a chat message as a character or as the GM. Types: in-character (ic), out-of-character (ooc), emote, whisper. An NPC speaks under its token name on the active scene; refused when that name is not clear.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -88,7 +88,8 @@ export class ChatLogTools {
             },
             speakerActorName: {
               type: 'string',
-              description: 'Actor name to post as (alternative to speakerActorId).',
+              description:
+                'Actor name to post as, or a token name or id on the active scene (to pick between differently named tokens).',
               ...toolRef('actor', 'name', { filter: AT_THE_TABLE }),
             },
             messageType: {

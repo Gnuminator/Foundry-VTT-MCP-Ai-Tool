@@ -13,6 +13,7 @@ import { changeJournal } from './change-journal.js';
 import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
+import { installFirstTurnHooks } from './combat-first-turn.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
 import { diagnostics } from './diagnostics.js';
@@ -560,6 +561,15 @@ Hooks.once('ready', () => {
     }
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not guard Combat creation:`, error);
+  }
+});
+
+// A planned fight gives the first turn to the highest initiative, on every client. Own try block.
+Hooks.once('ready', () => {
+  try {
+    installFirstTurnHooks();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the first turn of planned fights:`, error);
   }
 });
 

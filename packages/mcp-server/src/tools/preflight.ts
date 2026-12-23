@@ -9,6 +9,7 @@ import {
   type PreflightChecksResult,
   type PreflightScan,
   type PreflightScanResult,
+  type PreflightUnnamedScene,
 } from '@gnuminator/shared';
 import { z } from 'zod';
 
@@ -69,6 +70,34 @@ function message(error: unknown): string {
 
 function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Names listed in the warning before it only counts the rest. */
+const UNNAMED_SCENES_LISTED = 5;
+
+/**
+ * What to tell the GM about scenes without a Navigation Name: players see the real name in the
+ * navigation and loading bars. Null when every scene has one.
+ */
+function unnamedSceneNote(scenes: readonly PreflightUnnamedScene[]): string | null {
+  if (scenes.length === 0) return null;
+  const shown = scenes.filter(s => s.shown);
+  const later = scenes.length - shown.length;
+  const parts: string[] = [];
+  if (shown.length > 0) {
+    const listed = shown.slice(0, UNNAMED_SCENES_LISTED).map(s => `"${s.name}"`);
+    const more = shown.length - listed.length;
+    parts.push(
+      `No Navigation Name, so players see the real name now: ${listed.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
+    );
+  }
+  if (later > 0) {
+    parts.push(
+      `${plural(later, shown.length > 0 ? 'other scene' : 'scene')} without a Navigation Name ${later === 1 ? 'shows its' : 'show their'} real name to players once activated or added to their navigation.`
+    );
+  }
+  parts.push('Set a Navigation Name in the scene settings.');
+  return parts.join(' ');
 }
 
 /**
@@ -141,6 +170,9 @@ export class PreflightTools {
         const terms = [...new Set((matches[i] ?? []).map(m => m.term))];
         return terms.length > 0 ? [{ ...name, terms }] : [];
       }),
+      ...(Array.isArray(raw?.scenesWithoutNavName)
+        ? { scenesWithoutNavName: raw.scenesWithoutNavName }
+        : {}),
       modules: Array.isArray(raw?.modules) ? raw.modules : [],
       characterBuilding: raw?.characterBuilding ?? null,
     };
@@ -547,6 +579,7 @@ export class PreflightTools {
               detail: `Checked ${plural(scan.settingsChecked, 'world setting')}.`,
             };
 
+    const unnamed = unnamedSceneNote(scan.scenesWithoutNavName ?? []);
     const names: PreflightCheck =
       scan.names.length > 0
         ? {
@@ -555,13 +588,15 @@ export class PreflightTools {
             status: 'fail',
             detail: `Players can see ${plural(scan.names.length, 'name')} with a secret term: ${scan.names
               .map(n => `${n.kind} "${n.name}"`)
-              .join(', ')}. Rename them, give the scene a navigation name, or hide them.`,
+              .join(
+                ', '
+              )}. Rename them, give the scene a navigation name, or hide them.${unnamed ? ` ${unnamed}` : ''}`,
           }
         : {
             id: 'visible-names',
             label: 'No spoilers in names players see',
-            status: 'ok',
-            detail: `Checked ${plural(scan.namesChecked, 'name')} players can see.`,
+            status: unnamed ? 'warn' : 'ok',
+            detail: `Checked ${plural(scan.namesChecked, 'name')} players can see.${unnamed ? ` ${unnamed}` : ''}`,
           };
 
     const warnModules = scan.modules.filter(m => m.severity !== 'info');

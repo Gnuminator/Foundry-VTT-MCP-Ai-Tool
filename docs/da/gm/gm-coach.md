@@ -1,6 +1,6 @@
 ---
 source: gm/gm-coach.md
-sourceHash: 35c79c33d303
+sourceHash: eed283dcca2a
 title: Din GM coach i Claude
 description: Læg Foundry GM coach-skillen ind på din egen Claude-konto, hvordan du spørger den, og Claude Project som nødløsning.
 ---
@@ -24,7 +24,7 @@ Den kender hver side i disse guides, så du kan også spørge den om dashboardet
 funktionskontakterne, checklisterne før og efter en session, spilaftenens runbook og
 tv'et ved bordet. På spilaftenen giver den dig runbookens trin først.
 
-Den svarer først ud fra sine sider og siger det. Når siderne ikke dækker noget, kan den svare
+Den svarer først ud fra sine sider og nævner den side, den brugte. Når siderne ikke dækker noget, kan den svare
 ud fra almen viden, men siger det til dig, fordi mange guides på nettet beskriver ældre Foundry-versioner.
 Den søger aldrig på nettet, og den har ingen bog- eller kampagnetekst.
 

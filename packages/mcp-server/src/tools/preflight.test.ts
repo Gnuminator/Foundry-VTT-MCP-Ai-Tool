@@ -490,6 +490,33 @@ describe('get-preflight', () => {
     ]);
   });
 
+  it('warns about scenes without a Navigation Name, the ones players see first', async () => {
+    const result = (await tools({
+      scan: {
+        ...SCAN,
+        scenesWithoutNavName: [
+          { id: 's2', name: 'Death House', shown: true },
+          { id: 's3', name: 'Crypt', shown: false },
+          { id: 's4', name: 'Tower', shown: false },
+        ],
+      },
+    }).tools.handleGetPreflight({})) as PreflightChecksResult;
+    expect(result.ready).toBe(true);
+    const check = byId(result)['visible-names'];
+    expect(check).toMatchObject({ status: 'warn' });
+    expect(check?.detail).toContain('"Death House"');
+    expect(check?.detail).toContain('2 other scenes without a Navigation Name');
+    expect(check?.detail).not.toContain('Crypt');
+    expect(result.scan?.scenesWithoutNavName).toHaveLength(3);
+  });
+
+  it('stays ok when every scene has a Navigation Name, or the module does not say', async () => {
+    for (const scan of [SCAN, { ...SCAN, scenesWithoutNavName: [] }]) {
+      const result = (await tools({ scan }).tools.handleGetPreflight({})) as PreflightChecksResult;
+      expect(byId(result)['visible-names']).toMatchObject({ status: 'ok' });
+    }
+  });
+
   it('fails on a secret in world settings and warns on a possible one', async () => {
     const setting = (severity: 'fail' | 'warn', key: string): PreflightSettingFinding => ({
       setting: key,

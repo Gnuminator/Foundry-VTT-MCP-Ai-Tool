@@ -1,4 +1,18 @@
+import { isBridgeRefusal } from '@gnuminator/shared';
+
 import { Logger } from '../logger.js';
+
+/**
+ * Throw on a refusal the module sends as a reply (`{ success: false, error: '...' }`, such as the
+ * GM gate's "Access denied"), so the reason reaches Claude instead of a crash on the missing data.
+ * A reply that reports partial failure lists `errors` and has no `error` text: it passes through.
+ */
+export function throwIfRefused<T>(reply: T): T {
+  if (isBridgeRefusal(reply) && typeof (reply as { error?: unknown }).error === 'string') {
+    throw new Error(`Foundry refused: ${(reply as { error: string }).error}`);
+  }
+  return reply;
+}
 
 /**
  * The one catch block the create, quest and journal tools share. It passes the real reason on

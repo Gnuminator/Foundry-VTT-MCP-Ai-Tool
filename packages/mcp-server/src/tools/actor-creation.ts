@@ -2,7 +2,7 @@ import { freeText, toolRef } from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
-import { ErrorHandler } from '../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../utils/error-handler.js';
 import type {
   ActorCreationResponse,
   CreateActorBridgeReply,
@@ -149,9 +149,8 @@ export class ActorCreationTools {
       }
 
       // Create the actors via Foundry module using exact pack/item IDs
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.createActorFromCompendium',
-        {
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.createActorFromCompendium', {
           packId,
           itemId,
           customNames: customNames.slice(0, finalQuantity),
@@ -163,8 +162,8 @@ export class ActorCreationTools {
                 coordinates: placement.coordinates,
               }
             : undefined,
-        }
-      )) as CreateActorBridgeReply;
+        })) as CreateActorBridgeReply
+      );
 
       this.logger.info('Actor creation completed', {
         totalCreated: result.totalCreated,

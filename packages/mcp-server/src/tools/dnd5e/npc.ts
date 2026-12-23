@@ -2,7 +2,7 @@ import { freeText, toolRef } from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../../foundry-client.js';
 import { Logger } from '../../logger.js';
-import { ErrorHandler } from '../../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../../utils/error-handler.js';
 import { detectGameSystem, getCachedSystemId } from '../../utils/system-detection.js';
 
 // ---------------------------------------------------------------------------
@@ -532,10 +532,12 @@ export class DnD5eNpcTools {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.createNpcActor',
-        parsed
-      )) as NpcCreateResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.createNpcActor',
+          parsed
+        )) as NpcCreateResult
+      );
 
       this.logger.info('NPC created successfully', {
         actorId: result.actor?.id,

@@ -8,6 +8,7 @@
 
 import { isBridgeRefusal } from '@gnuminator/shared';
 
+import { isLostAnswerMessage } from '../direct-write-timeout.js';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
 
@@ -44,6 +45,14 @@ export async function detectGameSystem(
     reply = await foundryClient.query('foundry-mcp-bridge.getWorldInfo');
   } catch (error) {
     logger?.warn('Game system not detected: the world query failed', { error });
+    // A lost answer to this read must not reach the direct-write wrapper as "it may have
+    // happened": nothing was sent yet.
+    const message = error instanceof Error ? error.message : String(error);
+    if (isLostAnswerMessage(message)) {
+      // No `cause` on purpose: runDirectWrite walks the chain for the timeout text.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error('Foundry did not answer the world check, so nothing was changed. Try again.');
+    }
     throw error;
   }
   if (isBridgeRefusal(reply)) {

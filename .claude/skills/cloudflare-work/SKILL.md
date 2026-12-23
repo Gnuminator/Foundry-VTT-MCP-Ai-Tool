@@ -17,6 +17,12 @@ included, it treats as a write:
   user, so the call is **denied**. Show the user the exact call in chat, ask them to switch the
   session to a mode that asks, then retry it. Never switch the mode yourself.
 
+The hook matches the `execute` tool of every connector, so another connector's call can be stopped
+by it too.
+
+The hook needs the `acorn` parser from the project folder (`npm ci`), also when it runs from the lane
+plugin. Without it no call can be read, so every `execute` call asks, or is denied in the modes above.
+
 The hook only exists in a session started after it was merged, from a checkout that has it. If a
 write runs with no prompt, tell the user; never edit `.claude/settings.local.json`.
 

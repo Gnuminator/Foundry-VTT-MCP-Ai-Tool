@@ -222,6 +222,17 @@ test('a write is denied in a mode that does not ask, and the reason says what to
   assert.equal(unread.permissionDecision, 'deny');
 });
 
+test('a denial without the cloudflare name says another connector may be meant', () => {
+  const note = /covers every connector's execute tool, so this may be another connector/;
+  const reasonFor = code =>
+    JSON.parse(answerFor('bypassPermissions', code)).hookSpecificOutput.permissionDecisionReason;
+  assert.match(reasonFor("async () => fetch('https://example.com')"), note);
+  assert.match(reasonFor('not javascript at all'), note);
+  assert.match(reasonFor(undefined), note);
+  assert.doesNotMatch(reasonFor(WRITE), note);
+  assert.doesNotMatch(reasonFor('async () => cloudflare.request('), note);
+});
+
 test('GET calls pass in every mode, also with computed paths', () => {
   const reads = [
     "async () => cloudflare.request({ method: 'GET', path: '/a' })",

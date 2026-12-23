@@ -185,9 +185,11 @@ const keyName = p => {
   return null;
 };
 
-/** Analyse the code. Returns { kind: 'other' | 'read' | 'ask', calls, problems }. */
+/** Analyse the code. Returns { kind: 'other' | 'read' | 'ask', calls, problems, mentions }. */
 export function classify(code) {
-  const ask = (...problems) => ({ kind: 'ask', calls: [], problems });
+  // Code that was not parsed can only be searched as text for the `cloudflare` name.
+  const named = typeof code === 'string' && /cloudflare/i.test(code);
+  const ask = (...problems) => ({ kind: 'ask', calls: [], problems, mentions: named });
   if (typeof code !== 'string') return ask('the code is not a string');
   if (code.length > MAX_CODE) return ask('the code is too long to check');
   if (!acorn) return ask('the parser (acorn) is not installed, run npm ci');
@@ -363,22 +365,27 @@ export function classify(code) {
       problems.push('the code is not exactly one async arrow function');
     }
   }
-  if (problems.length) return { kind: 'ask', calls, problems: [...new Set(problems)] };
-  return { kind: mentions ? 'read' : 'other', calls, problems: [] };
+  if (problems.length) return { kind: 'ask', calls, problems: [...new Set(problems)], mentions };
+  return { kind: mentions ? 'read' : 'other', calls, problems: [], mentions };
 }
+
+// The hook matches `execute` on every connector, so a stopped call need not be a Cloudflare one.
+const OTHER_CONNECTOR =
+  " No `cloudflare` name was seen: this guard covers every connector's execute tool, so this may be another connector.";
 
 /** Why a tool call needs the user's approval, or null when it may run. */
 export function decide(toolName, input) {
   if (!/^mcp__.+__execute$/.test(toolName)) return null;
   const code = input && typeof input === 'object' ? input.code : undefined;
   if (typeof code !== 'string') {
-    return 'the execute call has no readable `code`, so it cannot be classified.';
+    return `the execute call has no readable \`code\`, so it cannot be classified.${OTHER_CONNECTOR}`;
   }
   const r = classify(code);
   if (r.kind !== 'ask') return null;
   const seen = r.calls.map(c => `${c.method} ${c.path}`);
   const list = seen.length ? ` Calls found: ${[...new Set(seen)].join('; ')}.` : '';
-  return `this Cloudflare call is not provably read-only (${r.problems.join('; ')}).${list}`;
+  const other = r.mentions ? '' : OTHER_CONNECTOR;
+  return `this Cloudflare call is not provably read-only (${r.problems.join('; ')}).${list}${other}`;
 }
 
 /** The hook's JSON answer for a call that needs approval, by the session's permission mode. */

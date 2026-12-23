@@ -2,7 +2,7 @@
 source: gm/right-now.md
 title: Lige nu
 description: Siden du har åben, mens I spiller. Vis et billede, løs en sort skærm, tænd en fakkel, skjul et navn, start en kamp og de andre ting, der dukker op ved bordet.
-sourceHash: e191172b1d1c
+sourceHash: 31e64bdf9bfb
 ---
 
 # Lige nu
@@ -13,8 +13,8 @@ sourceHash: e191172b1d1c
 
 ## Vis et billede til alle
 
-1. Åbn billedet i sit eget vindue: klik på portrættet på et character- eller monsterark. Er billedet
-   eller teksten i en journal, så åbn journalen i stedet.
+1. Åbn billedet i sit eget vindue: klik på portrættet på et character- eller monsterark (med arkets
+   edit-knap slået fra). Er billedet eller teksten i en journal, så åbn journalen i stedet.
 2. Åbn menuen med tre prikker øverst til højre i billedvinduet, og klik på **Show Players**. I en
    journal: højreklik på siden i listen til venstre, vælg **Show Players**, lad **Configure
    Ownership** stå på **No Change** og klik på **Show Players**.
@@ -30,7 +30,7 @@ Medias faneblad i sidebjælken. Til en, der er kommet til senere, deler du det i
 
 1. Er deres kort det aktive? Åbn fanen **Scenes**, højreklik på scenen og vælg **Activate**.
 2. Har de et token på kortet, og ejer de den character? Højreklik på characteren i fanen **Actors**,
-   **Configure Ownership**, sæt spilleren til **Owner**.
+   **Configure Ownership**, sæt spilleren til **Owner**, **Save Changes**.
 3. Højreklik på deres token, klik på tandhjulet (**Open Configuration**), fanen **Vision**, sæt
    flueben ved **Vision Enabled**, **Update Token**.
 4. Et mørkt kort uden lys bliver ved med at være sort. Giv tokenet en fakkel (nedenfor), eller lys
@@ -80,8 +80,8 @@ teksten er fri at kopiere.
 1. Er TV'et tændt? Tjek, at stikdåsen er tændt, og derefter TV'ets indgang (HDMI).
 2. Kører TV-visningen på dens computer? Se [TV'et ved bordet](tv-table-viewer.md).
 3. Højreklik på scenen i Foundry og vælg **Activate**: TV'et følger den aktive scene.
-4. TV'et viser kortet, men det er mørkt: bed Claude om "Give Table Observer on the party characters",
-   og sig ja.
+4. TV'et viser kortet, men det er mørkt: med admin-sættet slået til, bed Claude om "Give Table
+   Observer on the party characters", og sig ja.
 
 ## Optagelse
 

@@ -18,11 +18,12 @@ the screen. If Foundry itself is down, or Claude or the dashboard fails, use the
    Ownership** on **No Change** and click **Show Players**.
 3. Someone who joins later does not see it: do it again.
 
-A player who has no rights to a monster sees its picture without a name. A journal shows its own name
-and page names, so check them first. If you use the **Share Media** module instead: it writes the
-actor's real name under the picture (unless **Show Entity Caption** is off) and only reaches players
-who are connected right now. A player who was connected but missed it opens **Media History** in Share
-Media's sidebar tab. For someone who joined later, share it again.
+A player who has no rights to a monster sees its picture without a name. A journal shows its own
+name and page names, so check them first. If you use the **Share Media** module instead: it writes
+the actor's real name under the picture (unless **Show Entity Caption** is off) and only reaches
+players who are connected right now. A player who was connected but missed it opens the
+**Media History** tab in the sidebar and clicks the picture. For someone who joined later, share it
+again.
 
 ## A player sees only black
 

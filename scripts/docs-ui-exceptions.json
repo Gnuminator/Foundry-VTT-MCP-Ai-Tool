@@ -36,7 +36,6 @@
     { "name": "Share Media", "reason": "Share Media module name" },
     { "name": "Media History", "reason": "Share Media module sidebar list" },
     { "name": "Share this Media", "reason": "Share Media entry in a sheet's header menu" },
-    { "name": "Popout", "reason": "Share Media sharing method" },
     { "name": "Validate", "reason": "Share Media share window button" },
     { "name": "Show Entity Caption", "reason": "Share Media entity sharing setting" },
     { "name": "Vision Enabled", "reason": "Foundry token configuration checkbox" },

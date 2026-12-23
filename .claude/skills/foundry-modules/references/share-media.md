@@ -40,7 +40,7 @@ All are `config: false` and edited in the four menus. Keys are `share-media.<key
 
 ## Gotchas on Foundry 14 / dnd5e 6
 
-- **The actor's real name goes under the picture.** With **Show Entity Caption** on (the default), a picture shared from a character or monster sheet shows that actor's name to everyone who gets it, also players with no rights to the actor. Foundry's own **Show Players** shows them no name.
+- **The actor's real name goes under the picture.** With **Show Entity Caption** on (the default), a picture shared from a character or monster sheet shows that actor's name to everyone who gets it, also players with no rights to the actor. Foundry's own **Show Players** shows them no name. Seen live 2026-12-23 (Foundry 14.370): a wolf shared with **Share this Media** (sheet menu) and **Validate** showed "Grey Wolf" under the picture to a Player with no rights to it, who could reopen it from the **Media History** tab. Saving **Entity Sharing Settings** (its **Validate** button) asks for a reload.
 - **Only connected users receive a share.** "All users" means the users online at that moment, so someone who joins later has nothing in **Media History** either; share it again (read in code).
 - Foundry 14 only (`minimum`, `verified` and `maximum` are all 14). It uses the v14 user query system instead of raw sockets, even though the manifest declares `socket: true`.
 - No network calls and no credentials were found in the code. The media browser can create folders and upload files in the Data folder, only on a GM click.

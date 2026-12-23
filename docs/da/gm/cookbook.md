@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: 8244440ce779
+sourceHash: 9b1ca472552e
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -177,15 +177,17 @@ andet set, siger det.
 
 ### Vis spillerne et billede
 
-- **I Foundry:** klik på portrættet på et character- eller monsterark, åbn menuen med tre prikker i
-  billedvinduet og klik på **Show Players**. I en journal: højreklik på siden i listen til venstre og
-  vælg **Show Players** ([trinene](right-now.md#vis-et-billede-til-alle)).
+- **I Foundry:** klik på portrættet på et character- eller monsterark (med arkets edit-knap slået
+  fra), åbn menuen med tre prikker i billedvinduet og klik på **Show Players**. I en journal:
+  højreklik på siden i listen til venstre og vælg **Show Players**
+  ([trinene](right-now.md#vis-et-billede-til-alle)).
 - **Hvad der sker:** det åbner hos de spillere, der er forbundet lige nu. En spiller uden
   rettigheder til et monster ser billedet uden navn.
-- **Med modulet Share Media:** åbn menuen med tre prikker på arket, klik på **Share this Media**,
-  vælg **Popout** og klik på **Validate**. Det skriver actorens rigtige navn under billedet. Vil du
-  undgå det, så gå til **Game Settings**, kategorien **Share Media**, **Entity Sharing Settings**, og
-  fjern fluebenet ved **Show Entity Caption** for actors.
+- **Med modulet Share Media:** åbn menuen med tre prikker på arket, klik på **Share this Media** og
+  derefter på **Validate** (**Popout**, det første ikon, er allerede valgt). Det skriver actorens
+  rigtige navn under billedet. Vil du undgå det, så gå til **Game Settings**, kategorien **Share
+  Media**, **Entity Sharing Settings**, fjern fluebenet ved **Show Entity Caption** under Actors, klik
+  på **Validate** og svar **Yes** til genindlæsningen.
 - **Tip:** en, der kommer til senere, får det ikke: vis det igen.
 
 ### Afslør den næste handout

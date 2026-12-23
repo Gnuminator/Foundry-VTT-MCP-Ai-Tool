@@ -101,7 +101,8 @@ function stripCodeNotes(text) {
         if (isFilePath(code)) return "Foundry's files";
         return isSelector(code) ? '…' : whole;
       })
-      .replace(/http:\/\/localhost:30001/g, '<server address>')
+      // The pages name the test server's address; the GM's server is another one.
+      .replace(/http:\/\/localhost:\d+/g, '<server address>')
       .replace(/[ \t]+$/gm, '')
   );
 }

@@ -1106,7 +1106,7 @@ describe('FoundryDataAccess: addFeaturesFromCompendium', () => {
     expect(result.added.map(a => a.name)).toEqual(['Action Surge']);
     expect(result.notFound).toEqual([]);
     expect(result.skipped.map(s => s.name)).toEqual(['Fighter', 'champion']);
-    expect(result.skipped[0]!.reason).toContain('not a feature');
+    expect(result.skipped[0]?.reason).toContain('not a feature');
     expect(actor.items.getName('Fighter')).toBeFalsy();
   });
 

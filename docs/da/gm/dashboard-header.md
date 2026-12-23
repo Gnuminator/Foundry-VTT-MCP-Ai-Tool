@@ -1,6 +1,6 @@
 ---
 source: gm/dashboard-header.md
-sourceHash: 5376d332cb6b
+sourceHash: fcc4b8a18e25
 title: 'Dashboardet: visninger og header'
 description: 'De tre visninger og headeren: forbindelsesmærke, Pre-flight, theme, session-knapper, GM Actions og Advanced-menuen.'
 ---

@@ -654,6 +654,18 @@ describe('DnD5eAddFeatureTool: attack', () => {
     expect(result.message).toContain('STR');
   });
 
+  it.each([
+    [{}, 'better of STR and DEX (natural weapon)'],
+    [{ weaponClass: 'simpleM' }, 'STR modifier'],
+    [{ weaponClass: 'martialR' }, 'DEX modifier'],
+    [{ attackType: 'ranged', rangeFt: 30 }, 'DEX modifier'],
+  ])('message names the ability dnd5e will use for %j', async (extra, text) => {
+    const { tools } = addFeatureHarness();
+    const result = (await tools.handleAddFeature({ ...BASE_ARGS, ...extra })) as any;
+
+    expect(result.message).toContain(text);
+  });
+
   it('message names what a finesse attack without a chosen ability will use', async () => {
     const { tools } = addFeatureHarness();
     const result = (await tools.handleAddFeature({ ...BASE_ARGS, properties: ['fin'] })) as any;

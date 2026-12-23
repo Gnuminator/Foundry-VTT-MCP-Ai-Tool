@@ -113,7 +113,7 @@ Parameters:
 - `affectsType` (string): What the area targets. Default "creature". One of: `creature`, `object`, `space`, `""`.
 - `attackType` (string): One of: `melee`, `ranged`.
 - `weaponClass` (string): Weapon category; "natural" for claws, bite, touch. Default "natural". One of: `natural`, `simpleM`, `martialM`, `simpleR`, `martialR`.
-- `abilityModifier` (string): Default STR melee, DEX ranged, the better one with fin. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
+- `abilityModifier` (string): Default: better of STR/DEX (natural, fin), else STR melee, DEX ranged. One of: `str`, `dex`, `con`, `int`, `wis`, `cha`.
 - `attackBonus` (number): Flat bonus to the attack roll only (not damage). Default 0. Range: 0 to 10.
 - `proficient` (boolean): Adds the proficiency bonus to hit. Default true.
 - `equipped` (boolean): Equipped (attacks). Default true.
@@ -183,7 +183,7 @@ Parameters:
 
 ## dnd5e-add-features-from-compendium
 
-Direct write. D&D 5e only. Import monster features and class features by name from a compendium pack onto an actor (NPC or PC), copied as they are in the compendium. Examples: "Pack Tactics", "Multiattack", "Action Surge", "Font of Magic". Names must be exact (any case) and in English: translate them first. compendiumPacks is searched in order, first match wins. Default: the SRD of the world's rules (monster and class features, 2014 or 2024). Not for: spells or spell slots (use dnd5e-add-feature with featureType "spells" or "spellcasting"); homebrew. Returns a report: added, skipped (already on the actor), not found, failed. Find the actor with list-characters or get-character.
+Direct write. D&D 5e only. Import monster features and class features by name from a compendium pack onto an actor (NPC or PC), copied as they are in the compendium. Examples: "Pack Tactics", "Multiattack", "Action Surge", "Font of Magic". Names must be exact (any case) and in English: translate them first. compendiumPacks is searched in order, first match wins. Default: the SRD of the world's rules (monster and class features, 2014 or 2024). Not for: spells or spell slots (use dnd5e-add-feature with featureType "spells" or "spellcasting"); homebrew. Returns a report: added, skipped (with the reason), not found, failed. Find the actor with list-characters or get-character.
 
 Kind: changes something. Title: Add compendium features to actor.
 

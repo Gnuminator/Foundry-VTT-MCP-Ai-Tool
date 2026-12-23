@@ -1084,6 +1084,32 @@ describe('FoundryDataAccess: addFeaturesFromCompendium', () => {
     expect(result.notFound).toEqual(['Nonexistent Feature']);
   });
 
+  it('leaves out the classes and subclasses the 2024 class pack holds, and says why', async () => {
+    const actor = addTargetActor('Feat Target');
+    world.addPack({
+      id: 'dnd5e.classes24',
+      label: 'Character Classes',
+      type: 'Item',
+      documents: [
+        makeActor({ id: 'c1', name: 'Fighter', type: 'class' }),
+        makeActor({ id: 's1', name: 'Champion', type: 'subclass' }),
+        makeActor({ id: 'f1', name: 'Action Surge', type: 'feat' }),
+      ],
+    });
+
+    const result = await da.addFeaturesFromCompendium({
+      actorIdentifier: 'Feat Target',
+      featureNames: ['Fighter', 'champion', 'Action Surge'],
+      compendiumPacks: ['dnd5e.classes24'],
+    });
+
+    expect(result.added.map(a => a.name)).toEqual(['Action Surge']);
+    expect(result.notFound).toEqual([]);
+    expect(result.skipped.map(s => s.name)).toEqual(['Fighter', 'champion']);
+    expect(result.skipped[0]!.reason).toContain('not a feature');
+    expect(actor.items.getName('Fighter')).toBeFalsy();
+  });
+
   it('deduplicates case-insensitive input names (skipped: duplicate in input)', async () => {
     addTargetActor('Feat Target');
     world.addPack({

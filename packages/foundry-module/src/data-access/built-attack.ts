@@ -9,8 +9,10 @@ export interface BuiltAttackChoice {
 
 /**
  * The attack activity's ability, on 2014 and 2024 items alike: the caller's choice, else ''
- * so dnd5e picks it (STR for melee, the better of STR and DEX with finesse). dnd5e reads a
- * natural weapon as melee, so a ranged attack without finesse gets the DEX default.
+ * so dnd5e picks it from the weapon (finesse and natural weapons take the better of STR and
+ * DEX, simple and martial weapons go by their class). A ranged attack without finesse gets
+ * DEX, since the default weapon class (natural) would otherwise allow STR. The server's
+ * reply (attackAbilityLabel) words the same rule.
  */
 export function builtAttackAbility(
   data: BuiltAttackChoice & { attackType?: string | undefined; properties?: string[] | undefined }

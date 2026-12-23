@@ -44,7 +44,7 @@ export class DnD5eFeaturesFromCompendiumTools {
           '(monster and class features, 2014 or 2024).\n' +
           'Not for: spells or spell slots (use dnd5e-add-feature with featureType "spells" or "spellcasting"); ' +
           'homebrew.\n' +
-          'Returns a report: added, skipped (already on the actor), not found, failed.\n' +
+          'Returns a report: added, skipped (with the reason), not found, failed.\n' +
           'Find the actor with list-characters or get-character.',
         inputSchema: {
           type: 'object',

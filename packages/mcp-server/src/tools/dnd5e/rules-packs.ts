@@ -50,17 +50,33 @@ export async function choosePacks(
   };
 }
 
-/** The ability line of a built attack: what dnd5e will use, and whether it is proficient. */
+/**
+ * The ability line of a built attack: what dnd5e will use, and whether it is proficient.
+ * Mirrors the module's builtAttackAbility: with no choice, a ranged attack without finesse
+ * gets DEX; otherwise dnd5e decides from the weapon (finesse and natural weapons take the
+ * better of STR and DEX, simple and martial weapons go by their class).
+ */
 export function attackAbilityLabel(params: {
   attackType: string;
   abilityModifier?: string | undefined;
-  effectiveAbility: string;
   properties: string[];
+  weaponClass: string;
   proficient: boolean;
 }): string {
-  const ability =
-    !params.abilityModifier && params.properties.includes('fin')
-      ? 'better of STR and DEX (finesse)'
-      : `${(params.abilityModifier ?? params.effectiveAbility).toUpperCase()} modifier`;
+  const ability = builtAbilityText(params);
   return params.proficient ? ability : `${ability}, not proficient`;
+}
+
+function builtAbilityText(params: {
+  attackType: string;
+  abilityModifier?: string | undefined;
+  properties: string[];
+  weaponClass: string;
+}): string {
+  if (params.abilityModifier) return `${params.abilityModifier.toUpperCase()} modifier`;
+  const finesse = params.properties.includes('fin');
+  if (params.attackType === 'ranged' && !finesse) return 'DEX modifier';
+  if (finesse) return 'better of STR and DEX (finesse)';
+  if (params.weaponClass === 'natural') return 'better of STR and DEX (natural weapon)';
+  return params.weaponClass.endsWith('R') ? 'DEX modifier' : 'STR modifier';
 }

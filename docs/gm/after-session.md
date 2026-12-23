@@ -71,6 +71,27 @@ changed. Edits made inside a player's folder are lost on the next update.
 
 (On the builder's own PC the dashboard runs in a terminal window: press Ctrl+C there.)
 
+## Back up after the session
+
+The Pi copies everything by itself in the night, so until then tonight's play is on one disk only.
+This takes a few minutes and needs a login to the Pi (SSH), so the GM does not do it: tell the person
+who runs the tool that the session is over. They do this from the PC that holds the backups.
+
+- [ ] Check that everyone has left Foundry, you too. The backup waits while anyone is online.
+- [ ] Start the Pi's backup. Foundry stops for a minute or two and starts again, and the command
+      ends when the backup is done:
+
+      ssh foundry-pi systemctl start foundry-backup.service
+
+- [ ] Copy it to the PC (PowerShell):
+
+      Start-ScheduledTask -TaskName 'Foundry Pi restic copy'
+
+- [ ] After a few minutes, check that the copy arrived. The line should end with
+      `newest snapshot` and a time from tonight:
+
+      Get-Content E:\PiBackup\restic-last-success.txt
+
 ## If a player asks for their data to be removed
 
 One command removes a player's records from the bridge vault: every roll, change and chat message

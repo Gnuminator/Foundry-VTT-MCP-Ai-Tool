@@ -45,24 +45,83 @@ Two password files, both in `%APPDATA%\foundry-ai-tool` and readable by you only
 repository's password, generated the first time). **Put `restic-pc.pass` into your password
 manager.** Without it the copies cannot be read, for example after this PC is rebuilt.
 
-List and restore (PowerShell; the folder names in the restore are the paths on the Pi):
+List and restore from this PC's copy (PowerShell; the folder names in the restore are the paths on
+the Pi):
 
 ```powershell
 $env:RESTIC_REPOSITORY = 'E:\PiBackup\restic'
 $env:RESTIC_PASSWORD_FILE = "$env:APPDATA\foundry-ai-tool\restic-pc.pass"
 restic snapshots                                   # what is there
 restic ls latest /var/lib/foundry/Data/worlds      # worlds in the newest snapshot
-# One world, into a scratch folder (inspect it, then copy it over the live one yourself):
+# A world, into a scratch folder on this PC, to look at:
 restic restore latest --target E:\Restore --include /var/lib/foundry/Data/worlds/<world-id>
 # One file from an older snapshot:
 restic restore <snapshot-id> --target E:\Restore --include /etc/foundry-ai-tool/<file>
 ```
 
+To put a world back on the Pi, use stage 39 below, not a copy by hand.
+
 If the Pi itself is down on game night, these copies are what [Plan B](../PLAN-B.md) runs Foundry from on
 this PC.
 
-Copy a restored world to the Pi only with Foundry stopped, and keep the owner `foundry:foundry`
-(`chown -R foundry:foundry` on the world folder); both steps need your OK under the Pi safety rule.
+## Restoring one world on the Pi
+
+Stage 39 (`scripts/pi/remote/39-restore-world.sh`) puts one world back from the Pi's own restic
+repository, which holds the last 7 nightly snapshots. Nothing else is restored: no other world, no
+module, no system, no settings file, and no image outside the world's own folder.
+
+Restore a world from restic, never from the `dietpi-backup` copy: `dietpi-backup` runs while Foundry
+runs, so a world's database in it can be half written. The restic job stops Foundry first.
+
+```bash
+# The snapshots, newest first (reads only). WORLD= also says which of them hold that world.
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'WORLD=<world-id> bash -s'
+# A dry run: brings the world into a scratch folder, checks it, removes it. Stops nothing.
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'MODE=restore WORLD=<world-id> CHECK=1 bash -s'
+# The restore, after "ssh foundry-pi /boot/dietpi/dietpi-backup 1" and your OK.
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'MODE=restore WORLD=<world-id> bash -s'
+```
+
+It takes the newest snapshot that holds the world; add `SNAPSHOT=<id>` from the list for an older
+one. A Foundry so broken that it no longer answers cannot say who is online, so the run stops; once
+you know nobody is playing, add `FORCE=1`. In order, the run:
+
+1. Restores the world into a scratch folder under `/var/lib/foundry-import` and checks it there:
+   `world.json` names this world, the users and settings databases exist, and every database opens
+   with Foundry's own reader (on a second copy). A world that fails stops the run with nothing
+   changed.
+2. Refuses while players are online, during a kit session or a dnd5e trial, and while the nightly
+   backup runs.
+3. Stops the Assistant GM and Foundry and reads them back stopped.
+4. Moves the current world to `/var/lib/foundry-import/prev-<time>/worlds/<world-id>` (never
+   deleted) and installs the restored one (owner `foundry`, folders 755, files 644).
+5. Starts both again and reads them back. If a step fails after the swap, the old world goes back and
+   the restored copy stays in `prev-<time>/failed/`.
+
+**How long:** not yet measured on the Pi. The rebuild drill restored a whole 3.9 GiB snapshot in
+under two minutes in an emulated container, so one world is expected to take less, with Foundry down
+for a minute or two.
+
+**Undo:** the run prints the folder name. With a new snapshot and your OK:
+
+```bash
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'MODE=undo WORLD=<world-id> PREV=prev-<time> bash -s'
+```
+
+It copies the world from that folder, checks it, and swaps it in the same way, so the restored world
+moves to a new `prev-<time>` folder and nothing is lost. `CHECK=1` works here too.
+
+**Passwords and users:** a world carries its own users. The run tries the logins the Pi holds
+(`/etc/foundry-ai-tool/world-<world-id>.env` and `assistant-gm.env`) against the restored users and
+prints a `DIFFERS:` line for each that no longer opens it, for example after a password changed
+since the snapshot. The restore still goes through, but the Assistant GM and the stages that join as
+the GM cannot log in until they match: open the world as a Gamemaster with the password it had then,
+and set the passwords in User Management back to the ones in those files.
+
+If Foundry launches another world than the one restored, the run says so: launch the restored world
+once to see that it opens.
+
+Container test: `PI_STAGE39_CONTAINER=1 node --test scripts/pi/restore-world-stage.test.mjs`.
 
 ## Stale backup copies
 

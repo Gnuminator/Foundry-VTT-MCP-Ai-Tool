@@ -1,6 +1,6 @@
 ---
 source: gm/after-session.md
-sourceHash: 140a307a8931
+sourceHash: eab3a36caef1
 title: Efter hver session
 description: En kort tjekliste til GM'en, når en spilsession er slut.
 ---
@@ -71,6 +71,27 @@ der laves inde i en spillers mappe, går tabt ved næste opdatering.
 - [ ] Afslut Claude Desktop, hvis du er færdig.
 
 (På bygge-personens egen PC kører dashboardet i et terminalvindue: tryk Ctrl+C dér.)
+
+## Tag backup efter sessionen
+
+Pi'en kopierer selv det hele om natten, så indtil da ligger aftenens spil kun på én disk. Det her
+tager nogle minutter og kræver et login på Pi'en (SSH), så GM'en gør det ikke: giv besked til den,
+der kører værktøjet, når sessionen er slut. Vedkommende gør det fra den PC, der har backupperne.
+
+- [ ] Tjek, at alle har forladt Foundry, også du. Backuppen venter, så længe nogen er online.
+- [ ] Start Pi'ens backup. Foundry stopper i et minut eller to og starter igen, og kommandoen slutter,
+      når backuppen er færdig:
+
+      ssh foundry-pi systemctl start foundry-backup.service
+
+- [ ] Kopiér den til PC'en (PowerShell):
+
+      Start-ScheduledTask -TaskName 'Foundry Pi restic copy'
+
+- [ ] Tjek efter nogle minutter, at kopien er kommet. Linjen skal ende med `newest snapshot` og et
+      tidspunkt fra i aften:
+
+      Get-Content E:\PiBackup\restic-last-success.txt
 
 ## Hvis en spiller beder om at få sine data fjernet
 

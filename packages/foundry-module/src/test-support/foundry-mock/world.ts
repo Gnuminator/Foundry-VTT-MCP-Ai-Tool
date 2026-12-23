@@ -179,9 +179,15 @@ export class TestWorld {
       get: () =>
         this.currentSceneId && !this.noCanvas ? this.scenes.get(this.currentSceneId) : undefined,
     });
+    // Foundry's `active` is the scene with the flag, which a GM viewing another one does not
+    // change. A test that only calls `setActiveScene` (no flag) still gets that scene.
     Object.defineProperty(this.scenes, 'active', {
       configurable: true,
-      get: () => (this.currentSceneId ? this.scenes.get(this.currentSceneId) : undefined),
+      get: () =>
+        this.currentSceneId
+          ? (this.scenes.contents.find(s => s.active === true) ??
+            this.scenes.get(this.currentSceneId))
+          : undefined,
     });
     const game: Record<string, any> = {
       ready: true,

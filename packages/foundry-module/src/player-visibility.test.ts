@@ -265,6 +265,20 @@ describe('computePlayerVisibility: tokens', () => {
 // eventVisibilityFor
 // ---------------------------------------------------------------------------
 
+describe('player views follow the active scene, not the one this GM is viewing', () => {
+  it('names the active scene and its tokens while the GM peeks at another', () => {
+    const goblin = makeToken({ id: 't1', actorId: 'g', name: 'Goblin', displayName: ALWAYS });
+    world.addScene({ id: 's1', name: 'Road', navName: 'The road', active: true });
+    world.addScene({ id: 's2', name: 'Castle', navName: 'Castle', tokens: [goblin] });
+    world.currentSceneId = 's2';
+
+    const result = computePlayerVisibility();
+    expect(result.scene?.id).toBe('s1');
+    expect(result.tokens).toEqual([]);
+    expect(eventVisibilityFor({ id: 'g', name: 'Goblin' }).tokenVisible).toBe(false);
+  });
+});
+
 describe('eventVisibilityFor', () => {
   it('a null/undefined actor has no subject', () => {
     expect(eventVisibilityFor(null)).toEqual({
@@ -362,11 +376,25 @@ describe('eventVisibilityFor', () => {
   it('a synthetic (unlinked-token) actor resolves visibility through its own token', () => {
     const token = makeToken({ id: 't1', name: 'Wolf', hidden: false, displayName: ALWAYS });
     const syntheticActor = { id: 'a1', name: 'Wolf', hasPlayerOwner: false, token };
+    world.addScene({ id: 's1', active: true, tokens: [token] });
 
     const vis = eventVisibilityFor(syntheticActor);
     expect(vis.subject).toBe('npc');
     expect(vis.tokenVisible).toBe(true);
     expect(vis.playerName).toBe('Wolf');
+  });
+
+  it('a synthetic actor whose token is on another scene: not visible to players', () => {
+    const token = makeToken({ id: 't1', name: 'Wolf', hidden: false, displayName: ALWAYS });
+    const syntheticActor = { id: 'a1', name: 'Wolf', hasPlayerOwner: false, token };
+    world.addScene({ id: 's1', active: true });
+    world.addScene({ id: 's2', tokens: [token] });
+
+    expect(eventVisibilityFor(syntheticActor)).toEqual({
+      subject: 'npc',
+      tokenVisible: false,
+      playerName: null,
+    });
   });
 
   it('a synthetic actor whose own token is hidden: tokenVisible false', () => {

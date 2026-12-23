@@ -325,7 +325,7 @@ Parameters:
 
 ## set-initiative
 
-Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn.
+Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn. In a fight started by plan-combat-change where nobody has advanced yet, the top of the order is up.
 
 Kind: changes something and can delete or overwrite. Title: Set initiative.
 
@@ -613,7 +613,7 @@ Parameters:
 
 ## plan-combat-change
 
-Plan starting or ending a fight. "start" puts tokens of the viewed scene in a new combat (default: player characters and Hostile tokens; already at round 1, no initiative rolled, so roll it next). "end" removes the active combat. Apply with apply-planned-change, revert with undo-change; ending is destructive, so the GM confirms. Shows in Recent Changes. Undo of an end does not restore effects that end with combat or token movement history (the result carries a warning).
+Plan starting or ending a fight. "start" puts tokens of the viewed scene in a new combat (default: player characters and Hostile tokens; already at round 1, no initiative rolled, so roll it next; the highest initiative gets the first turn)."end" removes the active combat. Apply with apply-planned-change, revert with undo-change; ending is destructive, so the GM confirms. Shows in Recent Changes. Undo of an end does not restore effects that end with combat or token movement history (the result carries a warning).
 
 Kind: read-only. Title: Plan ending a fight.
 

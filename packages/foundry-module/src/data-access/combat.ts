@@ -7,6 +7,7 @@ import type {
 } from '@gnuminator/shared';
 import * as shared from './shared.js';
 import { changeJournal } from '../change-journal.js';
+import { firstTurnFollowsTop } from '../combat-first-turn.js';
 import { resolveCombat } from '../combat-resolve.js';
 import { encounterBudget } from '../encounter-budget.js';
 import { eventTracker } from '../session-events.js';
@@ -332,7 +333,7 @@ export class CombatDataAccess {
   async setInitiative(data: {
     combatantName: string;
     initiative: number;
-  }): Promise<{ success: true; combatant: string; initiative: number }> {
+  }): Promise<{ success: true; combatant: string; initiative: number; firstTurn?: string }> {
     shared.validateFoundryState();
     const combat = this.requireActiveCombat();
 
@@ -343,11 +344,13 @@ export class CombatDataAccess {
     if (!combatant) throw new Error(`Combatant not found: ${data.combatantName}`);
 
     await combat.setInitiative(combatant.id, data.initiative);
+    const up = firstTurnFollowsTop(combat) ? combat.combatant?.name : undefined;
 
     return {
       success: true,
       combatant: combatant.name,
       initiative: data.initiative,
+      ...(up ? { firstTurn: up } : {}),
     };
   }
 

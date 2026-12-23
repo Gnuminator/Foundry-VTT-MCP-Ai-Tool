@@ -55,7 +55,7 @@ export class CombatTools {
       {
         name: 'set-initiative',
         description:
-          "Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn.",
+          "Direct write. Set or override a combatant's initiative value in the active combat. The order changes but the turn does not move: whoever is up stays up until the next turn. In a fight started by plan-combat-change where nobody has advanced yet, the top of the order is up.",
         inputSchema: {
           type: 'object',
           properties: {
@@ -141,7 +141,14 @@ export class CombatTools {
       if (response?.success === false) {
         throw new Error(response.error || 'Failed to set initiative');
       }
-      return response ? { ...response, note: SET_INITIATIVE_NOTE } : response;
+      if (!response) return response;
+      const up = (response as { firstTurn?: string }).firstTurn;
+      return {
+        ...response,
+        note: up
+          ? `Nobody has had a turn yet: ${up} is up, top of the order.`
+          : SET_INITIATIVE_NOTE,
+      };
     } catch (error: unknown) {
       this.logger.error('Error setting initiative', error);
       if (error instanceof z.ZodError) {

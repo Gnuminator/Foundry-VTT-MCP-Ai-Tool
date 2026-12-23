@@ -2,9 +2,11 @@ import { freeText, NPCS_ONLY, toolRef } from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../../foundry-client.js';
 import { Logger } from '../../logger.js';
-import { ErrorHandler } from '../../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../../utils/error-handler.js';
 import { detectGameSystem, getCachedSystemId } from '../../utils/system-detection.js';
 import { toBridge } from './bridge-actor.js';
+import { attackAbilityLabel, choosePacks } from './rules-packs.js';
+import { formatSpellsResponse } from './spells-response.js';
 import type {
   AttackParams,
   AttackWithSaveParams,
@@ -243,7 +245,8 @@ export class DnD5eAddFeatureTool {
             abilityModifier: {
               type: 'string',
               enum: ['str', 'dex', 'con', 'int', 'wis', 'cha'],
-              description: 'Ability for to-hit and damage. Default STR melee, DEX ranged.',
+              description:
+                'Default: better of STR/DEX (fin, melee natural), ranged DEX, else class.',
             },
             attackBonus: {
               type: 'number',
@@ -323,7 +326,7 @@ export class DnD5eAddFeatureTool {
             compendiumPacks: {
               type: 'array',
               description:
-                'Pack IDs in priority order. Default ["dnd5e.spells"] (2014); "dnd5e.spells24" for 2024.',
+                'Pack IDs in priority order. Default: the SRD spells of sourceRules, else of the world.',
               items: { type: 'string', minLength: 1 },
               ...toolRef('compendium-pack', 'id', { filter: { documentName: 'Item' } }),
             },
@@ -332,7 +335,7 @@ export class DnD5eAddFeatureTool {
             sourceRules: {
               type: 'string',
               enum: ['2014', '2024'],
-              description: 'Rules edition. Default "2014".',
+              description: 'Rules edition. Default "2014"; for spells, the world\'s.',
             },
             sourceBook: {
               type: 'string',
@@ -416,10 +419,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addPassiveFeatureToActor',
-        toBridge(parsed)
-      )) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addPassiveFeatureToActor',
+          toBridge(parsed)
+        )) as FeatureResult
+      );
 
       this.logger.info('Passive feature added successfully', {
         actorId: result.actor?.id,
@@ -506,10 +511,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addSaveFeatureToActor',
-        toBridge(parsed)
-      )) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addSaveFeatureToActor',
+          toBridge(parsed)
+        )) as FeatureResult
+      );
 
       this.logger.info('Save feature added successfully', {
         actorId: result.actor?.id,
@@ -637,10 +644,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query('foundry-mcp-bridge.addAttackToActor', {
-        ...toBridge(parsed),
-        effectiveAbility,
-      })) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.addAttackToActor', {
+          ...toBridge(parsed),
+          effectiveAbility,
+        })) as FeatureResult
+      );
 
       this.logger.info('Attack feature added successfully', {
         actorId: result.actor?.id,
@@ -670,7 +679,7 @@ export class DnD5eAddFeatureTool {
     const details = [
       `**Actor:** ${result.actor.name} (id: \`${result.actor.id}\`)`,
       `**Item:** ${result.item.name} (id: \`${result.item.id}\`)`,
-      `**Attack:** ${params.attackType}, ${String(params.effectiveAbility).toUpperCase()} modifier${bonusStr}`,
+      `**Attack:** ${params.attackType}, ${attackAbilityLabel(params)}${bonusStr}`,
       `**Damage:** ${damageDesc}`,
       `**Range/Reach:** ${rangeDesc}`,
       `**Weapon class:** ${params.weaponClass}`,
@@ -776,13 +785,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addAttackWithSaveToActor',
-        {
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.addAttackWithSaveToActor', {
           ...toBridge(parsed),
           effectiveAbility,
-        }
-      )) as FeatureResult;
+        })) as FeatureResult
+      );
 
       this.logger.info('Attack+save feature added successfully', {
         actorId: result.actor?.id,
@@ -815,7 +823,7 @@ export class DnD5eAddFeatureTool {
     const details = [
       `**Actor:** ${result.actor.name} (id: \`${result.actor.id}\`)`,
       `**Item:** ${result.item.name} (id: \`${result.item.id}\`)`,
-      `**Attack:** ${params.attackType}, ${String(params.effectiveAbility).toUpperCase()} modifier${bonusStr}, ${rangeDesc}`,
+      `**Attack:** ${params.attackType}, ${attackAbilityLabel(params)}${bonusStr}, ${rangeDesc}`,
       `**Attack damage:** ${attackDamageDesc}`,
       `**Save:** DC ${params.saveDC} ${String(params.saveAbility).toUpperCase()}, ${saveDamageDesc} (${params.saveOnSave === 'half' ? 'half on save' : 'no damage on save'})`,
     ].join('\n');
@@ -884,10 +892,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addAuraToActor',
-        toBridge(parsed)
-      )) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addAuraToActor',
+          toBridge(parsed)
+        )) as FeatureResult
+      );
 
       this.logger.info('Aura feature added successfully', {
         actorId: result.actor?.id,
@@ -975,10 +985,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query('foundry-mcp-bridge.setActorSpellcasting', {
-        ...toBridge(parsed),
-        effectiveAbility,
-      })) as SpellcastingResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.setActorSpellcasting', {
+          ...toBridge(parsed),
+          effectiveAbility,
+        })) as SpellcastingResult
+      );
 
       this.logger.info('Actor spellcasting set successfully', { actorId: result.actor?.id });
 
@@ -1029,7 +1041,8 @@ export class DnD5eAddFeatureTool {
       featureType: z.literal('spells'),
       actor: z.string().min(1, 'actor cannot be empty'),
       spellNames: z.array(z.string().min(1)).min(1).max(50),
-      compendiumPacks: z.array(z.string().min(1)).default(['dnd5e.spells']),
+      compendiumPacks: z.array(z.string().min(1)).optional(),
+      sourceRules: z.enum(['2014', '2024']).optional(),
     });
 
     const parsed = schema.parse(args);
@@ -1037,7 +1050,6 @@ export class DnD5eAddFeatureTool {
     this.logger.info('Adding spells to D&D 5e actor', {
       actor: parsed.actor,
       spellCount: parsed.spellNames.length,
-      packs: parsed.compendiumPacks,
     });
 
     try {
@@ -1049,10 +1061,13 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addSpellsToActor',
-        toBridge(parsed)
-      )) as SpellsResult;
+      const choice = await choosePacks('spells', parsed, this.foundryClient, this.logger);
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.addSpellsToActor', {
+          ...toBridge(parsed),
+          compendiumPacks: choice.packs,
+        })) as SpellsResult
+      );
 
       this.logger.info('Spells import complete', {
         actorId: result.actor?.id,
@@ -1062,62 +1077,9 @@ export class DnD5eAddFeatureTool {
         failed: result.failed?.length,
       });
 
-      return this.formatSpellsResponse(result, parsed);
+      return formatSpellsResponse(result, parsed, choice.rules);
     } catch (error) {
       this.errorHandler.handleToolError(error, 'dnd5e-add-feature', 'spell import');
     }
-  }
-
-  private formatSpellsResponse(
-    result: SpellsResult,
-    params: { spellNames: string[] }
-  ): Record<string, unknown> {
-    const { added, skipped, notFound, failed, warnings } = result;
-    const total = params.spellNames.length;
-
-    const parts: string[] = [];
-    if (added.length > 0) parts.push(`${added.length} added`);
-    if (skipped.length > 0) parts.push(`${skipped.length} skipped`);
-    if (notFound.length > 0) parts.push(`${notFound.length} not found`);
-    if (failed.length > 0) parts.push(`${failed.length} failed`);
-
-    const icon = failed.length > 0 ? '⚠️' : notFound.length > 0 ? '🔍' : '✅';
-    const summary = `${icon} Spells imported to "${result.actor.name}", ${parts.length > 0 ? parts.join(', ') : 'nothing changed'}`;
-
-    const lines: string[] = [
-      `**Actor:** ${result.actor.name} (id: \`${result.actor.id}\`)`,
-      `**Requested:** ${total}, Added: ${added.length}, Skipped: ${skipped.length}, Not found: ${notFound.length}${failed.length > 0 ? `, Failed: ${failed.length}` : ''}`,
-    ];
-    if (added.length > 0) {
-      lines.push('\n✅ **Added:**');
-      for (const s of added) lines.push(`  - ${s.name} *(${s.packLabel}, item \`${s.itemId}\`)*`);
-    }
-    if (skipped.length > 0) {
-      lines.push('\n⏭️ **Skipped:**');
-      for (const s of skipped) lines.push(`  - ${s.name}, *${s.reason}*`);
-    }
-    if (notFound.length > 0) {
-      lines.push('\n❌ **Not found in compendium:**');
-      for (const name of notFound) lines.push(`  - ${name}`);
-    }
-    if (failed.length > 0) {
-      lines.push('\n⚠️ **Failed during import:**');
-      for (const f of failed) lines.push(`  - ${f.name}, *${f.error}*`);
-    }
-    if (warnings.length > 0) {
-      lines.push('\n⚠️ **Warnings:**');
-      for (const w of warnings) lines.push(`  - ${w}`);
-    }
-    return {
-      summary,
-      success: added.length > 0 || (notFound.length === 0 && failed.length === 0),
-      actor: result.actor,
-      added,
-      skipped,
-      notFound,
-      failed,
-      warnings,
-      message: `${summary}\n\n${lines.join('\n')}`,
-    };
   }
 }

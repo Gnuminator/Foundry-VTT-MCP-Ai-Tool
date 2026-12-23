@@ -23,11 +23,13 @@ vi.mock('../../utils/system-detection.js', () => ({
   detectGameSystem: vi.fn(async () => 'dnd5e'),
   getCachedSystemId: vi.fn(() => 'dnd5e'),
   clearSystemCache: vi.fn(),
+  detectWorldRules: vi.fn(async () => undefined),
 }));
 
 // Import the mock so tests can reconfigure it
-import { detectGameSystem } from '../../utils/system-detection.js';
+import { detectGameSystem, detectWorldRules } from '../../utils/system-detection.js';
 const mockDetectGameSystem = detectGameSystem as Mock;
+const mockDetectWorldRules = detectWorldRules as Mock;
 
 // ---------------------------------------------------------------------------
 // Helper
@@ -88,14 +90,64 @@ describe('DnD5eFeaturesFromCompendiumTools.getToolDefinitions', () => {
     expect(featureNames.maxItems).toBe(50);
   });
 
-  it('compendiumPacks is not required and has a default', () => {
+  it('compendiumPacks is not required and has no fixed default', () => {
     const { tools } = featureHarness();
     const def = tools.getToolDefinitions()[0];
     expect((def.inputSchema as any).required).not.toContain('compendiumPacks');
-    expect((def.inputSchema as any).properties.compendiumPacks.default).toEqual([
-      'dnd5e.monsterfeatures',
-      'dnd5e.classfeatures',
-    ]);
+    // The default follows the world's rules, so the schema names none.
+    expect((def.inputSchema as any).properties.compendiumPacks.default).toBeUndefined();
+  });
+});
+
+describe('DnD5eFeaturesFromCompendiumTools: packs follow the world rules', () => {
+  beforeEach(() => {
+    mockDetectGameSystem.mockResolvedValue('dnd5e');
+    mockDetectWorldRules.mockResolvedValue(undefined);
+  });
+
+  const run = async (
+    args: Record<string, unknown> = {},
+    result: Record<string, unknown> = makeResult()
+  ): Promise<{ packs: string[]; message: string; rules: string }> => {
+    const { tools, query } = featureHarness(() => result);
+    const reply = (await tools.handleAddFeaturesFromCompendium({
+      actor: 'goblin',
+      featureNames: ['Multiattack'],
+      ...args,
+    })) as { message: string; rules: string };
+    const [, sent] = query.mock.calls.find(
+      ([m]) => m === 'foundry-mcp-bridge.addFeaturesFromCompendium'
+    )! as [string, { compendiumPacks: string[] }];
+    return { packs: sent.compendiumPacks, message: reply.message, rules: reply.rules };
+  };
+
+  it('reads the 2024 packs in a 2024 world and says so', async () => {
+    mockDetectWorldRules.mockResolvedValue('2024');
+    const out = await run();
+    expect(out.packs).toEqual(['dnd5e.monsterfeatures24', 'dnd5e.classes24']);
+    expect(out.rules).toBe("2024 (the world's rules)");
+    expect(out.message).toContain("**Rules:** 2024 (the world's rules)");
+  });
+
+  it('reads the 2014 packs in a 2014 world', async () => {
+    mockDetectWorldRules.mockResolvedValue('2014');
+    const out = await run();
+    expect(out.packs).toEqual(['dnd5e.monsterfeatures', 'dnd5e.classfeatures']);
+    expect(out.rules).toBe("2014 (the world's rules)");
+  });
+
+  it('keeps the packs the caller named, and does not ask the world', async () => {
+    mockDetectWorldRules.mockClear();
+    const out = await run({ compendiumPacks: ['world.features'] });
+    expect(out.packs).toEqual(['world.features']);
+    expect(out.rules).toContain('world.features');
+    expect(mockDetectWorldRules).not.toHaveBeenCalled();
+  });
+
+  it('says so when the module does not report the rules', async () => {
+    const out = await run();
+    expect(out.packs).toEqual(['dnd5e.monsterfeatures', 'dnd5e.classfeatures']);
+    expect(out.rules).toContain('did not report');
   });
 });
 

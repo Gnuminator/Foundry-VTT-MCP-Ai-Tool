@@ -2,7 +2,7 @@ import { freeText, notFoundMessage, toolRef } from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
-import { ErrorHandler } from '../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../utils/error-handler.js';
 import type {
   QuestBridgeReply,
   QuestJournalListReply,
@@ -70,7 +70,9 @@ export class QuestCreationTools {
 
   /** Query the bridge and view the reply as a journal reply (the bridge may return nothing). */
   private async queryReply(method: string, data: unknown): Promise<QuestBridgeReply | null> {
-    return (await this.foundryClient.query(method, data)) as QuestBridgeReply | null;
+    return throwIfRefused(
+      (await this.foundryClient.query(method, data)) as QuestBridgeReply | null
+    );
   }
 
   /**
@@ -364,14 +366,13 @@ export class QuestCreationTools {
         request.relationship
       );
 
-      const updateResult = (await this.foundryClient.query(
-        'foundry-mcp-bridge.updateJournalContent',
-        {
+      const updateResult = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.updateJournalContent', {
           journalId: request.journalId,
           content: updatedContent,
           ...(pageId ? { pageId } : {}),
-        }
-      )) as { error?: unknown; success?: unknown } | null;
+        })) as { error?: unknown; success?: unknown } | null
+      );
 
       if (!updateResult || updateResult.error || updateResult.success === false) {
         throw new Error('Failed to update journal with NPC link');
@@ -603,10 +604,12 @@ export class QuestCreationTools {
       }
 
       // Mode: List all journals
-      const journals = (await this.foundryClient.query(
-        'foundry-mcp-bridge.listJournals',
-        {}
-      )) as QuestJournalListReply | null;
+      const journals = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.listJournals',
+          {}
+        )) as QuestJournalListReply | null
+      );
 
       if (!journals || journals.error) {
         throw new Error('Failed to retrieve journals');
@@ -658,10 +661,12 @@ export class QuestCreationTools {
       const request = requestSchema.parse(args);
 
       // Get all journals (now includes page metadata)
-      const journals = (await this.foundryClient.query(
-        'foundry-mcp-bridge.listJournals',
-        {}
-      )) as QuestJournalListReply | null;
+      const journals = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.listJournals',
+          {}
+        )) as QuestJournalListReply | null
+      );
 
       if (!journals || journals.error) {
         throw new Error('Failed to retrieve journals');

@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { FoundryClient } from '../foundry-client.js';
-import { ErrorHandler } from '../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../utils/error-handler.js';
 import { Logger } from '../logger.js';
 import { CampaignPartTypeSchema, toolRef } from '@gnuminator/shared';
 import type { CampaignStructure, CampaignPart } from '@gnuminator/shared';
@@ -149,7 +149,9 @@ export class CampaignManagementTools {
           folderName: request.campaignTitle, // Organize in campaign-named folder
         }
       );
-      const journalResult = journalReply as CreateJournalEntryReply | null | undefined;
+      const journalResult = throwIfRefused(
+        journalReply as CreateJournalEntryReply | null | undefined
+      );
 
       if (!journalResult || journalResult.error) {
         throw new Error(journalResult?.error || 'Failed to create campaign dashboard journal');

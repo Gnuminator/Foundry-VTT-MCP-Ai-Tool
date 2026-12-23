@@ -2,7 +2,7 @@ import { freeText, NPCS_ONLY, toolRef } from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../../foundry-client.js';
 import { Logger } from '../../logger.js';
-import { ErrorHandler } from '../../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../../utils/error-handler.js';
 import { detectGameSystem, getCachedSystemId } from '../../utils/system-detection.js';
 import { toBridge } from './bridge-actor.js';
 import type {
@@ -416,10 +416,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addPassiveFeatureToActor',
-        toBridge(parsed)
-      )) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addPassiveFeatureToActor',
+          toBridge(parsed)
+        )) as FeatureResult
+      );
 
       this.logger.info('Passive feature added successfully', {
         actorId: result.actor?.id,
@@ -506,10 +508,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addSaveFeatureToActor',
-        toBridge(parsed)
-      )) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addSaveFeatureToActor',
+          toBridge(parsed)
+        )) as FeatureResult
+      );
 
       this.logger.info('Save feature added successfully', {
         actorId: result.actor?.id,
@@ -637,10 +641,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query('foundry-mcp-bridge.addAttackToActor', {
-        ...toBridge(parsed),
-        effectiveAbility,
-      })) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.addAttackToActor', {
+          ...toBridge(parsed),
+          effectiveAbility,
+        })) as FeatureResult
+      );
 
       this.logger.info('Attack feature added successfully', {
         actorId: result.actor?.id,
@@ -776,13 +782,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addAttackWithSaveToActor',
-        {
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.addAttackWithSaveToActor', {
           ...toBridge(parsed),
           effectiveAbility,
-        }
-      )) as FeatureResult;
+        })) as FeatureResult
+      );
 
       this.logger.info('Attack+save feature added successfully', {
         actorId: result.actor?.id,
@@ -884,10 +889,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addAuraToActor',
-        toBridge(parsed)
-      )) as FeatureResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addAuraToActor',
+          toBridge(parsed)
+        )) as FeatureResult
+      );
 
       this.logger.info('Aura feature added successfully', {
         actorId: result.actor?.id,
@@ -975,10 +982,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query('foundry-mcp-bridge.setActorSpellcasting', {
-        ...toBridge(parsed),
-        effectiveAbility,
-      })) as SpellcastingResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.setActorSpellcasting', {
+          ...toBridge(parsed),
+          effectiveAbility,
+        })) as SpellcastingResult
+      );
 
       this.logger.info('Actor spellcasting set successfully', { actorId: result.actor?.id });
 
@@ -1049,10 +1058,12 @@ export class DnD5eAddFeatureTool {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addSpellsToActor',
-        toBridge(parsed)
-      )) as SpellsResult;
+      const result = throwIfRefused(
+        (await this.foundryClient.query(
+          'foundry-mcp-bridge.addSpellsToActor',
+          toBridge(parsed)
+        )) as SpellsResult
+      );
 
       this.logger.info('Spells import complete', {
         actorId: result.actor?.id,

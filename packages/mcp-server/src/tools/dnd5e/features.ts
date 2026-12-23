@@ -2,7 +2,7 @@ import { NPCS_ONLY, toolRef } from '@gnuminator/shared';
 import { z } from 'zod';
 import { FoundryClient } from '../../foundry-client.js';
 import { Logger } from '../../logger.js';
-import { ErrorHandler } from '../../utils/error-handler.js';
+import { ErrorHandler, throwIfRefused } from '../../utils/error-handler.js';
 import { detectGameSystem, getCachedSystemId } from '../../utils/system-detection.js';
 import { arr, at, type Rec } from '../../systems/data.js';
 
@@ -107,14 +107,13 @@ export class DnD5eFeaturesFromCompendiumTools {
         );
       }
 
-      const result = (await this.foundryClient.query(
-        'foundry-mcp-bridge.addFeaturesFromCompendium',
-        {
+      const result = throwIfRefused(
+        (await this.foundryClient.query('foundry-mcp-bridge.addFeaturesFromCompendium', {
           actorIdentifier: parsed.actor,
           featureNames: parsed.featureNames,
           compendiumPacks: parsed.compendiumPacks,
-        }
-      )) as Rec;
+        })) as Rec
+      );
 
       this.logger.info('Features import complete', {
         actorId: at(result, 'actor', 'id'),

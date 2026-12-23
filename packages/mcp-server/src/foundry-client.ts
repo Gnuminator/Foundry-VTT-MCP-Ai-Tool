@@ -1,8 +1,9 @@
-import type {
-  BridgeAnswer,
-  BridgeMethod,
-  BridgeQueryArgs,
-  UntypedBridgeMethod,
+import {
+  NOT_CONNECTED_TAIL,
+  type BridgeAnswer,
+  type BridgeMethod,
+  type BridgeQueryArgs,
+  type UntypedBridgeMethod,
 } from '@gnuminator/shared';
 import { Logger } from './logger.js';
 import type { BridgeMessage, ConnectionInfo } from './types/connector-types.js';
@@ -82,9 +83,8 @@ export class FoundryClient {
   ): Promise<UntypedBridgeReply>;
   async query(method: string, data?: unknown, options?: QueryOptions): Promise<unknown> {
     if (!this.connector.isConnected()) {
-      throw new Error(
-        'Foundry VTT module not connected. Please ensure Foundry is running and the Foundry AI Tool module is enabled.'
-      );
+      // The prefix is matched by guarded-write and the call log; the tail is what Claude acts on.
+      throw new Error(`Foundry VTT module not connected. ${NOT_CONNECTED_TAIL}`);
     }
 
     this.logger.debug('Sending query to Foundry module', { method, data });

@@ -11,8 +11,8 @@ the screen. If Foundry itself is down, or Claude or the dashboard fails, use the
 
 ## Show a picture to everyone
 
-1. Open the picture in its own window: click a portrait on a character or monster sheet. For a
-   picture or text in a journal, open the journal instead.
+1. Open the picture in its own window: click a portrait on a character or monster sheet (with the
+   sheet's edit switch off). For a picture or text in a journal, open the journal instead.
 2. In the picture window, open the menu with three dots (top right) and click **Show Players**. In a
    journal, right-click the page in the list on the left, choose **Show Players**, leave **Configure
    Ownership** on **No Change** and click **Show Players**.
@@ -28,7 +28,7 @@ are connected right now. A player who missed it opens **Media History** in Share
 1. Is their map the active one? Open the **Scenes** tab, right-click the scene and choose
    **Activate**.
 2. Do they have a token on the map, and do they own that character? Right-click the character in the
-   **Actors** tab, **Configure Ownership**, set the player to **Owner**.
+   **Actors** tab, **Configure Ownership**, set the player to **Owner**, **Save Changes**.
 3. Right-click their token, click the gear (**Open Configuration**), tab **Vision**, tick **Vision
    Enabled**, **Update Token**.
 4. A dark map with no light stays black. Give the token a torch (below), or light the whole map:
@@ -76,8 +76,8 @@ time. Do not tell Claude the text is free to copy.
 1. Is the TV on? Check that its power strip is switched on, then the TV's input (HDMI).
 2. Is the TV viewer running on its computer? See [The TV at the table](tv-table-viewer.md).
 3. In Foundry, right-click the scene and **Activate** it: the TV follows the active scene.
-4. The TV shows the map but it is dark: ask Claude "Give Table Observer on the party characters" and
-   say yes.
+4. The TV shows the map but it is dark: with the admin set on, ask Claude "Give Table Observer on
+   the party characters" and say yes.
 
 ## Recording
 

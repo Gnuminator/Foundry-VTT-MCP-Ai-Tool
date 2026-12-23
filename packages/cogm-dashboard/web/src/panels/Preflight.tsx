@@ -60,10 +60,17 @@ export function statusOf(check: PreflightCheck): CheckStatus {
   return check.status in PREFLIGHT_ICONS ? (check.status as CheckStatus) : 'unknown';
 }
 
-export function counts(result: PreflightResult): { fails: number; warns: number } {
+/** `unknown`: checks that could not run (an outage), so "ready" would be a guess. */
+export function counts(result: PreflightResult): {
+  fails: number;
+  warns: number;
+  unknown: number;
+} {
+  const statuses = result.checks.map(statusOf);
   return {
-    fails: result.checks.filter(c => c.status === 'fail').length,
-    warns: result.checks.filter(c => c.status === 'warn').length,
+    fails: statuses.filter(s => s === 'fail').length,
+    warns: statuses.filter(s => s === 'warn').length,
+    unknown: statuses.filter(s => s === 'unknown').length,
   };
 }
 
@@ -104,12 +111,14 @@ export function PreflightButton({
   onToggle: () => void;
 }): JSX.Element {
   const { data } = usePreflightResult();
-  const fails = data ? counts(data).fails : 0;
+  const { fails, unknown } = data ? counts(data) : { fails: 0, unknown: 0 };
   const label = !data
     ? '✈ Pre-flight'
     : fails > 0
       ? `✈ Pre-flight: ${fails} to fix`
-      : '✈ Pre-flight: ready';
+      : unknown > 0
+        ? `✈ Pre-flight: could not check ${unknown}`
+        : '✈ Pre-flight: ready';
   return (
     <Button
       id="btn-preflight"

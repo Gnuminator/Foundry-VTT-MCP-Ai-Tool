@@ -216,7 +216,7 @@ export async function runDashboardPreflight(
           status: 'unknown',
           detail: malformed
             ? "The bridge answered without a list of checks. Does its version match the dashboard's?"
-            : `The bridge did not answer: ${bridgeError ?? 'no result'}. Is Claude Desktop running?`,
+            : `The bridge did not answer: ${bridgeError ?? 'no result'}. Check that the AI Tool is running.`,
         },
       ];
   checks.push(

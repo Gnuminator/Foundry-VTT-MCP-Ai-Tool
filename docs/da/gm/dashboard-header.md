@@ -63,7 +63,8 @@ Siden på `/` har ingen række af statuslys. To ting fortæller dig om forbindel
   "Connection lost, reconnecting…" betyder, at siden har mistet forbindelsen til dashboard-programmet
   (er dets vindue stadig åbent?). Siden prøver igen af sig selv. "Connection closed: reload the page"
   betyder, at den har givet op; genindlæs siden. Intet mærke betyder, at forbindelsen er i orden.
-- **✈ Pre-flight.** Knappen står som "✈ Pre-flight: ready" eller "✈ Pre-flight: N to fix". De første
+- **✈ Pre-flight.** Knappen står som "✈ Pre-flight: ready", "✈ Pre-flight: N to fix" eller "✈
+  Pre-flight: could not check N" (noget svarede ikke, så "ready" ville være et gæt). De første
   linjer siger, om Foundry er forbundet ("Foundry connected"). Hvis ikke, så sig det til
   tool-administratoren: AI Toolets forbindelse til Foundry (en browser på serveren) er nede. Hvert
   panel viser også sin egen besked, når det ikke kan læse spillet.
@@ -119,8 +120,9 @@ bridge-versioner passer sammen, skrivekontakterne, hemmeligheder i world-indstil
 som spillerne kan se, og som afslører en hemmelighed, module-konflikter, Obsidian-noter, play session,
 Turn on for tonight, spillersiden, Tarokka-kort skjult). Under det står de ting, du selv skal
 tjekke, fra [før hver session](before-session.md); dine flueben bliver i denne browser, til du
-klikker på **Clear ticks**. Selve knappen står som **Pre-flight: ready** eller **Pre-flight: 2 to
-fix** efter hver Foundry-forbindelse.
+klikker på **Clear ticks**. Selve knappen står som **Pre-flight: ready**, **Pre-flight: 2 to fix**
+eller **Pre-flight: could not check 3** efter hver Foundry-forbindelse. Et tjek, der ikke kunne
+køre, står med "?" i panelet, og opsummeringen øverst siger, hvor mange det er.
 
 En værdi, der ligner en hemmelighed, vises aldrig fuldt ud, kun de første fire tegn og længden. Hvis
 module- og bridge-versionerne er forskellige, siger et banner øverst, hvilken af dem du skal

@@ -66,8 +66,8 @@ export function readyCheck(
       label,
       status: gmActionsEnabled ? 'ok' : 'warn',
       detail: gmActionsEnabled
-        ? 'GM Actions are on. This module is too old to report its switches.'
-        : 'GM Actions are off. This module is too old to report its switches.',
+        ? 'GM Actions are on. The module did not report its switches.'
+        : 'GM Actions are off. The module did not report its switches.',
     };
   }
   const off = state.switches.filter(s => !s.on).map(s => s.name);

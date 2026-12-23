@@ -213,13 +213,13 @@ test('loads the queue and the seen log on open, with the next page marked', asyn
   const ticks = revealed.nth(0).locator('.seen-tick');
   await expect(ticks).toHaveText(['✓ Anna', '· Bo']);
   await expect(ticks.nth(0)).toHaveClass('seen-tick seen');
-  await expect(ticks.nth(0)).toHaveAttribute('title', 'Opened 19:05');
+  await expect(ticks.nth(0)).toHaveAttribute('title', 'Opened on the player page 19:05');
   await expect(ticks.nth(1)).toHaveClass('seen-tick');
-  await expect(ticks.nth(1)).toHaveAttribute('title', 'Not opened yet');
+  await expect(ticks.nth(1)).toHaveAttribute('title', 'Not opened on the player page');
   await expect(revealed.nth(1).locator('.seen-tick')).toHaveText(['· Bo', '✓ u3']);
   await expect(revealed.nth(1).locator('.seen-tick').nth(1)).toHaveAttribute(
     'title',
-    'Opened 20:15'
+    'Opened on the player page 20:15'
   );
 
   // Titles and names only: the drawer never reads a page's text.

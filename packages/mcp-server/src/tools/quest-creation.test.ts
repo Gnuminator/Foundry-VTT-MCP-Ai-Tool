@@ -643,32 +643,52 @@ describe('QuestCreationTools.handleLinkQuestToNPC: failure handling', () => {
 // handleUpdateQuestJournal
 // ---------------------------------------------------------------------------
 
-describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path (no read cycle)', () => {
-  it('dispatches only one updateJournalContent call with newPageName', async () => {
-    const { tools, query } = makeTools(QuestCreationTools, () => ({
-      success: true,
-      pageId: 'page-new',
-      pageName: 'Session 2 Notes',
-    }));
+describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path', () => {
+  /** A bridge that saves what it is sent; `saved` overrides what a read gives back. */
+  const pageCreator = (
+    pageName: string,
+    saved?: string
+  ): ReturnType<typeof makeTools<QuestCreationTools>> => {
+    let written = '';
+    return makeTools(QuestCreationTools, (method: string, data: any) => {
+      if (method === 'foundry-mcp-bridge.updateJournalContent') {
+        written = data.content;
+        return { success: true, pageId: 'page-new', pageName };
+      }
+      return { content: saved ?? written, success: true };
+    });
+  };
+
+  it('writes once with newPageName and reads the new page back', async () => {
+    const { tools, query } = pageCreator('Session 2 Notes');
     await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'The party arrived.',
       updateType: 'progress',
       newPageName: 'Session 2 Notes',
     });
-    expect(query).toHaveBeenCalledOnce();
+    expect(query).toHaveBeenCalledTimes(2);
     const [method, params] = query.mock.calls[0] as [string, any];
     expect(method).toBe('foundry-mcp-bridge.updateJournalContent');
     expect(params.journalId).toBe('j1');
     expect(params.newPageName).toBe('Session 2 Notes');
+    expect(query.mock.calls[1]?.[1]).toMatchObject({ pageId: 'page-new' });
+  });
+
+  it('does not say verified when the new page lacks the text', async () => {
+    const { tools } = pageCreator('P', '<p></p>');
+    await expect(
+      tools.handleUpdateQuestJournal({
+        journalId: 'j1',
+        newContent: 'Lost words.',
+        updateType: 'progress',
+        newPageName: 'P',
+      })
+    ).rejects.toThrow();
   });
 
   it('returns success:true with pageId, pageName, and verified:true', async () => {
-    const { tools } = makeTools(QuestCreationTools, () => ({
-      success: true,
-      pageId: 'page-new',
-      pageName: 'Session 2 Notes',
-    }));
+    const { tools } = pageCreator('Session 2 Notes');
     const result = await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'New page content.',
@@ -682,11 +702,7 @@ describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path (no read
   });
 
   it('newPageName content is wrapped in section tag with appropriate heading for progress', async () => {
-    const { tools, query } = makeTools(QuestCreationTools, () => ({
-      success: true,
-      pageId: 'p1',
-      pageName: 'P',
-    }));
+    const { tools, query } = pageCreator('P');
     await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'Party explored the cave.',
@@ -701,22 +717,16 @@ describe('QuestCreationTools.handleUpdateQuestJournal: newPageName path (no read
 
 describe('QuestCreationTools.handleUpdateQuestJournal: pageId path (targeted page update)', () => {
   const ORIGINAL_CONTENT = '<p>Original page content.</p>';
-  const VERIFY_CONTENT = '<p>Original page content.</p><p>New info here.</p>';
 
   function makePageUpdater(): TestTools {
-    let callCount = 0;
-    const queryImpl = (method: string, _data: unknown): unknown => {
-      callCount++;
-      if (method === 'foundry-mcp-bridge.getJournalPageContent' && callCount === 1) {
-        return { content: ORIGINAL_CONTENT, success: true };
-      }
+    let written: string | null = null;
+    const queryImpl = (method: string, data: unknown): unknown => {
       if (method === 'foundry-mcp-bridge.updateJournalContent') {
+        written = (data as { content: string }).content;
         return { success: true, pageId: 'page-123', pageName: 'Test Page' };
       }
-      if (method === 'foundry-mcp-bridge.getJournalPageContent' && callCount > 2) {
-        return { content: VERIFY_CONTENT, success: true };
-      }
-      return { content: VERIFY_CONTENT, success: true };
+      // The read before the write sees the original, the read after it sees what was saved.
+      return { content: written ?? ORIGINAL_CONTENT, success: true };
     };
     return makeTools(QuestCreationTools, queryImpl);
   }
@@ -775,23 +785,16 @@ describe('QuestCreationTools.handleUpdateQuestJournal: pageId path (targeted pag
 
 describe('QuestCreationTools.handleUpdateQuestJournal: no-pageId path (first page update)', () => {
   const EXISTING_CONTENT = `<section class="mcp-journal"><div class="wrap"><h1>Quest</h1><li><strong>Status:</strong> Active</li></div>\n    </section>`;
-  const VERIFY_CONTENT = `<section class="mcp-journal"><div class="wrap"><h1>Quest</h1><li><strong>Status:</strong> Completed</li></div>\n    </section><h2 class="spaced">Quest Completed`;
 
-  function makeFirstPageUpdater(
-    existingContent = EXISTING_CONTENT,
-    verifyContent = VERIFY_CONTENT
-  ): TestTools {
-    let callCount = 0;
-    const queryImpl = (method: string, _data: unknown): unknown => {
-      callCount++;
-      if (method === 'foundry-mcp-bridge.getJournalContent' && callCount === 1) {
-        return { content: existingContent, success: true };
-      }
+  function makeFirstPageUpdater(existingContent = EXISTING_CONTENT): TestTools {
+    let written: string | null = null;
+    const queryImpl = (method: string, data: unknown): unknown => {
       if (method === 'foundry-mcp-bridge.updateJournalContent') {
+        written = (data as { content: string }).content;
         return { success: true, pageId: 'p1', pageName: 'Quest' };
       }
-      // verify call
-      return { content: verifyContent, success: true };
+      // The read before the write sees the original, the read after it sees what was saved.
+      return { content: written ?? existingContent, success: true };
     };
     return makeTools(QuestCreationTools, queryImpl);
   }
@@ -821,8 +824,7 @@ describe('QuestCreationTools.handleUpdateQuestJournal: no-pageId path (first pag
   });
 
   it('update type progress adds Progress Update marker to updated content', async () => {
-    const progressContent = `${EXISTING_CONTENT}<h2 class="spaced">Progress Update`;
-    const { tools, query } = makeFirstPageUpdater(EXISTING_CONTENT, progressContent);
+    const { tools, query } = makeFirstPageUpdater();
     await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'Made some headway.',
@@ -833,8 +835,7 @@ describe('QuestCreationTools.handleUpdateQuestJournal: no-pageId path (first pag
   });
 
   it('update type failure adds Quest Failed marker to updated content', async () => {
-    const failContent = `${EXISTING_CONTENT}<h2 class="spaced">Quest Failed`;
-    const { tools, query } = makeFirstPageUpdater(EXISTING_CONTENT, failContent);
+    const { tools, query } = makeFirstPageUpdater();
     await tools.handleUpdateQuestJournal({
       journalId: 'j1',
       newContent: 'The party failed.',
@@ -842,6 +843,35 @@ describe('QuestCreationTools.handleUpdateQuestJournal: no-pageId path (first pag
     });
     const [, updateParams] = query.mock.calls[1] as [string, any];
     expect(updateParams.content).toContain('Quest Failed');
+  });
+
+  it('keeps the text on a page that does not end the way the tool writes pages', async () => {
+    const { tools, query } = makeFirstPageUpdater(
+      '<ul><li><strong>Status:</strong> Active</li></ul>'
+    );
+    await tools.handleUpdateQuestJournal({
+      journalId: 'j1',
+      newContent: 'Paid 5$& in gold.',
+      updateType: 'completion',
+    });
+    const [, updateParams] = query.mock.calls[1] as [string, any];
+    expect(updateParams.content).toContain('Status:</strong> Completed');
+    expect(updateParams.content).toContain('Paid 5$& in gold.');
+  });
+
+  it('does not say verified when the saved page lacks the new text', async () => {
+    const { tools } = makeTools(QuestCreationTools, (method: string) =>
+      method === 'foundry-mcp-bridge.updateJournalContent'
+        ? { success: true }
+        : { content: EXISTING_CONTENT, success: true }
+    );
+    await expect(
+      tools.handleUpdateQuestJournal({
+        journalId: 'j1',
+        newContent: 'Lost words.',
+        updateType: 'completion',
+      })
+    ).rejects.toThrow();
   });
 
   it('returns success:true, updateType, and verified:true on success', async () => {

@@ -8,8 +8,9 @@ description: How to give each player the player page address, their own private 
 Gnuminator makes and sends the links before session 0, so you normally do not need this page. Use it
 when a player loses their link or a new player joins.
 
-Each player needs two things: the address of the player page, and their own private link to
-**My character**. The D&D helper address needs nothing from you: the player finds it themselves on
+Each player can get two things: the address of the player page, and their own private link to
+**My character**. Both are optional extras: to play, a player only needs Foundry. The D&D helper
+address needs nothing from you: the player finds it themselves on
 My character. This takes a few minutes for the whole table.
 
 Players already have their Foundry logins. They sign in to the player page and My character with the

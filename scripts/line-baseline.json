@@ -6,9 +6,10 @@
     "packages/foundry-module/src/data-access/guarded-write.ts": 1102,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1195,
     "packages/foundry-module/src/export-index.ts": 1428,
+    "packages/foundry-module/src/live-plan.ts": 1005,
     "packages/foundry-module/src/npc-turn.ts": 1158,
     "packages/foundry-module/src/play-recorder.ts": 2129,
-    "packages/foundry-module/src/session-events.ts": 1301,
+    "packages/foundry-module/src/session-events.ts": 1322,
     "packages/mcp-server/src/backend.ts": 1019,
     "packages/mcp-server/src/change-history.ts": 1446,
     "packages/mcp-server/src/guarded-write/service.ts": 1537,
@@ -18,7 +19,7 @@
     "packages/mcp-server/src/obsidian/mirror-render.ts": 1513,
     "packages/mcp-server/src/obsidian/render.ts": 1172,
     "packages/mcp-server/src/stats/build.ts": 1047,
-    "packages/mcp-server/src/tools/character.ts": 1049,
+    "packages/mcp-server/src/tools/character.ts": 1053,
     "packages/mcp-server/src/tools/compendium.ts": 1079,
     "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1134,
     "packages/mcp-server/src/tools/quest-creation.ts": 1351,
@@ -349,6 +350,30 @@
       "lines": 1351,
       "reason": "refusal checks on journal replies (PR 1509); no refactor in the week before G2",
       "pr": ""
+    },
+    {
+      "file": "packages/foundry-module/src/session-events.ts",
+      "lines": 1320,
+      "reason": "first-turn name fix in the combat timeline",
+      "pr": "1513"
+    },
+    {
+      "file": "packages/foundry-module/src/live-plan.ts",
+      "lines": 1005,
+      "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
+      "pr": "1519"
+    },
+    {
+      "file": "packages/foundry-module/src/session-events.ts",
+      "lines": 1322,
+      "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
+      "pr": "1519"
+    },
+    {
+      "file": "packages/mcp-server/src/tools/character.ts",
+      "lines": 1053,
+      "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
+      "pr": "1519"
     }
   ]
 }

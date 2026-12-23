@@ -79,7 +79,7 @@ if ($state -and $state.PSObject.Properties['services'] -and $state.services) {
 
 if ($Clean) {
   if ($refused) { [Console]::Error.WriteLine('REFUSED: not cleaning while a Plan B process may still run'); exit 1 }
-  $targets = @((Join-Path $L.DataDir 'Data'), (Join-Path $L.DataDir 'Logs'), $L.ToolDir, $L.SecretsDir, $L.StagingDir, $L.LogDir)
+  $targets = @((Join-Path $L.DataDir 'Data'), (Join-Path $L.DataDir 'Logs'), $L.ToolDir, $L.SecretsDir, $L.StagingDir, $L.LogDir, $L.RestoredList)
   $hasData = [bool]@($targets | Where-Object { Test-Path -LiteralPath $_ }).Count
   $ok = Resolve-PlanBClean $state -PushedBack:$PushedBack -HasData $hasData
   if (-not $ok.Ok) { [Console]::Error.WriteLine("REFUSED: $($ok.Message)"); exit 1 }

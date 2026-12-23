@@ -654,6 +654,41 @@ describe('DnD5eAddFeatureTool: attack', () => {
     expect(result.message).toContain('STR');
   });
 
+  it.each([
+    [{}, 'better of STR and DEX (natural weapon)'],
+    [{ weaponClass: 'simpleM' }, 'STR modifier'],
+    [{ weaponClass: 'martialR' }, 'DEX modifier'],
+    [{ attackType: 'ranged', rangeFt: 30 }, 'DEX modifier'],
+  ])('message names the ability dnd5e will use for %j', async (extra, text) => {
+    const { tools } = addFeatureHarness();
+    const result = (await tools.handleAddFeature({ ...BASE_ARGS, ...extra })) as any;
+
+    expect(result.message).toContain(text);
+  });
+
+  it('message names what a finesse attack without a chosen ability will use', async () => {
+    const { tools } = addFeatureHarness();
+    const result = (await tools.handleAddFeature({ ...BASE_ARGS, properties: ['fin'] })) as any;
+
+    expect(result.message).toContain('better of STR and DEX (finesse)');
+  });
+
+  it('sends the chosen ability and proficient:false, and the message names both', async () => {
+    const { tools, query } = addFeatureHarness();
+    const result = (await tools.handleAddFeature({
+      ...BASE_ARGS,
+      abilityModifier: 'cha',
+      properties: ['fin'],
+      proficient: false,
+    })) as any;
+
+    expect(query).toHaveBeenCalledWith(
+      'foundry-mcp-bridge.addAttackToActor',
+      expect.objectContaining({ abilityModifier: 'cha', proficient: false })
+    );
+    expect(result.message).toContain('CHA modifier, not proficient');
+  });
+
   it('message contains bonus to hit when attackBonus > 0', async () => {
     const { tools } = addFeatureHarness();
     const result = await tools.handleAddFeature({ ...BASE_ARGS, attackBonus: 2 });
@@ -1338,6 +1373,30 @@ describe('DnD5eAddFeatureTool: spells', () => {
       'foundry-mcp-bridge.addSpellsToActor',
       expect.objectContaining({ compendiumPacks: ['dnd5e.spells24'] })
     );
+  });
+
+  it.each([
+    ['2024', 'dnd5e.spells24', {}, "2024 (the world's rules)"],
+    ['2014', 'dnd5e.spells', {}, "2014 (the world's rules)"],
+    ['2024', 'dnd5e.spells', { sourceRules: '2014' }, '2014 (your choice)'],
+    ['2014', 'dnd5e.spells24', { sourceRules: '2024' }, '2024 (your choice)'],
+  ])('reads the right pack in a %s world (%s)', async (world, pack, extra, rules) => {
+    const { tools, query } = addFeatureHarness(
+      vi.fn((method: string) =>
+        method === 'foundry-mcp-bridge.getWorldInfo'
+          ? { system: 'dnd5e', rulesVersion: world }
+          : SPELLS_RESULT
+      )
+    );
+
+    const result = (await tools.handleAddFeature({ ...BASE_ARGS, ...extra })) as any;
+
+    expect(query).toHaveBeenCalledWith(
+      'foundry-mcp-bridge.addSpellsToActor',
+      expect.objectContaining({ compendiumPacks: [pack] })
+    );
+    expect(result.message).toContain(`**Rules:** ${rules}`);
+    expect(result.rules).toBe(rules);
   });
 
   it('returns success:true when at least one spell was added', async () => {

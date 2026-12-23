@@ -59,6 +59,8 @@ async function searchCompendium(
       hasLegendaryActions?: boolean;
       spellcaster?: boolean;
     };
+    /** The server asks for `{ results, total }`; without it the bare array, as before. */
+    withTotal?: boolean;
   }
 ): Promise<unknown> {
   return ctx.withGmGate('Failed to search compendium', async () => {
@@ -71,7 +73,9 @@ async function searchCompendium(
       throw new Error('query parameter is required and must be a string');
     }
 
-    return await ctx.dataAccess.searchCompendium(data.query, data.packType, data.filters);
+    return data.withTotal === true
+      ? await ctx.dataAccess.searchCompendiumWithTotal(data.query, data.packType, data.filters)
+      : await ctx.dataAccess.searchCompendium(data.query, data.packType, data.filters);
   });
 }
 

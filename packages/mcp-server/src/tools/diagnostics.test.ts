@@ -95,7 +95,24 @@ describe('DiagnosticsTools.handleGetModuleErrors', () => {
     const { tools, query } = makeTools(DiagnosticsTools, () => payload);
     const result = await tools.handleGetModuleErrors({});
     expect(query).toHaveBeenCalledWith('foundry-mcp-bridge.getModuleErrors', {});
-    expect(result).toBe(payload);
+    expect(result).toMatchObject(payload);
+  });
+
+  it('names the browser the errors come from', async () => {
+    const { tools } = makeTools(DiagnosticsTools, () => ({
+      success: true,
+      errors: [],
+      capturedBy: { userName: 'Bridge', isGM: true },
+    }));
+    const result = await tools.handleGetModuleErrors({});
+    expect(result?.coverage).toContain('logged in as "Bridge"');
+    expect(result?.coverage).toContain('are not covered');
+  });
+
+  it('still says what is not covered when the module names no user', async () => {
+    const { tools } = makeTools(DiagnosticsTools, () => ({ success: true, errors: [] }));
+    const result = await tools.handleGetModuleErrors({});
+    expect(result?.coverage).toContain('holds the bridge link. Other browsers');
   });
 
   it('passes all optional filter fields through to the query', async () => {

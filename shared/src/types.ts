@@ -291,6 +291,8 @@ export interface WorldInfo {
   system: string;
   systemVersion: string;
   foundryVersion: string;
+  /** The world's dnd5e rules edition (its `rulesVersion` setting), when readable. */
+  rulesVersion?: '2014' | '2024';
   users: WorldUser[];
 }
 

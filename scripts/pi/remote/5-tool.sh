@@ -111,6 +111,7 @@ containers_prepare_build() {
     die "$ref has no deploy/pi/compose.yml (a release from before the container stack), and the stack runs as containers; nothing was changed, the containers and $app are as they were"
   cp -p "$(stack_dir)/.env" "$tree/deploy/pi/.env"
   ok "$(stack_dir)/.env carried into the new build"
+  require_dashboard_split "$tree/deploy/pi" # refuses before the build and the swap
   require_quiet "building the images (a long build can starve Foundry)"
   say "building the images from the new tree, a few minutes (log: $build_log)"
   # COMPOSE_PROFILES=discord-bot: the recorder bot's image is built and recreated like the others (its service starts only

@@ -199,7 +199,7 @@ copy_n="$(first_line 'restic backup')"
 if [ -n "$stop_n" ] && [ -n "$copy_n" ] && [ -n "$start_n" ] && [ "$stop_n" -lt "$copy_n" ] && [ "$copy_n" -lt "$start_n" ]; then
   pass "1 stop, copy, start in that order"; else fail "1 order: $(cat "$S/calls")"; fi
 systemd_up && pass "1 Foundry is running afterwards" || fail "1 Foundry is down afterwards"
-forget_n="$(first_line 'restic forget --keep-daily 7 --prune')"
+forget_n="$(first_line 'restic forget --keep-daily 7 --keep-within 2d --prune')"
 if [ -n "$forget_n" ] && [ -n "$start_n" ] && [ "$start_n" -lt "$forget_n" ]; then pass "1 the clean-up ran after Foundry was back"; else fail "1 clean-up order: $(cat "$S/calls")"; fi
 [ "$(sleeps)" = 0 ] && pass "1 nothing to wait for" || fail "1 waited"
 

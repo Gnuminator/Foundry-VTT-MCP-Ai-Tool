@@ -184,8 +184,8 @@ function LastSession({
               label={h.title || 'Untitled'}
               detail={
                 (h.seenBy ?? []).length > 0
-                  ? `Seen by ${h.seenBy.join(', ')}`
-                  : 'Not opened by anyone yet'
+                  ? `Opened on the player page by ${h.seenBy.join(', ')}`
+                  : 'Not opened on the player page (reading in Foundry is not counted)'
               }
             />
           ))}

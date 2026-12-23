@@ -238,6 +238,69 @@ describe('FoundryDataAccess: setInitiative', () => {
 });
 
 // ===========================================================================
+// Same-named combatants
+// ===========================================================================
+
+describe('FoundryDataAccess: same-named combatants', () => {
+  /** A hero and two wolves from one actor; `names` are the wolves' combatant names. */
+  function wolves(names: [string, string]): any {
+    const actor = makeActor({ id: 'wolf-actor', name: 'Wolf' });
+    return installCombat({
+      turns: [
+        makeCombatant({ id: 'c0', name: 'Hero' }),
+        makeCombatant({ id: 'c1', name: names[0], actor, tokenId: 'tok1' }),
+        makeCombatant({ id: 'c2', name: names[1], actor, tokenId: 'tok2' }),
+      ],
+      turn: 0,
+      round: 1,
+    });
+  }
+
+  it('refuses a shared combatant name and lists the ids, writing nothing', async () => {
+    const combat = wolves(['Wolf', 'Wolf']);
+
+    await expect(da.advanceCombatTurn({ skipTo: 'wolf' })).rejects.toThrow(
+      'Several combatants match "wolf": use the id (Wolf: c1, Wolf: c2)'
+    );
+    await expect(da.setInitiative({ combatantName: 'Wolf', initiative: 5 })).rejects.toThrow(
+      /use the id \(Wolf: c1, Wolf: c2\)/
+    );
+    expect(combat.update).not.toHaveBeenCalled();
+    expect(combat.setInitiative).not.toHaveBeenCalled();
+  });
+
+  it('refuses an actor name or id that several combatants share', async () => {
+    const combat = wolves(['Wolf 1', 'Wolf 2']);
+
+    await expect(da.setInitiative({ combatantName: 'Wolf', initiative: 5 })).rejects.toThrow(
+      /Wolf 1: c1, Wolf 2: c2/
+    );
+    await expect(da.advanceCombatTurn({ skipTo: 'wolf-actor' })).rejects.toThrow(
+      /Several combatants match/
+    );
+    expect(combat.setInitiative).not.toHaveBeenCalled();
+  });
+
+  it('accepts a combatant id, a token id or the unique combatant name', async () => {
+    const combat = wolves(['Wolf 1', 'Wolf 2']);
+
+    await da.setInitiative({ combatantName: 'c2', initiative: 5 });
+    await da.setInitiative({ combatantName: 'tok1', initiative: 6 });
+    await da.setInitiative({ combatantName: 'wolf 2', initiative: 7 });
+    expect(combat.setInitiative.mock.calls).toEqual([
+      ['c2', 5],
+      ['c1', 6],
+      ['c2', 7],
+    ]);
+
+    await expect(da.advanceCombatTurn({ skipTo: 'tok2' })).resolves.toMatchObject({
+      turn: 2,
+      current: 'Wolf 2',
+    });
+  });
+});
+
+// ===========================================================================
 // rollInitiativeForNpcs
 // ===========================================================================
 
@@ -553,6 +616,29 @@ describe('FoundryDataAccess: suggestBalancedEncounter', () => {
       { count: 4, crEach: 0, xpEach: 0, totalXp: 0 },
       { count: 6, crEach: 0, xpEach: 0, totalXp: 0 },
     ]);
+  });
+
+  it('suggests the fractional CRs a low budget allows', async () => {
+    const config = CONFIG as unknown as { DND5E: { CR_EXP_LEVELS?: number[] | undefined } };
+    const before = config.DND5E.CR_EXP_LEVELS;
+    config.DND5E.CR_EXP_LEVELS = [10, 200, 450, 700];
+    try {
+      // Level 1 moderate (2014 table) x 4 = 200 XP.
+      const result = (await da.suggestBalancedEncounter({ partyLevels: [1, 1, 1, 1] })) as {
+        xpBudget: number;
+        suggestions: { singleCreatureMaxCR: number; mixes: unknown[] };
+      };
+      expect(result.xpBudget).toBe(200);
+      expect(result.suggestions.singleCreatureMaxCR).toBe(1);
+      expect(result.suggestions.mixes).toEqual([
+        { count: 1, crEach: 1, xpEach: 200, totalXp: 200 },
+        { count: 2, crEach: 0.5, xpEach: 100, totalXp: 200 },
+        { count: 4, crEach: 0.25, xpEach: 50, totalXp: 200 },
+        { count: 6, crEach: 0.125, xpEach: 25, totalXp: 150 },
+      ]);
+    } finally {
+      config.DND5E.CR_EXP_LEVELS = before;
+    }
   });
 
   it("maps difficulty 'high' to the 2014 'deadly' column", async () => {

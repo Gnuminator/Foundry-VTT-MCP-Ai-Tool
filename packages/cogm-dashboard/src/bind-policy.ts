@@ -16,6 +16,26 @@ export function isLoopbackHost(host: string): boolean {
   return h === 'localhost' || h === '::1' || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h);
 }
 
+/**
+ * Why starting is refused when a GM/player split is required (`DASHBOARD_REQUIRE_SPLIT`) and none
+ * is configured, or null when starting is fine. Without the split every visitor is the GM, so a
+ * deployment that players can reach must not come up that way.
+ */
+export function splitRefusal(
+  requireSplit: boolean | undefined,
+  splitEnabled: boolean
+): string | null {
+  if (!requireSplit || splitEnabled) return null;
+  return (
+    'REFUSING TO START: DASHBOARD_REQUIRE_SPLIT is set, but no GM/player split is configured: ' +
+    'GM_DASHBOARD_TOKEN and GM_EMAILS are both empty, so every visitor would be the GM and ' +
+    'players would see spoilers. Set GM_DASHBOARD_TOKEN and/or GM_EMAILS. On the Orange Pi they ' +
+    'live in /etc/foundry-ai-tool/dashboard-access.env (check that the file exists and has them): ' +
+    'run scripts/pi/remote/set-dashboard-access.sh in your own SSH session, which writes it and ' +
+    'recreates the dashboard (docs/dev/REMOTE-ACCESS.md, Part C, step 10).'
+  );
+}
+
 /** Why binding `host` is refused, or null when it is allowed. Never echoes the token. */
 export function bindRefusal(host: string, gmToken: string): string | null {
   if (isLoopbackHost(host)) return null;

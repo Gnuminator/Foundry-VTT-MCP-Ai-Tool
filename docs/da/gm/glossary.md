@@ -1,6 +1,6 @@
 ---
 source: gm/glossary.md
-sourceHash: 0fc0b50aeaf8
+sourceHash: e1539e9e0b47
 title: Ordliste
 description: Foundry-ordene og værktøjsordene i guiderne på almindeligt dansk, samlet ét sted.
 ---
@@ -37,8 +37,9 @@ Værktøjsord:
 - **Plan:** en foreslået ændring med en liste over, hvad den vil gøre (diffen). Planer udløber efter 15
   minutter.
 - **Feature switch:** en indstilling, der lader én funktion lave ændringer, for eksempel "AI Tool: Tarokka
-  (writes)". De fleste er slået fra som standard. Nogle få starter slået til (Live play til damage, healing og conditions,
-  Ownership, table viewer, GM windows, Undo til alt og Rules check, der kun læser). [Funktioner og hvornår du slår dem til](features.md) lister hver enkelt.
+  (writes)". De fleste er slået fra som standard. Nogle få starter slået til (Allow Write Operations,
+  Live play til damage, healing og conditions, Campaign pages, Ownership, player portraits, actor images,
+  table viewer, GM windows, Undo til alt og Rules check, der kun læser). [Funktioner og hvornår du slår dem til](features.md) lister hver enkelt.
 - **GM Actions:** dashboardets kontakt til at ændre spillet fra dashboardet. Slået fra som standard.
   **Start session** slår den til.
 - **GM token:** en adgangskodelignende del af dashboardets GM-adresse (`?token=…`). Værktøjets admin

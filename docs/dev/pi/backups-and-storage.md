@@ -35,7 +35,7 @@ file can come back without restoring the whole system. A second scheduled task, 
 copy", copies every new Pi snapshot into `E:\PiBackup\restic` every day at 12:30 and 15 minutes
 after you log on (`scripts/pi/pull-restic.ps1`; set up once with
 `scripts/pi/register-restic-task.ps1`, removed with `-Remove`). It only reads on the Pi (restic over
-SFTP with this PC's SSH key). It keeps 14 daily, 8 weekly and 12 monthly snapshots, once a month
+SFTP with this PC's SSH key). It keeps 14 daily, 8 weekly and 12 monthly snapshots (and everything from the last two days), once a month
 reads 10 % of the data and restores the newest snapshot's worlds into a temporary folder to prove the
 copies work, and logs to `E:\PiBackup\logs\restic-<month>.log`. It needs restic on this PC
 (`winget install restic.restic`).
@@ -45,24 +45,90 @@ Two password files, both in `%APPDATA%\foundry-ai-tool` and readable by you only
 repository's password, generated the first time). **Put `restic-pc.pass` into your password
 manager.** Without it the copies cannot be read, for example after this PC is rebuilt.
 
-List and restore (PowerShell; the folder names in the restore are the paths on the Pi):
+List and restore from this PC's copy (PowerShell; the folder names in the restore are the paths on
+the Pi):
 
 ```powershell
 $env:RESTIC_REPOSITORY = 'E:\PiBackup\restic'
 $env:RESTIC_PASSWORD_FILE = "$env:APPDATA\foundry-ai-tool\restic-pc.pass"
 restic snapshots                                   # what is there
 restic ls latest /var/lib/foundry/Data/worlds      # worlds in the newest snapshot
-# One world, into a scratch folder (inspect it, then copy it over the live one yourself):
+# A world, into a scratch folder on this PC, to look at:
 restic restore latest --target E:\Restore --include /var/lib/foundry/Data/worlds/<world-id>
 # One file from an older snapshot:
 restic restore <snapshot-id> --target E:\Restore --include /etc/foundry-ai-tool/<file>
 ```
 
+To put a world back on the Pi, use stage 39 below, not a copy by hand.
+
 If the Pi itself is down on game night, these copies are what [Plan B](../PLAN-B.md) runs Foundry from on
 this PC.
 
-Copy a restored world to the Pi only with Foundry stopped, and keep the owner `foundry:foundry`
-(`chown -R foundry:foundry` on the world folder); both steps need your OK under the Pi safety rule.
+## Restoring one world on the Pi
+
+Stage 39 (`scripts/pi/remote/39-restore-world.sh`) puts one world back from the Pi's own restic
+repository, which keeps the newest snapshot of each of the last 7 days and every snapshot from the
+last two days (so a backup after a session does not remove that morning's). Nothing else is restored: no other world, no
+module, no system, no settings file, and no image outside the world's own folder.
+
+Restore a world from restic, never from the `dietpi-backup` copy: `dietpi-backup` runs while Foundry
+runs, so a world's database in it can be half written. The restic job stops Foundry first.
+
+```bash
+# The snapshots, newest first (reads only). WORLD= also says which of them hold that world.
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'WORLD=<world-id> bash -s'
+# A dry run: brings the world into a scratch folder, checks it, removes it. Stops nothing.
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'MODE=restore WORLD=<world-id> CHECK=1 bash -s'
+# The restore, after "ssh foundry-pi /boot/dietpi/dietpi-backup 1" and your OK.
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'MODE=restore WORLD=<world-id> bash -s'
+```
+
+It takes the newest snapshot that holds the world; add `SNAPSHOT=<id>` from the list for an older
+one. A Foundry so broken that it no longer answers cannot say who is online, so the run stops; once
+you know nobody is playing, add `FORCE=1`. If a world was already broken when a backup ran (the
+night's, or one after a session), the newest snapshot holds the broken world: list them and name an
+older one. In order, the run:
+
+1. Restores the world into a scratch folder under `/var/lib/foundry-import` and checks it there:
+   `world.json` names this world, the users and settings databases exist, and every database opens
+   with Foundry's own reader (on a second copy). A world that fails stops the run with nothing
+   changed.
+2. Refuses while players are online, during a kit session or a dnd5e trial, and while the nightly
+   backup runs.
+3. Stops the Assistant GM and Foundry and reads them back stopped.
+4. Moves the current world to `/var/lib/foundry-import/prev-<time>/worlds/<world-id>` (never
+   deleted) and installs the restored one (owner `foundry`, folders 755, files 644).
+5. Starts both again and reads them back. If a step fails after the swap, the old world goes back and
+   the restored copy stays in `prev-<time>/failed/`.
+
+**How long:** not yet measured on the Pi. The rebuild drill restored a whole 3.9 GiB snapshot in
+under two minutes in an emulated container, so one world is expected to take less, with Foundry down
+for a minute or two.
+
+**Undo:** the run prints the folder name. With a new snapshot and your OK:
+
+```bash
+cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/39-restore-world.sh | ssh foundry-pi 'MODE=undo WORLD=<world-id> PREV=prev-<time> bash -s'
+```
+
+It copies the world from that folder, checks it, and swaps it in the same way, so the restored world
+moves to a new `prev-<time>` folder and nothing is lost. `CHECK=1` works here too.
+
+**Passwords and users:** a world carries its own users. The run tries the logins the Pi holds
+(`/etc/foundry-ai-tool/world-<world-id>.env` and `assistant-gm.env`) against the restored users and
+prints a `DIFFERS:` line for each that no longer opens it, for example after a password changed
+since the snapshot. The restore still goes through, but the Assistant GM and the stages that join as
+the GM cannot log in until they match: open the world as a Gamemaster with the password it had then,
+and set the passwords in User Management back to the ones in those files.
+
+If Foundry launches another world than the one restored, the run says so: launch the restored world
+once to see that it opens.
+
+**Undo list and session log:** the bridge keeps them outside the world folder, so a restore does not
+touch them. They still describe the replaced world: do not use Undo on entries from before the
+restore, and read the session log as the record of what was played, not of what the world holds now.
+
+Container test: `PI_STAGE39_CONTAINER=1 node --test scripts/pi/restore-world-stage.test.mjs`.
 
 ## Stale backup copies
 
@@ -218,17 +284,25 @@ After a real rebuild, `5-check-world.sh` (a throwaway world, run before the move
 **Rebuilding the real Pi** (each step that changes the Pi needs your OK, and `dietpi-backup 1`
 first if there is anything left to keep):
 
+A new card has no snapshot, and the stages refuse without one from today. Until step 5 has taken the
+first one, put `NO_SNAPSHOT=1` in front of `bash` in each stage command
+(`... | ssh foundry-pi 'NO_SNAPSHOT=1 bash -s'`); after that, leave it out. The `cat ... | ssh` and
+`scp` lines below are for Git Bash, run from the repo folder on this PC.
+
 1. Part A with a new card (this is the case "both lost" in "Moving to NVMe", "Which part was lost":
    if only the card or only the SSD died, follow that section instead; after a full rebuild redo the
    move once the restore is done). The host name must be `foundry-pi`: the Foundry licence in the backup is
    bound to it and fails verification under any other name. A new card has a new SSH host key, so
    first clear the old one on this PC (`ssh-keygen -R foundry-pi`, and the same for the Tailscale
    name and the address you use), or SSH refuses with "host key changed".
-2. Stages 1, 2 and 3 (stage 3 needs the Linux/Node.js zip again: keep `FoundryVTT-Node-14.370.zip`
-   from your Downloads folder or fetch it from your foundryvtt.com account). Then stop Foundry (`docker stop foundry-ai-tool-pi-foundry-1` on the Docker stack, `systemctl stop
-foundry` on units); the restore refuses to run while Foundry runs. Stage 4 (Tailscale) can go here too: a
+2. Stages 1, 2 and 3. Stage 3 needs the Linux/Node.js zip again (keep
+   `FoundryVTT-Node-14.370.zip` from your Downloads folder or fetch it from your foundryvtt.com
+   account), copied to the Pi first: `scp <zip> foundry-pi:/root/foundryvtt.zip`. Then stop Foundry
+   (`docker stop foundry-ai-tool-pi-foundry-1` on the Docker stack, `systemctl stop foundry` on
+   units); the restore refuses to run while Foundry runs. Stage 4 (Tailscale) can go here too: a
    new login makes a new machine, so remove the old `foundry-pi` in the Tailscale admin console
-   first, or the new one may be named `foundry-pi-1`.
+   first, or the new one may be named `foundry-pi-1`. Then stage 18 (`18-time-sync.sh`, keeps the
+   clock under NTP; the tunnel's login tokens and the backup checks compare times).
 3. Copy the repository and its password to the Pi, into `/var/lib/foundry-restore` (one of our own
    folders, root only; the password is in your password manager if this PC is gone), restore, and
    delete the copies. The restore also stages its work in a subfolder there and removes it when it
@@ -245,13 +319,30 @@ foundry` on units); the restore refuses to run while Foundry runs. Stage 4 (Tail
 4. The restore installs restic, restores the newest snapshot (`SNAPSHOT=<id>` for another) into the
    staging folder, copies the three folders into place and fixes the owners (stage 9's
    `ssh-log` folder goes back to root only).
-5. Stages 5, 6, 7 and 8 in that order, then stage 9 (the SSH command log; it changes the SSH login
-   key line, so it needs its own OK, a `dietpi-backup 1` first, and the 5-minute confirmation from a
-   new connection described in its header), then stage 15 if it had run on the old Pi (SSH keys only,
-   same kind of OK and confirmation), then start Foundry again (`docker start foundry-ai-tool-pi-foundry-1`, or `systemctl start foundry` on units). The worlds (with their
-   users), `assistant-gm.env` and, if the snapshot is newer than its stage, the Discord bot's token
-   come back from the snapshot. The Pi now runs on units, as a fresh build does. Run
-   `5-check-world.sh` (a throwaway world) now, before step 6 (it works on both stacks).
+5. Stages 5, 6, 7 and 8 in that order. Stage 5 needs the Assistant GM's browser driver on the Pi
+   first: `scp scripts/pi/remote/assistant-gm.mjs foundry-pi:/root/`. Then:
+   - **Switch the nightly snapshot on** (no script does it). In your own terminal,
+     `ssh -t foundry-pi /boot/dietpi/dietpi-backup` opens DietPi's menu: set **Daily Backup** to on
+     and **Amount** to 3, and keep the location `/mnt/dietpi-backup`. DietPi's daily cron job then
+     takes it at 01:25. Take the first one now (`ssh foundry-pi /boot/dietpi/dietpi-backup 1`) and
+     stop using `NO_SNAPSHOT=1`.
+   - Stage 9 (the SSH command log; it changes the SSH login key line, so it needs its own OK, a
+     `dietpi-backup 1` first, and the 5-minute confirmation from a new connection described in its
+     header), then stage 15 if it had run on the old Pi (SSH keys only, same kind of OK and
+     confirmation).
+   - Start Foundry again (`docker start foundry-ai-tool-pi-foundry-1`, or
+     `systemctl start foundry` on units). The worlds (with their users), `assistant-gm.env` and, if
+     the snapshot is newer than its stage, the Discord bot's token come back from the snapshot. The
+     Pi now runs on units, as a fresh build does.
+   - Run `5-check-world.sh` (a throwaway world) now, before step 6 (it works on both stacks). The
+     restored settings launch the campaign, so it refuses without `FORCE_WORLD=1`, and after a good
+     run it leaves the check world launched: switch back with `switch-world.sh`.
+
+     ```bash
+     cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/5-check-world.sh | ssh foundry-pi 'FORCE_WORLD=1 bash -s'
+     cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/switch-world.sh | ssh foundry-pi 'WORLD=curse-of-strahd bash -s'
+     ```
+
 6. Put it back on Compose, the way the old Pi ran (the Pi has run on Compose since 2026-11-25,
    D-142). Each step needs a snapshot from today, a quiet table and your OK:
    - Stage 23 (Docker, the images, `deploy/pi/.env`; it starts nothing).
@@ -263,11 +354,33 @@ foundry` on units); the restore refuses to run while Foundry runs. Stage 4 (Tail
      stops and starts the Foundry container after the cutover. Let one `foundry-backup.service` run
      finish on a quiet table before calling it done.
    - If the old Pi ran the Discord bot as a container, `MODE=bot` in stage 24 (after the cutover).
-   - Then the stages the old Pi had run, which work on the containers: 10, 16, 20, 21, 25, 27, 29
-     to 33 and 35, and stage 5 for a new release; 3, 7, 8, 26, `5-check-world.sh` and
+   - **The public address.** Without it the rebuilt Pi works at home but the players cannot reach
+     it. Run stage 12: it installs cloudflared and starts the tunnel with the token the restore
+     brought back. It refuses while Foundry has no administrator password, or while any world on the
+     Pi (the check world included) has a Gamemaster or Assistant GM with no password, or no
+     Gamemaster yet. If the old Pi ran the tunnel as a container, move it into the stack with
+     `MODE=tunnel` afterwards (and Syncthing with `MODE=syncthing`, if it ran as one).
+
+     ```bash
+     cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/lib-gm-passwords.sh scripts/pi/remote/12-tunnel.sh | ssh foundry-pi 'bash -s'
+     cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/24-compose.sh | ssh foundry-pi 'MODE=tunnel bash -s'
+     ```
+
+   - Then the stages the old Pi had run, which work on the containers: 10, 16, 17, 20, 21, 25, 27,
+     29 to 33 and 35, and stage 5 for a new release; 3, 7, 8, 26, `5-check-world.sh` and
      `set-dashboard-access.sh` work on the containers too (no stage refuses on a cut-over Pi;
-     stage 28 is retired). Stage 14 (a dnd5e trial) and the world scripts (11, 13, 22,
-     34, 36, 37) are only needed when the snapshot is older than their change.
+     stage 28 is retired). Some need something first:
+     - Stage 17 (GitHub runners): a registration token for each runner, then the stage within the
+       hour. The tokens: `scripts/pi/remote/put-runner-token.sh vault` and
+       `scripts/pi/remote/put-runner-token.sh board`.
+     - Stage 21: run it with `SETUP=1`; the player vault switch is not in the backup.
+     - Stage 25: the module archive copied to the Pi (see the stage's header).
+     - Stage 29: `scp scripts/gamenight-watch.mjs scripts/gamenight-watch-pi.mjs foundry-pi:/root/`
+     - Stage 35, after stage 16:
+       `scp scripts/who-uses-what.mjs scripts/pi/who-uses-what-push.sh foundry-pi:/root/`
+   - Stage 14 (a dnd5e trial), stage 19 (the join page look; its picture and text are inside the
+     world, so the restore brings them back) and the world scripts (11, 13, 22, 34, 36, 37) are only
+     needed when the snapshot is older than their change.
    - `deploy/pi/deployed-state.ps1` reads the result: foundry, bridge and dashboard healthy
      (gm-browser once the world runs, the bot as a fifth container after `MODE=bot`) and no unit
      running next to one.

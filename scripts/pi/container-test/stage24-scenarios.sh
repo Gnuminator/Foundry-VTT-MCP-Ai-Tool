@@ -1149,4 +1149,41 @@ if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'does not answer through its CLI' &&
   pass "syncthing-back with the unit's CLI silent fails, keeps the record and leaves no container"
 else fail "syncthing-back silent unit (rc $RC): $OUT"; fi
 
+# 40. a compose.yml that requires the GM/player split (the repo's own): cutover and up refuse before anything changes while
+# no env file sets it; rollback never asks; the files and spellings compose reads are accepted
+split_pi() { new_pi; cp "$REPO/deploy/pi/compose.yml" "$SB/tool/app/deploy/pi/compose.yml"; }
+refused_split() { [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'run set-dashboard-access.sh first' && echo "$OUT" | grep -q 'Nothing was changed' && ! echo "$CALLS" | grep -qE 'compose.* up|systemctl (disable|enable|stop|start)' && all_on $all_units; }
+passed_split() { ! echo "$OUT" | grep -q 'run set-dashboard-access.sh first'; }
+split_pi
+run_stage MODE=cutover
+if refused_split; then pass "cutover without the GM/player split refuses, units untouched"; else fail "split cutover (rc $RC): $OUT"; fi
+printf 'GM_DASHBOARD_TOKEN=\nGM_EMAILS=" , "\n' >"$SB/etc/dashboard-access.env"
+run_stage MODE=cutover DRY_RUN=1
+if refused_split; then pass "empty values are no split, also in a dry run"; else fail "split empty (rc $RC): $OUT"; fi
+printf 'GM_DASHBOARD_TOKEN=abc\n' >"$SB/etc/dashboard.env"
+printf 'GM_DASHBOARD_TOKEN=\n' >"$SB/etc/dashboard-access.env"
+run_stage MODE=cutover
+if refused_split; then pass "an empty line in the later file wins, as compose reads it"; else fail "split override (rc $RC): $OUT"; fi
+split_pi
+for u in $all_units; do rm -f "$FAKE/active-$u" "$FAKE/enabled-$u"; done
+run_stage MODE=up
+if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'run set-dashboard-access.sh first' && ! echo "$CALLS" | grep -q 'compose.* up'; then pass "up without the GM/player split refuses"; else fail "split up (rc $RC): $OUT"; fi
+split_pi
+printf 'CF_ACCESS_AUD=abc\nGM_EMAILS=gm@example.com\nGM_DASHBOARD_TOKEN=abc_DEF-123\n' >"$SB/etc/dashboard-access.env"
+run_stage MODE=cutover DRY_RUN=1
+if [ "$RC" -eq 0 ] && passed_split && ! echo "$OUT" | grep -q 'abc_DEF-123'; then pass "the access file set-dashboard-access.sh writes passes, the token is not printed"; else fail "split today (rc $RC): $OUT"; fi
+printf '  export GM_EMAILS="gm@example.com"\r\n' >"$SB/etc/dashboard-access.env"
+run_stage MODE=cutover DRY_RUN=1
+if passed_split; then pass "an exported, quoted line with CRLF is read as compose reads it"; else fail "split spelling (rc $RC): $OUT"; fi
+rm -f "$SB/etc/dashboard-access.env"
+echo 'DASHBOARD_REQUIRE_SPLIT=0' >>"$SB/tool/app/deploy/pi/.env"
+run_stage MODE=cutover DRY_RUN=1
+if [ "$RC" -eq 0 ] && passed_split; then pass "DASHBOARD_REQUIRE_SPLIT=0 in deploy/pi/.env is the way past"; else fail "split off (rc $RC): $OUT"; fi
+split_pi
+printf 'GM_EMAILS=gm@example.com\n' >"$SB/etc/dashboard-access.env"
+run_stage MODE=cutover
+rm -f "$SB/etc/dashboard-access.env"
+run_stage MODE=rollback
+if passed_split && all_on $all_units; then pass "rollback never asks for the split"; else fail "split rollback (rc $RC): $OUT"; fi
+
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario check(s) FAILED"; exit 1; fi

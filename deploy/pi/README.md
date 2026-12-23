@@ -34,6 +34,7 @@ Defaults are the live values. Put overrides in `deploy/pi/.env` (stage 23 writes
 | `BRIDGE_LINK_PORT`             | 31415                      | the Foundry link (the bridge reads it as `FOUNDRY_PORT`)                 |
 | `DASHBOARD_PORT`               | 3000                       | the dashboard                                                            |
 | `DASHBOARD_ALLOWED_HOSTS`      | empty                      | the Pi's tailnet name, then the hosts stage 30 added (kept by stage 23)  |
+| `DASHBOARD_REQUIRE_SPLIT`      | 1                          | the dashboard refuses to start without a GM/player split (see below)     |
 | `FOUNDRY_AI_PLAYER_VAULTS_DIR` | empty                      | the player vaults folder (stage 21's drop-in, copied by stage 23)        |
 | `DASHBOARD_BOT_STATUS_URL`     | empty                      | the recorder's status URL (stage 27's drop-in, copied by stage 23)       |
 | `FOUNDRY_APP_DIR`              | `/opt/foundry`             | Foundry's program files                                                  |
@@ -42,6 +43,14 @@ Defaults are the live values. Put overrides in `deploy/pi/.env` (stage 23 writes
 | `TOOL_ETC_DIR`                 | `/etc/foundry-ai-tool`     | the four env files (all optional to compose)                             |
 
 An env file must not set the ports or the folder variables above: `environment:` in the compose file wins over it.
+
+`dashboard-access.env` stays optional to compose, but the dashboard needs what it holds: with neither
+`GM_DASHBOARD_TOKEN` nor `GM_EMAILS` it logs `REFUSING TO START` and exits, so its container restarts and never turns
+healthy, instead of making every visitor the GM. `scripts/pi/remote/set-dashboard-access.sh` writes the file and
+recreates the dashboard. Stage 24 (`up`, `cutover`) and stage 5 on a container stack check for the split first and
+refuse with nothing changed, so on a new Pi run it before the cutover, or set `DASHBOARD_REQUIRE_SPLIT=0` in
+`deploy/pi/.env` until it has run (stage 23 keeps the line; remove it afterwards). `compose.test.yml` sets `0`, because
+the test stack has no access file.
 
 ## Rehearse beside the live stack
 

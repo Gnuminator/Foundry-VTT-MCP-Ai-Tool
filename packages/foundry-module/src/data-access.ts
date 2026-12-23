@@ -30,7 +30,7 @@ import { ResourcesEffectsDataAccess } from './data-access/resources-effects.js';
 import { CharacterDataAccess } from './data-access/characters.js';
 import { ScenesTokensDataAccess } from './data-access/scenes-tokens.js';
 import { SceneFxDataAccess } from './data-access/scene-fx.js';
-import { CompendiumDataAccess } from './data-access/compendium.js';
+import { CompendiumDataAccess, type CompendiumSearchPage } from './data-access/compendium.js';
 import type { PlayerReadDeps } from './player-read.js';
 import { RulesSearchDataAccess } from './data-access/rules-search.js';
 import type { RulesSearchParams, RulesSearchResult } from './data-access/rules-search.js';
@@ -181,6 +181,12 @@ export class FoundryDataAccess {
     }
   ): Promise<CompendiumSearchResult[]> {
     return this.compendium.searchCompendium(query, packType, filters);
+  }
+
+  async searchCompendiumWithTotal(
+    ...args: Parameters<CompendiumDataAccess['searchCompendiumWithTotal']>
+  ): Promise<CompendiumSearchPage> {
+    return this.compendium.searchCompendiumWithTotal(...args);
   }
 
   async searchRules(params: RulesSearchParams): Promise<RulesSearchResult> {

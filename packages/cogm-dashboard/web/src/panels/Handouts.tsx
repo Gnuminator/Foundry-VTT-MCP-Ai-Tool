@@ -388,7 +388,11 @@ export function HandoutsDrawer({
                     <span
                       key={id}
                       className={`seen-tick${e ? ' seen' : ''}`}
-                      title={e ? `Opened ${openedAt(e.at)}` : 'Not opened yet'}
+                      title={
+                        e
+                          ? `Opened on the player page ${openedAt(e.at)}`
+                          : 'Not opened on the player page'
+                      }
                     >
                       {`${e ? '✓' : '·'} ${nameOf(id)}`}
                     </span>
@@ -473,6 +477,9 @@ export function HandoutsDrawer({
         {queueBlock}
       </ul>
       <h3 className="preflight-h">Revealed</h3>
+      <p className="pf-detail">
+        A tick means the player opened it on the player page. Reading it in Foundry is not counted.
+      </p>
       <ul className="preflight-list" id="handouts-revealed" aria-label="Revealed">
         {revealedBlock}
       </ul>

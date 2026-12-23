@@ -327,6 +327,8 @@ preflight_stack() {
     die "a folder the containers mount is missing ($foundry_app, $foundry_data, $tool_data): docker would create it as root. A rehearsal's folders are made once by hand: install -d -m 0750 -o $FOUNDRY_USER /var/lib/foundry-rehearsal /var/lib/foundry-ai-tool-rehearsal (deploy/pi/README.md). Nothing was changed"
   [ -f "$TOOL_ETC/bridge.env" ] || warn "$TOOL_ETC/bridge.env is missing: the bridge starts without its settings"
   check_env_values
+  # Only the modes that start the dashboard; rollback and the others are never held up by it.
+  case "$mode" in up | cutover) require_dashboard_split "$compose_dir" ;; esac
 }
 
 # Compose expands $VAR in unquoted and double-quoted values, drops " #..." comments and unquotes; systemd does none of

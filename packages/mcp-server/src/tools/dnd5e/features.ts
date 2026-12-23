@@ -5,6 +5,7 @@ import { Logger } from '../../logger.js';
 import { ErrorHandler, throwIfRefused } from '../../utils/error-handler.js';
 import { detectGameSystem, getCachedSystemId } from '../../utils/system-detection.js';
 import { arr, at, type Rec } from '../../systems/data.js';
+import { choosePacks, type PackChoice } from './rules-packs.js';
 
 // ---------------------------------------------------------------------------
 // Options interface
@@ -39,11 +40,11 @@ export class DnD5eFeaturesFromCompendiumTools {
           'pack onto an actor (NPC or PC), copied as they are in the compendium. ' +
           'Examples: "Pack Tactics", "Multiattack", "Action Surge", "Font of Magic". ' +
           'Names must be exact (any case) and in English: translate them first.\n' +
-          'compendiumPacks is searched in order, first match wins. Default ["dnd5e.monsterfeatures", "dnd5e.classfeatures"] ' +
-          'is the 2014 SRD; ["dnd5e.monsterfeatures24"] is 2024 monster features only.\n' +
+          "compendiumPacks is searched in order, first match wins. Default: the SRD of the world's rules " +
+          '(monster and class features, 2014 or 2024).\n' +
           'Not for: spells or spell slots (use dnd5e-add-feature with featureType "spells" or "spellcasting"); ' +
-          '2024 class features (they live inside the class items, so this cannot import them); homebrew.\n' +
-          'Returns a report: added, skipped (already on the actor), not found, failed.\n' +
+          'homebrew.\n' +
+          'Returns a report: added, skipped (with the reason), not found, failed.\n' +
           'Find the actor with list-characters or get-character.',
         inputSchema: {
           type: 'object',
@@ -68,10 +69,9 @@ export class DnD5eFeaturesFromCompendiumTools {
             compendiumPacks: {
               type: 'array',
               description:
-                'Pack IDs to search in order, first match wins. Default ["dnd5e.monsterfeatures", "dnd5e.classfeatures"] ' +
-                '(SRD 2014); "dnd5e.monsterfeatures24" for 2024 monster features.',
+                'Pack IDs to search in order. 2014: "dnd5e.monsterfeatures", "dnd5e.classfeatures"; ' +
+                '2024: "dnd5e.monsterfeatures24", "dnd5e.classes24".',
               items: { type: 'string', minLength: 1 },
-              default: ['dnd5e.monsterfeatures', 'dnd5e.classfeatures'],
               ...toolRef('compendium-pack', 'id', { filter: { documentName: 'Item' } }),
             },
           },
@@ -85,9 +85,7 @@ export class DnD5eFeaturesFromCompendiumTools {
     const schema = z.object({
       actor: z.string().min(1, 'actor cannot be empty'),
       featureNames: z.array(z.string().min(1)).min(1).max(50),
-      compendiumPacks: z
-        .array(z.string().min(1))
-        .default(['dnd5e.monsterfeatures', 'dnd5e.classfeatures']),
+      compendiumPacks: z.array(z.string().min(1)).optional(),
     });
 
     const parsed = schema.parse(args);
@@ -95,7 +93,6 @@ export class DnD5eFeaturesFromCompendiumTools {
     this.logger.info('Adding features to D&D 5e actor from compendium', {
       actor: parsed.actor,
       featureCount: parsed.featureNames.length,
-      packs: parsed.compendiumPacks,
     });
 
     try {
@@ -107,11 +104,12 @@ export class DnD5eFeaturesFromCompendiumTools {
         );
       }
 
+      const choice = await choosePacks('features', parsed, this.foundryClient, this.logger);
       const result = throwIfRefused(
         (await this.foundryClient.query('foundry-mcp-bridge.addFeaturesFromCompendium', {
           actorIdentifier: parsed.actor,
           featureNames: parsed.featureNames,
-          compendiumPacks: parsed.compendiumPacks,
+          compendiumPacks: choice.packs,
         })) as Rec
       );
 
@@ -123,7 +121,7 @@ export class DnD5eFeaturesFromCompendiumTools {
         failed: arr(result.failed).length,
       });
 
-      return this.formatResponse(result, parsed);
+      return this.formatResponse(result, parsed, choice);
     } catch (error) {
       this.errorHandler.handleToolError(
         error,
@@ -133,7 +131,7 @@ export class DnD5eFeaturesFromCompendiumTools {
     }
   }
 
-  private formatResponse(result: Rec, params: { featureNames: string[] }): Rec {
+  private formatResponse(result: Rec, params: { featureNames: string[] }, choice: PackChoice): Rec {
     const actor = result.actor as { id: string; name: string };
     const added = result.added as Array<{
       name: string;
@@ -164,6 +162,7 @@ export class DnD5eFeaturesFromCompendiumTools {
     const lines: string[] = [
       `**Actor:** ${actor.name} (id: \`${actor.id}\`)`,
       `**Requested:** ${totalRequested}, Added: ${added.length}, Skipped: ${skipped.length}, Not found: ${notFound.length}${failed.length > 0 ? `, Failed: ${failed.length}` : ''}`,
+      `**Rules:** ${choice.rules}`,
     ];
 
     if (added.length > 0) {
@@ -205,6 +204,7 @@ export class DnD5eFeaturesFromCompendiumTools {
       summary,
       success: added.length > 0 || (notFound.length === 0 && failed.length === 0),
       actor,
+      rules: choice.rules,
       added,
       skipped,
       notFound,

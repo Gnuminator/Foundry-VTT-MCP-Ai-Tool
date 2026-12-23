@@ -431,4 +431,18 @@ describe('QueryHandlers: handler convention', () => {
     const res = await call('listCreaturesByCriteria', { challengeRating: 1 });
     expect(res).toEqual({ response: [{ name: 'Goblin' }] });
   });
+
+  it('searchCompendium answers the bare array, and the page only when asked for the total', async () => {
+    const results = [{ name: 'Goblin' }];
+    const stub = stubDataAccess({
+      searchCompendium: vi.fn().mockResolvedValue(results),
+      searchCompendiumWithTotal: vi.fn().mockResolvedValue({ results, total: 7 }),
+    });
+    expect(await call('searchCompendium', { query: 'goblin' })).toEqual(results);
+    expect(stub.searchCompendiumWithTotal).not.toHaveBeenCalled();
+    expect(await call('searchCompendium', { query: 'goblin', withTotal: true })).toEqual({
+      results,
+      total: 7,
+    });
+  });
 });

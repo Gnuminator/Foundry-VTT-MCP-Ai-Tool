@@ -409,8 +409,9 @@ if [ "$we_stopped_foundry" = 1 ]; then
   done
 fi
 
-# Foundry is back up before the slow clean-up starts.
-restic forget --keep-daily 7 --prune </dev/null
+# Foundry is back up before the slow clean-up starts. --keep-within: keep-daily alone keeps only the newest snapshot of a
+# day, so a backup in the evening would remove that day's 04:30 one, the last good copy if a world broke during play.
+restic forget --keep-daily 7 --keep-within 2d --prune </dev/null
 echo "backup done"
 BACKUP_SCRIPT
 )"

@@ -2,6 +2,7 @@ import { MODULE_ID } from '../constants.js';
 import * as shared from './shared.js';
 import { isDnd5eV6 } from '../systems/dnd5e/version.js';
 import { ActorCompendiumImportDataAccess } from './actor-compendium-import.js';
+import { builtAttackAbility, builtProficiency, type BuiltAttackChoice } from './built-attack.js';
 import type {
   AddFeaturesFromCompendiumInput,
   AddSpellsToActorInput,
@@ -119,7 +120,7 @@ export interface CreateNpcActorResult {
 }
 
 /** Input of {@link ActorBuilderDataAccess.addAttackToActor}. */
-export interface AddAttackToActorInput {
+export interface AddAttackToActorInput extends BuiltAttackChoice {
   actorIdentifier: string;
   featureName: string;
   damageParts: BuilderDamagePart[];
@@ -129,7 +130,6 @@ export interface AddAttackToActorInput {
   rangeFt?: number;
   longRangeFt?: number;
   sourceRules?: string;
-  effectiveAbility?: string;
   description?: string;
   sourceBook?: string;
   sourcePage?: string;
@@ -604,7 +604,6 @@ export class ActorBuilderDataAccess {
       // 7. Conditional 2024-only fields
       const sourceRules: string = data.sourceRules ?? '2014';
       const masteryField = sourceRules === '2024' ? { mastery: '' } : {};
-      const abilityField = sourceRules === '2024' ? { ability: data.effectiveAbility } : {};
       const classification = sourceRules === '2014' ? 'weapon' : '';
 
       // 8. Build item data
@@ -668,7 +667,7 @@ export class ActorBuilderDataAccess {
           },
           type: { value: data.weaponClass ?? 'natural', baseItem: '' },
           properties: data.properties,
-          proficient: 1,
+          proficient: builtProficiency(data),
           magicalBonus: null,
           ...masteryField,
           activities: {
@@ -708,7 +707,7 @@ export class ActorBuilderDataAccess {
                 spellSlot: true,
               },
               attack: {
-                ability: '',
+                ability: builtAttackAbility(data),
                 bonus: data.attackBonus > 0 ? String(data.attackBonus) : '',
                 critical: { threshold: null },
                 flat: false,
@@ -716,7 +715,6 @@ export class ActorBuilderDataAccess {
                   value: data.attackType ?? 'melee',
                   classification,
                 },
-                ...abilityField,
               },
               damage: {
                 critical: { bonus: '' },
@@ -1042,7 +1040,6 @@ export class ActorBuilderDataAccess {
       // 8. Conditional 2024-only fields (same rules as Tipo A)
       const sourceRules: string = data.sourceRules ?? '2014';
       const masteryField = sourceRules === '2024' ? { mastery: '' } : {};
-      const abilityField = sourceRules === '2024' ? { ability: data.effectiveAbility } : {};
       const classification = sourceRules === '2014' ? 'weapon' : '';
 
       // 9. Build item data
@@ -1105,7 +1102,7 @@ export class ActorBuilderDataAccess {
           },
           type: { value: data.weaponClass ?? 'natural', baseItem: '' },
           properties: data.properties,
-          proficient: 1,
+          proficient: builtProficiency(data),
           magicalBonus: null,
           ...masteryField,
           activities: {
@@ -1142,12 +1139,11 @@ export class ActorBuilderDataAccess {
               uses: { spent: 0, max: '', recovery: [] },
               consumption: { targets: [], scaling: { allowed: false, max: '' }, spellSlot: true },
               attack: {
-                ability: '',
+                ability: builtAttackAbility(data),
                 bonus: data.attackBonus > 0 ? String(data.attackBonus) : '',
                 critical: { threshold: null },
                 flat: false,
                 type: { value: data.attackType ?? 'melee', classification },
-                ...abilityField,
               },
               damage: {
                 critical: { bonus: '' },
@@ -1375,7 +1371,7 @@ export interface AddPassiveFeatureToActorResult {
 }
 
 /** Input of {@link ActorBuilderDataAccess.addAttackWithSaveToActor}. */
-export interface AddAttackWithSaveToActorInput {
+export interface AddAttackWithSaveToActorInput extends BuiltAttackChoice {
   actorIdentifier: string;
   featureName: string;
   damageParts: BuilderDamagePart[];
@@ -1392,7 +1388,6 @@ export interface AddAttackWithSaveToActorInput {
   weaponClass?: string | undefined;
   equipped?: boolean | undefined;
   activationType?: string | undefined;
-  effectiveAbility?: string | undefined;
   description?: string | undefined;
   sourceRules?: string | undefined;
   sourceBook?: string | undefined;

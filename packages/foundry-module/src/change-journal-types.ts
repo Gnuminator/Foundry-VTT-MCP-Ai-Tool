@@ -64,6 +64,8 @@ export const CHANGE_JOURNAL_IGNORED_PATHS = [
   '_movementHistory',
   'delta',
   'flags.core.sheetLock',
+  // The module's own note on a planned fight (combat-first-turn.ts), not a change to show or undo.
+  'flags.foundry-mcp-bridge.firstTurnOpen',
 ] as const;
 
 export type ChangeOp = 'create' | 'update' | 'delete';

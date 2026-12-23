@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { PLAN_GONE_TAIL } from '@gnuminator/shared';
 
 import { ApiError, errorText } from './api';
-import { failCode, mayHaveApplied, needsConfirm, rewordMayHaveApplied } from './guarded';
+import {
+  failCode,
+  mayHaveApplied,
+  needsConfirm,
+  revealFailText,
+  rewordMayHaveApplied,
+} from './guarded';
 
 // The page reads its token from the URL at load; there is no page here.
 vi.mock('./auth', () => ({ authHeaders: (): Record<string, string> => ({}) }));
@@ -28,6 +34,44 @@ describe('mayHaveApplied', () => {
   it('is true when the plan is gone but the change may have gone in', () => {
     const gone = new ApiError(`The plan is gone. ${PLAN_GONE_TAIL}`, 422, 'tool');
     expect(mayHaveApplied(gone)).toBe(true);
+  });
+});
+
+describe('a lost answer from the bridge', () => {
+  const direct =
+    'use-item: no answer from Foundry in 30 s. The change may or may not have happened: check the chat log or the change list before trying again. [result-unknown]';
+
+  it('counts as maybe applied for a direct write and for a plan apply', () => {
+    expect(mayHaveApplied(new ApiError(direct, 422, 'tool'))).toBe(true);
+    const apply =
+      'The change may or may not have been applied in Foundry (no answer within 240 s). Check Foundry before planning it again.';
+    expect(mayHaveApplied(new ApiError(apply, 422, 'tool'))).toBe(true);
+  });
+
+  it('does not show the code to the GM', () => {
+    expect(errorText(new Error(direct))).not.toContain('result-unknown');
+  });
+});
+
+describe('revealFailText', () => {
+  it('calls a popup or notice with no answer unconfirmed, without the method name', () => {
+    const lost = 'Query timeout: foundry-mcp-bridge.postHandoutNotice';
+    expect(revealFailText('notice', lost)).toBe(
+      'Revealed, but the chat notice is not confirmed: check the chat log.'
+    );
+    expect(revealFailText('popup', 'Connection closed')).toBe(
+      'Revealed, but the popup is not confirmed: ask the players if they see it.'
+    );
+  });
+
+  it('passes another error through in words for the GM', () => {
+    expect(revealFailText('popup', 'No players')).toBe(
+      'Revealed, but the popup failed: No players'
+    );
+    expect(
+      revealFailText('notice', 'Query foundry-mcp-bridge.postHandoutNotice failed: chat is down')
+    ).toBe('Revealed, but no chat notice: chat is down');
+    expect(revealFailText('notice', undefined)).toBe('Revealed, but no chat notice.');
   });
 });
 

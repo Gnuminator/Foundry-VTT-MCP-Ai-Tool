@@ -215,17 +215,19 @@ export function PreflightDrawer({
   const localRow = useRef<HTMLLIElement>(null);
   let summary: JSX.Element | null = null;
   if (data && runError === null) {
-    const { fails, warns } = counts({ ...data, checks: [...data.checks, local] });
+    const { fails, warns, unknown } = counts({ ...data, checks: [...data.checks, local] });
+    const look = warns > 0 ? `, ${warns} to look at` : '';
+    const missed = unknown > 0 ? `, could not check ${unknown}` : '';
+    const tone = fails > 0 ? 'pf-fail' : unknown > 0 || warns > 0 ? 'pf-warn' : 'pf-ok';
     summary = (
-      <div
-        className={`preflight-summary ${fails > 0 ? 'pf-fail' : warns > 0 ? 'pf-warn' : 'pf-ok'}`}
-        role="status"
-      >
+      <div className={`preflight-summary ${tone}`} role="status">
         {fails > 0
-          ? `Not ready: ${fails} to fix${warns > 0 ? `, ${warns} to look at` : ''}.`
-          : warns > 0
-            ? `Ready, with ${warns} to look at.`
-            : 'Ready for the session.'}
+          ? `Not ready: ${fails} to fix${look}${missed}.`
+          : unknown > 0
+            ? `Could not check ${unknown}${look}.`
+            : warns > 0
+              ? `Ready, with ${warns} to look at.`
+              : 'Ready for the session.'}
       </div>
     );
   }

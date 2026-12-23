@@ -80,6 +80,14 @@ export interface PreflightCharacterBuilding {
   milestoneLeveling: boolean;
 }
 
+/** A scene without a Navigation Name: players see its real name once it is active or listed. */
+export interface PreflightUnnamedScene {
+  id: string;
+  name: string;
+  /** Players can see the name now (the active scene, or one in their navigation bar). */
+  shown: boolean;
+}
+
 /** What `getPreflightScan` returns. */
 export interface PreflightScan {
   schema: 1;
@@ -89,6 +97,8 @@ export interface PreflightScan {
   settingsChecked: number;
   settings: PreflightSettingFinding[];
   names: PlayerVisibleName[];
+  /** Shown scenes first. Absent from an older module. */
+  scenesWithoutNavName?: PreflightUnnamedScene[];
   modules: PreflightModuleFinding[];
   /** Absent or null when Actor Studio is not active (the check stays quiet). */
   characterBuilding?: PreflightCharacterBuilding | null;
@@ -134,6 +144,7 @@ export interface PreflightScanResult {
   settings: PreflightSettingFinding[];
   namesChecked: number;
   names: PreflightNameFinding[];
+  scenesWithoutNavName?: PreflightUnnamedScene[];
   modules: PreflightModuleFinding[];
   characterBuilding?: PreflightCharacterBuilding | null;
 }

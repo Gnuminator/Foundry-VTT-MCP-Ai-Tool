@@ -8,6 +8,13 @@ import type {
   DiagnosticsToolDefinition,
 } from './types/diagnostics-types.js';
 
+/** Whose browser the errors are from (an older module does not name its user). */
+function coverageNote(reply: DiagnosticsBridgeReply): string {
+  const name = (reply.capturedBy as { userName?: unknown } | undefined)?.userName;
+  const who = typeof name === 'string' && name !== '' ? `, logged in as "${name}"` : '';
+  return `Only errors from the browser that holds the bridge link${who}. Other browsers (other screens of the GM or the players) are not covered.`;
+}
+
 interface DiagnosticsToolsOptions {
   foundryClient: FoundryClient;
   logger: Logger;
@@ -53,7 +60,7 @@ export class DiagnosticsTools {
       {
         name: 'get-module-errors',
         description:
-          'Return runtime errors/warnings captured from the Foundry client (console.error/warn, uncaught errors, unhandled promise rejections), each with its stack and the module it was attributed to, plus a triage summary of counts by module. Use this when a module misbehaves; filter by module or time.',
+          'Return runtime errors/warnings (console.error/warn, uncaught errors, unhandled promise rejections) captured by the one browser that holds the bridge link; the reply names its user. Other screens are not covered, so an empty list says nothing about them. Each entry has its stack and module, with counts by module. Use this when a module misbehaves; filter by module or time.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -126,11 +133,12 @@ export class DiagnosticsTools {
       limit: z.number().int().min(1).max(500).optional(),
     });
     try {
-      return await this.run(
+      const reply = await this.run(
         'getModuleErrors',
         schema.parse(args ?? {}),
         'Failed to get module errors'
       );
+      return reply && { ...reply, coverage: coverageNote(reply) };
     } catch (error) {
       this.logger.error('Error getting module errors', error);
       throw error;

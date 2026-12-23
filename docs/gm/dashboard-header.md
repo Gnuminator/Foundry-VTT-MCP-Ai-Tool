@@ -60,7 +60,8 @@ The page at `/` has no row of status lights. Two things tell you about the conne
   "Connection lost, reconnecting…" means this page lost its link to the dashboard program (is its
   window still open?). The page keeps trying by itself. "Connection closed: reload the page" means
   it gave up; reload the page. No mark means the link is fine.
-- **✈ Pre-flight.** The button reads "✈ Pre-flight: ready" or "✈ Pre-flight: N to fix". Its first
+- **✈ Pre-flight.** The button reads "✈ Pre-flight: ready", "✈ Pre-flight: N to fix" or "✈
+  Pre-flight: could not check N" (something did not answer, so "ready" would be a guess). Its first
   lines say whether Foundry is connected ("Foundry connected"). If it is not, tell the tool admin:
   the AI Tool's link to Foundry (a browser on the server) is down. Each panel also shows its own message when it cannot read the
   game.
@@ -115,8 +116,9 @@ itself (Foundry connected, module and bridge versions match, the write switches,
 settings, names players can see that give away a secret, module conflicts, Obsidian notes, the
 play session, Turn on for tonight, the player page, Tarokka cards hidden). Below that are the things to
 check by hand, from [before each session](before-session.md); your ticks stay in this browser until
-you click **Clear ticks**. The button itself reads **Pre-flight: ready** or **Pre-flight: 2 to fix**
-after each Foundry connect.
+you click **Clear ticks**. The button itself reads **Pre-flight: ready**, **Pre-flight: 2 to fix** or
+**Pre-flight: could not check 3** after each Foundry connect. A check it could not run shows a "?"
+in the panel, and the summary at the top says how many.
 
 A value that looks like a secret is never shown in full, only its first four characters and its
 length. If the module and bridge versions differ, a banner at the top says which to update.

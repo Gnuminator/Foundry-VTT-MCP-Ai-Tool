@@ -29,7 +29,7 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { contextFromTranscript, is3dSession, limitsFor } from './context-alert.mjs';
+import { OUT_AT, contextFromTranscript, is3dSession, limitsFor } from './context-alert.mjs';
 import { maskQuotes, splitBodies } from './guard-shell-edits.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -240,7 +240,8 @@ export function decide(input, env = process.env, repoRoot = REPO_ROOT) {
     if (!what) return null;
     const context = contextFromTranscript(input.transcript_path);
     if (context === null) return null;
-    const is3d = is3dSession(input.transcript_path, input.session_id, env);
+    if (context < OUT_AT) return null; // the lowest out line
+    const is3d = is3dSession(input.transcript_path, input.session_id, { env });
     const { out } = limitsFor(env.CLAUDE_PROJECT_DIR, input.transcript_path, is3d);
     if (context < out) return null;
     return denyMessage(context, out, what);

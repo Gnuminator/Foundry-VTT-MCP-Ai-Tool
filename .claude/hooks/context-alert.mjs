@@ -1,13 +1,12 @@
 #!/usr/bin/env node
 // Context alert hook (D-122): tells a session when its context passes the handover lines. Runs on
 // PostToolUse (every tool) and UserPromptSubmit, so it must be fast: it reads only the last 512 KB
-// of the transcript (and the first 512 KB for the 3D mark; transcripts reach tens of MB), no
-// network, no full-file read.
+// of the transcript (transcripts reach tens of MB), no network. The one full-file read is the 3D
+// check, once per session and only after it passes 200k.
 //
 // Rule (the user 2026-11-03, lanes eased 2026-11-04): plan the handover at 200k tokens, be out by
 // 250k; a lane (project dir under .claude/worktrees/, or a transcript in a worktree project folder) plans at 250k and is out by 300k;
-// a 3D character session (the user 2026-12-25; not a lane, and its own title starts with "3D", see
-// is3dSession) plans at 350k and is out by 450k.
+// a 3D character session (the user 2026-12-25; see is3dSession) plans at 350k and is out by 450k.
 //
 // Context = input + cache read + cache creation tokens of the last main-thread assistant response
 // (of its last sampling pass when the response has several, see contextOf), counted only when the
@@ -50,31 +49,58 @@ export const TAIL_BYTES = 512 * 1024;
 // the worktree: `...-Foundry-VTT-AI-Tool--claude-worktrees-<name>`.
 const WORKTREE_DIR = /[\\/]\.claude[\\/]worktrees[\\/]/i;
 const WORKTREE_PROJECT = /--claude-worktrees-/i;
-export function limitsFor(projectDir, transcriptPath, is3d = false) {
-  const lane =
+export function isLane(projectDir, transcriptPath) {
+  return (
     (typeof projectDir === 'string' && WORKTREE_DIR.test(projectDir)) ||
-    (typeof transcriptPath === 'string' && WORKTREE_PROJECT.test(transcriptPath));
-  if (lane) return { plan: LANE_PLAN_AT, out: LANE_OUT_AT };
-  return is3d ? { plan: THREE_D_PLAN_AT, out: THREE_D_OUT_AT } : { plan: PLAN_AT, out: OUT_AT };
+    (typeof transcriptPath === 'string' && WORKTREE_PROJECT.test(transcriptPath))
+  );
+}
+
+export function limitsFor(projectDir, transcriptPath, is3d = false) {
+  if (is3d) return { plan: THREE_D_PLAN_AT, out: THREE_D_OUT_AT };
+  return isLane(projectDir, transcriptPath)
+    ? { plan: LANE_PLAN_AT, out: LANE_OUT_AT }
+    : { plan: PLAN_AT, out: OUT_AT };
 }
 
 // --- 3D sessions ---------------------------------------------------------------------------
 
-// The marker is the session's own title, which the transcript repeats as `custom-title` records:
-// "3D: ...", also behind a status word ("WORKING: 3D characters"). Only top-level records count, so
-// a title that is merely quoted in a message or a tool result never does. The records can be
-// megabytes apart, so both the head (the first one is about 200 KB in) and the tail are read, and a
-// hit is remembered for the session: a later rename ("DONE: Ebbe") keeps the higher lines.
-const THREE_D_TITLE = /^\s*(?:[A-Z]+:\s*)?3D\b/;
+// A session is 3D when its own transcript shows either marker:
+//   1. it loaded the `3d-character` skill (3D spares load it when they take over), or
+//   2. its own title is "3D: ...", "3D characters ..." or "3D top lane", also behind a status word
+//      ("WORKING: 3D characters"). A review session ("3D skill: ...") is not.
+// Both count in the main checkout and in a worktree alike.
+// Only the session's own top-level records count: a mention, a quoted title or a subagent's skill
+// load never does. A hit is remembered, so a later rename ("DONE: Ebbe") keeps the higher lines.
+const THREE_D_TITLE =
+  /^\s*(?:(?:WORKING|SPARE|READY|WAITING|BLOCKED|DONE):\s*)?3D(?::|\s+characters\b|\s+top lane\b)/;
+const SKILL_NAME = /^(?:[\w-]+:)?3d-character$/;
+const SKILL_LOADED = /^Base directory for this skill: [^\n]*[\\/]3d-character\s*(?:\n|$)/;
 
-export function has3dTitle(lines, sessionId) {
+function textOf(content) {
+  if (typeof content === 'string') return content;
+  return Array.isArray(content) ? content.map(c => c?.text ?? '').join('') : '';
+}
+
+export function has3dMarker(lines, sessionId) {
   return lines.some(line => {
-    if (!line.includes('"custom-title"')) return false;
+    if (!line.includes('3d-character') && !line.includes('"custom-title"')) return false;
     try {
       const j = JSON.parse(line);
-      if (j?.type !== 'custom-title') return false;
-      if (sessionId && j.sessionId && j.sessionId !== sessionId) return false;
-      return THREE_D_TITLE.test(String(j.customTitle ?? ''));
+      if (!j || j.isSidechain) return false;
+      if (j.type === 'custom-title') {
+        if (sessionId && j.sessionId && j.sessionId !== sessionId) return false;
+        return THREE_D_TITLE.test(String(j.customTitle ?? ''));
+      }
+      if (j.type === 'assistant' && Array.isArray(j.message?.content)) {
+        return j.message.content.some(
+          c => c?.type === 'tool_use' && c.name === 'Skill' && SKILL_NAME.test(c.input?.skill ?? '')
+        );
+      }
+      // a skill the user started as a slash command has no Skill tool call
+      return (
+        j.type === 'user' && j.isMeta === true && SKILL_LOADED.test(textOf(j.message?.content))
+      );
     } catch {
       return false;
     }
@@ -173,27 +199,6 @@ export function readTailLines(file, tailBytes = TAIL_BYTES) {
   }
 }
 
-// The first `headBytes` of a file as lines; a cut-off last line is dropped.
-export function readHeadLines(file, headBytes = TAIL_BYTES) {
-  const fd = openSync(file, 'r');
-  try {
-    const size = fstatSync(fd).size;
-    const len = Math.min(size, headBytes);
-    const buf = Buffer.alloc(len);
-    let got = 0;
-    while (got < len) {
-      const n = readSync(fd, buf, got, len - got, got);
-      if (n <= 0) break;
-      got += n;
-    }
-    const lines = buf.subarray(0, got).toString('utf8').split('\n');
-    if (size > len) lines.pop();
-    return lines;
-  } finally {
-    closeSync(fd);
-  }
-}
-
 export function contextFromTranscript(file, tailBytes = TAIL_BYTES) {
   try {
     return confirmedContextIn(readTailLines(file, tailBytes));
@@ -213,18 +218,21 @@ function stateFile(sessionId, env) {
 }
 
 // level: 0 nothing announced, 1 the plan line, 2 the out line. is3d: this session is a 3D session.
+// scanned: the whole transcript was checked for it, so later calls only need the tail.
 function readState(sessionId, env) {
   try {
     const state = JSON.parse(readFileSync(stateFile(sessionId, env), 'utf8'));
     const level = state?.level === 1 || state?.level === 2 ? state.level : 0;
-    return { level, is3d: state?.is3d === true };
+    return { level, is3d: state?.is3d === true, scanned: state?.scanned === true };
   } catch {
-    return { level: 0, is3d: false };
+    return { level: 0, is3d: false, scanned: false };
   }
 }
 
-function writeState(sessionId, state, env) {
+// Keeps the fields the patch does not name.
+function writeState(sessionId, patch, env) {
   try {
+    const state = { ...readState(sessionId, env), ...patch };
     mkdirSync(stateDirFor(env), { recursive: true });
     writeFileSync(stateFile(sessionId, env), JSON.stringify(state));
   } catch {
@@ -232,17 +240,20 @@ function writeState(sessionId, state, env) {
   }
 }
 
-// Whether this is a 3D session; a hit is saved. Any doubt or failure says no.
-export function is3dSession(file, sessionId, env = process.env, tailLines) {
+// Whether this is a 3D session (see has3dMarker). Callers ask only at PLAN_AT or above, where it
+// matters. The first time the whole transcript is read, because a marker can sit anywhere in it;
+// after that the tail. Any doubt or failure says no.
+export function is3dSession(file, sessionId, { env = process.env, tailLines } = {}) {
   try {
     const key = sessionId || 'unknown';
     const state = readState(key, env);
     if (state.is3d) return true;
-    const found =
-      has3dTitle(tailLines ?? readTailLines(file), sessionId) ||
-      has3dTitle(readHeadLines(file), sessionId);
-    if (found) writeState(key, { ...state, is3d: true }, env);
-    return found;
+    const lines = state.scanned
+      ? (tailLines ?? readTailLines(file))
+      : readFileSync(file, 'utf8').split('\n');
+    const is3d = has3dMarker(lines, sessionId);
+    writeState(key, { is3d, scanned: true }, env);
+    return is3d;
   } catch {
     return false;
   }
@@ -283,17 +294,20 @@ export function run(input, env = process.env) {
     const lines = readTailLines(input.transcript_path);
     const context = confirmedContextIn(lines);
     if (context === null) return '';
-    // all three are fixed for the session (see limitsFor and is3dSession)
-    const is3d = is3dSession(input.transcript_path, input.session_id, env, lines);
-    const limits = limitsFor(env.CLAUDE_PROJECT_DIR, input.transcript_path, is3d);
+    // all are fixed for the session (see limitsFor and is3dSession); PLAN_AT is the lowest line
+    const projectDir = env.CLAUDE_PROJECT_DIR;
+    const is3d =
+      context >= PLAN_AT &&
+      is3dSession(input.transcript_path, input.session_id, { env, tailLines: lines });
+    const limits = limitsFor(projectDir, input.transcript_path, is3d);
     const level = context >= limits.out ? 2 : context >= limits.plan ? 1 : 0;
     const { level: announced } = readState(sessionId, env);
     if (level === 0) {
-      if (announced) writeState(sessionId, { level: 0, is3d }, env);
+      if (announced) writeState(sessionId, { level: 0 }, env);
       return '';
     }
     if (level <= announced) return '';
-    writeState(sessionId, { level, is3d }, env);
+    writeState(sessionId, { level }, env);
     return JSON.stringify(messageFor(level, context, input.hook_event_name, limits));
   } catch {
     return '';

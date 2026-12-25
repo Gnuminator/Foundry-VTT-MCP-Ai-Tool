@@ -18,7 +18,7 @@ const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'context-st
 
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), 'context-stop-test-'));
-  const env = {};
+  const env = { CONTEXT_ALERT_STATE_DIR: path.join(root, 'state') };
   return { root, env, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 

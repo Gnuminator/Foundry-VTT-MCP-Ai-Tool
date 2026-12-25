@@ -1,6 +1,6 @@
 {
   "name": "@gnuminator/mcp-server",
-  "version": "0.36.1",
+  "version": "0.37.0",
   "author": "Gnuminator <gnuminator@users.noreply.github.com>",
   "description": "MCP server for Foundry VTT integration with Claude Desktop",
   "type": "module",

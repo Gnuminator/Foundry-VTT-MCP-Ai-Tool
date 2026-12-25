@@ -2,6 +2,163 @@
 
 ## Unreleased
 
+## v0.37.0 (released 2026-12-25): the highest initiative goes first, Claude says why something failed, and one world can be put back on its own
+
+**Wire contracts:** additive only. New optional fields: `firstTurn` in the combat answers, `rulesVersion` in the world info and `scenesWithoutNavName` in the pre-flight answer. No tool, bridge handler, module id, socket channel or settings namespace was renamed or removed.
+
+### Fixes
+
+- **GM coach:** it now also packs the plain Foundry pages, so links between the guides work inside
+  it. Its draft Foundry UI pages carry one status line, without CSS selectors, file paths or
+  per-line marks. It no longer opens every answer with the same phrase, and it reads the table's
+  house rules only when a ruling is needed (rv-table-help).
+- **Guides:** showing a picture and a player who did not get one are now in the cookbook and
+  troubleshooting. The dashboard restart steps say **Turn on**, not **Start session**, which would
+  read **End session**. The TV page says that **NPC on stage** shows on the TV, and the player links
+  are described as optional (rv-table-help).
+- **Feature switches:** the features page lists all of them, in English and Danish, including
+  Campaign pages, Actor images, Token rings, Foundry setup and Macro forge. The README, glossary and
+  Asking Claude lists are complete, and a test keeps the features page matched to the module
+  (rv-table-help).
+- **A fight started by Claude or the dashboard now gives the first turn to the highest
+  initiative,** and everyone acts in round 1. Before, the turn stayed on one creature picked
+  before anybody had rolled. It holds for every way of rolling (our tools, a player's own roll,
+  Foundry's combat tracker) until somebody advances the turn.
+- **Creatures with the same name:** when a name fits several tokens or combatants, the AI now asks
+  which one you mean and lists their ids, instead of picking the first one. This covers damage,
+  rolls, rests, turns, initiative, item targets and character lookups.
+- **Monsters on the map:** asking about a placed monster's resources, effects or items, or having
+  it use an item, now works on the token on the map, not on the entry in the sidebar.
+- **Limited monster attacks are spent:** when Claude or the dashboard uses an NPC attack that has
+  uses, a recharge or a spell slot (a giant spider's Web, say), it is now used up, and refused when
+  nothing is left.
+- **Suggested encounters** can offer creatures of CR 1/8, 1/4 and 1/2, which low-level parties need.
+- The Actor Studio notes now name the fork version the table runs (2.12.1-aitool.1) instead of 2.10.5-aitool.13.
+- **Claude is told why a tool failed:** ten tools (create-actor-from-compendium, the NPC and feature
+  builders and the quest journal tools) answered "An unexpected error occurred" for everything from
+  writes being off to Foundry being closed. They now pass the real reason on.
+- **Not connected is not "requires D&D 5e":** a world that could not be read is no longer reported as
+  another game system, and the first "not connected" answer tells Claude to tell the GM and not to
+  retry.
+- **Changing music replaces it:** `play-playlist` stops the other playing playlists (not soundboards)
+  first, and fails with the reason for a playlist that does not exist, has no sounds or is a
+  soundboard, instead of reporting success.
+- **New creatures land on the map:** creatures added to a scene are placed inside the map, not in the
+  padding around it, and not on top of each other or of tokens already there.
+- **Quest journal updates keep the text:** a completion or failure note on a page that ends another
+  way was dropped while the tool said "verified". It is now added at the end, and "verified" means
+  the saved page holds the new text.
+- **Monster search with filters:** with the creature index on, a filtered search now looks at the name
+  you typed and at every filter (CR, type, size, alignment, spellcaster, legendary) before it cuts the
+  list, so "lich" plus undead no longer answers with a Zombie. While the index is still building it says
+  so instead of guessing from names.
+- **Nothing lost to the limit:** name searches collect every match before sorting, so an exact match in
+  a later pack is found. Both the search and the creature list report how many matched, and the
+  creature list says how to see the rest.
+- **Fraction CRs:** "1/8", "1/4" and "1/2" are read as fractions, not as 1.
+- **Built attacks keep your choices:** the ability you pick and "not proficient" are applied under both
+  2014 and 2024 rules. When you pick no ability, the system decides for a melee attack, as on its own monsters: a finesse or
+  natural weapon uses the better of Strength and Dexterity, and a ranged attack without finesse uses
+  Dexterity.
+- **Imports follow the world:** spells and features come from the 2014 or 2024 SRD packs to match the
+  world's rules unless you say otherwise, and the reply names which was used. A feature import leaves
+  classes and subclasses out and says why.
+- **Module errors say whose screen:** the list only covers the one browser the tool is connected
+  through, and now says which user that is.
+- **Claude's NPC chat lines use the token's name:** an NPC now speaks under the name of its token on
+  the active scene, not the actor's name (which can be the creature type behind a named character).
+  When that name is not clear, the message is refused and the choices are listed; an NPC with no
+  token there, but a differently named one elsewhere, needs its token placed on the active scene. A
+  speaker that matches nothing is refused too, instead of posting as the GM. Player characters keep
+  their own name.
+- **A monster on another map stays out of the players' feed:** damaging it or giving it a condition
+  no longer shows players a line with its name. Players' names and token lists also follow the
+  active scene, not the one the GM is viewing.
+- **Scenes without a Navigation Name:** players see their real name in the navigation and loading
+  bars. The pre-flight check now warns about them, and `switch-scene` says so in its reply.
+
+### Tools
+
+- **Higher context lines for 3D sessions:** a session that loaded the `3d-character` skill, or one
+  titled "3D: ..." or "3D characters", now plans its handover at 350k and is out by 450k. Other
+  sessions keep 200k and 250k, and lanes 250k and 300k.
+
+### Development
+
+- **Smaller Claude Code sessions:** a hook stops a whole large file (over 24k characters) from being
+  dumped into a session, by Read, `cat` or `Get-Content`, and asks for a part of it. Sessions and
+  review agents run at medium effort, and the planner lists sessions in short form.
+- **Cloudflare guard in modes that do not ask:** the Claude Code hook now denies a Cloudflare write
+  in bypass permissions and the other modes where an approval prompt would be answered without the
+  user. Reads still run in every mode.
+
+### Content
+
+- **Eberron: Forge of the Artificer:** the official module is on the Strahd module list (licensed, keep). Its 2024 Artificer, five subclasses, Eberron species, backgrounds, feats and equipment go into the players' packs through the seven-book baseline, are Actor Studio sources and are searched by rules search. Tasha's Artificer (the class, Infusions, Specialist and the four subclasses) is no longer copied to the players' packs, so a search for "Artificer" gives one class; the old entries stay in `aitool-content`.
+
+### Orange Pi
+
+- **Gemstones pack (stage 38):** a player-visible world pack "Gemstones" with the 52 PHB 2014 gems (names, prices and icons only) plus Diamond (300, 500 and 1,000 gp) and Diamond dust (100 gp) for Revivify, Raise Dead, Resurrection, Greater Restoration and Stoneskin. The seven-book filter had kept the gems out, so players found no Diamond (Backlog gem-pack).
+- **A world played on Plan B can go back to the Pi:** `restore.ps1` records what it restored, and
+  `push-back.ps1` uses that record. The world's active modules are named as already on the Pi, and
+  assets the Pi already has (or lacks too) no longer stop the push-back. A file added or changed on
+  the PC that the bundle does not carry still does; `-AllowNewFiles` goes on.
+- **Plan B game night checks:** `start.ps1 -GameNight` refuses an old restore (`-AllowOld` overrides),
+  `check.ps1` reports an answering Pi as a problem on a game night, and both name a version
+  difference between the restored module and the tool on the PC. The runbook says Plan B works at
+  the table only for now.
+- **Rebuild page:** the steps for rebuilding the Pi now include the public address (stage 12 and
+  `MODE=tunnel`), stages 17, 18 and 19, `NO_SNAPSHOT=1` on a new card, the files to copy to the Pi
+  before stages 3, 5, 29 and 35, how to switch the nightly snapshot on, and that the check world
+  needs `FORCE_WORLD=1` and a switch back afterwards (rv-pi-fails).
+- **Restore one world:** the new stage 39 puts a single world back from the Pi's own nightly restic
+  snapshots. It checks the restored copy before anything stops, moves the current world aside instead
+  of deleting it, puts it back if a step fails, has a dry run and an undo, and says when the GM logins
+  on the Pi no longer match the restored users (rv-pi-fails).
+- **Back up after a session:** the after-session page has a step that starts the Pi's backup and copies
+  it to the PC once the players have left, so a session's play is not on one disk until the night.
+- **A second backup the same day keeps the first:** the Pi's and the PC's clean-up now keep every
+  snapshot from the last two days, so a backup after a session no longer removes that day's 04:30
+  one. The Pi needs stage 6 run again, and the PC's checkout needs the new `pull-restic.ps1`.
+- **The game-night watch reports a dashboard with the split off:** the dashboard check now fails when
+  `/api/health` says `splitEnabled: false`. The watch on the Pi gets this when stage 29 is run again.
+- **The bridge log survives a deploy:** on the container stack the bridge writes its log at info level
+  into the data folder (`logs/mcp-server.log`), not the container's own `/tmp`.
+
+### Tests
+
+- **Rest scenarios with book modules:** the test kit now removes a spell slot key that a rest added to
+  a test hero (a module's own spellcasting method, such as `dragonmarked`), so the hero is put back
+  as it was.
+- **Test kit reports:** `kit:run` now removes report folders older than the newest 40 in the kit home (the same 40 the runs note keeps). The folder of the run in progress is always kept.
+- **Does core still throw on a begun fight?** New full-kit scenario `combat-guard-core` takes the combat guard off in the GM page, creates a Combat already begun, records whether Foundry still throws, puts the guard back and deletes the probe fight. It fails when core no longer throws, with the advice to remove the guard.
+- **Test kit hero builder:** the Trait audit in `createHero` only looks at the class and subclass this call added, so an existing hero no longer gets a false "dnd5e never offered the step" warning.
+- **Macro guarded writes:** a test now pins that unsetting a forbidden Macro key is refused, and one test title no longer claims more than it checks.
+
+### Added
+
+- **A "Right now" page for the GM** (English and Danish): short steps for showing a picture, a
+  player who sees black, a torch, hiding a name, starting a fight, a text Claude won't translate, a
+  black TV and recording. The GM coach opens it first during a game. The combat guide no longer
+  offers **Create Combat** as a way to start a fight: it makes an empty encounter.
+
+### Dashboard
+
+- **NPC on stage works from its buttons:** every press on the card ended in "Confirmation required". The buttons now send the confirmation like other one-click actions, and with GM Actions off they say so.
+- **My character says when its numbers are old:** after two failed reads a bar at the top says "Last updated 20:14, not refreshing", and a read that never answers gives up after 10 seconds.
+- **The damage and condition bar no longer covers the creature list:** in the narrow views (the Live window in Foundry, the strip pane) the bar takes at most half the height and scrolls on its own.
+- **Handouts say what they know:** a tick means the player opened the handout on the player page (reading it in Foundry is not counted). "Show it now" now says "sent to players", a second message names who was connected and who was not, and a failed chat notice is shown.
+- **A lost answer is no longer treated as "nothing happened":** when the bridge gets no answer from Foundry it says so with a fixed code, and the forms keep what you typed from being sent twice. "Post results to chat" and "Nudge" say "check chat" instead of posting again, and a popup or chat notice with no answer reads as not confirmed.
+- **Pre-flight no longer says "ready" when it could not check:** the header button and the panel count the checks that did not run ("could not check 3"), and two help texts were reworded for an outage. Switches that could not be read count as not checked, and right after a restart a player vault that has not had its first pass yet is only a note, with one more quiet run shortly after when something could not be checked.
+- **On the Pi's container stack the dashboard no longer comes up without the GM/player split:** with
+  `DASHBOARD_REQUIRE_SPLIT=1` (set in `deploy/pi/compose.yml`) it refuses to start, with a log line saying what to fix, when neither `GM_DASHBOARD_TOKEN`
+  nor `GM_EMAILS` is set, for example when `dashboard-access.env` is missing. Before, every visitor was then the GM.
+  Stage 5 and stage 24 (`up`, `cutover`) refuse first, with nothing changed. Other setups, the systemd units included,
+  are unchanged.
+- **Turn on also starts the play session:** every **Turn on** button now marks the play session when
+  none is running, as **Start session** does, so the Pi's game-night watch starts either way. A
+  running session is left alone.
+
 ## v0.36.1 (released 2026-12-15): a bot that keeps knocking until Discord lets it in, and Share Media pictures every player can see
 
 **Wire contracts:** additive only. The Discord bot's status endpoint gains a `loginError` field. No tool, bridge handler, module id, socket channel or settings namespace changed.

@@ -345,3 +345,25 @@ test('the hook process: prints a deny as JSON, nothing on garbage stdin', () => 
     cleanup();
   }
 });
+
+test('a 3D session is stopped at 450k, not at 250k; a planner that mentions 3D still at 250k', () => {
+  const { root, cleanup } = fixture();
+  try {
+    const state = name => ({ CONTEXT_ALERT_STATE_DIR: path.join(root, name) });
+    const title = t => JSON.stringify({ type: 'custom-title', customTitle: t, sessionId: 's' });
+    const file = (lines, name) => {
+      const f = path.join(root, name);
+      writeFileSync(f, `${lines.join('\n')}\n`);
+      return f;
+    };
+    const d3 = ctx => file([title('3D: Ebbe'), turn(ctx)], `d${ctx}.jsonl`);
+    const agent = { model: 'sonnet', prompt: 'x' };
+    assert.equal(decide(payload(d3(440_000), 'Agent', agent), state('a')), null);
+    assert.match(decide(payload(d3(452_000), 'Agent', agent), state('a')) ?? '', /line \(450k\)/);
+    const mention = JSON.stringify({ type: 'user', message: { content: 'see "3D: Ebbe"' } });
+    const planner = file([title('Planner'), mention, turn(260_000)], 'p.jsonl');
+    assert.match(decide(payload(planner, 'Agent', agent), state('b')) ?? '', /line \(250k\)/);
+  } finally {
+    cleanup();
+  }
+});

@@ -1,5 +1,5 @@
 // Tests for the context alert hook (context-alert.mjs): tail parsing, the 200k and 250k
-// lines (250k and 300k for a lane), once per threshold, and silence on every failure.
+// lines (250k and 300k for a lane, 350k and 450k for a 3D session), once per threshold, and silence on every failure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,6 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   confirmedContextIn,
+  has3dTitle,
+  is3dSession,
+  THREE_D_OUT_AT,
+  THREE_D_PLAN_AT,
   contextFromTranscript,
   contextOf,
   lastContextIn,
@@ -454,6 +458,129 @@ test('the hook process: prints the plan line as JSON, and nothing on garbage std
       assert.equal(r.status, 0);
       assert.equal(r.stdout, '');
     }
+  } finally {
+    cleanup();
+  }
+});
+
+// --- 3D sessions ---------------------------------------------------------------------------
+
+const title = (customTitle, sessionId = 'sess-1') =>
+  JSON.stringify({ type: 'custom-title', customTitle, sessionId });
+const filler = JSON.stringify({ type: 'user', message: { content: 'x'.repeat(2000) } });
+const bulk = n => Array.from({ length: n }, () => filler); // 600 lines is about 1.2 MB
+
+test('has3dTitle: the own title starts with 3D, with or without a status word', () => {
+  for (const t of [
+    '3D: Ebbe hands',
+    '3D characters (top lane)',
+    'WORKING: 3D characters (top lane)',
+    'DONE: 3D: Gideon',
+  ]) {
+    assert.equal(has3dTitle([title(t)], 'sess-1'), true, t);
+  }
+  for (const t of [
+    'Planner',
+    'Higher context limit for 3D sessions',
+    'DONE: Ebbe, jaw and hood',
+    'Blender 3D modeling research',
+    '3Dprinting',
+  ]) {
+    assert.equal(has3dTitle([title(t)], 'sess-1'), false, t);
+  }
+});
+
+test('has3dTitle: a quoted title, another session and a mention never count', () => {
+  const quoted = JSON.stringify({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', content: title('3D: Ebbe hands') }] },
+  });
+  const mention = JSON.stringify({
+    type: 'assistant',
+    message: { content: [{ type: 'text', text: 'the 3D: Ebbe lane, "custom-title"' }] },
+  });
+  assert.equal(has3dTitle([quoted, mention], 'sess-1'), false);
+  assert.equal(has3dTitle([title('3D: Ebbe', 'other')], 'sess-1'), false);
+  assert.equal(has3dTitle(['{"type":"custom-title","customTitle":"3D', 'x'], 'sess-1'), false);
+});
+
+test('limitsFor: a 3D session gets 350k and 450k; a lane keeps the lane lines', () => {
+  assert.equal(THREE_D_PLAN_AT, 350_000);
+  assert.equal(THREE_D_OUT_AT, 450_000);
+  assert.deepEqual(limitsFor('C:\\P\\Foundry', undefined, true), { plan: 350_000, out: 450_000 });
+  assert.deepEqual(limitsFor('C:\\P\\.claude\\worktrees\\a', undefined, true), {
+    plan: 250_000,
+    out: 300_000,
+  });
+});
+
+test('run: each kind of session gets its own lines', () => {
+  const { root, env, cleanup } = fixture();
+  try {
+    const main = { ...env, CLAUDE_PROJECT_DIR: 'C:\\P\\Foundry' };
+    const go = (name, lines, id = 'sess-1', e = main) =>
+      run(input(transcript(root, lines, name), { session_id: id }), e);
+    // 3D: quiet at 300k, plans at 350k, out at 450k
+    const d3 = id => title('3D: Ebbe hands', id);
+    assert.equal(go('a.jsonl', [d3('d'), turn(300_000)], 'd'), '');
+    assert.match(go('b.jsonl', [d3('d'), turn(352_000)], 'd'), /350k.*Out by 450k/);
+    assert.equal(go('c.jsonl', [d3('d'), turn(420_000)], 'd'), '');
+    assert.match(go('e.jsonl', [d3('d'), turn(451_000)], 'd'), /hard line 450k/);
+    // a planner that only mentions 3D keeps 200k and 250k
+    const mentions = [
+      title('Planner', 'p'),
+      JSON.stringify({ type: 'user', message: { content: 'Start "3D: Ebbe" from party-3d' } }),
+      turn(252_000),
+    ];
+    assert.match(go('p.jsonl', mentions, 'p'), /hard line 250k/);
+    // a coding lane in a worktree, even with a 3D title
+    const lane = { ...env, CLAUDE_PROJECT_DIR: 'C:\\P\\Foundry\\.claude\\worktrees\\a' };
+    assert.match(
+      go('l.jsonl', [title('3D: hook', 'l'), turn(301_000)], 'l', lane),
+      /hard line 300k/
+    );
+    // no title at all
+    assert.match(go('n.jsonl', [turn(252_000)], 'n'), /hard line 250k/);
+  } finally {
+    cleanup();
+  }
+});
+
+test('is3dSession: found in the head of a big transcript, and kept after a rename', () => {
+  const { root, env, cleanup } = fixture();
+  try {
+    const head = transcript(root, [title('3D: Ebbe'), ...bulk(600), turn(300_000)], 'h.jsonl');
+    assert.equal(is3dSession(head, 'sess-1', env), true);
+    // a title set late is seen in the tail, and survives once it has scrolled away
+    const late = transcript(root, [...bulk(600), title('3D: Jorr', 's2')], 'late.jsonl');
+    assert.equal(is3dSession(late, 's2', env), true);
+    const gone = transcript(
+      root,
+      [title('Planner', 's2'), ...bulk(600), title('DONE: Jorr', 's2')],
+      'gone.jsonl'
+    );
+    assert.equal(is3dSession(gone, 's2', env), true);
+    // a title only in the middle of a file nobody had seen is missed: the normal lines
+    const middle = transcript(
+      root,
+      [...bulk(300), title('3D: x', 's3'), ...bulk(300)],
+      'mid.jsonl'
+    );
+    assert.equal(is3dSession(middle, 's3', env), false);
+    assert.equal(is3dSession(path.join(root, 'missing.jsonl'), 's4', env), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('run: the 3D mark survives a level reset after a compact', () => {
+  const { root, env, cleanup } = fixture();
+  try {
+    const at = (lines, name) => run(input(transcript(root, lines, name)), env);
+    assert.ok(at([title('3D: Ebbe'), turn(360_000)], 'a.jsonl'));
+    assert.equal(at([turn(50_000)], 'b.jsonl'), '');
+    assert.equal(at([turn(300_000)], 'c.jsonl'), '');
+    assert.match(at([turn(352_000)], 'd.jsonl'), /350k/);
   } finally {
     cleanup();
   }

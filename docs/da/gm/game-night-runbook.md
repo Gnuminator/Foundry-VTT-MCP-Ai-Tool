@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: a3b350fa134b
+sourceHash: cfc3cc943b07
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -29,9 +29,10 @@ forvarsel: pre-flight-tjekket herunder er stadig det rigtige.
 
 - [ ] Åbn spillets adresse og kom ind som din GM-bruger. Tjek spillerlisten nederst til venstre.
 - [ ] Gå checklisten [Før hver session](before-session.md) igennem (pre-flight, Turn on for tonight).
-- [ ] Når spillet begynder, klik på **Start session** i dashboardets header. Den slår GM Actions og
-      alle **Turn on for tonight**-kontakterne til med ét klik. En **Turn on**-knap starter også
-      sessionen, hvis ingen kører.
+- [ ] Når spillet begynder, tjek at der står "Session since" i dashboardets header. Så har **Turn on
+      for tonight** allerede startet sessionen: lad **End session** være, til spillet slutter. Står
+      det der ikke, så klik på **Start session**. Den slår GM Actions og alle **Turn on for
+      tonight**-kontakterne til med ét klik.
 - [ ] Kom ind i Discord-voice. Start optagelsen med `/record start` kun hvis alle spillere har sagt
       ja til optagelse. (`/record` kræver rollen **Manage Server** på Discord.) Har en ikke sagt
       ja, så sig det til værktøjsadministratoren, før noterne køres: vedkommende tager det

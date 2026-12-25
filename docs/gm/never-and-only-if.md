@@ -35,8 +35,8 @@ Short rules. Each has its reason on the next line.
 
 ## Only do this if
 
-- **Click Start session only when play begins, and End session when it ends.**
-  Start session is the only switch for GM Actions: it turns it on together with the five switches a
+- **Click Start session or Turn on only for a game night, and End session when it ends.**
+  Either one starts the play session and turns on GM Actions together with the five switches a
   night needs (AI Tool: Allow Write Operations, Handouts, Live play, Party and Tarokka). The rest, such as the
   Obsidian mirror and import, session notes, scene mood and room setup, stay off until you turn them on. With GM Actions off, a misclick cannot change
   anything. End session (or Pre-flight's "Turn them off again") turns it all off again.

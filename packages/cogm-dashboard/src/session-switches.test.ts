@@ -156,13 +156,16 @@ describe('/api/session/switches', () => {
   });
 
   /** `open` is what get-play-session answers; every mark is recorded. */
-  function sessionTools(open: boolean | undefined): {
+  function sessionTools(
+    open: boolean | undefined,
+    endedAt: string | null = null
+  ): {
     marks: unknown[];
     tool: (name: string, args?: Record<string, unknown>) => Promise<unknown>;
   } {
     const marks: unknown[] = [];
     const tool = (name: string, args?: Record<string, unknown>): Promise<unknown> => {
-      if (name === 'get-play-session') return Promise.resolve({ open });
+      if (name === 'get-play-session') return Promise.resolve({ open, endedAt });
       if (name !== 'mark-play-session') return Promise.reject(new Error(`unexpected ${name}`));
       marks.push(args);
       open = true;
@@ -174,9 +177,22 @@ describe('/api/session/switches', () => {
   it('Ready starts the play session when none is running, once', async () => {
     const { marks, tool } = sessionTools(false);
     const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
-    await post(base, { action: 'ready' });
-    await post(base, { action: 'ready' });
+    const first = await (await post(base, { action: 'ready' })).json();
+    const second = await (await post(base, { action: 'ready' })).json();
+    expect(first).toMatchObject({ sessionStarted: true });
+    expect(second).toMatchObject({ sessionStarted: false });
     expect(marks).toEqual([{ action: 'start' }]);
+  });
+
+  it.each([
+    [5, 0],
+    [3 * 60, 1],
+  ])('Ready %s minutes after a session ended marks %s starts', async (minutes, expected) => {
+    const endedAt = new Date(Date.now() - minutes * 60_000).toISOString();
+    const { marks, tool } = sessionTools(false, endedAt);
+    const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
+    await post(base, { action: 'ready' });
+    expect(marks).toHaveLength(expected);
   });
 
   it.each([true, undefined])(

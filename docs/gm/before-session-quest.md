@@ -66,7 +66,7 @@ Steps: [Prepare](before-session.md#prepare) and [When play begins](before-sessio
 - [ ] In Claude Desktop, run the prompt `prep-next-session`.
 - [ ] Read last session's note in Obsidian.
 - [ ] Claude Desktop, the dashboard and Obsidian are on the screen the players cannot see, and are never shared in Discord or a video call.
-- [ ] When play begins, start the session log from the dashboard header.
+- [ ] When play begins, check the dashboard header. If it does not say "Session since", click **Start session**.
 
 **You are done when** the header says "Session since" and the time.
 

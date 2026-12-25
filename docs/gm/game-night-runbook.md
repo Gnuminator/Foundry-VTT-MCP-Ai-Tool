@@ -27,8 +27,10 @@ heads-up: the pre-flight check below is still the real one.
 
 - [ ] Open the game's address and join as your GM user. Check the player list at the bottom left.
 - [ ] Do the [Before each session](before-session.md) checklist (pre-flight, Turn on for tonight).
-- [ ] When play begins, click **Start session** in the dashboard header. It turns on GM Actions and
-      every **Turn on for tonight** switch in one click.
+- [ ] When play begins, check that the dashboard header says "Session since". **Turn on for
+      tonight** has then already started the session: leave **End session** alone until play ends.
+      If it does not say so, click **Start session**. It turns on GM Actions and every **Turn on for
+      tonight** switch in one click.
 - [ ] Join Discord voice. Start the recording with `/record start` only if every player has said
       yes to recording. (`/record` needs the **Manage Server** role in Discord.) If someone has not
       said yes, tell the tool admin before the notes run: they take that voice track out.

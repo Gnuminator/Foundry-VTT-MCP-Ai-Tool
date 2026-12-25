@@ -38,6 +38,8 @@ export interface SessionSwitchesPostBody {
   error?: string;
   gmActionsEnabled?: boolean;
   gmActionsChanged?: boolean;
+  /** Turn on also started a play session. */
+  sessionStarted?: boolean;
 }
 
 /** GET /api/theme (and the stream's `theme` event). */

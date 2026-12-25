@@ -1,6 +1,6 @@
 ---
 source: gm/before-session.md
-sourceHash: 98d010d7783c
+sourceHash: 3c4947d309d7
 title: Før hver session
 description: En kort tjekliste til GM'en, før en spilsession starter.
 ---
@@ -40,7 +40,8 @@ som fire trin med tider.
       "AI Tool: Handouts (writes)", "AI Tool: Live play (writes)", "AI Tool: Party (writes)",
       "AI Tool: Tarokka (writes)" og **GM Actions** til. Chipsene under knappen viser hver
       kontakt, og en besked siger, hvad der blev slået til. **End session** slår det fra igen, som
-      Turn on for tonight slog til, og **GM Actions**.
+      Turn on for tonight slog til, og **GM Actions**. Den starter også sessionen, hvis ingen kører,
+      så dashboardets header viser fra da af **End session**.
 
 - [ ] Tjek, at [GM-vinduerne](gm-windows.md) er slået til: åbn fanen **Settings** i Foundry, **Game
       Settings**, kategorien **Foundry AI Tool**, og sæt flueben ved **AI Tool: GM windows**, hvis
@@ -86,7 +87,8 @@ som fire trin med tider.
 
 ## Når spillet begynder
 
-- [ ] Klik på **Start the session log and GM Actions** (i Pre-flight-panelet) eller **Start session** i
-      dashboardets header. Der skulle nu stå "Session since" og klokkeslættet.
+- [ ] Tjek, at der står "Session since" og klokkeslættet i dashboardets header, og lad **End session**
+      være, til spillet slutter. Står det der ikke, så klik på **Start session** i headeren (eller
+      **Start the session log and GM Actions** i Pre-flight-panelet).
 
 Næste: [efter hver session](after-session.md).

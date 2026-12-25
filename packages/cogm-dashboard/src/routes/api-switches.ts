@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 
 import type { FeatureRow, FeaturesBody, SessionSwitchesBody } from '../api-bodies.js';
 import { runDashboardPreflight } from '../preflight.js';
+import { gmOnly } from '../redact.js';
 import {
   isSessionSwitchAction,
   parseSessionSwitches,
@@ -36,6 +37,34 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
     if (!parsed && action !== 'get')
       throw new Error('The module did not answer with its switches.');
     return parsed;
+  }
+
+  // Turn on also marks the play session when none is running: the Pi's game-night watch (alerts
+  // for slowness, the public address and the recorder) starts only with a marked session, and the
+  // GM may click Turn on instead of Start session. A failure here never fails Turn on.
+  let marking: Promise<void> | null = null;
+
+  async function markSessionIfClosed(): Promise<void> {
+    const session = asRecord(await client.callTool('get-play-session'));
+    // Only on a plain "no session": a second start marker would split a running one.
+    if (session.open !== false) return;
+    await client.callTool('mark-play-session', { action: 'start' });
+    ctx.readCache.clear();
+    ctx.sse.broadcast('play-session', {}, gmOnly);
+  }
+
+  /** One at a time, so two windows clicking together mark once. */
+  function ensureSessionMarked(): Promise<void> {
+    marking ??= markSessionIfClosed()
+      .catch((error: unknown) => {
+        logger.warn('Turn on could not start the play session', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      })
+      .finally(() => {
+        marking = null;
+      });
+    return marking;
   }
 
   // The feature cards (I-064): every feature switch and its state, read-only. The bridge's
@@ -129,7 +158,7 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
       ctx.broadcastSettings();
     }
     moduleSwitches(action)
-      .then(switches => {
+      .then(async switches => {
         // Ready turns GM Actions on only once the module's switches are on: not when Foundry
         // dropped one (the reply's `failed` names it).
         const failed = switches?.failed.length ?? 0;
@@ -137,6 +166,7 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
           settings.gmActionsEnabled = true;
           ctx.broadcastSettings();
         }
+        if (action === 'ready') await ensureSessionMarked();
         res.json({
           ok: true,
           switches,

@@ -38,13 +38,16 @@ function moduleAnswer(on: boolean, changed: string[] = []): SessionSwitches {
 }
 
 async function start(
-  answer: (action: string) => Promise<unknown>
+  answer: (action: string) => Promise<unknown>,
+  tool: (name: string, args?: Record<string, unknown>) => Promise<unknown> = () =>
+    Promise.reject(new Error('no tools here'))
 ): Promise<{ base: string; calls: string[] }> {
   const calls: string[] = [];
   const client = {
     isConnected: true,
     listTools: (): Promise<unknown[]> => Promise.resolve([]),
-    callTool: <T>(): Promise<T> => Promise.reject(new Error('no tools here')),
+    callTool: <T>(name: string, args?: Record<string, unknown>): Promise<T> =>
+      tool(name, args) as Promise<T>,
     sessionSwitches: (action: string): Promise<unknown> => {
       calls.push(action);
       return answer(action);
@@ -150,6 +153,54 @@ describe('/api/session/switches', () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toMatchObject({ gmActionsEnabled: false, gmActionsChanged: true });
     expect(await gmActions(base)).toBe(false);
+  });
+
+  /** `open` is what get-play-session answers; every mark is recorded. */
+  function sessionTools(open: boolean | undefined): {
+    marks: unknown[];
+    tool: (name: string, args?: Record<string, unknown>) => Promise<unknown>;
+  } {
+    const marks: unknown[] = [];
+    const tool = (name: string, args?: Record<string, unknown>): Promise<unknown> => {
+      if (name === 'get-play-session') return Promise.resolve({ open });
+      if (name !== 'mark-play-session') return Promise.reject(new Error(`unexpected ${name}`));
+      marks.push(args);
+      open = true;
+      return Promise.resolve({ success: true });
+    };
+    return { marks, tool };
+  }
+
+  it('Ready starts the play session when none is running, once', async () => {
+    const { marks, tool } = sessionTools(false);
+    const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
+    await post(base, { action: 'ready' });
+    await post(base, { action: 'ready' });
+    expect(marks).toEqual([{ action: 'start' }]);
+  });
+
+  it.each([true, undefined])(
+    'Ready and End mark nothing when the session reads open=%s',
+    async open => {
+      const { marks, tool } = sessionTools(open);
+      const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
+      expect((await post(base, { action: 'ready' })).status).toBe(200);
+      expect((await post(base, { action: 'end' })).status).toBe(200);
+      expect(marks).toEqual([]);
+    }
+  );
+
+  it('a session mark that fails does not fail Turn on', async () => {
+    const { base } = await start(
+      () => Promise.resolve(moduleAnswer(true)),
+      name =>
+        name === 'get-play-session'
+          ? Promise.resolve({ open: false })
+          : Promise.reject(new Error('vault is read only'))
+    );
+    const res = await post(base, { action: 'ready' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, gmActionsEnabled: true });
   });
 
   it('the pre-flight shows the Ready row instead of the bridge write-switches row', async () => {

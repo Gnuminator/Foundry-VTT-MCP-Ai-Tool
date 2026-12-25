@@ -99,6 +99,10 @@ services:
       FOUNDRY_LINK_HOST: 127.0.0.1
       FOUNDRY_PORT: "${BRIDGE_LINK_PORT:-31415}" # the Foundry link; this name is the bridge's, not Foundry's
       FOUNDRY_AI_DATA_DIR: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/vault
+      # The log goes into the mounted data folder: the default is the container's own /tmp, which a deploy
+      # that recreates the container throws away. The unit sets the same two (stage 5).
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FILE_PATH: ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}/logs/mcp-server.log
     volumes:
       # Same path inside as outside: the env files hold host paths (FOUNDRY_AI_OBSIDIAN_DIR and similar).
       - ${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}:${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}

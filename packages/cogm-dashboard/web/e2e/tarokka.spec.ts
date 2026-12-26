@@ -1124,3 +1124,24 @@ test('Enter right after the confirm window opens applies nothing', async ({ page
   await expect(confirm).toBeHidden();
   expect(names(calls)).not.toContain('apply-planned-change');
 });
+
+test('the reveal text survives closing and reopening the drawer', async ({ page }) => {
+  await fakeStream(page, gmActions(true));
+  await fakeTools(page, bridge);
+  const drawer = await openTarokka(page);
+  const tome = pos(drawer, 'tome');
+  const revealButton = tome.getByRole('button', { name: 'Reveal to players', exact: true });
+  const title = tome.getByPlaceholder('Page title (optional)');
+  const text = tome.getByPlaceholder('Exactly what the players may read');
+  await revealButton.click();
+  await title.fill('An old book');
+  await text.fill('A heavy tome waits in the cellar.');
+
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await fromMenu(page, 'btn-tarokka');
+  await expect(drawer.locator('.tarokka-pos')).toHaveCount(5);
+  await revealButton.click();
+  await expect(title).toHaveValue('An old book');
+  await expect(text).toHaveValue('A heavy tome waits in the cellar.');
+});

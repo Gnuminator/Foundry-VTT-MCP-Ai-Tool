@@ -19,7 +19,13 @@ import { handoutSentText, type UserChoice } from './handout-sent';
 import { markUndoRefused } from './live-strip';
 import { toolWords } from './tool-words';
 import { isSwitchOffRefusal, refusedSwitchName } from './switch-off';
-import { CHANGES_KEY, SETTINGS_KEY, useDashboardSettings, type DashboardSettings } from './stream';
+import {
+  CHANGES_KEY,
+  SETTINGS_KEY,
+  refreshCombat,
+  useDashboardSettings,
+  type DashboardSettings,
+} from './stream';
 import { usage } from './usage';
 
 /**
@@ -342,7 +348,12 @@ export function useGuardedTools(): GuardedTools {
       return REFUSED;
     };
 
-    const changed = (): void => void queryClient.invalidateQueries({ queryKey: GAME_STATE_KEY });
+    // The fight is read again too: the server streams it only when its own poll sees a change, so
+    // an Undo inside one poll interval would leave the undone numbers on the strip.
+    const changed = (): void => {
+      void queryClient.invalidateQueries({ queryKey: GAME_STATE_KEY });
+      void refreshCombat(queryClient);
+    };
 
     /**
      * Runs a write tool with its confirm flags: its answer, or how it ended when it failed (the

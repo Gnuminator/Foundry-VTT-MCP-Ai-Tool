@@ -67,9 +67,12 @@ function holdersHtml(holders) {
     .join('');
 }
 
+/** Whether this device left the card open; it starts folded. */
+const OPEN_KEY = 'cogm_stash_open';
+
 /**
- * Add the card after `anchor` (the "mine" card) and keep it fresh. `key` is the player's own
- * link key; without one nothing is drawn (the card is for players with a link).
+ * Add the card after `anchor` and keep it fresh. `key` is the player's own link key; without one
+ * nothing is drawn (the card is for players with a link).
  */
 export function mountPartyStash(anchor, key) {
   if (!anchor || !key) return;
@@ -80,14 +83,25 @@ export function mountPartyStash(anchor, key) {
 
   const card = document.createElement('section');
   card.className = 'card party-stash';
+  card.id = 'card-stash';
   card.hidden = true;
   card.style.gridColumn = '1 / -1';
   card.innerHTML =
-    '<h2>Party stash</h2><div class="body">' +
+    '<details><summary><h2>Party stash</h2></summary><div class="body">' +
     '<p class="stash-gold">The group\'s gold: <strong id="stash-gold">...</strong></p>' +
     '<input type="search" id="stash-search" placeholder="Search by item name" aria-label="Search the stash by item name" />' +
-    '<div id="stash-list" aria-live="polite"></div></div>';
+    '<div id="stash-list" aria-live="polite"></div></div></details>';
   anchor.after(card);
+
+  const fold = card.querySelector('details');
+  try {
+    fold.open = localStorage.getItem(OPEN_KEY) === '1';
+  } catch {}
+  fold.addEventListener('toggle', () => {
+    try {
+      localStorage.setItem(OPEN_KEY, fold.open ? '1' : '0');
+    } catch {}
+  });
 
   const elGold = card.querySelector('#stash-gold');
   const elList = card.querySelector('#stash-list');

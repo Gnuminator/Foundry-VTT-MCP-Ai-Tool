@@ -44,6 +44,7 @@ export function DamageForm({
   stale,
   locked = false,
   once,
+  autoFocus = true,
   onClose,
 }: {
   /** What the plan targets (token ids). */
@@ -55,6 +56,11 @@ export function DamageForm({
   locked?: boolean;
   /** The strip's one-write-at-a-time lock. */
   once?: (work: () => Promise<void>) => Promise<void>;
+  /**
+   * Put the cursor in the amount box when the form opens. Off when the pick came from a token
+   * selected in Foundry: the keyboard stays with Foundry (arrow keys, numbers, T).
+   */
+  autoFocus?: boolean;
   onClose: () => void;
 }): JSX.Element {
   const { plan } = useGuardedTools();
@@ -67,7 +73,8 @@ export function DamageForm({
   const amountRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    amountRef.current?.focus();
+    if (autoFocus) amountRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form opens
   }, []);
 
   const args = damageArgs(draft, targets);

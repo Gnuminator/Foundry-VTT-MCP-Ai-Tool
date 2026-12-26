@@ -249,3 +249,29 @@ test('is for the GM: a player is sent to the player view, and a missing address 
   await load(page);
   await expect(page.getByRole('alert')).toContainText('does not know Foundry’s address');
 });
+
+test('a token picked in Foundry leaves the keyboard there; a pick in the strip takes it', async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route(`${FOUNDRY}/**`, route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body:
+        '<!doctype html><title>Foundry</title><button id="token">Goblin token</button>' +
+        "<script>document.getElementById('token').addEventListener('click',()=>" +
+        "parent.postMessage({type:'fmb-live-pick',tokenIds:['tk-g1']},'*'));</script>",
+    })
+  );
+  await load(page);
+  await expect(page.locator('#live-strip')).toBeVisible();
+  await page.frameLocator('iframe[title="Foundry"]').locator('#token').click();
+  await expect(page.locator('#damage-amount')).toBeVisible();
+  await settle(page);
+  await expect(page.locator('#damage-amount')).not.toBeFocused();
+  await expect(page.locator('iframe[title="Foundry"]')).toBeFocused();
+
+  await page.locator('#live-pick').getByRole('button', { name: 'Clear' }).click();
+  await goblin(page).click();
+  await expect(page.locator('#damage-amount')).toBeFocused();
+});

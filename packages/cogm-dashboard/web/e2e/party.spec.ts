@@ -394,15 +394,17 @@ test('a pace click plans, applies in one click, reloads, and Undo reverts it', a
     { name: 'plan-party-change', args: { action: 'pace', pace: 'fast', groupId: 'g1' } },
     { name: 'apply-planned-change', args: { planId: 'p1' }, confirm: true },
   ]);
-  await expect.poll(() => names(calls)[3]).toBe('get-party');
+  // A write reloads the party and reads the fight again, for the live strip.
+  await expect.poll(() => names(calls).slice(3)).toEqual(['get-party', 'get-combat-state']);
 
   await page.locator('.toast-stack .toast-undo .toast-action').click();
   await expect(toast(page, '✓ Undid: Travel pace set to Fast')).toBeVisible();
   await expect
-    .poll(() => calls.slice(4))
+    .poll(() => calls.slice(5))
     .toEqual([
       { name: 'undo-change', args: { changeId: 'ch1' }, confirm: true, confirmDestructive: true },
       { name: 'get-party', args: {} },
+      { name: 'get-combat-state', args: {} },
     ]);
 });
 
@@ -518,7 +520,14 @@ test('an apply that times out says it may have applied and reloads the party', a
   ).toBeVisible();
   await expect
     .poll(() => names(calls))
-    .toEqual(['get-party', 'plan-party-change', 'apply-planned-change', 'get-party']);
+    .toEqual([
+      'get-party',
+      'plan-party-change',
+      'apply-planned-change',
+      'get-party',
+      // It may have landed, so the fight is read again as well.
+      'get-combat-state',
+    ]);
   await expect(page.locator('.toast-stack .toast-action')).toHaveCount(0);
 });
 

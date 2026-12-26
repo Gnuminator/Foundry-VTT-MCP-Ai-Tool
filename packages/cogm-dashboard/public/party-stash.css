@@ -1,3 +1,18 @@
+.party-stash summary {
+  padding: 10px 14px;
+  min-height: 2.75rem;
+  background: var(--panel-2);
+  cursor: pointer;
+}
+.party-stash summary h2 {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.party-stash details[open] summary {
+  border-bottom: 1px solid var(--line);
+}
 .party-stash .stash-gold {
   margin: 0 0 0.5rem;
 }

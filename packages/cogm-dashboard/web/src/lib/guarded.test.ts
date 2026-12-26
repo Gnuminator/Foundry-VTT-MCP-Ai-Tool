@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { PLAN_GONE_TAIL } from '@gnuminator/shared';
 
@@ -9,10 +12,49 @@ import {
   needsConfirm,
   revealFailText,
   rewordMayHaveApplied,
+  useGuardedTools,
+  type GuardedTools,
 } from './guarded';
+import { COMBAT_KEY, SETTINGS_KEY, type CombatState } from './stream';
 
 // The page reads its token from the URL at load; there is no page here.
 vi.mock('./auth', () => ({ authHeaders: (): Record<string, string> => ({}) }));
+
+describe('the fight after a write', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('is read again after an Undo, so the strip does not keep the undone numbers', async () => {
+    const names: string[] = [];
+    // usage() looks on window; there is none here.
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('fetch', (_url: string, init: { body: string }) => {
+      const { name } = JSON.parse(init.body) as { name: string };
+      names.push(name);
+      const result =
+        name === 'get-combat-state'
+          ? { active: true, round: 1, turn: 0, current: null, combatants: [] }
+          : { changeId: 'u1' };
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, result })));
+    });
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(SETTINGS_KEY, { gmActionsEnabled: true });
+    let tools: GuardedTools | undefined;
+    const Probe = (): null => {
+      tools = useGuardedTools();
+      return null;
+    };
+    renderToStaticMarkup(
+      createElement(QueryClientProvider, { client: queryClient }, createElement(Probe))
+    );
+
+    await tools?.call('undo-change', { changeId: 'c2' }, { confirm: true });
+
+    await vi.waitFor(() =>
+      expect(queryClient.getQueryData<CombatState>(COMBAT_KEY)?.round).toBe(1)
+    );
+    expect(names).toEqual(['undo-change', 'get-combat-state']);
+  });
+});
 
 describe('mayHaveApplied', () => {
   it('is false for a failure the dashboard threw before anything was sent', () => {

@@ -5,7 +5,7 @@
 // the fields that were changed are sent. GM only: the sheets come from /api/party-sheets and show
 // exact hit points. The change itself needs GM Actions and the "AI Tool: Paper sync (writes)" switch.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 
 import { focusedElement, useConfirm } from '../components/ConfirmDialog';
 import { Drawer, DrawerClose } from '../components/Drawer';
@@ -32,7 +32,7 @@ import {
 import { useDashboardSettings } from '../lib/stream';
 import type { ToolRef } from '../lib/tool-form';
 import { usage } from '../lib/usage';
-import { Button, Card, QueryState } from '../ui';
+import { Button, Card, ErrorState, QueryState } from '../ui';
 
 import styles from './PaperSync.module.css';
 
@@ -52,6 +52,17 @@ const ITEM_REF: ToolRef = {
 };
 
 type Notice = { kind: 'ok' | 'err'; text: string } | null;
+
+/** What a card held, kept while the page is open: closing the drawer unmounts the cards. */
+interface KeptDraft {
+  /** The sheet the numbers were typed against (sheetKey); a changed sheet starts the card over. */
+  sheet: string;
+  draft: PaperDraft;
+  /** The names of picked items, by uuid. */
+  names: Map<string, string>;
+}
+/** By character id. */
+type Drafts = Map<string, KeptDraft>;
 
 /** A number box: text, so a half-typed value stays; the sheet's own value is shown beside it. */
 function NumberField({
@@ -91,16 +102,25 @@ function Group({ title, children }: { title: string; children: ReactNode }): JSX
   );
 }
 
-function CharacterCard({ sheet }: { sheet: SheetLike }): JSX.Element {
+function CharacterCard({ sheet, drafts }: { sheet: SheetLike; drafts: Drafts }): JSX.Element {
   const guarded = useGuardedTools();
   const askConfirm = useConfirm();
-  const [draft, setDraft] = useState<PaperDraft>(() => initialDraft(sheet));
+  const [kept] = useState(() => {
+    const entry = drafts.get(sheet.id);
+    return entry?.sheet === sheetKey(sheet) ? entry : undefined;
+  });
+  const [draft, setDraft] = useState<PaperDraft>(() => kept?.draft ?? initialDraft(sheet));
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [pickerOpen, setPickerOpen] = useState<number | null>(null);
-  const names = useRef(new Map<string, string>());
-  const nextKey = useRef(1);
+  const [names] = useState(() => kept?.names ?? new Map<string, string>());
+  const nextKey = useRef(Math.max(0, ...draft.added.map(a => a.key)) + 1);
+
+  useEffect(() => {
+    if (isEdited(sheet, draft)) drafts.set(sheet.id, { sheet: sheetKey(sheet), draft, names });
+    else drafts.delete(sheet.id);
+  }, [drafts, sheet, draft, names]);
 
   const built = buildRequest(sheet, draft);
   const edited = isEdited(sheet, draft);
@@ -149,6 +169,7 @@ function CharacterCard({ sheet }: { sheet: SheetLike }): JSX.Element {
       }
       const outcome = await guarded.applyApproved(planned.planId, destructive);
       if (outcome.status === 'done') {
+        drafts.delete(sheet.id);
         setNotice({
           kind: 'ok',
           text: `Applied: ${planned.summary ?? sheet.name}. It is in Recent Changes with an Undo.`,
@@ -338,7 +359,7 @@ function CharacterCard({ sheet }: { sheet: SheetLike }): JSX.Element {
                 parentValue=""
                 open={pickerOpen === a.key}
                 onOpenChange={o => setPickerOpen(o ? a.key : null)}
-                names={names.current}
+                names={names}
               >
                 <input
                   id={fieldId}
@@ -498,6 +519,9 @@ export function PaperSyncDrawer({
   const queryClient = useQueryClient();
   const settings = useDashboardSettings();
   const [date, setDate] = useState(() => localDate());
+  // This component stays mounted while the drawer is closed (LazyPanel), so the typed numbers live
+  // here until the page is reloaded or their sync is applied.
+  const [drafts] = useState<Drafts>(() => new Map());
   // Loads on every opening; a change made in Foundry shows on Refresh. No refetch on focus: it
   // would start a card over while the GM is typing.
   const sheets = useQuery({
@@ -515,12 +539,14 @@ export function PaperSyncDrawer({
     retry: false,
   });
 
-  const list = sheets.isError ? [] : (sheets.data?.sheets ?? []);
+  // A reload that fails keeps the sheets already read, and with them the cards being typed in.
+  const list = sheets.data?.sheets ?? [];
   const unreadable = sheets.data?.unreadable ?? [];
+  const reloadFailed = sheets.isError && sheets.data !== undefined;
 
   const sub = sheets.isFetching
     ? 'Loading…'
-    : sheets.isError
+    : sheets.isError && !reloadFailed
       ? 'GM only. The sheets did not load.'
       : `GM only. ${list.length} ${list.length === 1 ? 'character' : 'characters'}. Type what each player reads from the paper sheet.`;
 
@@ -564,9 +590,15 @@ export function PaperSyncDrawer({
         a field you leave alone is not written. One plan per character, each with its own Undo. XP,
         level, class and max HP are never synced.
       </p>
+      {reloadFailed && (
+        <ErrorState error={sheets.error}>
+          Couldn&apos;t reload the sheets. The values shown are from before
+        </ErrorState>
+      )}
       <div id="paper-cards" className={styles['cards']}>
         <QueryState
           query={sheets}
+          keepData
           errorLabel="Couldn't load the sheets"
           isEmpty={d => d.sheets.length === 0}
           empty={() =>
@@ -576,7 +608,7 @@ export function PaperSyncDrawer({
           {() => (
             <>
               {list.map(s => (
-                <CharacterCard key={sheetKey(s)} sheet={s} />
+                <CharacterCard key={sheetKey(s)} sheet={s} drafts={drafts} />
               ))}
             </>
           )}

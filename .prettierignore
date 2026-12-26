@@ -13,3 +13,6 @@ docs/reference/tools/
 *.bundle.cjs
 .husky/_
 packages/mcp-server/src/skill-guides.generated.ts
+# Written by the release script in its own layout; the pre-commit hook must not reflow them.
+packages/foundry-module/module.json
+tools/player-connector/manifest.json

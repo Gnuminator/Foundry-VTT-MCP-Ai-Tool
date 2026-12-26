@@ -9,13 +9,19 @@
     "name": "Foundry AI Tool"
   },
   "license": "MIT",
-  "keywords": ["foundry", "dnd", "player"],
+  "keywords": [
+    "foundry",
+    "dnd",
+    "player"
+  ],
   "server": {
     "type": "node",
     "entry_point": "server/index.js",
     "mcp_config": {
       "command": "node",
-      "args": ["${__dirname}/server/index.js"],
+      "args": [
+        "${__dirname}/server/index.js"
+      ],
       "env": {
         "FOUNDRY_PLAYER_ENDPOINT": "${user_config.endpoint_url}",
         "FOUNDRY_PLAYER_CLIENT_ID": "${user_config.client_id}",
@@ -46,6 +52,8 @@
     }
   },
   "compatibility": {
-    "platforms": ["win32"]
+    "platforms": [
+      "win32"
+    ]
   }
 }

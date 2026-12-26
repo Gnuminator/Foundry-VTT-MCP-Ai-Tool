@@ -119,6 +119,9 @@ test('on a phone the fight is above the folded party stash, and the choice is ke
 
   await stash.locator('summary').click();
   await expect(page.getByText('Item 1', { exact: true })).toBeVisible();
+  // The page saves the choice from the details' toggle event, a queued task: wait for it, or the
+  // reload can overtake it on a loaded runner.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('cogm_stash_open'))).toBe('1');
   await page.reload();
   await expect(page.getByText('Item 1', { exact: true })).toBeVisible();
 });

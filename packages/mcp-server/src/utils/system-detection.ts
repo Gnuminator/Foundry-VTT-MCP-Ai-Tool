@@ -8,6 +8,7 @@
 
 import { isBridgeRefusal } from '@gnuminator/shared';
 
+import { isLostAnswerMessage } from '../direct-write-timeout.js';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
 
@@ -26,6 +27,10 @@ let cachedSystemId: string | null = null;
 /**
  * Detect the active Foundry game system.
  * Results are cached to avoid repeated queries.
+ *
+ * A query that fails or is refused throws its own reason (not connected, no GM holds the link):
+ * reporting that as 'other' told Claude "requires D&D 5e". Nothing is cached then (P-060), so the
+ * next call asks again.
  */
 export async function detectGameSystem(
   foundryClient: FoundryClient,
@@ -35,35 +40,57 @@ export async function detectGameSystem(
     return cachedSystem;
   }
 
+  const worldInfo = (await readWorldInfo(foundryClient, logger)) as { system?: unknown } | null;
+  const systemId = typeof worldInfo?.system === 'string' ? worldInfo.system.toLowerCase() : '';
+
+  cachedSystemId = systemId;
+  cachedSystem = systemId === 'dnd5e' ? 'dnd5e' : 'other';
+
+  logger?.info('Game system detected', { systemId, detectedAs: cachedSystem });
+
+  return cachedSystem;
+}
+
+/**
+ * The world's D&D rules edition as the module reports it, asked every time (the GM can change
+ * the setting). Undefined when the module does not say (an older one). Fails like
+ * {@link detectGameSystem}, before anything is written.
+ */
+export async function detectWorldRules(
+  foundryClient: FoundryClient,
+  logger?: Logger
+): Promise<'2014' | '2024' | undefined> {
+  const info = (await readWorldInfo(foundryClient, logger)) as { rulesVersion?: unknown } | null;
+  return info?.rulesVersion === '2014' || info?.rulesVersion === '2024'
+    ? info.rulesVersion
+    : undefined;
+}
+
+/** `getWorldInfo` for a check before a write; a refusal or failure throws its own reason. */
+async function readWorldInfo(foundryClient: FoundryClient, logger?: Logger): Promise<unknown> {
+  let reply: unknown;
   try {
-    const reply: unknown = await foundryClient.query('foundry-mcp-bridge.getWorldInfo');
-    if (isBridgeRefusal(reply)) {
-      // The GM gate refused (a non-GM client holds the bridge). Not cached as 'other', so every
-      // call asks again until a GM joins: log at warn, not error, to keep the log readable.
-      if (logger) {
-        logger.warn('World info refused, game system not detected yet', { error: reply.error });
-      }
-      return 'other';
-    }
-    const worldInfo = reply as { system?: unknown } | null;
-    const systemId = typeof worldInfo?.system === 'string' ? worldInfo.system.toLowerCase() : '';
-
-    cachedSystemId = systemId;
-    cachedSystem = systemId === 'dnd5e' ? 'dnd5e' : 'other';
-
-    if (logger) {
-      logger.info('Game system detected', { systemId, detectedAs: cachedSystem });
-    }
-
-    return cachedSystem;
+    reply = await foundryClient.query('foundry-mcp-bridge.getWorldInfo');
   } catch (error) {
-    if (logger) {
-      logger.error('Failed to detect game system, defaulting to other', { error });
+    logger?.warn('Game system not detected: the world query failed', { error });
+    // A lost answer to this read must not reach the direct-write wrapper as "it may have
+    // happened": nothing was sent yet.
+    const message = error instanceof Error ? error.message : String(error);
+    if (isLostAnswerMessage(message)) {
+      // No `cause` on purpose: runDirectWrite walks the chain for the timeout text.
+      // eslint-disable-next-line preserve-caught-error
+      throw new Error('Foundry did not answer the world check, so nothing was changed. Try again.');
     }
-    // Not cached (P-060): one failed query (Foundry still loading, link down) must not mark a
-    // dnd5e world as 'other' until restart; the next call asks again.
-    return 'other';
+    throw error;
   }
+  if (isBridgeRefusal(reply)) {
+    // The GM gate refused (a non-GM client holds the bridge). Warn, not error: every call asks
+    // again until a GM joins.
+    logger?.warn('World info refused, game system not detected yet', { error: reply.error });
+    throw new Error(reply.error);
+  }
+
+  return reply;
 }
 
 /**

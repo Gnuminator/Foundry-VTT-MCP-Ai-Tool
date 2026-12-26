@@ -15,7 +15,8 @@ The planner runs on Opus, on demand, for one outcome, then ends (D-141, see Endi
   read every progress line once, inherited lanes included. Message a lane only when idle under 55 minutes. A lane
   that stopped with a handover and no running successor gets one (Sonnet; the brief points at its `Handoff/<lane> prompt <date>.md`;
   a card if sessions cannot start); archive it first (if the folder stays, `git checkout --detach` there once clean).
-- Main red: see Main is red. `list_sessions` without `linked` shows who runs; `get_usage` with each running lane's id (lanes
+- Main red: see Main is red. `list_sessions` with a small `limit` shows who runs (`{"linked": true}` for your own);
+  never a long list or `include_archived` (three cost 22k tokens). `get_usage` with each running lane's id (lanes
   underreport) and `"self"` for the plan percentages.
 
 ## "What's next"
@@ -40,7 +41,7 @@ lines together. The board's Lanes zone warns on two lanes on one path or a claim
   skill, follow CLAUDE.md", claim and report "ready to merge" through `backlog.mjs`, message nobody, ask the user through `AskUserQuestion`, never through the planner. Pi work carries `pi-work`.
 - `start_session` takes `model` as a full id (e.g. `claude-sonnet-5-5`): Sonnet for coding, Haiku for read-only work,
   Opus only for risky design. Every start, Agent and Workflow `agent()` call sets it (unset inherits
-  Opus). If the app refuses a start (automated turn, phone, session started by a session), propose a card.
+  Opus). Every `start_session` also passes `effort: "medium"` (unset inherits yours). If the app refuses a start (automated turn, phone, session started by a session), propose a card.
 
 ## Ending
 

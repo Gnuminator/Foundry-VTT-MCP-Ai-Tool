@@ -16,7 +16,7 @@ Kind: read-only. Title: Get character.
 
 Parameters:
 
-- `actor` (string, required): Character name or ID to look up
+- `actor` (string, required): Character or token name or ID to look up. A name that fits several tokens is refused with their IDs.
 
 ## get-character-entity
 
@@ -26,7 +26,7 @@ Kind: read-only. Title: Get character item or effect.
 
 Parameters:
 
-- `actor` (string, required): Character name or ID
+- `actor` (string, required): Character or token name or ID. A name that fits several tokens is refused with their IDs.
 - `entityIdentifier` (string, required): Item or effect name or ID (a spell, weapon, feature or effect)
 
 ## list-characters
@@ -47,7 +47,7 @@ Kind: read-only. Title: Search character items.
 
 Parameters:
 
-- `actor` (string, required): Character name or ID to search within
+- `actor` (string, required): Character or token name or ID to search within. A token on the current scene is read; a name that fits several is refused with their IDs.
 - `query` (string): Text to search for in item names and descriptions (case-insensitive). Leave empty to return all items of specified type.
 - `type` (string): Filter by dnd5e item type: equipment covers armor and shields, feat is features, race is species, effect is active effects. Leave empty to search all types. One of: `spell`, `weapon`, `equipment`, `consumable`, `tool`, `loot`, `container`, `feat`, `class`, `subclass`, `background`, `race`, `effect`, `facility`.
 - `category` (string): Additional category filter. For spells: "cantrip" or "prepared". For weapons and equipment: "equipped". One of: `cantrip`, `prepared`, `equipped`.
@@ -55,22 +55,22 @@ Parameters:
 
 ## search-compendium
 
-Search through compendium packs by name. IMPORTANT LIMITATIONS: (1) Text search only matches entity NAMES - descriptions and traits are NOT searchable. (2) Filters use name heuristics only (not actual system data) and only work on Actor packs - challengeRating and creatureType filters search for keywords like "ancient", "legendary", "humanoid", etc. in entity names. For best results, use broad name-based searches (e.g., "dragon", "knight") and inspect individual items with get-compendium-item.
+Search compendium packs by name (descriptions are not searched). Creature filters search Actors; read a hit with get-compendium-item.
 
 Kind: read-only. Title: Search compendiums.
 
 Parameters:
 
-- `query` (string, required): Search query to find items in compendiums by name only. Use broad, simple terms (e.g., "dragon", "sword", "feat"). Descriptions and traits are NOT searchable.
-- `packType` (string): Optional filter by pack type (e.g., "Item", "Actor", "JournalEntry")
-- `filters` (object): LIMITED FUNCTIONALITY: Only works on Actor packs using name-based heuristics. challengeRating searches for keywords like "ancient" (CR 15+), "adult" (CR 10+), "captain" (CR 5+). creatureType searches for type keywords in names. Does NOT check actual system data.
-  - `challengeRating` (number or object)
-  - `creatureType` (string): Creature type (e.g., "humanoid", "dragon", "beast", "undead", "fey", "fiend", "celestial", "construct", "elemental", "giant", "monstrosity", "ooze", "plant"). One of: `humanoid`, `dragon`, `beast`, `undead`, `fey`, `fiend`, `celestial`, `construct`, `elemental`, `giant`, `monstrosity`, `ooze`, `plant`, `aberration`.
-  - `size` (string): Creature size (e.g., "medium", "large", "huge"; dnd5e keys such as "med" also work). One of: `tiny`, `small`, `medium`, `large`, `huge`, `gargantuan`, `sm`, `med`, `lg`, `grg`.
-  - `alignment` (string): Creature alignment (e.g., "lawful good", "chaotic evil", "neutral")
-  - `hasLegendaryActions` (boolean): Filter for creatures with legendary actions
-  - `spellcaster` (boolean): Filter for creatures that can cast spells (D&D 5e)
-- `limit` (number): Maximum number of results to return (default: 50 for discovery searches, max: 50). Range: 1 to 50.
+- `query` (string, required): Words that must all be in the name, e.g. "dragon".
+- `packType` (string): Pack type, e.g. "Item", "Actor", "JournalEntry".
+- `filters` (object): Creature data, via the creature index. With it off, filters only roughly match names.
+  - `challengeRating` (number or string or object)
+  - `creatureType` (string): One of: `humanoid`, `dragon`, `beast`, `undead`, `fey`, `fiend`, `celestial`, `construct`, `elemental`, `giant`, `monstrosity`, `ooze`, `plant`, `aberration`.
+  - `size` (string): One of: `tiny`, `small`, `medium`, `large`, `huge`, `gargantuan`, `sm`, `med`, `lg`, `grg`.
+  - `alignment` (string): e.g. "lawful good", "evil".
+  - `hasLegendaryActions` (boolean)
+  - `spellcaster` (boolean)
+- `limit` (number): Results returned (default and max 50). Range: 1 to 50.
 
 ## search-rules
 

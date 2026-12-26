@@ -7,7 +7,7 @@ import { createContext, useCallback, useContext, useMemo } from 'react';
 
 import { focusedElement, useConfirm } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toasts';
-import { api, ApiError, callTool, errorText, type ToolConfirm } from './api';
+import { api, ApiError, callTool, errorText, plainText, type ToolConfirm } from './api';
 import {
   applySwitchesWrite,
   shortName,
@@ -15,6 +15,7 @@ import {
   type SwitchesRead,
   type SwitchesWrite,
 } from './session-switches';
+import { handoutSentText, type UserChoice } from './handout-sent';
 import { markUndoRefused } from './live-strip';
 import { toolWords } from './tool-words';
 import { isSwitchOffRefusal, refusedSwitchName } from './switch-off';
@@ -77,7 +78,9 @@ interface Applied {
   /** The journal a create-quest-journal call made (the tool's answer). */
   journalName?: string;
   /** "Show it now" on a handout reveal: the popup on the players' screens. */
-  shown?: { ok: boolean; error?: string };
+  shown?: { ok: boolean; error?: string; users?: string[] };
+  /** The handout's chat notice: whether it was posted. */
+  noticed?: { ok: boolean; error?: string };
   copy?: unknown;
   note?: unknown;
 }
@@ -88,7 +91,7 @@ export { toolWords };
 function doneText(name: string, result: Applied | null): string {
   const summary = typeof result?.summary === 'string' ? result.summary : '';
   if (name === 'apply-planned-change' && summary) {
-    const shown = result?.shown?.ok === true ? ' and shown to players' : '';
+    const shown = result?.shown?.ok === true ? ' and sent to players' : '';
     return `✓ Applied: ${summary}${shown}`;
   }
   if (name === 'undo-change' && summary) return `✓ ${summary}`;
@@ -118,6 +121,12 @@ export function rewordMayHaveApplied(error: string, checkHint: string): string {
 const PLAN_GONE = /It may have been applied already/i;
 
 /**
+ * The bridge got no answer from Foundry: its fixed code (direct-write-timeout.ts) or, for a plan's
+ * apply, the guarded-write sentence. The message already says where to look.
+ */
+const RESULT_UNKNOWN = /\[result-unknown\]|may or may not have (happened|been applied)/i;
+
+/**
  * Whether a failed write may still have landed in Foundry: the request went out but the answer
  * did not come back. The bridge stopped waiting (timeout), the bridge link dropped after the send
  * (channel, a 502), a proxy gave up (a 5xx without a kind, such as a Cloudflare 524 after about
@@ -128,8 +137,24 @@ export function mayHaveApplied(err: unknown): boolean {
   if (err.kind === 'timeout' || err.kind === 'channel') return true;
   // The plan is gone but the change may have gone in (the tool says so): the form must not keep
   // its draft, or a second press plans and applies the same thing again.
-  if (err.kind === 'tool' && PLAN_GONE.test(err.message)) return true;
+  if (err.kind === 'tool' && (PLAN_GONE.test(err.message) || RESULT_UNKNOWN.test(err.message))) {
+    return true;
+  }
   return err.kind === undefined && err.status >= 500;
+}
+
+/**
+ * The toast when a reveal went in but its popup or chat notice did not report success. With no
+ * answer (a timeout, a closed link) it may still have arrived, so it is called unconfirmed.
+ */
+export function revealFailText(part: 'popup' | 'notice', error: string | undefined): string {
+  if (error && /query timeout|connection closed/i.test(error)) {
+    return part === 'popup'
+      ? 'Revealed, but the popup is not confirmed: ask the players if they see it.'
+      : 'Revealed, but the chat notice is not confirmed: check the chat log.';
+  }
+  const head = part === 'popup' ? 'Revealed, but the popup failed' : 'Revealed, but no chat notice';
+  return error ? `${head}: ${plainText(error)}` : `${head}.`;
 }
 
 /** How a guarded change ended; the Tool runner shows done and failed under its form. */
@@ -393,7 +418,10 @@ export function useGuardedTools(): GuardedTools {
         const timedOut = err instanceof ApiError && err.kind === 'timeout';
         if (timedOut) {
           error = `Timed out. ${checkHint}`;
-        } else if (mayHaveApplied(err)) {
+        } else if (
+          mayHaveApplied(err) &&
+          !(err instanceof Error && RESULT_UNKNOWN.test(err.message))
+        ) {
           // A proxy's 5xx has no message of its own: never "Try again" next to "It may have
           // applied", or a second click writes twice.
           if (err instanceof ApiError && err.kind === undefined && err.status >= 500) {
@@ -493,6 +521,21 @@ export function useGuardedTools(): GuardedTools {
       };
     };
 
+    /** After "Show it now": says who was not connected (the popup only reaches those who were). */
+    const reportSent = async (users: string[], noticed: boolean): Promise<void> => {
+      try {
+        const found = await callTool<{ choices?: UserChoice[] } | null>('list-ref-choices', {
+          kind: 'user',
+          filter: { role: 'player' },
+          limit: 50,
+        });
+        const { text, missed } = handoutSentText(found?.choices ?? [], users, noticed);
+        toast(text, missed ? 'warn' : 'ok');
+      } catch {
+        toast('Could not check which players were connected.', 'warn');
+      }
+    };
+
     /** Applies a plan with its flags; the toast has Undo when the bridge recorded the change. */
     const apply = async (
       args: Record<string, unknown>,
@@ -513,7 +556,14 @@ export function useGuardedTools(): GuardedTools {
       }
       if (applied.copy && typeof applied.note === 'string') toast(applied.note, 'ok');
       if (applied.shown?.ok === false) {
-        toast(`Revealed, but the popup failed: ${applied.shown.error ?? ''}`, 'warn');
+        toast(revealFailText('popup', applied.shown.error), 'warn');
+      }
+      if (applied.noticed?.ok === false) {
+        toast(revealFailText('notice', applied.noticed.error), 'warn');
+      }
+      // Not awaited: the Undo toast must not wait for it.
+      if (applied.shown?.ok === true) {
+        void reportSent(applied.shown.users ?? [], applied.noticed?.ok === true);
       }
       changed();
       return { status: 'done', result: applied };

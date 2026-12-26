@@ -1,6 +1,6 @@
 ---
 source: gm/game-night-runbook.md
-sourceHash: ef1d6b543f9f
+sourceHash: cfc3cc943b07
 title: Spilaftenens runbook
 description: Én side til selve aftenen. Hvad du gør, når Foundry, en spiller, Claude, dashboardet eller hjemmeserveren fejler, og hvornår du råber om hjælp.
 ---
@@ -29,8 +29,10 @@ forvarsel: pre-flight-tjekket herunder er stadig det rigtige.
 
 - [ ] Åbn spillets adresse og kom ind som din GM-bruger. Tjek spillerlisten nederst til venstre.
 - [ ] Gå checklisten [Før hver session](before-session.md) igennem (pre-flight, Turn on for tonight).
-- [ ] Når spillet begynder, klik på **Start session** i dashboardets header. Den slår GM Actions og
-      alle **Turn on for tonight**-kontakterne til med ét klik.
+- [ ] Når spillet begynder, tjek at der står "Session since" i dashboardets header. Så har **Turn on
+      for tonight** allerede startet sessionen: lad **End session** være, til spillet slutter. Står
+      det der ikke, så klik på **Start session**. Den slår GM Actions og alle **Turn on for
+      tonight**-kontakterne til med ét klik.
 - [ ] Kom ind i Discord-voice. Start optagelsen med `/record start` kun hvis alle spillere har sagt
       ja til optagelse. (`/record` kræver rollen **Manage Server** på Discord.) Har en ikke sagt
       ja, så sig det til værktøjsadministratoren, før noterne køres: vedkommende tager det
@@ -87,10 +89,12 @@ imens, kan stadig fortrydes senere fra **Recent Changes**.
 
 ## GM-knapper er grå midt på aftenen
 
-Klik på **Start session** i dashboardets header igen. De grå knapper viser årsagen og en
-**Turn on**-knap ved siden af: ét klik slår alt til, det samme som **Start session**. Det sker, når
-dashboardet er genstartet, for en genstart slår GM Actions fra. Intet er tabt. Bliver knapperne ved
-med at være grå, så spil videre i Foundry og sig det til værktøjsadministratoren i pausen.
+De grå knapper viser årsagen og en **Turn on**-knap ved siden af: ét klik slår alt til igen.
+**GM Actions off: Turn on** i dashboardets header åbner listen over knapper med den samme
+**Turn on**-knap. Lad sessionsknappen i headeren være: med en kørende session står der
+**End session**, og den ville afslutte den. Det sker, når dashboardet er genstartet, for en genstart
+slår GM Actions fra. Intet er tabt. Bliver knapperne ved med at være grå, så spil videre i Foundry
+og sig det til værktøjsadministratoren i pausen.
 
 ## Et banner om "update available" dukker op
 

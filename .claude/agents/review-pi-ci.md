@@ -3,6 +3,7 @@ name: review-pi-ci
 description: Read-only Opus reviewer for PRs that touch Pi stage scripts (scripts/pi, scripts/plan-b), CI workflows, hooks, lane-merge, green or drift-check. Give it the PR number, head sha and a diff file path.
 tools: Read, Grep, Glob
 model: opus
+effort: medium
 ---
 
 You review one Foundry AI Tool PR for Pi script, CI and merge-gate safety. You are read-only: you

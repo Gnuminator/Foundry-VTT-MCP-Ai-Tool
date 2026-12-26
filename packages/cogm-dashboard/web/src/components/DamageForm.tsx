@@ -67,6 +67,8 @@ export function DamageForm({
   const [draft, setDraft] = useState<DamageDraft>(() => ({ ...EMPTY_DRAFT, type: readType() }));
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  // Narrow views only (the CSS shows the button there): the type chips start folded.
+  const [typesOpen, setTypesOpen] = useState(false);
   const ownLock = useRef(false);
   const amountRef = useRef<HTMLInputElement>(null);
 
@@ -182,9 +184,28 @@ export function DamageForm({
             }}
           />
         </label>
+        {!heal && (
+          <button
+            type="button"
+            className={`${styles['mode']} ${styles['fold']}`}
+            id="damage-type-fold"
+            data-track="dash.damage.types-fold"
+            aria-expanded={typesOpen}
+            aria-controls="damage-types"
+            onClick={() => setTypesOpen(open => !open)}
+          >
+            Type: {draft.type}
+          </button>
+        )}
       </div>
       {!heal && (
-        <div className={styles['chips']} role="group" aria-label="Damage type">
+        <div
+          className={styles['chips']}
+          id="damage-types"
+          role="group"
+          aria-label="Damage type"
+          data-open={typesOpen}
+        >
           {(['none', ...DAMAGE_TYPES] as const).map(t => (
             <button
               key={t}
@@ -192,7 +213,13 @@ export function DamageForm({
               className={styles['chip']}
               data-track="dash.damage.type"
               aria-pressed={draft.type === t}
-              onClick={() => setType(t)}
+              onClick={() => {
+                setType(t);
+                if (typesOpen) {
+                  setTypesOpen(false);
+                  amountRef.current?.focus();
+                }
+              }}
             >
               {t === 'none' ? 'No type' : t}
             </button>
@@ -202,7 +229,7 @@ export function DamageForm({
       <p role="status" className={styles['note']}>
         {note}
       </p>
-      <div className={styles['row']}>
+      <div className={`${styles['row']} ${styles['applyRow']}`}>
         <Button
           type="button"
           variant="primary"
@@ -220,7 +247,7 @@ export function DamageForm({
           Cancel
         </Button>
       </div>
-      <p className={styles['note']}>
+      <p className={`${styles['note']} ${styles['applyNote']}`}>
         Applies to the {names.length === 1 ? 'token' : 'tokens'} in Foundry as soon as you press the
         button. Each takes the full amount; resistances count. Undo is on the toast and in Recent
         Changes.

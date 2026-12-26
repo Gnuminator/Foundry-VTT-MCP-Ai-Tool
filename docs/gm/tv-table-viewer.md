@@ -7,8 +7,9 @@ description: Show the map on a TV at an in-person session. The TV signs in once 
 
 For a session where everyone sits in the same room: a TV (or a second screen) shows the map to the
 whole table. It joins the game as its own player called **Table**. It is not a GM and it owns no
-characters. It sees the scene you show, with hidden things working as for any player. Nothing from
-the dashboard or from your notes is on it.
+characters. It sees the scene you show, with hidden things working as for any player. Your notes are
+not on it, and nothing from the dashboard is, except what you put there on purpose: **NPC on stage**
+shows the portrait of the NPC you speak as, and its name once the players know it.
 
 You set it up once. After that the TV opens on the map by itself, also after a restart.
 

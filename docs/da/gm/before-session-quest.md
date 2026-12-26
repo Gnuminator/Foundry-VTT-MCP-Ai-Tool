@@ -1,6 +1,6 @@
 ---
 source: gm/before-session-quest.md
-sourceHash: e9fa1dff2a2c
+sourceHash: a271f7ad4a74
 title: 'Quest: før en session'
 description: De 15 minutter før spil som en kort quest, fire trin med tider, der slutter, når sessionsloggen kører.
 ---
@@ -68,7 +68,7 @@ Se tjeklisten: [Forbered](before-session.md#forbered) og [Når spillet begynder]
 - [ ] Kør prompten `prep-next-session` i Claude Desktop.
 - [ ] Læs sidste sessions note i Obsidian.
 - [ ] Claude Desktop, dashboardet og Obsidian ligger på den skærm, spillerne ikke kan se, og deles aldrig i Discord eller et videoopkald.
-- [ ] Når spillet begynder, så start sessionsloggen fra dashboardets header.
+- [ ] Når spillet begynder, tjek dashboardets header. Står der ikke "Session since", så klik på **Start session**.
 
 **Du er færdig, når** headeren siger "Session since" og klokkeslættet.
 

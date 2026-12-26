@@ -27,8 +27,10 @@ heads-up: the pre-flight check below is still the real one.
 
 - [ ] Open the game's address and join as your GM user. Check the player list at the bottom left.
 - [ ] Do the [Before each session](before-session.md) checklist (pre-flight, Turn on for tonight).
-- [ ] When play begins, click **Start session** in the dashboard header. It turns on GM Actions and
-      every **Turn on for tonight** switch in one click.
+- [ ] When play begins, check that the dashboard header says "Session since". **Turn on for
+      tonight** has then already started the session: leave **End session** alone until play ends.
+      If it does not say so, click **Start session**. It turns on GM Actions and every **Turn on for
+      tonight** switch in one click.
 - [ ] Join Discord voice. Start the recording with `/record start` only if every player has said
       yes to recording. (`/record` needs the **Manage Server** role in Discord.) If someone has not
       said yes, tell the tool admin before the notes run: they take that voice track out.
@@ -84,10 +86,12 @@ later from **Recent Changes**.
 
 ## GM buttons are greyed out in the middle of the night
 
-Click **Start session** in the dashboard header again. The greyed controls show the reason and a
-**Turn on** button next to them: one click turns everything on, the same as **Start session**. It
-happens when the dashboard was restarted, because a restart turns GM Actions off. Nothing is lost.
-If the buttons stay grey, keep playing in Foundry and tell the tool admin at the break.
+The greyed controls show the reason and a **Turn on** button next to them: one click turns
+everything on again. In the dashboard header, **GM Actions off: Turn on** opens the list of switches
+with the same **Turn on** button. Leave the header's session button alone: with a session running it
+reads **End session** and would end it. It happens when the dashboard was restarted, because a
+restart turns GM Actions off. Nothing is lost. If the buttons stay grey, keep playing in Foundry and
+tell the tool admin at the break.
 
 ## An "update available" banner shows up
 

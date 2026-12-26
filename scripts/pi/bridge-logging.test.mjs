@@ -7,8 +7,27 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const stage5 = readFileSync(path.join(here, 'remote', '5-tool.sh'), 'utf8');
 
+const compose = readFileSync(
+  path.join(here, '..', '..', 'deploy', 'pi', 'compose.yml'),
+  'utf8'
+).replace(/\r\n/g, '\n');
+const composeBridge = compose.slice(
+  compose.indexOf('\n  bridge:\n'),
+  compose.indexOf('\n  dashboard:\n')
+);
+
+test('the container bridge logs at info into the mounted data folder, not its own /tmp', () => {
+  const dataDir = '${TOOL_DATA_DIR:-/var/lib/foundry-ai-tool}';
+  assert.ok(composeBridge.includes('\n      LOG_LEVEL: ${LOG_LEVEL:-info}\n'));
+  assert.ok(composeBridge.includes(`\n      LOG_FILE_PATH: ${dataDir}/logs/mcp-server.log\n`));
+  assert.ok(composeBridge.includes(`\n      - ${dataDir}:${dataDir}\n`), 'the folder is mounted');
+});
+
 // The bridge unit is the text between its [Unit] block and the dashboard unit.
-const bridgeUnit = stage5.slice(stage5.indexOf('bridge_unit="'), stage5.indexOf('dashboard_unit="'));
+const bridgeUnit = stage5.slice(
+  stage5.indexOf('bridge_unit="'),
+  stage5.indexOf('dashboard_unit="')
+);
 
 test('the Pi bridge logs at info into a file under the data dir, not the private /tmp', () => {
   assert.match(bridgeUnit, /^Environment=LOG_LEVEL=info$/m);

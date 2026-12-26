@@ -273,6 +273,9 @@ export function LiveStrip(): JSX.Element {
   const cardsRef = useRef<HTMLOListElement>(null);
   // "1 round": the next condition lasts one round. Cleared with the pick, so a failed add keeps it.
   const [oneRound, setOneRound] = useState(false);
+  // Narrow views only (the CSS shows the button there): the condition chips start folded.
+  const [condsOpen, setCondsOpen] = useState(false);
+  const condsRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -656,6 +659,25 @@ export function LiveStrip(): JSX.Element {
                   Clear
                 </Button>
               )}
+              <button
+                type="button"
+                className={`${styles['cond']} ${styles['condFold']}`}
+                data-track="dash.live.conditions-fold"
+                id="live-cond-fold"
+                aria-expanded={condsOpen}
+                aria-controls="live-conditions"
+                onClick={() => {
+                  setCondsOpen(open => !open);
+                  // Opening: bring the chips into the bar's own scroll.
+                  if (!condsOpen) {
+                    requestAnimationFrame(() =>
+                      condsRef.current?.scrollIntoView({ block: 'nearest' })
+                    );
+                  }
+                }}
+              >
+                Conditions
+              </button>
             </div>
             {kept.size > 0 && liveOff.length === 0 && (
               <Suspense fallback={null}>
@@ -683,7 +705,14 @@ export function LiveStrip(): JSX.Element {
                 />
               </Suspense>
             )}
-            <div className={styles['barRow']} role="group" aria-label="Condition">
+            <div
+              className={`${styles['barRow']} ${styles['conditions']}`}
+              role="group"
+              aria-label="Condition"
+              id="live-conditions"
+              data-open={condsOpen}
+              ref={condsRef}
+            >
               <button
                 type="button"
                 className={`${styles['cond']} ${oneRound ? styles['on'] : ''}`}

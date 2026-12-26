@@ -78,3 +78,31 @@
 .note:empty {
   display: none;
 }
+
+/* The type fold button: narrow views only, where 13 chips would push the creature list away. */
+.fold {
+  display: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  text-transform: capitalize;
+}
+
+@container (max-width: 31.25rem) {
+  .fold {
+    display: inline-block;
+  }
+  .chips[data-open='false'] {
+    display: none;
+  }
+  /* The buttons that act stay in reach while the bar scrolls. */
+  .applyRow {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    padding-block: var(--space-1);
+    background: var(--bg-elev);
+  }
+  .applyNote {
+    display: none;
+  }
+}

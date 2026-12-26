@@ -479,6 +479,58 @@ describe('FoundryDataAccess: useNpcActivity on an unlinked token', () => {
       expect(plain.attack.rollAttack).toHaveBeenCalledTimes(1);
     });
 
+    it('uses a limited attack or a levelled spell attack first, and not a cantrip', async () => {
+      // A recharge or daily attack (the giant spider's Web) has a consumption target.
+      const limited = cloudItem();
+      limited.attack.consumption = { targets: [{ type: 'itemUses' }] };
+      npcWith('Bandit', [limited.item]);
+      await da.useNpcActivity({ actorName: 'Bandit', itemName: 'Mucus Cloud', activity: 'Swipe' });
+      expect(limited.attack.use).toHaveBeenCalledTimes(1);
+
+      const spell = (level: number): ReturnType<typeof cloudItem> => {
+        const s = cloudItem();
+        s.attack.consumption = { targets: [], spellSlot: true };
+        s.item.type = 'spell';
+        s.item.system.level = level;
+        return s;
+      };
+      const levelled = spell(1);
+      world.addActor({ name: 'Mage', type: 'npc', items: [levelled.item] });
+      await da.useNpcActivity({ actorName: 'Mage', itemName: 'Mucus Cloud', activity: 'Swipe' });
+      expect(levelled.attack.use).toHaveBeenCalledTimes(1);
+
+      const cantrip = spell(0);
+      world.addActor({ name: 'Acolyte', type: 'npc', items: [cantrip.item] });
+      await da.useNpcActivity({ actorName: 'Acolyte', itemName: 'Mucus Cloud', activity: 'Swipe' });
+      expect(cantrip.attack.use).not.toHaveBeenCalled();
+    });
+
+    it('casts an attack spell with a higher or pact slot when its own level is empty', async () => {
+      const cast = async (name: string, spells: object, scaling?: number): Promise<any> => {
+        const s = cloudItem({
+          use: vi.fn(() => Promise.resolve({ message: { system: { scaling } } })),
+        });
+        s.attack.consumption = { targets: [], spellSlot: true };
+        s.item.type = 'spell';
+        s.item.system.level = 1;
+        s.item.system.method = 'spell';
+        world.addActor({ name, type: 'npc', items: [s.item], system: { spells } });
+        await da.useNpcActivity({ actorName: name, itemName: 'Mucus Cloud', activity: 'Swipe' });
+        return s.attack;
+      };
+
+      const higher = await cast('Mage', { spell1: { value: 0 }, spell2: { value: 2 } }, 1);
+      expect(higher.use.mock.calls[0][0]).toMatchObject({ spell: { slot: 'spell2' } });
+      expect(higher.rollDamage.mock.calls[0][0]).toMatchObject({ scaling: 1 });
+
+      const pact = await cast('Warlock', { spell1: { value: 0 }, pact: { value: 1, level: 3 } });
+      expect(pact.use.mock.calls[0][0]).toMatchObject({ spell: { slot: 'pact' } });
+
+      await expect(cast('Drained', { spell1: { value: 0 } })).rejects.toThrow(
+        /No spell slot left to cast Mucus Cloud/
+      );
+    });
+
     it('reports the legendary actions spent before and after', async () => {
       const { item, attack } = cloudItem({ legendary: true });
       const actor = npcWith('Bandit', [item]);

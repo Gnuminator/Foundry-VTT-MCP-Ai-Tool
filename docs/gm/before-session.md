@@ -38,7 +38,8 @@ four stages with times.
       Operations", "AI Tool: Handouts (writes)", "AI Tool: Live play (writes)", "AI Tool: Party
       (writes)", "AI Tool: Tarokka (writes)" and **GM Actions**. The chips under the button show
       each switch; a message says what it turned on. **End session** turns off again what Turn on for
-      tonight turned on, and **GM Actions**.
+      tonight turned on, and **GM Actions**. It also starts the play session if none is running, so
+      the dashboard header shows **End session** from then on.
 
 - [ ] Check the [GM windows](gm-windows.md) are on: in Foundry, open the **Settings** tab, **Game
       Settings**, category **Foundry AI Tool**, and tick **AI Tool: GM windows** if it is not
@@ -83,7 +84,8 @@ four stages with times.
 
 ## When play begins
 
-- [ ] Click **Start the session log and GM Actions** (in the Pre-flight panel) or **Start session** in the
-      dashboard header. It should now say "Session since" and the time.
+- [ ] Check that the dashboard header says "Session since" and the time, and leave **End session**
+      alone until play ends. If it does not say so, click **Start session** in the header (or
+      **Start the session log and GM Actions** in the Pre-flight panel).
 
 Next: [after each session](after-session.md).

@@ -121,6 +121,8 @@ export async function callTool<T>(
 /** Sentences the tools write for Claude, not for the GM. */
 const CLAUDE_TAILS: [RegExp, string][] = [
   [/\s*Tell the GM and stop here; do not work around it with other tools\.?/g, ''],
+  // The bridge's fixed code for "no answer came back" (guarded.ts reads it from the raw message).
+  [/\s*\[result-unknown\]/g, ''],
   // The plan is gone but the change may have gone in: say that, and where to look.
   [
     /\s*It may have been applied already: check list-recent-changes first\.[^]*?make a new plan\.?/g,

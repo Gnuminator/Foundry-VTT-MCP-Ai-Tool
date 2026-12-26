@@ -151,6 +151,14 @@ describe('CombatTools.handleSetInitiative', () => {
     expect(SET_INITIATIVE_NOTE).toMatch(/turn did not move/);
   });
 
+  it('set-initiative says who is up while nobody has advanced a planned fight', async () => {
+    const { tools } = makeTools(CombatTools, () => ({ success: true, firstTurn: 'Ireena' }));
+    const result = await tools.handleSetInitiative({ combatantName: 'Ireena', initiative: 19 });
+    expect(result).toMatchObject({
+      note: 'Nobody has had a turn yet: Ireena is up, top of the order.',
+    });
+  });
+
   it('throws a parameter error when combatantName is missing', async () => {
     const { tools, query } = makeTools(CombatTools);
     await expect(tools.handleSetInitiative({ initiative: 10 })).rejects.toThrow(/Parameter error/i);

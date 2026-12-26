@@ -29,8 +29,8 @@ export interface DashboardPreflightInput {
   callTool: <T>(name: string, args?: Record<string, unknown>) => Promise<T>;
   gmActionsEnabled: boolean;
   /**
-   * The module's session switches (D3), or null when the module is too old to report them.
-   * When present, the Ready row replaces the bridge's informational "Write switches" row.
+   * The module's session switches (D3), or null when they could not be read (or the module is too
+   * old to report them). When present, the Ready row replaces the bridge's informational "Write switches" row.
    */
   sessionSwitches: SessionSwitches | null;
   /** What `/api/player/state` would send right now (with handouts). */
@@ -41,6 +41,8 @@ export interface DashboardPreflightInput {
   playerVaultHealth?: PlayerVaultHealth | null;
   /** Tests only: the clock (default Date.now). */
   now?: () => number;
+  /** Tests only: how long the dashboard has been up (default the process uptime). */
+  uptimeMs?: number;
 }
 
 /** A player vault with no clean pass for this long (Foundry connected) is stale. */
@@ -75,11 +77,15 @@ function playerVaultCheck(
     };
   }
   if (health.lastCleanPassAt === null) {
+    // Right after a restart the first pass can run before the world is loaded: that is no fault yet.
+    const starting = (input.uptimeMs ?? process.uptime() * 1000) < PLAYER_VAULT_STALE_MS;
     return {
       id: 'player-vault',
       label,
-      status: 'unknown',
-      detail: 'No player vault pass has finished since the dashboard started.',
+      status: starting ? 'info' : 'unknown',
+      detail: starting
+        ? 'No player vault pass has finished yet; the dashboard started a short while ago.'
+        : 'No player vault pass has finished since the dashboard started.',
     };
   }
   // Nothing is rebuilt while Foundry is closed, and nothing in it changes: an old pass is not stale then.
@@ -216,7 +222,7 @@ export async function runDashboardPreflight(
           status: 'unknown',
           detail: malformed
             ? "The bridge answered without a list of checks. Does its version match the dashboard's?"
-            : `The bridge did not answer: ${bridgeError ?? 'no result'}. Is Claude Desktop running?`,
+            : `The bridge did not answer: ${bridgeError ?? 'no result'}. Check that the AI Tool is running.`,
         },
       ];
   checks.push(

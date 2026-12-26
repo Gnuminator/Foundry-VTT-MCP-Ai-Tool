@@ -78,6 +78,20 @@ describe('FoundryDataAccess: getWorldInfo', () => {
   });
 });
 
+describe('FoundryDataAccess getWorldInfo, the rules edition', () => {
+  it.each([
+    ['modern', '2024'],
+    ['legacy', '2014'],
+  ])('reports the dnd5e %s setting as %s', async (setting, rules) => {
+    world.setSetting('dnd5e', 'rulesVersion', setting);
+    expect((await da.getWorldInfo()).rulesVersion).toBe(rules);
+  });
+
+  it('leaves it out when the setting cannot be read', async () => {
+    expect(await da.getWorldInfo()).not.toHaveProperty('rulesVersion');
+  });
+});
+
 describe('FoundryDataAccess getWorldInfo, the TV user', () => {
   it("marks the TV's Table user so the tool does not count it as a player", async () => {
     world.addUser({

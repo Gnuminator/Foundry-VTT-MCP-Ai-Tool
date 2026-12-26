@@ -31,6 +31,8 @@ export interface SwitchesWrite {
   switches: SessionSwitches | null;
   gmActionsEnabled: boolean;
   gmActionsChanged: boolean;
+  /** Turn on also started a play session. */
+  sessionStarted?: boolean;
 }
 
 export type SwitchAction = 'ready' | 'end';
@@ -76,6 +78,7 @@ export function applySwitchesWrite(
         : '✓ Already on',
       'ok'
     );
+    if (data.sessionStarted) toast('✓ Play session started', 'ok');
   } else if (changed.length > 0) {
     toast(`✓ Turned off again: ${changed.join(', ')}`, 'ok');
   }

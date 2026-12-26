@@ -219,7 +219,7 @@ export class SceneChangeTools {
       {
         name: 'play-playlist',
         description:
-          'Direct write. Play (default) or stop a playlist by name. Nothing to undo. Use to change the music as the story moves.',
+          'Direct write. Play (default) or stop a playlist by name; playing stops the other playlists (not soundboards). Nothing to undo. Use to change the music as the story moves.',
         inputSchema: {
           type: 'object',
           properties: {

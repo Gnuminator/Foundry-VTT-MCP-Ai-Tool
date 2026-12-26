@@ -26,7 +26,8 @@ Not prose, not only the wrap-up ask, never a message asking the planner to get i
 2. `git branch --show-current`. New work:
    `git fetch aitool && git checkout --no-track -b claude/<topic> aitool/main`, then `npm ci`.
 3. Read only what the item names. Over about eight files goes to an Explore subagent
-   (`model: "haiku"`) that returns a summary with file:line.
+   (`model: "haiku"`) that returns a summary with file:line. Large files in parts (Grep, then offset
+   and limit): `guard-big-reads.mjs` denies a whole dump over 24k characters.
 
 ## Work
 
@@ -35,7 +36,8 @@ Not prose, not only the wrap-up ask, never a message asking the planner to get i
   file, lock shared contracts first, big files in parts of 250 lines.
   Workers never build, sync or commit.
 - **Set `model` on every Agent call, Workflow `agent()` call and `start_session`**:
-  `guard-model.mjs` denies one without it (forks, cloud starts exempt). Agent takes `sonnet`, `haiku`, `opus`; `start_session` a full id.
+  `guard-model.mjs` denies one without it (forks, cloud starts exempt). Agent takes `sonnet`, `haiku`, `opus`; `start_session` a full id
+  and `effort: "medium"`.
 - **Test server:** load `foundry-test-env`; take the lock (`scripts/test-env/lock.ps1 take`) before
   any live check and release it after. Servers A, B, C: check `lock.ps1
 status -Server B`, take a free one with `-Server X` and pass it to start, stop, sync and

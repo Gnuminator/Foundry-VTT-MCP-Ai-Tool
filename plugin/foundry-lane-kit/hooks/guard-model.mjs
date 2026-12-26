@@ -14,6 +14,9 @@
 //     the card was proposed).
 //   - start_session with `initiation: "offer"` and no `prompt` (the title-only offer card).
 //
+// A start_session that needs a model also needs `effort: "medium"`: an unset effort inherits the
+// caller's, and every session here runs at medium (the user, 2026-12-23).
+//
 // Still denied on purpose:
 //   - An agent type whose definition sets its own model: the call's `model` wins over it, and
 //     CLAUDE.md asks for one on every call. (The deny text then says "inherits"; read it as "not set".)
@@ -54,6 +57,9 @@ export function decide(toolName, input) {
     if (!/^claude-/.test(args.model.trim())) {
       return `this start_session call sets \`model: "${args.model.trim()}"\`, but the tool takes a model id, and an alias it does not know may be ignored (the session then inherits the caller's). Use "claude-sonnet-5-5", "claude-haiku-5-5" or "claude-opus-5-5".`;
     }
+    if (String(args.effort ?? '').trim() !== 'medium') {
+      return 'this start_session call does not set `effort: "medium"`, so the new session inherits the caller\'s effort. Every session here runs at medium (the user, 2026-12-23); if the user asks for more on one session, they raise it with the effort picker after the start.';
+    }
     return null;
   }
   return null;
@@ -87,6 +93,9 @@ function main() {
 }
 
 const self = fileURLToPath(import.meta.url);
-if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(self).href) {
+if (
+  process.argv[1] &&
+  pathToFileURL(path.resolve(process.argv[1])).href === pathToFileURL(self).href
+) {
   main();
 }

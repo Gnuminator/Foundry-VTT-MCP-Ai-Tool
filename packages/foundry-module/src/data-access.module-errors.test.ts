@@ -173,6 +173,19 @@ describe('FoundryDataAccess: getModuleErrors: return shape', () => {
     expect(result.summary).toBe(STUB_SUMMARY); // same reference
   });
 
+  it('names the user of the browser that captured them', async () => {
+    vi.spyOn(diagnostics, 'getErrors').mockReturnValue([]);
+    vi.spyOn(diagnostics, 'summary').mockReturnValue(STUB_SUMMARY);
+    (globalThis as any).game.user = { id: 'b', name: 'Bridge', isGM: true };
+
+    const result = await da.getModuleErrors({});
+
+    expect((result as { capturedBy: unknown }).capturedBy).toEqual({
+      userName: 'Bridge',
+      isGM: true,
+    });
+  });
+
   it('count equals errors.length for a single-element array', async () => {
     const entries = [makeEntry()];
     vi.spyOn(diagnostics, 'getErrors').mockReturnValue(entries);

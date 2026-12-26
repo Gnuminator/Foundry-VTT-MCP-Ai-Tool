@@ -1335,6 +1335,12 @@ async function exerciseActor(args) {
       for (const [path, value] of Object.entries(was)) {
         if (JSON.stringify(now[path]) !== JSON.stringify(value)) update[`system.${path}`] = value;
       }
+      // A rest writes a slot key the actor did not have (a module's spellcasting method among the
+      // rest types' recoverSpellSlotTypes): that key goes again, with v14's ForcedDeletion marker.
+      for (const key of Object.keys(state().system.spells ?? {})) {
+        if (!(key in (before.system.spells ?? {})))
+          update[`system.spells.${key}`] = globalThis._del;
+      }
       if (Object.keys(update).length) await actor.update(update);
     });
     await attempt('items', async () => {

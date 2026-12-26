@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 
 import type { FeatureRow, FeaturesBody, SessionSwitchesBody } from '../api-bodies.js';
 import { runDashboardPreflight } from '../preflight.js';
+import { gmOnly } from '../redact.js';
 import {
   isSessionSwitchAction,
   parseSessionSwitches,
@@ -36,6 +37,44 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
     if (!parsed && action !== 'get')
       throw new Error('The module did not answer with its switches.');
     return parsed;
+  }
+
+  // Turn on also marks the play session when none is running: the Pi's game-night watch (alerts
+  // for slowness, the public address and the recorder) starts only with a marked session, and the
+  // GM may click Turn on instead of Start session. A failure here never fails Turn on.
+  let marking: Promise<boolean> | null = null;
+  // The switches are already on: a slow bridge must not hold the answer for long.
+  const MARK_TIMEOUT = { timeoutMs: 4000 };
+  // A Turn on just after a session ended is clean-up (undoing something), not a new night. Under
+  // the 3 quiet hours that close a session by itself, so an earlier Turn on never blocks tonight's.
+  const JUST_ENDED_MS = 60 * 60 * 1000;
+
+  /** True when this call started a session. */
+  async function markSessionIfClosed(): Promise<boolean> {
+    const session = asRecord(await client.callTool('get-play-session', {}, MARK_TIMEOUT));
+    // Only on a plain "no session": a second start marker would split a running one.
+    if (session.open !== false) return false;
+    const endedAt = typeof session.endedAt === 'string' ? Date.parse(session.endedAt) : NaN;
+    if (Date.now() - endedAt < JUST_ENDED_MS) return false;
+    await client.callTool('mark-play-session', { action: 'start' }, MARK_TIMEOUT);
+    ctx.readCache.clear();
+    ctx.sse.broadcast('play-session', {}, gmOnly);
+    return true;
+  }
+
+  /** One at a time, so two windows clicking together mark once. */
+  function ensureSessionMarked(): Promise<boolean> {
+    marking ??= markSessionIfClosed()
+      .catch((error: unknown) => {
+        logger.warn('Turn on could not start the play session', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return false;
+      })
+      .finally(() => {
+        marking = null;
+      });
+    return marking;
   }
 
   // The feature cards (I-064): every feature switch and its state, read-only. The bridge's
@@ -129,7 +168,7 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
       ctx.broadcastSettings();
     }
     moduleSwitches(action)
-      .then(switches => {
+      .then(async switches => {
         // Ready turns GM Actions on only once the module's switches are on: not when Foundry
         // dropped one (the reply's `failed` names it).
         const failed = switches?.failed.length ?? 0;
@@ -137,8 +176,10 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
           settings.gmActionsEnabled = true;
           ctx.broadcastSettings();
         }
+        const sessionStarted = action === 'ready' && (await ensureSessionMarked());
         res.json({
           ok: true,
+          sessionStarted,
           switches,
           gmActionsEnabled: settings.gmActionsEnabled,
           gmActionsChanged: settings.gmActionsEnabled !== gmActionsBefore,

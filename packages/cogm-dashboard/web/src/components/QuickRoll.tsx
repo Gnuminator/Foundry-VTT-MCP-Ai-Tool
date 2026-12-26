@@ -23,11 +23,13 @@ import {
   DEFAULT_PICK,
   cleanPick,
   pickLabel,
+  postState,
   rollArgs,
   rollFailText,
   rollOptions,
   sentSummary,
   type Advantage,
+  type PostState,
   type RollPick,
 } from '../lib/quick-roll';
 import {
@@ -84,11 +86,12 @@ function changePick(change: Partial<RollPick>): void {
   listeners.forEach(l => l());
 }
 
-// What was posted to chat, for every bar on the page and across a remount (one post per key).
-let postedKeys: ReadonlySet<string> = new Set();
-const getPosted = (): ReadonlySet<string> => postedKeys;
-function markPosted(key: string): void {
-  postedKeys = new Set(postedKeys).add(key);
+// What was posted to chat (or may have been), for every bar on the page and across a remount
+// (one post per key).
+let postedKeys: ReadonlyMap<string, PostState> = new Map();
+const getPosted = (): ReadonlyMap<string, PostState> => postedKeys;
+function markPosted(key: string, state: PostState): void {
+  postedKeys = new Map(postedKeys).set(key, state);
   listeners.forEach(l => l());
 }
 
@@ -200,7 +203,8 @@ export function QuickRollBar({
     void guarded
       .call('send-chat-message', { message: text, messageType: 'ooc' }, { confirm: true })
       .then(out => {
-        if (out.status === 'done') markPosted(key);
+        const state = postState(out);
+        if (state) markPosted(key, state);
       })
       .finally(() => setSending(false));
   };
@@ -282,7 +286,11 @@ export function QuickRollBar({
                   disabled={sending || posted.has(resultsKey)}
                   onClick={() => post(resultsLine(round), resultsKey)}
                 >
-                  {posted.has(resultsKey) ? 'Posted to chat' : 'Post results to chat'}
+                  {posted.get(resultsKey) === 'unsure'
+                    ? 'Maybe posted: check chat'
+                    : posted.has(resultsKey)
+                      ? 'Posted to chat'
+                      : 'Post results to chat'}
                 </Button>
               )}
               {nudges.length > 0 && (
@@ -292,18 +300,22 @@ export function QuickRollBar({
                   data-track="dash.quickroll.nudge"
                   title={nudges.map(r => r.targetName).join(', ')}
                   aria-label={
-                    posted.has(nudgeKey)
-                      ? 'Nudge sent'
-                      : `Nudge ${nudges.map(r => r.targetName).join(', ')} in chat`
+                    posted.get(nudgeKey) === 'unsure'
+                      ? 'Nudge maybe sent: check chat'
+                      : posted.has(nudgeKey)
+                        ? 'Nudge sent'
+                        : `Nudge ${nudges.map(r => r.targetName).join(', ')} in chat`
                   }
                   disabled={sending || posted.has(nudgeKey)}
                   onClick={() => post(nudgeLine(round, nudges), nudgeKey)}
                 >
-                  {posted.has(nudgeKey)
-                    ? 'Nudge sent'
-                    : nudges.length === 1
-                      ? `Nudge ${nudges[0]?.targetName}`
-                      : `Nudge ${nudges.length} players`}
+                  {posted.get(nudgeKey) === 'unsure'
+                    ? 'Nudge maybe sent: check chat'
+                    : posted.has(nudgeKey)
+                      ? 'Nudge sent'
+                      : nudges.length === 1
+                        ? `Nudge ${nudges[0]?.targetName}`
+                        : `Nudge ${nudges.length} players`}
                 </Button>
               )}
             </div>

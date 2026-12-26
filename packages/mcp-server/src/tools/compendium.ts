@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { FoundryClient } from '../foundry-client.js';
 import { Logger } from '../logger.js';
 import { SystemRegistry } from '../systems/system-registry.js';
+import { throwIfRefused } from '../utils/error-handler.js';
 import {
   detectGameSystem,
   getCreatureLevel,
@@ -11,6 +12,7 @@ import {
   type GameSystem,
 } from '../utils/system-detection.js';
 import {
+  CreatureListChallengeRatingSchema,
   CreatureSizeInputs,
   GenericFiltersSchema,
   describeFilters,
@@ -28,6 +30,13 @@ import {
   weaponDamageSummary,
 } from './creature-format.js';
 import { arr, at, isRec, rec, text as show, type Rec } from './bridge-data.js';
+
+/** What to do when the creature list left matches out. */
+function moreCreaturesHint(shown: number, total: number, byName: boolean): string {
+  return byName
+    ? `Showing ${shown} of ${total} name matches (no creature index); narrow the criteria or raise limit.`
+    : `Showing ${shown} of ${total}, lowest CR first; narrow with a CR range or raise limit to see the rest.`;
+}
 
 export interface CompendiumToolsOptions {
   foundryClient: FoundryClient;
@@ -65,40 +74,35 @@ export class CompendiumTools {
       {
         name: 'search-compendium',
         description:
-          'Search through compendium packs by name. IMPORTANT LIMITATIONS: (1) Text search only matches entity NAMES - descriptions and traits are NOT searchable. (2) Filters use name heuristics only (not actual system data) and only work on Actor packs - challengeRating and creatureType filters search for keywords like "ancient", "legendary", "humanoid", etc. in entity names. For best results, use broad name-based searches (e.g., "dragon", "knight") and inspect individual items with get-compendium-item.',
+          'Search compendium packs by name (descriptions are not searched). Creature filters search Actors; read a hit with get-compendium-item.',
         inputSchema: {
           type: 'object',
           properties: {
             query: {
               type: 'string',
-              description:
-                'Search query to find items in compendiums by name only. Use broad, simple terms (e.g., "dragon", "sword", "feat"). Descriptions and traits are NOT searchable.',
+              description: 'Words that must all be in the name, e.g. "dragon".',
             },
             packType: {
               type: 'string',
-              description: 'Optional filter by pack type (e.g., "Item", "Actor", "JournalEntry")',
+              description: 'Pack type, e.g. "Item", "Actor", "JournalEntry".',
             },
             filters: {
               type: 'object',
               description:
-                'LIMITED FUNCTIONALITY: Only works on Actor packs using name-based heuristics. challengeRating searches for keywords like "ancient" (CR 15+), "adult" (CR 10+), "captain" (CR 5+). creatureType searches for type keywords in names. Does NOT check actual system data.',
+                'Creature data, via the creature index. With it off, filters only roughly match names.',
               properties: {
                 challengeRating: {
                   oneOf: [
-                    { type: 'number', description: 'Exact CR value (e.g., 12)' },
+                    { type: 'number' },
+                    { type: 'string', description: 'e.g. "1/4"' },
                     {
                       type: 'object',
-                      properties: {
-                        min: { type: 'number', description: 'Minimum CR' },
-                        max: { type: 'number', description: 'Maximum CR' },
-                      },
+                      properties: { min: { type: 'number' }, max: { type: 'number' } },
                     },
                   ],
                 },
                 creatureType: {
                   type: 'string',
-                  description:
-                    'Creature type (e.g., "humanoid", "dragon", "beast", "undead", "fey", "fiend", "celestial", "construct", "elemental", "giant", "monstrosity", "ooze", "plant")',
                   enum: [
                     'humanoid',
                     'dragon',
@@ -116,31 +120,15 @@ export class CompendiumTools {
                     'aberration',
                   ],
                 },
-                size: {
-                  type: 'string',
-                  description:
-                    'Creature size (e.g., "medium", "large", "huge"; dnd5e keys such as "med" also work)',
-                  enum: [...CreatureSizeInputs],
-                },
-                alignment: {
-                  type: 'string',
-                  description:
-                    'Creature alignment (e.g., "lawful good", "chaotic evil", "neutral")',
-                },
-                hasLegendaryActions: {
-                  type: 'boolean',
-                  description: 'Filter for creatures with legendary actions',
-                },
-                spellcaster: {
-                  type: 'boolean',
-                  description: 'Filter for creatures that can cast spells (D&D 5e)',
-                },
+                size: { type: 'string', enum: [...CreatureSizeInputs] },
+                alignment: { type: 'string', description: 'e.g. "lawful good", "evil".' },
+                hasLegendaryActions: { type: 'boolean' },
+                spellcaster: { type: 'boolean' },
               },
             },
             limit: {
               type: 'number',
-              description:
-                'Maximum number of results to return (default: 50 for discovery searches, max: 50)',
+              description: 'Results returned (default and max 50).',
               minimum: 1,
               maximum: 50,
             },
@@ -210,29 +198,26 @@ export class CompendiumTools {
       {
         name: 'list-creatures-by-criteria',
         description:
-          'List creatures by Challenge Rating, type, size, spellcasting or legendary actions (D&D 5e). Returns minimal data for encounter building: pick by name, then pull full details only for the final choices with get-compendium-item.',
+          'List creatures by CR, type, size, spellcasting or legendary actions, lowest CR first. Read the final picks with get-compendium-item.',
         inputSchema: {
           type: 'object',
           properties: {
             challengeRating: {
+              description: 'e.g. 5, "1/4" or {"min": 1, "max": 5}.',
               oneOf: [
-                { type: 'number', description: 'Exact CR value (e.g., 12)' },
-                { type: 'string', description: 'Exact CR value as string (e.g., "12")' },
+                { type: 'number' },
+                { type: 'string' },
                 {
                   type: 'object',
                   properties: {
-                    min: { type: 'number', description: 'Minimum CR (default: 0)' },
-                    max: { type: 'number', description: 'Maximum CR (default: 30)' },
+                    min: { type: 'number', description: 'Default 0' },
+                    max: { type: 'number', description: 'Default 30' },
                   },
-                  description: 'CR range object (e.g., {"min": 10, "max": 15})',
                 },
               ],
-              description:
-                'Filter by Challenge Rating - accepts number, string, or range object. Use ranges for broader discovery (e.g., {"min": 10, "max": 15}) or exact values (12 or "12")',
             },
             creatureType: {
               type: 'string',
-              description: 'Filter by creature type',
               enum: [
                 'humanoid',
                 'dragon',
@@ -250,23 +235,12 @@ export class CompendiumTools {
                 'aberration',
               ],
             },
-            size: {
-              type: 'string',
-              description: 'Filter by creature size',
-              enum: [...CreatureSizeInputs],
-            },
-            hasSpells: {
-              type: 'boolean',
-              description: 'Filter for spellcasting creatures',
-            },
-            hasLegendaryActions: {
-              type: 'boolean',
-              description: 'Filter for creatures with legendary actions (D&D 5e)',
-            },
+            size: { type: 'string', enum: [...CreatureSizeInputs] },
+            hasSpells: { type: 'boolean' },
+            hasLegendaryActions: { type: 'boolean' },
             limit: {
               type: 'number',
-              description:
-                'Maximum results to return (default 50, max 1000; raise it for a wide survey)',
+              description: 'Results returned (default 50, max 1000).',
               minimum: 1,
               maximum: 1000,
               default: 50,
@@ -338,11 +312,17 @@ export class CompendiumTools {
     });
 
     try {
-      const results = (await this.foundryClient.query('foundry-mcp-bridge.searchCompendium', {
-        query,
-        packType,
-        filters,
-      })) as unknown[];
+      const answer: unknown = throwIfRefused(
+        await this.foundryClient.query('foundry-mcp-bridge.searchCompendium', {
+          query,
+          packType,
+          filters,
+          withTotal: true,
+        })
+      );
+      // An older module answers with the bare (already cut) array
+      const results = Array.isArray(answer) ? (answer as unknown[]) : arr(at(answer, 'results'));
+      const total = Number(at(answer, 'total') ?? results.length);
 
       // Limit results
       const limitedResults = results.slice(0, limit);
@@ -350,7 +330,7 @@ export class CompendiumTools {
       this.logger.debug('Compendium search completed', {
         query,
         gameSystem,
-        totalFound: results.length,
+        totalFound: total,
         returned: limitedResults.length,
       });
 
@@ -359,9 +339,9 @@ export class CompendiumTools {
         gameSystem, // Include detected system in response
         filterDescription: filters ? describeFilters(filters, gameSystem) : 'no filters',
         results: limitedResults.map(item => this.formatCompendiumItem(item, gameSystem)),
-        totalFound: results.length,
+        totalFound: total,
         showing: limitedResults.length,
-        hasMore: results.length > limit,
+        hasMore: total > limitedResults.length,
       };
     } catch (error) {
       this.logger.error('Failed to search compendium', error);
@@ -473,43 +453,7 @@ export class CompendiumTools {
     // Use generic filters schema to support both systems
     const schema = z.object({
       // D&D 5e: challengeRating
-      challengeRating: z
-        .union([
-          z.object({
-            min: z.number().optional().default(0),
-            max: z.number().optional().default(30),
-          }),
-          z
-            .string()
-            .refine(
-              val => {
-                try {
-                  const parsed = rec(JSON.parse(val));
-                  return typeof parsed.min === 'number' || typeof parsed.max === 'number';
-                } catch {
-                  return false;
-                }
-              },
-              {
-                message: 'Challenge rating range must be valid JSON object with min/max numbers',
-              }
-            )
-            .transform(val => {
-              const parsed = JSON.parse(val) as { min?: number; max?: number };
-              return {
-                min: parsed.min || 0,
-                max: parsed.max || 30,
-              };
-            }),
-          z.number(),
-          z
-            .string()
-            .refine(val => !isNaN(parseFloat(val)), {
-              message: 'Challenge rating must be a valid number',
-            })
-            .transform(val => parseFloat(val)),
-        ])
-        .optional(),
+      challengeRating: CreatureListChallengeRatingSchema.optional(),
 
       // Common filters
       creatureType: z.string().optional(), // Accept any string, validate per system
@@ -573,18 +517,20 @@ export class CompendiumTools {
     });
 
     try {
-      const results: unknown = await this.foundryClient.query(
-        'foundry-mcp-bridge.listCreaturesByCriteria',
-        params
+      const results: unknown = throwIfRefused(
+        await this.foundryClient.query('foundry-mcp-bridge.listCreaturesByCriteria', params)
       );
       const response = at(results, 'response');
-      const responseCreatures = at(response, 'creatures') as unknown[] | undefined;
-      const resultList = results as unknown[];
+      // An older module may answer with the bare list
+      const creatures = arr(at(response, 'creatures') ?? results);
+      // The matches before the cut (an older module reports the number it returned)
+      const found = at(response, 'searchSummary', 'totalCreaturesFound');
+      const total = typeof found === 'number' ? found : creatures.length;
 
       this.logger.debug('Creature criteria search completed', {
         gameSystem,
         criteriaCount: Object.keys(params).length,
-        totalFound: responseCreatures?.length || 0,
+        totalFound: total,
         limit: params.limit,
         packsSearched: at(response, 'searchSummary', 'packsSearched') || 0,
       });
@@ -593,16 +539,23 @@ export class CompendiumTools {
       const searchSummary = at(response, 'searchSummary') ?? {
         packsSearched: 0,
         topPacks: [],
-        totalCreaturesFound: responseCreatures?.length || 0,
+        totalCreaturesFound: total,
       };
 
       return {
         gameSystem, // Include detected system
         criteriaDescription, // Human-readable criteria
-        creatures: (responseCreatures ?? resultList).map(creature =>
-          this.formatCreatureListItem(creature, gameSystem)
-        ),
-        totalFound: responseCreatures?.length || resultList.length,
+        creatures: creatures.map(creature => this.formatCreatureListItem(creature, gameSystem)),
+        totalFound: total,
+        ...(total > creatures.length
+          ? {
+              moreResults: moreCreaturesHint(
+                creatures.length,
+                total,
+                !!at(response, 'searchSummary', 'fallback')
+              ),
+            }
+          : {}),
         criteria: params,
         searchSummary: {
           ...rec(searchSummary),

@@ -6,7 +6,8 @@
  *
  * - start: one `create` of a Combat on the viewed scene with a combatant per token (the given
  *   ids, else the player characters and the Hostile tokens), already at round 1, turn 0.
- *   Initiative is not rolled. Undo deletes the Combat.
+ *   Initiative is not rolled; the highest roll gets the first turn (combat-first-turn.ts).
+ *   Undo deletes the Combat.
  * - end: one `delete` of the Combat. Undo re-creates it from the stored source data with its id,
  *   so the round, the turn and the combatants (with their initiative) come back.
  *
@@ -21,6 +22,7 @@ import type {
   CombatStartRequest,
 } from '@gnuminator/shared';
 
+import { FIRST_TURN_FLAG } from './combat-first-turn.js';
 import { MODULE_ID } from './constants.js';
 import * as shared from './data-access/shared.js';
 import { resolveCombat } from './combat-resolve.js';
@@ -153,7 +155,16 @@ function planStart(request: CombatStartRequest): CombatChangePlan {
         documentName: 'Combat',
         // Already begun (round 1, turn 0): the dashboard shows a fight only once it has begun, and
         // a create op cannot call Combat#startCombat. The recorder logs the start on createCombat.
-        data: { scene: scene.id, active: true, round: 1, turn: 0, combatants },
+        // Nobody has initiative yet: combat-first-turn.ts keeps the turn on the top of the order
+        // until somebody advances.
+        data: {
+          scene: scene.id,
+          active: true,
+          round: 1,
+          turn: 0,
+          combatants,
+          flags: { [MODULE_ID]: { [FIRST_TURN_FLAG]: true } },
+        },
       },
     ],
     combatants: names,

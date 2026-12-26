@@ -38,13 +38,16 @@ function moduleAnswer(on: boolean, changed: string[] = []): SessionSwitches {
 }
 
 async function start(
-  answer: (action: string) => Promise<unknown>
+  answer: (action: string) => Promise<unknown>,
+  tool: (name: string, args?: Record<string, unknown>) => Promise<unknown> = () =>
+    Promise.reject(new Error('no tools here'))
 ): Promise<{ base: string; calls: string[] }> {
   const calls: string[] = [];
   const client = {
     isConnected: true,
     listTools: (): Promise<unknown[]> => Promise.resolve([]),
-    callTool: <T>(): Promise<T> => Promise.reject(new Error('no tools here')),
+    callTool: <T>(name: string, args?: Record<string, unknown>): Promise<T> =>
+      tool(name, args) as Promise<T>,
     sessionSwitches: (action: string): Promise<unknown> => {
       calls.push(action);
       return answer(action);
@@ -152,6 +155,70 @@ describe('/api/session/switches', () => {
     expect(await gmActions(base)).toBe(false);
   });
 
+  /** `open` is what get-play-session answers; every mark is recorded. */
+  function sessionTools(
+    open: boolean | undefined,
+    endedAt: string | null = null
+  ): {
+    marks: unknown[];
+    tool: (name: string, args?: Record<string, unknown>) => Promise<unknown>;
+  } {
+    const marks: unknown[] = [];
+    const tool = (name: string, args?: Record<string, unknown>): Promise<unknown> => {
+      if (name === 'get-play-session') return Promise.resolve({ open, endedAt });
+      if (name !== 'mark-play-session') return Promise.reject(new Error(`unexpected ${name}`));
+      marks.push(args);
+      open = true;
+      return Promise.resolve({ success: true });
+    };
+    return { marks, tool };
+  }
+
+  it('Ready starts the play session when none is running, once', async () => {
+    const { marks, tool } = sessionTools(false);
+    const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
+    const first = await (await post(base, { action: 'ready' })).json();
+    const second = await (await post(base, { action: 'ready' })).json();
+    expect(first).toMatchObject({ sessionStarted: true });
+    expect(second).toMatchObject({ sessionStarted: false });
+    expect(marks).toEqual([{ action: 'start' }]);
+  });
+
+  it.each([
+    [5, 0],
+    [3 * 60, 1],
+  ])('Ready %s minutes after a session ended marks %s starts', async (minutes, expected) => {
+    const endedAt = new Date(Date.now() - minutes * 60_000).toISOString();
+    const { marks, tool } = sessionTools(false, endedAt);
+    const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
+    await post(base, { action: 'ready' });
+    expect(marks).toHaveLength(expected);
+  });
+
+  it.each([true, undefined])(
+    'Ready and End mark nothing when the session reads open=%s',
+    async open => {
+      const { marks, tool } = sessionTools(open);
+      const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
+      expect((await post(base, { action: 'ready' })).status).toBe(200);
+      expect((await post(base, { action: 'end' })).status).toBe(200);
+      expect(marks).toEqual([]);
+    }
+  );
+
+  it('a session mark that fails does not fail Turn on', async () => {
+    const { base } = await start(
+      () => Promise.resolve(moduleAnswer(true)),
+      name =>
+        name === 'get-play-session'
+          ? Promise.resolve({ open: false })
+          : Promise.reject(new Error('vault is read only'))
+    );
+    const res = await post(base, { action: 'ready' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, gmActionsEnabled: true });
+  });
+
   it('the pre-flight shows the Ready row instead of the bridge write-switches row', async () => {
     const { base } = await start(() => Promise.resolve(moduleAnswer(false)));
     const res = await fetch(`${base}/api/preflight`, { headers: { 'X-CoGM-Token': GM_TOKEN } });
@@ -192,8 +259,8 @@ describe('readyCheck', () => {
     expect(off.detail).toContain('AI Tool: Handouts (writes), GM Actions');
   });
 
-  it('falls back to GM Actions alone for an old module', () => {
+  it('never says ready when the switches could not be read', () => {
     expect(readyCheck(null, false)).toMatchObject({ id: 'ready', status: 'warn' });
-    expect(readyCheck(null, true)).toMatchObject({ id: 'ready', status: 'ok' });
+    expect(readyCheck(null, true)).toMatchObject({ id: 'ready', status: 'unknown' });
   });
 });

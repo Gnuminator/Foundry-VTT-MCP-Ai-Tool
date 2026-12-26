@@ -1,6 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { MIN_GM_TOKEN_LENGTH, bindRefusal, isLoopbackHost } from './bind-policy.js';
+import { MIN_GM_TOKEN_LENGTH, bindRefusal, isLoopbackHost, splitRefusal } from './bind-policy.js';
+
+describe('dashboard split requirement', () => {
+  it('refuses only when the split is required and none is configured', () => {
+    expect(splitRefusal(true, true)).toBeNull();
+    expect(splitRefusal(false, false)).toBeNull();
+    expect(splitRefusal(undefined, false)).toBeNull();
+    const refusal = splitRefusal(true, false);
+    expect(refusal).toMatch(/REFUSING TO START/);
+    for (const word of [
+      'DASHBOARD_REQUIRE_SPLIT',
+      'GM_DASHBOARD_TOKEN',
+      'GM_EMAILS',
+      'dashboard-access.env',
+      'set-dashboard-access.sh',
+    ]) {
+      expect(refusal).toContain(word);
+    }
+  });
+});
 
 describe('dashboard bind policy', () => {
   it('recognises loopback hosts', () => {

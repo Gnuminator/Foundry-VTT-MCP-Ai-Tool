@@ -6,9 +6,10 @@
     "packages/foundry-module/src/data-access/guarded-write.ts": 1102,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1195,
     "packages/foundry-module/src/export-index.ts": 1428,
+    "packages/foundry-module/src/live-plan.ts": 1005,
     "packages/foundry-module/src/npc-turn.ts": 1158,
     "packages/foundry-module/src/play-recorder.ts": 2129,
-    "packages/foundry-module/src/session-events.ts": 1301,
+    "packages/foundry-module/src/session-events.ts": 1322,
     "packages/mcp-server/src/backend.ts": 1019,
     "packages/mcp-server/src/change-history.ts": 1446,
     "packages/mcp-server/src/guarded-write/service.ts": 1537,
@@ -18,10 +19,10 @@
     "packages/mcp-server/src/obsidian/mirror-render.ts": 1513,
     "packages/mcp-server/src/obsidian/render.ts": 1172,
     "packages/mcp-server/src/stats/build.ts": 1047,
-    "packages/mcp-server/src/tools/character.ts": 1049,
+    "packages/mcp-server/src/tools/character.ts": 1053,
     "packages/mcp-server/src/tools/compendium.ts": 1079,
-    "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1123,
-    "packages/mcp-server/src/tools/quest-creation.ts": 1346,
+    "packages/mcp-server/src/tools/dnd5e/add-feature.ts": 1134,
+    "packages/mcp-server/src/tools/quest-creation.ts": 1351,
     "scripts/backlog.mjs": 1088,
     "scripts/green.mjs": 1187,
     "scripts/live-write-sweep.mjs": 1863,
@@ -29,10 +30,10 @@
     "scripts/pi/remote/24-compose.sh": 1352,
     "scripts/pi/remote/assistant-gm.mjs": 1012,
     "scripts/pi/remote/kit-session.mjs": 1039,
-    "scripts/test-kit/lib/dashboard-controls.mjs": 1316,
+    "scripts/test-kit/lib/dashboard-controls.mjs": 1318,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
     "scripts/test-kit/lib/features.mjs": 1387,
-    "scripts/test-kit/lib/gm-actions.mjs": 1989,
+    "scripts/test-kit/lib/gm-actions.mjs": 1995,
     "scripts/test-kit/lib/monsters.mjs": 1187,
     "scripts/test-kit/lib/origins.mjs": 1050,
     "scripts/test-kit/lib/spells-deep.mjs": 1020
@@ -336,6 +337,54 @@
       "file": "scripts/pi/remote/24-compose.sh",
       "lines": 1352,
       "reason": "stage 24 is one piped script: the bot, tunnel and Syncthing moves share its helpers, state files and rollback order (D-142); splitting it would add a third piped file to every run",
+      "pr": ""
+    },
+    {
+      "file": "scripts/test-kit/lib/dashboard-controls.mjs",
+      "lines": 1318,
+      "reason": "catalogue: one line per control",
+      "pr": ""
+    },
+    {
+      "file": "packages/foundry-module/src/session-events.ts",
+      "lines": 1320,
+      "reason": "first-turn name fix in the combat timeline",
+      "pr": "1513"
+    },
+    {
+      "file": "packages/foundry-module/src/live-plan.ts",
+      "lines": 1005,
+      "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
+      "pr": "1519"
+    },
+    {
+      "file": "packages/foundry-module/src/session-events.ts",
+      "lines": 1322,
+      "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
+      "pr": "1519"
+    },
+    {
+      "file": "packages/mcp-server/src/tools/character.ts",
+      "lines": 1053,
+      "reason": "same-named tokens refused with ids and map-token reads (review finding 2.4); a split before G2 would be a structural change to guarded writes",
+      "pr": "1519"
+    },
+    {
+      "file": "packages/mcp-server/src/tools/dnd5e/add-feature.ts",
+      "lines": 1134,
+      "reason": "refusal checks on each bridge reply (PR 1509); no refactor in the week before G2",
+      "pr": ""
+    },
+    {
+      "file": "packages/mcp-server/src/tools/quest-creation.ts",
+      "lines": 1351,
+      "reason": "refusal checks on journal replies (PR 1509); no refactor in the week before G2",
+      "pr": ""
+    },
+    {
+      "file": "scripts/test-kit/lib/gm-actions.mjs",
+      "lines": 1995,
+      "reason": "exerciseActor's restore runs serialized in the Foundry page; the 6 lines that remove spell slot keys a rest added belong in it",
       "pr": ""
     }
   ]

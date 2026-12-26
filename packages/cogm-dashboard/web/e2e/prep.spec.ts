@@ -121,7 +121,10 @@ test('loads the digest on open and shows every section', async ({ page }) => {
   ]);
   await expect(
     drawer.getByRole('list', { name: 'Handouts revealed' }).locator('.pf-detail')
-  ).toHaveText(['Seen by Anna, Bo', 'Not opened by anyone yet']);
+  ).toHaveText([
+    'Opened on the player page by Anna, Bo',
+    'Not opened on the player page (reading in Foundry is not counted)',
+  ]);
   await drawer.getByText('Beats (1)').click();
   await expect(drawer.locator('.prep-beats li')).toHaveText(/^\d\d.\d\d scene change: Church$/);
   await expect(drawer.locator('.prep-beats > .pf-detail')).toHaveText(

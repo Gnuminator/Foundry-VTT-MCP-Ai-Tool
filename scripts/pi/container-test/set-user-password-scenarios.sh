@@ -86,7 +86,8 @@ EOF
   printf 'ASSISTANT_GM_USER="Assistant GM"\nASSISTANT_GM_PASSWORD="agm-secret-2"\n' >"$TOOL_ETC/assistant-gm.env"
   echo '{"world":"curse-of-strahd"}' >"$FOUNDRY_DATA/Config/options.json"
   chown -R "$FOUNDRY_USER:$FOUNDRY_USER" "$FOUNDRY_DATA"
-  echo 1 >/tmp/users-online # the Assistant GM
+  echo 0 >/tmp/users-online # the unit-mode stand-ins cannot count a joined GM browser (stage 25 tests that)
+  rm -f /tmp/int-in-rollback
   : >/tmp/calls
   cp "$users/fake-docs.json" /tmp/users-before.json
 }
@@ -255,6 +256,40 @@ run_tty "$NEW_PASS" "$NEW_PASS"
 if [ "$rc" = 1 ] && grep -q 'has not joined' <<<"$out" && opens TestGM "$NEW_PASS"; then
   pass "no join: warned and exit 1, the new password stays"
 else fail "no join (rc $rc): $out"; fi
+
+# 10. a second Ctrl-C while the old database is being put back does not cut it short
+fresh_pi
+cat >"$BIN/cp" <<'EOF'
+#!/usr/bin/env bash
+if [ -f /tmp/int-in-rollback ] && [[ "${*: -1}" == *.restore ]]; then
+  : >/tmp/int-sent
+  pkill -INT -f '^bash /tmp/stage/set-user-password.sh'
+  /bin/sleep 0.5
+fi
+exec /usr/bin/cp "$@"
+EOF
+chmod 755 "$BIN/cp"
+rm -f /tmp/int-sent
+touch /tmp/world-broken /tmp/int-in-rollback
+run_tty "$NEW_PASS" "$NEW_PASS"
+rm -f "$BIN/cp"
+if [ "$rc" != 0 ] && [ -f /tmp/int-sent ] && grep -q 'the old users database is back' <<<"$out" && same_file && [ ! -f /tmp/stopped-foundry.service ] &&
+  [ ! -e "$users.restore" ]; then
+  pass "Ctrl-C during the way back: it still finishes and starts both"
+else fail "interrupted rollback (rc $rc): $out; $(stops)"; fi
+
+# 11. undo refuses a backup of another world
+fresh_pi
+run_tty "$NEW_PASS" "$NEW_PASS"
+b="$(basename "$(backup_dir)")"
+mkdir -p "$data/worlds/strahd-kit/data/users"
+echo '{}' >"$data/worlds/strahd-kit/world.json"
+cp "$users/fake-docs.json" "$data/worlds/strahd-kit/data/users/"
+: >/tmp/calls
+run MODE=undo BACKUP="$b" WORLD=strahd-kit
+if [ "$rc" != 0 ] && grep -q "is not of 'TestGM' in strahd-kit" <<<"$out" && opens TestGM "$NEW_PASS" && [ -z "$(stops)" ]; then
+  pass "undo: a backup of another world is refused"
+else fail "other world's backup (rc $rc): $out; $(stops)"; fi
 
 if [ "$fails" = 0 ]; then echo "ALL SCENARIOS OK"; else
   echo "$fails scenario(s) failed"

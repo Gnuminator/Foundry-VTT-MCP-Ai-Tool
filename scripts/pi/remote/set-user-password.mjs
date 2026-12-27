@@ -93,6 +93,7 @@ export async function run({ mode, levelPath, appDir, dbDir, name, backupDir, pas
 
   let fields;
   let auth;
+  let oldKey;
   if (mode === 'set') {
     auth = await import(pathToFileURL(path.join(appDir, 'dist', 'core', 'auth.mjs')).href);
     if (!password) throw new Refusal('the new password is empty');
@@ -102,6 +103,7 @@ export async function run({ mode, levelPath, appDir, dbDir, name, backupDir, pas
     const old = await withLevel(levelPath, backupDir, async level =>
       findUser(await readAll(level), name)
     );
+    oldKey = old.key;
     fields = { password: old.doc.password, passwordSalt: old.doc.passwordSalt };
     if (FIELDS.some(f => typeof fields[f] !== 'string'))
       throw new Refusal('the backup has no password hash and salt for this user');
@@ -111,6 +113,8 @@ export async function run({ mode, levelPath, appDir, dbDir, name, backupDir, pas
     const before = await readAll(level);
     const user = findUser(before, name);
     if (mode === 'check') return { user };
+    if (oldKey && oldKey !== user.key)
+      throw new Refusal("the backup's user is another record (made again since?)");
     await level.put(user.key, JSON.stringify({ ...user.doc, ...fields }), { sync: true });
     return { user, before };
   });

@@ -45,6 +45,9 @@ js="$here/set-user-password.mjs"
 level="$FOUNDRY_APP/node_modules/classic-level"
 data="$FOUNDRY_DATA/Data"
 options="$FOUNDRY_DATA/Config/options.json"
+# The live ports on the Pi (shared/ports.json is not copied there).
+foundry_port=30000
+link_port=31415
 world_dir="$data/worlds/$WORLD"
 users_dir="$world_dir/data/users"
 
@@ -112,6 +115,21 @@ gm_stop_both() {
     [ "$rc" = 1 ] || return 1
   done
 }
+launch=""
+world_answers() {
+  local json
+  json="$(curl -fs --max-time 5 "http://127.0.0.1:$foundry_port/api/status" </dev/null 2>/dev/null)" || return 1
+  [ -z "$launch" ] && return 0
+  grep -Eq "\"world\" *: *\"$launch\"" <<<"$json"
+}
+wait_world() {
+  local _
+  for _ in $(seq 1 90); do
+    ! world_answers || return 0
+    sleep 2
+  done
+  return 1
+}
 # Runs when the script ends early with services stopped: the old users database first, then both started again.
 put_back() {
   if [ "$written" = 1 ]; then
@@ -120,18 +138,25 @@ put_back() {
       warn "Foundry does not stop, so nothing was moved. The old database is in $backup/users"
       return 0
     fi
-    if mv -T "$users_dir" "$backup/failed-users" && cp -a "$backup/users" "$users_dir"; then
+    # Copied next to the live folder first and then renamed into place: a failed copy never leaves no database.
+    rm -rf "${users_dir:?}.restore"
+    if cp -a "$backup/users" "$users_dir.restore" && mv -T "$users_dir" "$backup/failed-users" && mv -T "$users_dir.restore" "$users_dir"; then
       ok "the old users database is back (the changed one is in $backup/failed-users)"
     else
       warn "the old users database could NOT be put back: it is in $backup/users. Foundry is left stopped"
       return 0
     fi
   fi
-  [ "$was_foundry" != 1 ] || svc_start foundry || warn "Foundry did not start again; see: $(svc_logs_hint foundry)"
+  if [ "$was_foundry" = 1 ]; then
+    if svc_start foundry && wait_world; then ok "Foundry is up again${launch:+ and runs $launch}"; else
+      warn "Foundry did NOT come back up; see: $(svc_logs_hint foundry)"
+    fi
+  fi
   [ "$was_gm" != 1 ] || svc_start gm-browser || warn "the Assistant GM did not start again; see: $(svc_logs_hint gm-browser)"
   warn "the run did not finish: see the lines above"
 }
 on_exit() {
+  trap '' INT TERM HUP PIPE # a second Ctrl-C must not cut the way back halfway
   set +e
   [ "$stopped" != 1 ] || put_back
   [ -z "$work" ] || rm -rf "${work:?}"
@@ -143,8 +168,11 @@ work="$(mktemp -d /tmp/set-user-password.XXXXXX)" || die "no scratch folder. Not
 say "checking $WORLD"
 scratch_copy "$users_dir" check
 found="$(db check "$work/check")" || die "${found#ERROR: }. Nothing was changed"
+[[ "$found" == *"ok: "* ]] || die "the database check gave no answer. Nothing was changed"
 out "$found"
 if [ "$MODE" = undo ]; then
+  printf '%s\n%s\n' "$WORLD" "$USER_NAME" | cmp -s - "$IMPORT/$BACKUP/of" ||
+    die "the backup $BACKUP is not of '$USER_NAME' in $WORLD (see $IMPORT/$BACKUP/HOW-TO-UNDO.txt). Nothing was changed"
   scratch_copy "$IMPORT/$BACKUP/users" old
   found="$(db check "$work/old")" || die "the backup $BACKUP: ${found#ERROR: }. Nothing was changed"
 fi
@@ -191,10 +219,12 @@ ok "both read back stopped"
 
 owner="$(stat -c %u:%g "$users_dir")"
 cp -a "$users_dir" "$backup/users" || die "could not keep a copy of the users database, so it was not touched"
+printf '%s\n%s\n' "$WORLD" "$USER_NAME" >"$backup/of" # MODE=undo refuses a backup of another world or user
+undo="MODE=undo BACKUP=password-$stamp WORLD=$WORLD USER_NAME=$(printf '%q' "$USER_NAME")"
 cat >"$backup/HOW-TO-UNDO.txt" <<EOF
 A copy of $users_dir from before the password of '$USER_NAME' was changed.
 To put only that user's old password back (snapshot first), with the files of set-user-password.sh in /tmp:
-  MODE=undo BACKUP=password-$stamp WORLD=$WORLD USER_NAME='$USER_NAME' bash /tmp/set-user-password.sh
+  $undo bash /tmp/set-user-password.sh
 To put the whole old database back: stop the Assistant GM and Foundry, replace $users_dir with $backup/users (cp -a), start them.
 EOF
 ok "the users database is kept in $backup/users (root only; the way back is in $backup/HOW-TO-UNDO.txt)"
@@ -213,36 +243,24 @@ fi
 password=""
 chown -R "$owner" "$users_dir"
 out "$result"
-[ "$rc" = 0 ] || die "the write or its check failed"
+[ "$rc" = 0 ] && [[ "$result" == *"ok: "* ]] || die "the write or its check failed"
 
-world_answers() {
-  local json
-  json="$(curl -fs --max-time 5 http://127.0.0.1:30000/api/status </dev/null 2>/dev/null)" || return 1
-  [ -z "$launch" ] && return 0
-  grep -Eq "\"world\" *: *\"$launch\"" <<<"$json"
-}
 if [ "$was_foundry" = 1 ]; then
   say "starting Foundry"
   svc_start foundry || die "Foundry did not start; see: $(svc_logs_hint foundry)"
   svc_wait_healthy foundry 180 || die "Foundry is not healthy; see: $(svc_logs_hint foundry)"
-  up=0
-  for _ in $(seq 1 90); do
-    if world_answers; then
-      up=1
-      break
-    fi
-    sleep 2
-  done
-  [ "$up" = 1 ] || die "Foundry does not answer with ${launch:-the setup screen}; see: $(svc_logs_hint foundry)"
+  wait_world || die "Foundry does not answer with ${launch:-the setup screen}; see: $(svc_logs_hint foundry)"
   ok "Foundry is up${launch:+ and runs $launch}"
 fi
 # From here the change stands: what follows cannot be caused by it (every other record is unchanged).
+trap '' INT TERM # until the Assistant GM is started again
 stopped=0
 
 problem=0
 if [ "$was_gm" = 1 ]; then
   since="$(date '+%Y-%m-%d %H:%M:%S')"
   svc_start gm-browser || warn "the Assistant GM did not start; see: $(svc_logs_hint gm-browser)"
+  trap 'exit 130' INT TERM
   joined=0
   for _ in $(seq 1 45); do
     if svc_gm_joined "$since"; then
@@ -257,14 +275,14 @@ if [ "$was_gm" = 1 ]; then
   fi
   linked=0
   for _ in $(seq 1 15); do
-    if [ -n "$(ss -Htn state established '( sport = :31415 )' 2>/dev/null)" ]; then
+    if [ -n "$(ss -Htn state established "( sport = :$link_port )" 2>/dev/null)" ]; then
       linked=1
       break
     fi
     sleep 2
   done
-  if [ "$linked" = 1 ]; then ok "the bridge link is back (a connection on port 31415)"; else
-    warn "no connection on the bridge's port 31415 yet"
+  if [ "$linked" = 1 ]; then ok "the bridge link is back (a connection on port $link_port)"; else
+    warn "no connection on the bridge's port $link_port yet"
     problem=1
   fi
 else
@@ -274,6 +292,6 @@ fi
 if [ "$MODE" = undo ]; then
   say "done: '$USER_NAME' has the old password again"
 else
-  say "done: log in as '$USER_NAME' with the new password. The way back: MODE=undo BACKUP=password-$stamp"
+  say "done: log in as '$USER_NAME' with the new password. The way back: $undo"
 fi
 exit "$problem"

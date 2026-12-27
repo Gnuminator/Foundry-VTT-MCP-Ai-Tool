@@ -94,6 +94,13 @@ describe('set-user-password.mjs', () => {
     assert.match(read(dir)[2][1], /#000000/);
   });
 
+  test('restore refuses a backup whose user is another record', async () => {
+    const dir = database();
+    const backup = database([user('zz', 'TestGM', 4, 'old')]);
+    await assert.rejects(call('restore', dir, { backupDir: backup }), /another record/);
+    assert.deepEqual(read(dir), USERS);
+  });
+
   test('check writes nothing; a refusal writes nothing', async () => {
     const dir = database();
     assert.equal(await call('check', dir), 'user "TestGM" (Gamemaster)');

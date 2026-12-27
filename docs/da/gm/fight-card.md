@@ -1,6 +1,6 @@
 ---
 source: gm/fight-card.md
-sourceHash: bd7e029ca60b
+sourceHash: 411eacb2691a
 title: Under en kamp
 description: Én side, du har åben under en kamp. Start den med de rigtige tokens, se hvis tur det er, fortryd et forkert klik, ready en action, og hvornår Guidance og Gnomish Cunning tæller.
 ---
@@ -47,8 +47,10 @@ Der er ingen knap. Spilleren siger højt på sin tur, hvad de venter på, og hva
 den ind ad døren, angriber jeg"). Husk det. Når det sker, bruger de deres Reaction: de klikker på
 attack eller spell, som de plejer. Den går tabt ved starten af deres næste tur.
 
-En readied spell bruger sin slot, når den bliver readied, og kræver Concentration, indtil den
-slippes. Kun spells med en casting time på en action kan readies.
+En spell: slotten bruges, når den readies, men arket kender ikke til Ready. Når det sker, klikker
+de på spell'en én gang. Sker det aldrig, markerer de en slot på det niveau som brugt på deres ark.
+Mens de holder den, kræver den Concentration. Kun spells med en casting time på en action kan
+readies.
 
 ## Guidance og Gnomish Cunning
 

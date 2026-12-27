@@ -45,8 +45,10 @@ There is no button. The player says aloud, on their turn, what they wait for and
 ("if it comes through the door, I attack"). Remember it. When it happens, they use their Reaction:
 they click the attack or spell as usual. It is lost at the start of their next turn.
 
-A readied spell spends its slot when readied and needs Concentration until released. Only spells
-with a casting time of an action can be readied.
+A spell: its slot is spent when it is readied, but the sheet does not know about Ready. When it
+happens, they click the spell once. If it never happens, they mark one slot of that level as used
+on their sheet. While they hold it they need Concentration. Only spells with a casting time of an
+action can be readied.
 
 ## Guidance and Gnomish Cunning
 

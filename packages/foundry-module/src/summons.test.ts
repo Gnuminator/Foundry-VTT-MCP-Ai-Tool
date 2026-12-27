@@ -9,6 +9,7 @@ import {
   turnCombatant,
   withSummonTurnEvent,
   mayMoveOnOwnersTurn,
+  onCreateToken,
   passOverSummons,
   rollWithoutSummons,
   sharesTurn,
@@ -296,6 +297,15 @@ describe('syncSummon', () => {
     const healed = summonToken(5, { [MODULE_ID]: { summonDowned: true } });
     await syncSummon(healed, { combats: [combat] });
     expect(combat.createEmbeddedDocuments).toHaveBeenCalled();
+  });
+
+  it('leaves the rows of an undone token delete to the undo', async () => {
+    const combat = fight([jorrRow()]);
+    vi.stubGlobal('game', { user: { isActiveGM: true }, combats: [combat] });
+    await onCreateToken(summonToken(), { [MODULE_ID]: { changeMode: 'undo' } });
+    expect(combat.createEmbeddedDocuments).not.toHaveBeenCalled();
+    await onCreateToken(summonToken(), {});
+    expect(combat.createEmbeddedDocuments).toHaveBeenCalledTimes(1);
   });
 
   it('brings only the joining owner’s summons', async () => {

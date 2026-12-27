@@ -153,12 +153,16 @@ export function turnActorId(combat: unknown, actorId: string): string {
   return (mine && anchorOf(mine, fight)?.actor?.id) || actorId;
 }
 
-type TurnEvent = (this: CombatLike, combatant: CombatantLike) => Promise<unknown>;
+type TurnEvent = (
+  this: CombatLike,
+  combatant: CombatantLike,
+  ...context: unknown[]
+) => Promise<unknown>;
 
 /** A summon has no turn of its own: run its turn start or end recoveries with its owner's. */
 export function withSummonTurnEvent(base: TurnEvent, period: 'turnStart' | 'turnEnd'): TurnEvent {
-  return async function (this: CombatLike, combatant) {
-    await base.call(this, combatant);
+  return async function (this: CombatLike, combatant, ...context) {
+    await base.call(this, combatant, ...context);
     for (const c of Array.from(this.combatants)) {
       if (summonFlag(c) !== combatant.id || c.isDefeated) continue;
       await c.recoverCombatUses?.([period]);
@@ -483,6 +487,12 @@ export function isRestore(options: unknown): boolean {
   return ns?.changeMode === 'undo' || ns?.changeMode === 'rollback';
 }
 
+/** A new summon token joins its owner's fights. An undo restores the rows itself. */
+export function onCreateToken(token: TokenLike, options: unknown): Promise<void> {
+  if (isRestore(options) || !isActiveGM()) return Promise.resolve();
+  return serial(() => syncSummon(token, { add: true }));
+}
+
 /** The tokens showing this actor: its own for an unlinked one, else every linked one. */
 function tokensOf(actor: ActorLike & { token?: TokenLike | null }): TokenLike[] {
   if (actor.token) return [actor.token];
@@ -533,8 +543,8 @@ export function installSummons(): void {
   Hooks.on('combatTurn', pass);
   Hooks.on('combatRound', pass);
 
-  Hooks.on('createToken', (token: TokenLike) => {
-    if (isActiveGM()) void serial(() => syncSummon(token, { add: true }));
+  Hooks.on('createToken', (token: TokenLike, options: unknown) => {
+    void onCreateToken(token, options);
   });
   // A fight created with its combatants already in it (our own fight plan, an undone end) fires
   // no createCombatant for them.

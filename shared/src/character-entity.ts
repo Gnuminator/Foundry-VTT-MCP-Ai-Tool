@@ -30,6 +30,8 @@ export interface ItemEffectDetails {
   transfer: boolean;
   duration: { value: number | null; units: string | null; expired: boolean };
   changes: Array<{ key: string; mode: string; type: string; value: unknown }>;
+  /** Conditions the effect puts on its target ("frightened"); absent when none. */
+  statuses?: string[];
 }
 
 /** The dnd5e 6 details of an item, read from the live item (derived values already computed). */

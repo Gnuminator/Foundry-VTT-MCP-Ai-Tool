@@ -33,6 +33,13 @@ export function itemEffects(item: Item): ActiveEffect[] {
   return contentsOf(rec(item).effects) as unknown as ActiveEffect[];
 }
 
+/** An effect's status ids (a `Set` on the live document), spread in only when it has any. */
+export function effectStatuses(effect: ActiveEffect): { statuses?: string[] } {
+  const raw = rec(effect).statuses;
+  const statuses = raw instanceof Set || Array.isArray(raw) ? [...raw].map(String) : [];
+  return statuses.length > 0 ? { statuses } : {};
+}
+
 /** One effect on an item, in the fields the model needs to check what it does. */
 export function itemEffectDetails(effect: ActiveEffect): ItemEffectDetails {
   const { value, units, expired } = effectDuration(effect);
@@ -43,6 +50,7 @@ export function itemEffectDetails(effect: ActiveEffect): ItemEffectDetails {
     transfer: rec(effect).transfer === true,
     duration: { value, units, expired },
     changes: effectChangeList(effect),
+    ...effectStatuses(effect),
   };
 }
 

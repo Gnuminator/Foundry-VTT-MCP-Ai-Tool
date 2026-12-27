@@ -13,6 +13,7 @@ import { effectDuration, effectImg } from '../systems/core.js';
 import { num, rec, spellPrepared, str } from '../character-sheet-fields.js';
 import {
   effectChangeList,
+  effectStatuses,
   itemEffectDetails,
   itemEffects,
   itemEntityDetails,
@@ -602,6 +603,7 @@ export class CharacterDataAccess {
             }
           : rawDuration,
         changes: effectChangeList(entity),
+        ...(item ? effectStatuses(entity) : {}),
       },
     };
   }

@@ -495,6 +495,16 @@ describe('getCharacterEntity: effects on items', () => {
     }
   });
 
+  it('adds the statuses an item effect puts on its target', async () => {
+    const actor = barbarian();
+    (actor.items.contents[0] as unknown as { effects: unknown }).effects = {
+      contents: [makeEffect({ id: 'fright0000000000', name: 'Afraid', statuses: ['frightened'] })],
+    };
+    world.actors.add(actor);
+    const result = await get('Afraid');
+    expect(result.entity).toMatchObject({ statuses: ['frightened'] });
+  });
+
   it('lists the matches instead of picking one', async () => {
     world.actors.add(barbarian([], true));
     await expect(get('Reckless')).rejects.toThrow(

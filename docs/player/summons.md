@@ -17,6 +17,9 @@ Eldritch Cannon or Steel Defender. You run it yourself.
 5. **Dismiss it** by right-clicking its token and pressing the **Dismiss summon** button. At 0 hit
    points it leaves the fight by itself.
 
+An effect on a summon that ends on its "next turn" may not end by itself, since the summon has no
+turn of its own. Your Gamemaster can remove it.
+
 If there is no Summon button, tell your Gamemaster: the game may not let players place tokens yet.
 
 ## For the Gamemaster: once per world

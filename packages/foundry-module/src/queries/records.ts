@@ -15,6 +15,7 @@ import { playRecorder } from '../play-recorder.js';
 import { listRefChoices } from '../data-access/ref-choices.js';
 import { eventTracker } from '../session-events.js';
 import { spentLedger, spentSinceOwnTurn } from '../spent-actions.js';
+import { turnActorId } from '../summons.js';
 import { detectRulesVersion, readRulesTag } from '../systems/dnd5e/rules-version.js';
 import { usageRecorder } from '../usage-recorder.js';
 import { withCtx, type QueryContext } from './context.js';
@@ -117,7 +118,8 @@ async function getSpentActions(
         actorId,
         typeof combat?.id === 'string' ? combat.id : null,
         spentLedger.snapshot(),
-        eventTracker.getCombatTimeline()
+        eventTracker.getCombatTimeline(),
+        turnActorId(combat, actorId)
       ),
       actorRules: detected ? { version: detected.version, source: detected.source } : null,
       itemRules: itemDetected

@@ -4,6 +4,10 @@ import {
   SUMMON_OF_FLAG,
   dismissSummon,
   installMoveException,
+  isRestore,
+  turnActorId,
+  turnCombatant,
+  withSummonTurnEvent,
   mayMoveOnOwnersTurn,
   passOverSummons,
   rollWithoutSummons,
@@ -312,6 +316,41 @@ describe('rollWithoutSummons', () => {
     expect(base).toHaveBeenCalledWith(['jorr', 'wolf'], { updateTurn: false });
     rollWithoutSummons(base).call(combat, 's1');
     expect(base).toHaveBeenLastCalledWith([]);
+  });
+});
+
+describe('a summon and its owner’s turns', () => {
+  const summonActor = { id: 'cannon', uuid: 'Actor.cannon', name: 'Cannon' };
+  const rows = (): Combatant[] => [jorrRow(), summonRow('s1', 'jorr', { actor: summonActor })];
+
+  it('gives the owner’s combatant and actor for a summon only', () => {
+    const combat = fight(rows());
+    const [owner, summon] = Array.from(combat.combatants);
+    summon.parent = combat;
+    expect(turnCombatant(summon)).toBe(owner);
+    expect(turnCombatant(owner)).toBe(owner);
+    expect(turnActorId(combat, 'cannon')).toBe('jorr');
+    expect(turnActorId(combat, 'jorr')).toBe('jorr');
+  });
+
+  it('runs the summon’s turn recoveries with the owner’s turn', async () => {
+    const recover = vi.fn(() => Promise.resolve());
+    const combat = fight([
+      jorrRow(),
+      summonRow('s1', 'jorr', { recoverCombatUses: recover }),
+      row('wolf', 3, { recoverCombatUses: recover }),
+    ]);
+    const base = vi.fn(() => Promise.resolve());
+    await withSummonTurnEvent(base, 'turnStart').call(combat, jorrRow());
+    expect(base).toHaveBeenCalledOnce();
+    expect(recover).toHaveBeenCalledExactlyOnceWith(['turnStart']);
+  });
+
+  it('knows an undo from an ordinary create', () => {
+    expect(isRestore({ [MODULE_ID]: { changeMode: 'undo' } })).toBe(true);
+    expect(isRestore({ [MODULE_ID]: { changeMode: 'rollback' } })).toBe(true);
+    expect(isRestore({ [MODULE_ID]: { changeMode: 'apply' } })).toBe(false);
+    expect(isRestore(undefined)).toBe(false);
   });
 });
 

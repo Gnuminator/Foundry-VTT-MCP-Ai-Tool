@@ -37,6 +37,7 @@ import { planTokenChange } from './live-plan-token.js';
 import { damageDowngradeTypes } from './live-plan-damage.js';
 import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
 import { findStatusEffect, statusEffectList } from './systems/dnd5e/status-effects.js';
+import { turnCombatant } from './summons.js';
 import { viewedScene } from './viewed-scene.js';
 import { tokenByIdOrName, tokenOfActor, type PlacedToken } from './data-access/shared.js';
 
@@ -522,7 +523,9 @@ function freshStart(): Rec {
 function turnHolder(actor: LiveActor): TurnHolder | 'not-started' | null {
   const fight = currentFight();
   if (!fight) return null;
-  const mine = fightCombatants().find(c => asActor(c.actor)?.uuid === actor.uuid);
+  const found = fightCombatants().find(c => asActor(c.actor)?.uuid === actor.uuid);
+  // A summon has no turn of its own: its turns are its owner's.
+  const mine = found ? turnCombatant(found) : found;
   const id = str(mine?.id);
   if (!id) return null;
   const turns = contentsOf(fight.turns).map(rec);

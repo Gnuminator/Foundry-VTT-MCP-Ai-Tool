@@ -58,6 +58,7 @@ interface CombatantLike {
   flags?: Record<string, Record<string, unknown> | undefined>;
   parent?: CombatLike | null;
   update(data: Record<string, unknown>): Promise<unknown>;
+  recoverCombatUses?(periods: string[]): Promise<unknown>;
 }
 
 interface CombatLike {
@@ -137,6 +138,32 @@ function anchorOf(
 export function sharesTurn(combatant: CombatantLike | null | undefined): boolean {
   if (!combatant) return false;
   return !!anchorOf(combatant, combatant.parent);
+}
+
+/** The combatant whose turn this one acts on: the owner's for a summon, else itself. */
+export function turnCombatant<T>(combatant: T): T {
+  const row = combatant as CombatantLike;
+  return (anchorOf(row, row.parent) ?? row) as T;
+}
+
+/** The actor id whose turns are a summon's turns in this fight, else the id itself. */
+export function turnActorId(combat: unknown, actorId: string): string {
+  const fight = combat as CombatLike | null | undefined;
+  const mine = Array.from(fight?.combatants ?? []).find(c => c.actor?.id === actorId);
+  return (mine && anchorOf(mine, fight)?.actor?.id) || actorId;
+}
+
+type TurnEvent = (this: CombatLike, combatant: CombatantLike) => Promise<unknown>;
+
+/** A summon has no turn of its own: run its turn start or end recoveries with its owner's. */
+export function withSummonTurnEvent(base: TurnEvent, period: 'turnStart' | 'turnEnd'): TurnEvent {
+  return async function (this: CombatLike, combatant) {
+    await base.call(this, combatant);
+    for (const c of Array.from(this.combatants)) {
+      if (summonFlag(c) !== combatant.id || c.isDefeated) continue;
+      await c.recoverCombatUses?.([period]);
+    }
+  };
 }
 
 type Sorter = (a: CombatantLike, b: CombatantLike) => number;
@@ -450,14 +477,42 @@ function markTrackerRows(app: unknown, element: HTMLElement): void {
   }
 }
 
+/** Whether a create comes from a guarded undo or rollback (the change journal's marker). */
+export function isRestore(options: unknown): boolean {
+  const ns = (options as Record<string, { changeMode?: unknown } | undefined> | null)?.[MODULE_ID];
+  return ns?.changeMode === 'undo' || ns?.changeMode === 'rollback';
+}
+
+/** The tokens showing this actor: its own for an unlinked one, else every linked one. */
+export function tokensOf(actor: ActorLike & { token?: TokenLike | null }): TokenLike[] {
+  if (actor.token) return [actor.token];
+  return Array.from(g()?.scenes ?? []).flatMap(scene =>
+    Array.from(scene.tokens).filter(t => sameActor(t.actor, actor))
+  );
+}
+
 /** Register everything. Every client needs it; only the active GM writes. */
 export function installSummons(): void {
   const { Combat: combatConfig } = CONFIG as unknown as {
     Combat?: {
-      documentClass?: { prototype?: { _sortCombatants?: Sorter; rollInitiative?: Roller } };
+      documentClass?: {
+        prototype?: {
+          _sortCombatants?: Sorter;
+          rollInitiative?: Roller;
+          _onStartTurn?: TurnEvent;
+          _onEndTurn?: TurnEvent;
+        };
+      };
     };
   };
   const prototype = combatConfig?.documentClass?.prototype;
+  // Foundry runs these on the active GM's client only.
+  if (prototype?._onStartTurn) {
+    prototype._onStartTurn = withSummonTurnEvent(prototype._onStartTurn, 'turnStart');
+  }
+  if (prototype?._onEndTurn) {
+    prototype._onEndTurn = withSummonTurnEvent(prototype._onEndTurn, 'turnEnd');
+  }
   if (prototype?.rollInitiative) {
     prototype.rollInitiative = rollWithoutSummons(prototype.rollInitiative);
   }
@@ -483,10 +538,13 @@ export function installSummons(): void {
   });
   // A fight created with its combatants already in it (our own fight plan, an undone end) fires
   // no createCombatant for them.
-  Hooks.on('createCombat', (combat: CombatLike) => {
-    if (isActiveGM()) void serial(() => syncCombat(combat, { add: true }));
+  // An undo restores the rows itself: adding here would fight it, or bring back a removed row.
+  Hooks.on('createCombat', (combat: CombatLike, options: unknown) => {
+    const add = !isRestore(options);
+    if (isActiveGM()) void serial(() => syncCombat(combat, { add }));
   });
-  Hooks.on('createCombatant', (combatant: CombatantLike) => {
+  Hooks.on('createCombatant', (combatant: CombatantLike, options: unknown) => {
+    if (isRestore(options) && summonerOf(combatant.actor)) return;
     if (isActiveGM()) void serial(() => onCombatant(combatant));
   });
   Hooks.on('updateCombatant', (combatant: CombatantLike, changes: unknown) => {
@@ -503,8 +561,9 @@ export function installSummons(): void {
     const hp = (changes as { system?: { attributes?: { hp?: unknown } } } | null)?.system
       ?.attributes?.hp;
     if (hp === undefined || !isActiveGM()) return;
-    const token = (actor as { token?: TokenLike | null } | null)?.token;
-    if (token) void serial(() => syncSummon(token));
+    for (const token of tokensOf(actor as ActorLike & { token?: TokenLike | null })) {
+      void serial(() => syncSummon(token));
+    }
   });
 
   Hooks.on('renderTokenHUD', (hud: unknown, element: HTMLElement) => {

@@ -19,6 +19,9 @@ artificers Eldritch Cannon eller Steel Defender. Du styrer det selv.
 5. **Afskedig det** ved at højreklikke på dets token og trykke på knappen **Dismiss summon**. Ved
    0 hit points forlader det selv kampen.
 
+En effekt på et summon, der slutter på dets "næste tur", forsvinder måske ikke af sig selv, fordi
+summonet ikke har sin egen tur. Din Gamemaster kan fjerne den.
+
 Er der ingen Summon-knap, så sig det til din Gamemaster: spillet tillader måske endnu ikke, at
 spillere sætter tokens.
 

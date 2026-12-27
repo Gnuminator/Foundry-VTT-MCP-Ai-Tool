@@ -13,12 +13,15 @@
        from the host and port in <StateDir>\direct.json (read-only, no login of its own; the
        tunnel or the private network is the login). Newest is what the Pi runs, never GitHub latest.
     2. this install's version: DisplayVersion in HKCU Uninstall\FoundryMCPServer.
-    3. only when the Pi is newer, and only when Claude Desktop is not running.
-    4. downloads that release's FoundryMCPServer-Setup-v<ver>.exe and SHA256SUMS.txt from GitHub
-       (this project's release page only), checks the SHA-256, runs the installer silently
-       (/S /TUNNEL= /PORT=, or /HOST= /PORT= on a direct install; no token argument, so the
-       installer keeps the stored token).
-    5. if the installer fails, the files it replaced are put back.
+    3. only when the Pi is newer: downloads that release's FoundryMCPServer-Setup-v<ver>.exe and
+       SHA256SUMS.txt from GitHub (this project's release page only) and checks the SHA-256.
+    4. waits for as long as Claude Desktop or one of its connectors runs (until sign-out), and asks
+       the table for its version again every hour meanwhile. A manual run (-Now) does not wait.
+    5. runs the installer silently (/S /TUNNEL= /PORT=, or /HOST= /PORT= on a direct install; no
+       token argument, so the installer keeps the stored token).
+    6. if the installer fails, the files it replaced are put back.
+
+  Switching auto-update off, or uninstalling, ends a waiting run at its next look.
 
   The checksum file and the installer come from the same release page, so the check catches a damaged
   or cut-off download, not a tampered release: it is an integrity check only, not a signature.
@@ -50,6 +53,9 @@ param(
   [switch]$NoTask,
   # Tries (5 seconds apart) to read the table's version: about a minute at sign-in.
   [int]$ReadAttempts = 12,
+  # While waiting for Claude Desktop to close: seconds between looks, and between version reads.
+  [int]$PollSeconds = 3,
+  [int]$RecheckSeconds = 3600,
   [switch]$DryRun
 )
 
@@ -76,7 +82,7 @@ function Write-Log([string]$text) {
   Write-Host $line
 }
 
-# result: updated | current | skipped | failed. The dashboard banner reads the same facts from the
+# result: updated | current | waiting | skipped | failed. The dashboard banner reads the same facts from the
 # version notice; this file is for the Status action and for support.
 function Set-Status([string]$result, [string]$detail, [string]$from = '', [string]$to = '') {
   $o = [ordered]@{ at = (Get-Date -Format 's'); result = $result; detail = $detail; from = $from; to = $to }
@@ -126,11 +132,52 @@ function Test-ClaudeRunning {
   return $false
 }
 
+# The connectors run on this install's node.exe and can outlive Claude Desktop by a moment. The silent
+# installer skips a locked file without an error, so they have to be gone too.
+function Test-InUse {
+  if (Test-ClaudeRunning) { return $true }
+  $node = Join-Path $InstallDir 'node.exe'
+  foreach ($proc in @(Get-Process -Name 'node' -ErrorAction SilentlyContinue)) {
+    $procPath = ''
+    try { $procPath = [string]$proc.Path } catch { }
+    if ($procPath -eq $node) { return $true }
+  }
+  return $false
+}
+
 function Get-Sha256Line([string]$sums, [string]$file) {
   foreach ($l in ($sums -split "`n")) {
     if ($l -match '^\s*([0-9A-Fa-f]{64})\s+\*?(\S+)\s*$' -and $Matches[2] -eq $file) { return $Matches[1].ToLowerInvariant() }
   }
   return $null
+}
+
+function Assert-Hash([string]$file, [string]$want) {
+  if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $want) {
+    throw 'the download does not match SHA256SUMS.txt'
+  }
+}
+
+# Downloads one release's installer into $dir and checks it; throws when anything is off.
+function Get-Release([string]$version, [string]$dir) {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $exeName = "FoundryMCPServer-Setup-v$version.exe"
+  $file = Join-Path $dir $exeName
+  Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseBase/v$version/$exeName" -OutFile $file -TimeoutSec 300
+  $sums = (Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseBase/v$version/SHA256SUMS.txt" -TimeoutSec 60).Content
+  if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
+  $want = Get-Sha256Line ([string]$sums) $exeName
+  if (-not $want) { throw "SHA256SUMS.txt has no line for $exeName" }
+  Assert-Hash $file $want
+  return [pscustomobject]@{ File = $file; Hash = $want }
+}
+
+# The version the table runs, or '' when it does not answer with one.
+function Read-TableVersion {
+  if ($PiVersion) { return $PiVersion }
+  $st = Invoke-Control $readHost $port 'wrapper_status'
+  if ($st -and $st.PSObject.Properties['current'] -and (Test-Version ([string]$st.current))) { return [string]$st.current }
+  return ''
 }
 
 switch ($Action) {
@@ -151,9 +198,11 @@ switch ($Action) {
       $taskArgs = "--headless `"$powershell`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Action Check -StateDir `"$StateDir`""
       $user = "$env:USERDOMAIN\$env:USERNAME"
       try {
-        $taskAction = New-ScheduledTaskAction -Execute $conhost -Argument $taskArgs -WorkingDirectory (Split-Path -Parent $PSCommandPath)
+        # It can wait for hours: no time limit, and not started in the install folder, which an
+        # uninstall could then not remove.
+        $taskAction = New-ScheduledTaskAction -Execute $conhost -Argument $taskArgs -WorkingDirectory (Join-Path $env:SystemRoot 'System32')
         $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
-        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
         Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $logon -Settings $settings -Principal $principal `
           -Description 'Checks at sign-in whether the Foundry AI Tool client is older than the table and updates it (client-update.ps1).' -Force | Out-Null
@@ -191,10 +240,17 @@ switch ($Action) {
 # --- Check ---
 if (-not $Now -and -not (Test-Path -LiteralPath $flagPath)) { exit 0 }  # off: say nothing, touch nothing
 
-# One check at a time per user.
-$created = $false
-$mutex = New-Object System.Threading.Mutex($true, 'Local\FoundryAiToolClientUpdate', [ref]$created)
-if (-not $created) { exit 0 }
+# One automatic run at a time per install. A manual run (-Now) goes ahead beside a waiting one; the
+# install step itself has its own lock.
+$lockKey = $InstallDir.ToLowerInvariant() -replace '[\\/:]', '_'
+$mutex = $null
+if (-not $Now) {
+  $created = $false
+  $mutex = New-Object System.Threading.Mutex($true, "Local\FoundryAiToolClientUpdate$lockKey", [ref]$created)
+  if (-not $created) { exit 0 }
+}
+$installLock = New-Object System.Threading.Mutex($false, "Local\FoundryAiToolClientInstall$lockKey")
+$locked = $false
 try {
   $installed = Get-InstalledVersion
   if (-not (Test-Version $installed)) { Set-Status 'skipped' "this install's version is unknown ($installed)"; exit 0 }
@@ -214,8 +270,8 @@ try {
   if (-not $pi) {
     # The tunnel (or the private network) may still be starting at logon: try for about a minute.
     for ($i = 0; $i -lt $ReadAttempts -and -not $pi; $i++) {
-      $st = Invoke-Control $readHost $port 'wrapper_status'
-      if ($st -and $st.PSObject.Properties['current']) { $pi = [string]$st.current } else { Start-Sleep -Seconds 5 }
+      $pi = Read-TableVersion
+      if (-not $pi) { Start-Sleep -Seconds 5 }
     }
   }
   if (-not (Test-Version $pi)) { Set-Status 'skipped' 'the table did not answer with a version'; exit 0 }
@@ -226,37 +282,78 @@ try {
   if (-not $tunnelOk -and -not $directOk) {
     Set-Status 'skipped' 'no valid tunnel name or bridge address on file for this install: update by hand' $installed $pi; exit 0
   }
-  if (Test-ClaudeRunning) {
-    Set-Status 'skipped' "Claude Desktop is running; will try again at the next sign-in ($installed -> $pi)" $installed $pi
-    if ($Now) { Write-Host 'Quit Claude Desktop completely (tray icon, Quit), then run this again.' }
+  if ($Now -and (Test-ClaudeRunning)) {
+    Set-Status 'skipped' "Claude Desktop is running ($installed -> $pi)" $installed $pi
+    Write-Host 'Quit Claude Desktop completely (tray icon, Quit), then run this again.'
     exit 0
   }
   if ($DryRun) { Set-Status 'skipped' "dry run: would update $installed -> $pi" $installed $pi; exit 0 }
 
-  $tag = "v$pi"
-  $exeName = "FoundryMCPServer-Setup-$tag.exe"
-  $work = Join-Path ([IO.Path]::GetTempPath()) ("foundry-update-" + [Guid]::NewGuid().ToString('N'))
-  New-Item -ItemType Directory -Path $work | Out-Null
+  # An automatic run can hold its download for days, so it keeps it in the state folder (temp cleaners
+  # leave that alone) and clears what a run cut short by a sign-out left there.
+  $work = if ($Now) { Join-Path ([IO.Path]::GetTempPath()) ("foundry-update-" + [Guid]::NewGuid().ToString('N')) } else { Join-Path $StateDir 'download' }
+  if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+  New-Item -ItemType Directory -Force -Path $work | Out-Null
   try {
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $exe = Join-Path $work $exeName
-    Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseBase/$tag/$exeName" -OutFile $exe -TimeoutSec 300
-    $sums = (Invoke-WebRequest -UseBasicParsing -Uri "$ReleaseBase/$tag/SHA256SUMS.txt" -TimeoutSec 60).Content
-    if ($sums -is [byte[]]) { $sums = [Text.Encoding]::UTF8.GetString($sums) }
-    $want = Get-Sha256Line ([string]$sums) $exeName
-    if (-not $want) { Set-Status 'failed' "SHA256SUMS.txt has no line for $exeName; nothing installed" $installed $pi; exit 1 }
-    $got = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($got -ne $want) { Set-Status 'failed' "the download does not match SHA256SUMS.txt; nothing installed" $installed $pi; exit 1 }
-
-    # Last look before the point of no return: Claude Desktop may have been opened during the download.
-    if (Test-ClaudeRunning) { Set-Status 'skipped' "Claude Desktop was opened during the download; will try again at the next sign-in" $installed $pi; exit 0 }
-
-    # Back up what the installer replaces (not the tunnel state folder, which holds the token).
+    $release = Get-Release $pi $work
     $backup = Join-Path $work 'backup'
-    New-Item -ItemType Directory -Path $backup | Out-Null
     $stateLeaf = Split-Path -Leaf $StateDir
-    Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne $stateLeaf } |
-      ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $backup -Recurse -Force }
+    $told = $false
+    $nextRead = (Get-Date).AddSeconds($RecheckSeconds)
+    $giveUp = (Get-Date).AddSeconds(30)  # -Now only: time for the connectors to stop after Claude Desktop
+
+    while ($true) {
+      while (Test-InUse) {
+        if ($Now) {
+          if ((Get-Date) -gt $giveUp) {
+            Set-Status 'skipped' "Claude Desktop or one of its connectors is still running ($installed -> $pi)" $installed $pi
+            Write-Host 'Quit Claude Desktop completely (tray icon, Quit), then run this again.'
+            exit 0
+          }
+        } elseif (-not $told) {
+          Set-Status 'waiting' "Claude Desktop is running; will update when it closes ($installed -> $pi)" $installed $pi
+          $told = $true
+        }
+        Start-Sleep -Seconds $PollSeconds
+        # Switched off or uninstalled meanwhile: stop without writing anything.
+        if (-not $Now -and -not (Test-Path -LiteralPath $flagPath)) { exit 0 }
+        if (-not $Now -and (Get-Date) -gt $nextRead) {
+          $nextRead = (Get-Date).AddSeconds($RecheckSeconds)
+          $latest = Read-TableVersion
+          if ($latest -and $latest -ne $pi) {
+            # Keep the download in hand if the new one fails; the next read tries again.
+            try {
+              if ((Compare-Version (Get-InstalledVersion) $latest) -lt 0) { $release = Get-Release $latest $work }
+              $pi = $latest
+              $told = $false
+            } catch { Write-Log "could not fetch $latest yet: $($_.Exception.Message)" }
+          }
+        }
+      }
+
+      if (-not $locked) {
+        try { $locked = $installLock.WaitOne([TimeSpan]::FromMinutes(10)) } catch [System.Threading.AbandonedMutexException] { $locked = $true }
+        if (-not $locked) { throw 'another update is still running' }
+      }
+      # A manual update may have been faster, or the table went back to an older version.
+      $installed = Get-InstalledVersion
+      if (-not (Test-Version $installed)) { exit 0 }  # uninstalled meanwhile
+      if ((Compare-Version $installed $pi) -ge 0) { Set-Status 'current' "this install is $installed, the table runs $pi" $installed $pi; exit 0 }
+
+      # Back up what the installer replaces (not the tunnel state folder, which holds the token).
+      if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
+      New-Item -ItemType Directory -Path $backup | Out-Null
+      Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne $stateLeaf } |
+        ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $backup -Recurse -Force }
+      # The file may have waited for days: check it again right before it runs.
+      $exe = $release.File
+      Assert-Hash $exe $release.Hash
+
+      # Last look before the point of no return: Claude Desktop may have been opened again.
+      if (-not (Test-InUse)) { break }
+      $installLock.ReleaseMutex()
+      $locked = $false
+    }
 
     # Silent upgrade with the same tunnel and port; no token argument, so the installer keeps the stored one.
     $target = if ($tunnelOk) { "/TUNNEL=$tunnelHost" } else { "/HOST=$directHost" }
@@ -288,5 +385,6 @@ try {
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
   }
 } finally {
-  $mutex.ReleaseMutex()
+  if ($locked) { $installLock.ReleaseMutex() }
+  if ($mutex) { $mutex.ReleaseMutex() }
 }

@@ -65,9 +65,11 @@ Claude Desktop ikke forbundet til serveren endnu; det er ikke et opdateringsprob
 
 Med Cloudflare-tunnelen kan klienten opdatere sig selv, men først når det er slået til på din PC.
 Når det er til, spørger den hver gang du logger ind i Windows, hvilken version bordet kører. Er din
-klient ældre, og Claude Desktop er lukket, henter den præcis den udgave fra GitHub, tjekker den mod
-udgavens `SHA256SUMS.txt` og installerer den lydløst med din nøgle bevaret. Fejler hentningen
-eller tjekket, installeres intet; fejler selve installationen, lægger den de gamle filer tilbage. Er Claude Desktop åben, venter den til næste login. Resultatet er
+klient ældre, henter den præcis den udgave fra GitHub, tjekker den mod udgavens `SHA256SUMS.txt` og
+installerer den lydløst med din nøgle bevaret. Er Claude Desktop åben, venter den i baggrunden og
+installerer, når du afslutter Claude Desktop fra systembakken (det er ikke nok at lukke vinduet);
+giv den et halvt minut, før du starter Claude Desktop igen. Fejler hentningen eller tjekket,
+installeres intet; fejler selve installationen, lægger den de gamle filer tilbage. Resultatet er
 én linje i `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; genstart Claude Desktop bagefter for
 at indlæse den nye klient. Beskeden "opdatering klar" på dashboardet forsvinder, når din klient
 svarer til bordet.
@@ -83,9 +85,7 @@ Slå det til eller fra med (PowerShell):
 **Uden tunnelen** (direkte forbindelse over Tailscale) sætter installationsprogrammet det samme op
 af sig selv og slår det **til** første gang. Det læser bordets version fra den adresse, du gav
 installationsprogrammet, og login-opgaven hedder "Foundry AI Tool client update". Filerne ligger i
-`%LOCALAPPDATA%\FoundryMCPServer\update`. Starter Claude Desktop med Windows, er det som regel
-allerede åbent ved login, så den dags tjek springes over; næste login med Desktop lukket opdaterer.
-Vil du opdatere med det samme, så luk Claude Desktop fra bakken og åbn "Update the client now" i
+`%LOCALAPPDATA%\FoundryMCPServer\update`. Vil du opdatere med det samme, så luk Claude Desktop fra bakken og åbn "Update the client now" i
 Start-menuen (mappen "Foundry AI Tool Client"); den findes i hver installation og virker også, selv
 om automatiske opdateringer er slået fra. Slå automatiske opdateringer til eller fra med:
 

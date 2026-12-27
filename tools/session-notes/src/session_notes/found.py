@@ -117,6 +117,12 @@ def earlier_open(session: Path) -> list[dict[str, Any]]:
 
 def inventories(port: int, world: str | None = None) -> dict[str, list[str]]:
     """``character name -> item names`` for every player character, read through the bridge."""
+    if world:
+        info = call_tool(port, "get-world-info", {})
+        if info.get("id") != world:
+            raise BridgeError(
+                f"Foundry is on world {info.get('id')!r}, not {world!r}", "not-connected"
+            )
     listed = call_tool(port, "list-characters", {"type": "character"})
     out: dict[str, list[str]] = {}
     for entry in listed.get("characters", []):
@@ -180,8 +186,10 @@ def find(
         lines = load_timeline(timeline)
     starts = {ln.id: ln.start for ln in lines}
     roster = load_roster(session, lines)
-    carried = earlier_open(session)
-    before = load(session) or {}
+    # Earlier open items plus this session's own list (with its drops), so a rerun loses nothing.
+    known = {i["id"]: i for i in earlier_open(session)}
+    known.update({i["id"]: i for i in (load(session) or {}).get("items", [])})
+    carried = list(known.values())
     chunks = _chunks([s for s in notes.get("scenes") or [] if not s.get("fallback")]) or [[]]
     carried_block = json.dumps(
         [{"ref": i["id"], "who": i["who"], "what_en": i["what_en"]} for i in carried],
@@ -192,13 +200,12 @@ def find(
         prompt = (
             f"{RULES}\n{roster_block(roster)}\n{PRONOUN_RULE}\n{part_note(n, len(chunks))}"
             f"Inventories (JSON):\n{json.dumps(inventory, ensure_ascii=False, indent=1)}\n\n"
-            f"Earlier open items (JSON):\n{carried_block if n == 1 else '[]'}\n\n"
+            f"Earlier open items (JSON):\n{carried_block}\n\n"
             f"Scene notes (JSON):\n{json.dumps([_slim(s) for s in chunk], ensure_ascii=False, indent=1)}"
         )
         entries += runner(prompt, SCHEMA, model, effort).get("items") or []
 
-    old = {i["id"]: i for i in carried}
-    old.update({i["id"]: i for i in before.get("items", [])})
+    old = known
     items: dict[str, dict[str, Any]] = {}
     answered: set[str] = set()
     for e in entries:
@@ -208,6 +215,8 @@ def find(
         was = old.get(str(e.get("ref", "")))
         cites = [c for c in e.get("cites") or [] if c in starts]
         item_id = was["id"] if was else f"{session.name}-{_slug(e['what_en'])}"
+        if item_id in answered and not was:
+            continue  # the same thing from another chunk; the entry with a ref wins
         prior = was or old.get(item_id) or {}
         answered.add(item_id)
         items[item_id] = {
@@ -235,15 +244,23 @@ def find(
 
 
 def drop(session: Path, item_id: str) -> dict[str, Any]:
-    data = load(session)
-    if data is None:
+    if load(session) is None:
         raise FileNotFoundError(f"No found-items list in {session / 'notes'}; run found first.")
-    for item in data["items"]:
-        if item["id"] == item_id:
-            item["dropped"] = True
-            save(session, data)
-            return item
-    raise ValueError(f"No item {item_id!r} in the list")
+    hit: dict[str, Any] | None = None
+    # this session and every later one that already carried the item
+    folders = [session] + sorted(
+        p for p in session.parent.iterdir() if p.is_dir() and p.name > session.name
+    )
+    for folder in folders:
+        data = load(folder)
+        for item in (data or {}).get("items", []):
+            if item["id"] == item_id:
+                item["dropped"] = True
+                hit = item
+                save(folder, data)
+    if hit is None:
+        raise ValueError(f"No item {item_id!r} in the list")
+    return hit
 
 
 # ---------------------------------------------------------------------------

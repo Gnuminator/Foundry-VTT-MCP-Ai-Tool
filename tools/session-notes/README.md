@@ -68,7 +68,8 @@ created: an unclear find is a question. `found <session> --drop <id>` stops a re
 
 The list goes to three GM places: the GM summary page (`publish` makes it before the first
 staging, and waits if Foundry is closed), a `found-items` note to the GM in the outbox (sent only
-after `outbox approve`), and the prep ritual, which reads the summary page.
+after `outbox approve`), and the prep ritual, which reads the summary page. Run `publish` or
+`found` before `outbox build`, or the note to the GM is not in it.
 
 ## Notes to the players: the outbox
 

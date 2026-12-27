@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from session_notes import found
-from session_notes.publish import EXIT_LATER, build, publish
+from session_notes.publish import EXIT_LATER, BridgeError, build, publish
 
 from test_publish import SCENES, SESSION, FakeBridge, item
 
@@ -123,6 +123,25 @@ def test_open_items_carry_over_until_added_or_dropped(tmp_path: Path) -> None:
     assert found.earlier_open(fourth) == []
     with pytest.raises(ValueError):
         found.drop(second, "nope")
+
+
+def test_rerun_keeps_drops_and_other_world_waits(tmp_path: Path) -> None:
+    s = make_session(tmp_path, "2026-10-03_0913-a")
+    later = make_session(tmp_path, "2026-10-10_0913-b")
+    found.find(s, Claude(entry()), {"Gideon": []})
+    key = found.open_items(found.load(s))[0]["id"]
+    found.find(later, Claude(), {"Gideon": []})
+    found.drop(s, key)
+    assert found.open_items(found.load(later)) == []
+    found.find(s, Claude(), {"Gideon": []})  # a rerun that says nothing keeps the drop
+    assert [i["dropped"] for i in found.load(s)["items"]] == [True]
+    b = bridge()
+    try:
+        with pytest.raises(BridgeError) as err:
+            found.inventories(b.port, "curse-of-strahd")
+    finally:
+        b.close()
+    assert err.value.code == "not-connected"
 
 
 def test_no_list_no_section(tmp_path: Path) -> None:

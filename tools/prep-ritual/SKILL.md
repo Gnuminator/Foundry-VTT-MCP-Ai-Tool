@@ -58,11 +58,6 @@ read the list on the newest GM summary page, if there is one. Check each entry w
 `search-character-items`, remind the GM of what is still missing (who, what, when) and ask about the
 unclear ones. Create nothing unless the GM asks. It is GM only.
 
-First, items found but not on a sheet: call `search-journals` for "Found, not on a character" and
-read the list on the newest GM summary page, if there is one. Check each entry with
-`search-character-items` and remind the GM of what is still missing (who, what, when), and ask
-about the unclear ones. Create nothing unless the GM asks. It is GM only.
-
 From the digest and the open quests, list the open threads: quests not finished, promises made,
 questions the party left hanging, NPCs the party was heading to. At most five, one line each.
 Ask which two or three the GM wants to touch this session. Do not decide for them. If the GM

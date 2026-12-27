@@ -354,14 +354,23 @@ def _found_items(session: Path, port: int, world: str | None, runner: Any, resta
     try:
         found.find(session, runner, found.inventories(port, world))
     except BridgeError as exc:
-        if exc.code in (None, "no-world", "not-connected"):
-            raise
-        return f" The list of found items was left out: {exc}"
+        passing = re.search(r"timed? ?out|closed|not connected|reset", str(exc), re.I)
+        if exc.code in (None, "no-world", "not-connected") or passing:
+            raise BridgeError(str(exc), "not-connected") from exc
+        return _without(session, exc)
     except UsageLimitError as exc:
         raise BridgeError(f"the found-items check hit a usage limit: {exc}") from exc
     except ClaudeError as exc:
-        return f" The list of found items was left out: {exc}"
+        return _without(session, exc)
     return ""
+
+
+def _without(session: Path, exc: Exception) -> str:
+    from . import found
+
+    if found.load(session) is not None:
+        return f" The found-items check failed, so the earlier list is used: {exc}"
+    return f" The list of found items was left out: {exc}"
 
 
 def publish(

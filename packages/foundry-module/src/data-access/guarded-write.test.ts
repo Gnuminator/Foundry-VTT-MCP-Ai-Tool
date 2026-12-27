@@ -1908,7 +1908,8 @@ describe('ownership key removal (F5 L3)', () => {
     const updateSpy = vi.spyOn(actor, 'update');
     const op = { kind: 'update' as const, uuid: actor.uuid, changes: { name: 'Back' } };
     await applyGuardedOps(await request([op], { feature: 'change-undo' }));
-    expect(updateSpy.mock.calls[0]?.[1]).toMatchObject({ [MODULE_ID]: { restore: true } });
+    const options = (updateSpy.mock.calls[0] as unknown[] | undefined)?.[1];
+    expect(options).toMatchObject({ [MODULE_ID]: { restore: true } });
   });
 
   it('removes several ownership keys in the one update', async () => {

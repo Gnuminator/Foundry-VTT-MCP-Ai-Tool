@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import roster
+from . import found, roster
 
 OUTBOX_DIR = "outbox"
 OUTBOX_FILE = "outbox.json"
@@ -717,6 +717,13 @@ def build(session: Path, runner: Any = None, model: str = "sonnet") -> dict[str,
                                render_gm(lang, table_data[lang]),
                                {"type": "player", "player": "Danni", "character": "GM", "discordId": ids["danni"]},
                                ["discord-dm", "obsidian"]))
+    listed = found.load(session)
+    for lang in LANGS:
+        text = found.message(listed, lang)
+        if text and ids.get("danni"):
+            items.append(_item(session.name, "found-items", lang, "found-items", found.HEADINGS[lang][0], text,
+                               {"type": "player", "player": "Danni", "character": "GM", "discordId": ids["danni"]},
+                               ["discord-dm", "obsidian"]))
     seen_ids: set[str] = set()
     seen_to: set[tuple[str, str]] = set()
     for item in items:
@@ -880,7 +887,7 @@ def write_obsidian(session: Path, folder: Path, gm_folder: Path | None = None) -
         if item["status"] != "approved" or "obsidian" not in item["channels"]:
             continue
         target = folder
-        if item["kind"] == "gm-decisions":
+        if item["kind"] in ("gm-decisions", "found-items"):
             if gm_folder is None:
                 continue
             target = gm_folder

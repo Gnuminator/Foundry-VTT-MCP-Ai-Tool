@@ -52,6 +52,7 @@ import { registerStingerSettings, startStingers } from './stinger.js';
 import { logInfo } from './log.js';
 import { warmPlayerIndexes } from './player-read.js';
 import { toGmMessage } from './gm-message.js';
+import { decorateDamageCard } from './damage-split.js';
 // Connection control now handled through settings menu
 
 // Install diagnostic error capture as early as possible (module evaluation),
@@ -758,6 +759,15 @@ Hooks.on('closeSettingsConfig', () => {
     }
   } catch (error) {
     console.error(`[${MODULE_ID}] Error handling settings change:`, error);
+  }
+});
+
+// A damage card shows its total only: add the parts by type and what a target's resistance takes off.
+Hooks.on('dnd5e.renderChatMessage', (message: unknown, html: HTMLElement) => {
+  try {
+    decorateDamageCard(message, html);
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Damage split failed:`, error);
   }
 });
 

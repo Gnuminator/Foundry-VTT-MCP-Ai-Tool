@@ -32,7 +32,8 @@ describe('RecorderHealth speaking time', () => {
 });
 
 describe('RecorderHealth silence', () => {
-  it('reports a member once after 5 minutes of nothing, and again only after a new packet', () => {
+  it('reports a member once after 15 minutes of nothing, and again only after a new packet', () => {
+    expect(SILENCE_MS).toBe(15 * MIN);
     const h = new RecorderHealth();
     h.join('u1', 'Mara', false, T);
     expect(h.silent(T + SILENCE_MS - 1)).toEqual([]);
@@ -57,7 +58,7 @@ describe('RecorderHealth silence', () => {
     const out = h.silent(T + 4 * MIN + SILENCE_MS);
     expect(out).toHaveLength(1);
     expect(out[0]).toContain('Mara');
-    expect(out[0]).toContain('5 min');
+    expect(out[0]).toContain('15 min');
   });
 
   it('names the age since the last packet after an unmute, not since the unmute', () => {
@@ -68,7 +69,7 @@ describe('RecorderHealth silence', () => {
     h.setMuted('u1', false, T + 30 * MIN);
     const out = h.silent(T + 30 * MIN + SILENCE_MS);
     expect(out).toHaveLength(1);
-    expect(out[0]).toContain('35 min');
+    expect(out[0]).toContain('45 min');
   });
 
   it('ignores a late packet from someone who left, until they join again', () => {

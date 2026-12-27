@@ -170,10 +170,25 @@ def extras_html(lang: str, characters: dict[str, Any] | None, remember: dict[str
     return "".join(out)
 
 
+def found_html(lang: str, found: dict[str, Any] | None) -> str:
+    """Found-but-not-on-a-character list (GM summary page only)."""
+    from .found import HEADINGS, lines_for
+
+    missing, unclear = lines_for(found, lang)
+    if not missing and not unclear:
+        return ""
+    head, check, note = HEADINGS[lang]
+    out = f"<h3>{head}</h3>{bullets(missing)}"
+    if unclear:
+        out += f"<h3>{check}</h3>{bullets(unclear)}"
+    return out + f"<p><em>{note}</em></p>"
+
+
 def summary_html(
     session: dict[str, Any],
     characters: dict[str, Any] | None = None,
     remember: dict[str, Any] | None = None,
+    found: dict[str, Any] | None = None,
 ) -> str:
     def render(lang: str) -> str:
         changed = bullets(list(session.get(f"changed_{lang}") or []))
@@ -182,6 +197,7 @@ def summary_html(
             blocks(session.get(f"summary_{lang}", ""))
             + head
             + changed
+            + found_html(lang, found)
             + extras_html(lang, characters, remember)
         )
 
@@ -241,9 +257,12 @@ def build(session: Path) -> Staged:
     m = DATE_PREFIX.match(session.name)
     date = m.group(1) if m else datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d")
     title = (s.get("title_da") or s.get("title_en") or session.name).strip()
+    from .found import load as load_found
+
+    summary = summary_html(s, data.get("characters"), data.get("remember"), load_found(session))
     pages = [
         {"key": "recap", "title": PAGE_TITLES["recap"], "html": recap_html(s)},
-        {"key": "summary", "title": PAGE_TITLES["summary"], "html": summary_html(s, data.get("characters"), data.get("remember"))},
+        {"key": "summary", "title": PAGE_TITLES["summary"], "html": summary},
     ]
     scenes = data.get("scenes") or []
     if scenes:
@@ -272,10 +291,16 @@ def control_host() -> str:
     return os.environ.get("FOUNDRY_AI_CONTROL_HOST") or os.environ.get("MCP_CONTROL_HOST") or "127.0.0.1"
 
 
-def call(port: int, params: dict[str, Any], timeout: float = 60.0, host: str | None = None) -> Any:
-    """One ``session_notes`` request on the control port; raises BridgeError."""
+def call(
+    port: int,
+    params: dict[str, Any],
+    timeout: float = 60.0,
+    host: str | None = None,
+    method: str = "session_notes",
+) -> Any:
+    """One request on the control port (``session_notes`` unless ``method``); raises BridgeError."""
     host = host or control_host()
-    request = {"id": uuid.uuid4().hex, "method": "session_notes", "params": params}
+    request = {"id": uuid.uuid4().hex, "method": method, "params": params}
     try:
         with socket.create_connection((host, port), timeout=timeout) as sock:
             sock.sendall((json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -296,6 +321,21 @@ def call(port: int, params: dict[str, Any], timeout: float = 60.0, host: str | N
     return answer.get("result")
 
 
+def call_tool(port: int, name: str, args: dict[str, Any], host: str | None = None) -> Any:
+    """Run one of the bridge's read tools and return its JSON; raises BridgeError."""
+    result = call(
+        port, {"name": name, "args": args, "requestedBy": "session-notes"}, host=host, method="call_tool"
+    )
+    text = "".join(c.get("text", "") for c in (result or {}).get("content", [])[:1])
+    if (result or {}).get("isError"):
+        code = "not-connected" if re.search(r"not connected|no .*connection", text, re.I) else "tool"
+        raise BridgeError(f"{name} failed: {text}", code)
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise BridgeError(f"{name} did not answer with JSON: {text[:200]}", "tool") from None
+
+
 @dataclass
 class Outcome:
     code: int
@@ -303,13 +343,51 @@ class Outcome:
     item: dict[str, Any] | None = None
 
 
-def publish(session: Path, port: int | None = None, world: str | None = None, restage: bool = False) -> Outcome:
-    """Stage once, then follow the status; writes ``approved.json`` once the GM approved."""
+def _found_items(session: Path, port: int, world: str | None, runner: Any, restage: bool) -> str:
+    """Make the found-items list before the first staging (the pages cannot change later).
+    Raises when it should be tried again later; returns a warning when the notes go without it."""
+    from . import found
+    from .claude_runner import ClaudeError, UsageLimitError
+
+    if runner is None or (found.load(session) is not None and not restage):
+        return ""
+    try:
+        found.find(session, runner, found.inventories(port, world))
+    except BridgeError as exc:
+        passing = re.search(r"timed? ?out|closed|not connected|reset", str(exc), re.I)
+        if exc.code in (None, "no-world", "not-connected") or passing:
+            raise BridgeError(str(exc), "not-connected") from exc
+        return _without(session, exc)
+    except UsageLimitError as exc:
+        raise BridgeError(f"the found-items check hit a usage limit: {exc}") from exc
+    except ClaudeError as exc:
+        return _without(session, exc)
+    return ""
+
+
+def _without(session: Path, exc: Exception) -> str:
+    from . import found
+
+    if found.load(session) is not None:
+        return f" The found-items check failed, so the earlier list is used: {exc}"
+    return f" The list of found items was left out: {exc}"
+
+
+def publish(
+    session: Path,
+    port: int | None = None,
+    world: str | None = None,
+    restage: bool = False,
+    runner: Any = None,
+) -> Outcome:
+    """Stage once, then follow the status; writes ``approved.json`` once the GM approved.
+    With a ``runner`` (Claude) the found items missing from the sheets are listed first."""
     port = port or control_port()
     world = world or os.environ.get("FVTT_WORLD") or None
     staged = build(session)
     marker = session / "notes" / PUBLISHED
     item: dict[str, Any] | None = None
+    warning = ""
     try:
         if not restage:
             try:
@@ -321,6 +399,8 @@ def publish(session: Path, port: int | None = None, world: str | None = None, re
                 if exc.code != "not-found":
                     raise
         if item is None:
+            warning = _found_items(session, port, world, runner, restage)
+            staged = build(session)
             params = {
                 "action": "stage",
                 "sessionId": staged.session_id,
@@ -348,7 +428,7 @@ def publish(session: Path, port: int | None = None, world: str | None = None, re
     if approved and not (session / "notes" / APPROVED).exists():
         when = datetime.fromisoformat(approved.replace("Z", "+00:00"))
         approve(session, by=f"{item.get('approvedBy') or 'GM'} (Foundry)", now=when)
-    return Outcome(0, describe(item), item)
+    return Outcome(0, describe(item) + warning, item)
 
 
 def describe(item: dict[str, Any]) -> str:

@@ -30,7 +30,8 @@
     {
       "id": "monks-tokenbar",
       "verdict": "keep",
-      "note": "kept for now (the user, 2026-11-04); its saves are missing from the play log, so the one-click roll buttons are meant to replace it; Danni decides after trying them"
+      "worldSettings": { "change-to-combat": false },
+      "note": "kept for now (the user, 2026-11-04); its saves are missing from the play log, so the one-click roll buttons are meant to replace it; Danni decides after trying them. change-to-combat off (2026-12-27): its Combat Turn mode stays on while an empty fight is left over, which locked every player; Not Your Turn does the turn blocking"
     },
     { "id": "find-the-culprit", "verdict": "keep" },
     {

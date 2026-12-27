@@ -10,7 +10,7 @@ Verified on Foundry 14.368 / dnd5e 6.0.6, module 14.01, 2026-10-28 (test server 
 
 - Shows the party's tokens (owned by a player and friendly) as a small floating bar with AC and passive Perception per token. Clicking a face pans to the token.
 - The GM's group dialogs: Request Roll (ability, saving throw, skill, plain dice, tools; optional DC; public, private GM, blind or self roll mode; "Request" or "Request with Roll"), Contested Roll between two tokens, Assign XP (opens after a fight, splits XP evenly).
-- Movement limits for the party: Free Movement, No Movement, Combat Turn (only the token whose turn it is can move). Starting a combat switched it to Combat Turn by itself and showed "Movement changed to Combat Turn" (setting `change-to-combat`).
+- Movement limits for the party: Free Movement, No Movement, Combat Turn (only the token whose turn it is can move). With `change-to-combat` on, starting a combat switches it to Combat Turn by itself and shows "Movement changed to Combat Turn" (we keep it off, see below).
 - Optional lootable conversion of dead NPCs (needs a loot sheet; not used).
 
 ## Where its UI is
@@ -26,12 +26,19 @@ Key prefix `monks-tokenbar.`; defaults unless noted.
 | Label (key)                                                          | Value         | Why                                                                                                                                             |
 | -------------------------------------------------------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Allow player (`allow-player`)                                        | off (default) | Players get no request buttons.                                                                                                                 |
-| Change to combat (`change-to-combat`)                                | on (default)  | Party movement becomes combat-only while a fight runs. Tell Danni.                                                                              |
+| Change to combat (`change-to-combat`)                                | **off**       | Decided 2026-12-27; recorded in `scripts/modules/strahd-modules.json`. See "Movement lock" below.                                               |
 | Show XP dialog (`show-xp-dialog`)                                    | off if kept   | We award XP by session, not per fight (not verified).                                                                                           |
 | Lootable menu, auto gold, loot sheet (`show-lootable-menu` and more) | off           | `loot-sheet` defaults to Monk's Enhanced Journal, which we do not run.                                                                          |
 | Capture saving throws (`capture-savingthrows`)                       | off           | Its hint: "Create Saving Throw Chat Card when requesting item saving throw roll", i.e. item-triggered save requests; not tested (not verified). |
 
-When combat ends, `movement-after-combat` (default `free`) sets movement back; I deleted the combat in the test and set `movement` back to `free` by hand, so the automatic reset on a normal end is not verified.
+### Movement lock (why `change-to-combat` is off)
+
+Checked 2026-12-27 on Foundry 14.370 with a GM and a player, on the campaign copy (module 14.01, Not Your Turn 4.1.0):
+
+- `movement-after-combat` (default `free`) only runs when **no** combat at all is left (`onDeleteCombat` in `monks-tokenbar.js`). One empty leftover fight is enough to skip it.
+- In Combat Turn mode, `allowMovement` blocks every player while the active combat has not started. Deleting the real fight makes Foundry activate the empty one, so nobody can move. The player sees "Movement is set to combat turn, it's currently not your turn". Starting and ending a new fight clears it.
+- With `change-to-combat` off the player moves after the fight is deleted, also with a second fight on another scene. Not Your Turn still blocks out-of-turn moves, including a player whose combatant was deleted.
+- If a table is stuck in Combat Turn mode already, press Free Movement on the TokenBar.
 
 ## How it interacts with the AI Tool
 

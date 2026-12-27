@@ -157,6 +157,20 @@ export function sortWithSummons(base: Sorter): Sorter {
   };
 }
 
+type Roller = (this: CombatLike, ids: string | string[], ...rest: unknown[]) => unknown;
+
+/** Leave summons out of initiative rolls: they take their owner's number, so no card of their own. */
+export function rollWithoutSummons(base: Roller): Roller {
+  return function (this: CombatLike, ids, ...rest) {
+    const list = typeof ids === 'string' ? [ids] : ids;
+    return base.call(
+      this,
+      list.filter(id => !sharesTurn(this.combatants.get(id))),
+      ...rest
+    );
+  };
+}
+
 /**
  * Move a turn that is about to land on a summon on to the next one, in the direction of travel.
  * Changes `data` (round and turn) in place; returns whether it did.
@@ -439,9 +453,14 @@ function markTrackerRows(app: unknown, element: HTMLElement): void {
 /** Register everything. Every client needs it; only the active GM writes. */
 export function installSummons(): void {
   const { Combat: combatConfig } = CONFIG as unknown as {
-    Combat?: { documentClass?: { prototype?: { _sortCombatants?: Sorter } } };
+    Combat?: {
+      documentClass?: { prototype?: { _sortCombatants?: Sorter; rollInitiative?: Roller } };
+    };
   };
   const prototype = combatConfig?.documentClass?.prototype;
+  if (prototype?.rollInitiative) {
+    prototype.rollInitiative = rollWithoutSummons(prototype.rollInitiative);
+  }
   if (prototype?._sortCombatants) {
     // Foundry calls the sorter unbound, so the wrapper reads the fight from the combatants.
     const base = prototype._sortCombatants;
@@ -461,6 +480,11 @@ export function installSummons(): void {
 
   Hooks.on('createToken', (token: TokenLike) => {
     if (isActiveGM()) void serial(() => syncSummon(token, { add: true }));
+  });
+  // A fight created with its combatants already in it (our own fight plan, an undone end) fires
+  // no createCombatant for them.
+  Hooks.on('createCombat', (combat: CombatLike) => {
+    if (isActiveGM()) void serial(() => syncCombat(combat, { add: true }));
   });
   Hooks.on('createCombatant', (combatant: CombatantLike) => {
     if (isActiveGM()) void serial(() => onCombatant(combatant));

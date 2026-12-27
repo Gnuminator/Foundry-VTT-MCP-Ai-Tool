@@ -6,6 +6,7 @@ import {
   installMoveException,
   mayMoveOnOwnersTurn,
   passOverSummons,
+  rollWithoutSummons,
   sharesTurn,
   sortWithSummons,
   summonerOf,
@@ -300,6 +301,17 @@ describe('syncSummon', () => {
     expect(combat.createEmbeddedDocuments).not.toHaveBeenCalled();
     await syncCombat(combat, { add: true, owner: jorr });
     expect(combat.createEmbeddedDocuments).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('rollWithoutSummons', () => {
+  it('leaves summons out of the rolled ids and passes the options on', () => {
+    const combat = fight([jorrRow(), summonRow('s1', 'jorr'), row('wolf', 3)]);
+    const base = vi.fn();
+    rollWithoutSummons(base).call(combat, ['jorr', 's1', 'wolf'], { updateTurn: false });
+    expect(base).toHaveBeenCalledWith(['jorr', 'wolf'], { updateTurn: false });
+    rollWithoutSummons(base).call(combat, 's1');
+    expect(base).toHaveBeenLastCalledWith([]);
   });
 });
 

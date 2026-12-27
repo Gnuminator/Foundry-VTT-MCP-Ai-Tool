@@ -308,7 +308,7 @@ describe('dismissSummon', () => {
     vi.stubGlobal('game', {
       user: { isActiveGM: activeGM },
       users: { get: () => ({ id: 'ask' }) },
-      scenes: { get: () => ({ tokens: { get: () => token } }) },
+      scenes: { get: (): unknown => ({ tokens: { get: (): unknown => token } }) },
     });
     return del;
   }

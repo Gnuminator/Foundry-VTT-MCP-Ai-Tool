@@ -38,6 +38,7 @@ import { damageDowngradeTypes } from './live-plan-damage.js';
 import { isDnd5eAtLeast61 } from './systems/dnd5e/version.js';
 import { findStatusEffect, statusEffectList } from './systems/dnd5e/status-effects.js';
 import { turnCombatant } from './summons.js';
+import { validRounds } from './live-plan-rounds.js';
 import { viewedScene } from './viewed-scene.js';
 import { tokenByIdOrName, tokenOfActor, type PlacedToken } from './data-access/shared.js';
 
@@ -548,15 +549,6 @@ interface TurnHolder {
   combatId: string | null;
   round: number | null;
   turn: number;
-}
-
-/** A whole number of rounds from 1 to 100, null when the request has none. */
-function validRounds(rounds: number | undefined): number | null {
-  if (rounds === undefined) return null;
-  if (!Number.isInteger(rounds) || rounds < 1 || rounds > 100) {
-    throw new Error('rounds must be a whole number from 1 to 100');
-  }
-  return rounds;
 }
 
 export async function planCondition(

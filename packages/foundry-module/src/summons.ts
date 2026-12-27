@@ -484,7 +484,7 @@ export function isRestore(options: unknown): boolean {
 }
 
 /** The tokens showing this actor: its own for an unlinked one, else every linked one. */
-export function tokensOf(actor: ActorLike & { token?: TokenLike | null }): TokenLike[] {
+function tokensOf(actor: ActorLike & { token?: TokenLike | null }): TokenLike[] {
   if (actor.token) return [actor.token];
   return Array.from(g()?.scenes ?? []).flatMap(scene =>
     Array.from(scene.tokens).filter(t => sameActor(t.actor, actor))

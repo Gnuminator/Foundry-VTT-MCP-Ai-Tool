@@ -10,6 +10,8 @@ description: Guides for a GM running a game with Foundry AI Tool, written for so
 **Playing right now?** Open [Right now](right-now.md): a picture, a black screen, a torch, a hidden
 name, a fight, translating, the TV and recording.
 
+**In a fight?** Open [During a fight](fight-card.md): one page to print.
+
 Then, in this order:
 
 1. [Your first hour as GM](first-hour.md), if you are new to running Foundry.
@@ -72,6 +74,7 @@ should see when it worked and what to do if it did not.
 | [Never do this, only do this if](never-and-only-if.md)            | Short rules, each with its reason.                                                                             |
 | [Game night runbook](game-night-runbook.md)                       | One page for the night: what to do when something fails, and when to call for help.                            |
 | [Right now](right-now.md)                                         | Short steps for what comes up while playing: pictures, black screens, torches, names, fights, recording.       |
+| [During a fight](fight-card.md)                                   | One printed page: start a fight, whose turn, undo a wrong click, ready an action, Guidance.                    |
 | [The TV at the table](tv-table-viewer.md)                         | Show the map on a TV at an in-person session; it signs in once as a player called Table.                       |
 | [Troubleshooting](troubleshooting.md)                             | Symptom, likely cause and fix.                                                                                 |
 | [Connect Claude Desktop to the server](connect-claude-desktop.md) | Install the small Windows client and the tunnel key so Claude Desktop reaches the server.                      |

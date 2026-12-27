@@ -5,11 +5,14 @@
  * dnd5e 6 fills a card's target list with whatever the user had targeted when they used the item,
  * whatever the activity says. The card's Apply button (effects, temp HP) then acts on that list, so
  * "target: Self" did not keep a Rage, Shield or False Life on its user. This runs before the message
- * is stored, on the creating client, and only for activities that affect Self.
+ * is stored, on the creating client, and only for utility and heal activities that affect Self:
+ * an attack or save activity can inherit Self from its item (Alter Self's claws) and still hits
+ * other creatures.
  */
 import { MODULE_ID } from './constants.js';
 
 const CARD_TYPES = new Set(['usage', 'damage', 'healing']);
+const ACTIVITY_TYPES = new Set(['utility', 'heal']);
 
 interface ActorLike {
   uuid: string;
@@ -32,7 +35,7 @@ interface SelfMessageLike {
   type?: string;
   speaker?: { scene?: string | null; token?: string | null };
   getAssociatedActivity?: () =>
-    | { target?: { affects?: { type?: string } }; actor?: ActorLike | null }
+    | { type?: string; target?: { affects?: { type?: string } }; actor?: ActorLike | null }
     | null
     | undefined;
   updateSource: (changes: Record<string, unknown>) => unknown;
@@ -70,6 +73,7 @@ export function selfDescriptor(actor: ActorLike, token?: TokenLike): Record<stri
 export function targetSelf(message: SelfMessageLike, scenes: ScenesLike | undefined): boolean {
   if (!CARD_TYPES.has(message.type ?? '')) return false;
   const activity = message.getAssociatedActivity?.();
+  if (!ACTIVITY_TYPES.has(activity?.type ?? '')) return false;
   if (activity?.target?.affects?.type !== 'self' || !activity.actor) return false;
   const token = ownToken(message, activity.actor, scenes);
   message.updateSource({ 'system.targets': [selfDescriptor(activity.actor, token)] });

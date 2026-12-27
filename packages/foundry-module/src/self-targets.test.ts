@@ -12,11 +12,12 @@ const scenes = { get: (): object => ({ tokens: { get: (): typeof token => token 
 
 type Message = Parameters<typeof targetSelf>[0] & { updateSource: ReturnType<typeof vi.fn> };
 
-function message(type: string, affects: string): Message {
+function message(type: string, affects: string, activityType = 'utility'): Message {
   return {
     type,
     speaker: { scene: 's', token: 't' },
-    getAssociatedActivity: (): { target: object; actor: typeof actor } => ({
+    getAssociatedActivity: (): { type: string; target: object; actor: typeof actor } => ({
+      type: activityType,
       target: { affects: { type: affects } },
       actor,
     }),
@@ -42,6 +43,8 @@ describe('targetSelf', () => {
       message('usage', 'creature'),
       message('usage', ''),
       message('attack', 'self'),
+      message('usage', 'self', 'attack'),
+      message('damage', 'self', 'save'),
       { ...message('usage', 'self'), getAssociatedActivity: (): undefined => undefined },
     ]) {
       expect(targetSelf(msg, scenes)).toBe(false);

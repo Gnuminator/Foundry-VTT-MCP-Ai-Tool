@@ -1,5 +1,6 @@
 import { asRecord } from '@gnuminator/shared/browser';
-import { startedOnCreate } from './combat-plan.js';
+import { startedOnCreate, startedOnUpdate } from './combat-plan.js';
+import { damageOriginOf } from './damage-origin.js';
 import { MODULE_ID } from './constants.js';
 import { EffectEventDeduper } from './effect-dedupe.js';
 import { fightPlanOf } from './fight-plan.js';
@@ -763,6 +764,8 @@ interface ChangeContext {
   userId: string | null;
   userName: string | undefined;
   actorRef: PlayActorRef | undefined;
+  /** The card another browser applied this change from (`damageOriginOf`). */
+  damageMessageId?: string;
 }
 
 export class PlayRecorder {
@@ -814,8 +817,8 @@ export class PlayRecorder {
       on('createToken', (t, o, u) => this.onCreateToken(t, o, u));
       on('deleteToken', (t, o, u) => this.onDeleteToken(t, o, u));
       on('updateToken', (t, c, o, u) => this.onUpdateToken(t, c, o, u));
-      on('combatStart', c => this.onCombatStart(c));
-      // A combat created already begun (plan-combat-change start) never fires combatStart.
+      // A fight's start is read off the update (see `startedOnUpdate`), or off the create
+      // for one made already begun (plan-combat-change start).
       on('createCombat', (c, o) => {
         if (startedOnCreate(c, o)) this.onCombatStart(c);
       });
@@ -1107,7 +1110,7 @@ export class PlayRecorder {
       delta,
     };
     if (kind === 'hp') {
-      const source = this.hpChangeSource(actorUuid, shadow, before, newVal, changed, ctx.t);
+      const source = this.hpChangeSource(actorUuid, shadow, before, newVal, changed, ctx);
       if (source) opts.source = source;
     }
     this.push(this.build(opts));
@@ -1115,8 +1118,8 @@ export class PlayRecorder {
 
   /**
    * The roll an HP change is credited to. Exact when dnd5e applied it from a
-   * chat card (`dnd5e.preApplyDamage` noted the message just before this
-   * update); otherwise a guess: the most recent damage/healing roll within 10 s,
+   * chat card (the update names it, or `dnd5e.preApplyDamage` noted it just
+   * before this update); otherwise a guess: the most recent damage/healing roll within 10 s,
    * not yet credited to this actor, whose total fits the change
    * (`hpChangeFitsRoll`; temp HP lost in the same update counts toward damage).
    */
@@ -1126,14 +1129,16 @@ export class PlayRecorder {
     before: number,
     after: number,
     changed: unknown,
-    t: number
+    ctx: ChangeContext
   ): PlayRecord['source'] | undefined {
     const delta = after - before;
+    const t = ctx.t;
     const list = delta < 0 ? this.recentDamage : this.recentHealing;
     const pending = this.takePendingApply(actorUuid);
-    if (pending?.messageId) {
-      list.find(entry => entry.messageId === pending.messageId)?.attributedTo.add(actorUuid);
-      return { messageId: pending.messageId, attributed: true, exact: true };
+    const messageId = ctx.damageMessageId ?? pending?.messageId;
+    if (messageId) {
+      list.find(entry => entry.messageId === messageId)?.attributedTo.add(actorUuid);
+      return { messageId, attributed: true, exact: true };
     }
 
     let amount = Math.abs(delta);
@@ -1223,7 +1228,7 @@ export class PlayRecorder {
   private onUpdateActor(
     rawActor: unknown,
     rawChanged: unknown,
-    _options: unknown,
+    options: unknown,
     userId: unknown
   ): void {
     if (!this.isGM()) return;
@@ -1242,6 +1247,8 @@ export class PlayRecorder {
       userName: this.userNameFor(uid),
       actorRef: this.actorRefFor(actor),
     };
+    const damageMessageId = damageOriginOf(options);
+    if (damageMessageId) ctx.damageMessageId = damageMessageId;
 
     this.diffActorScalar('hp', uuid, shadow, 'hp', 'system.attributes.hp.value', changed, ctx);
     this.diffActorScalar(
@@ -1772,7 +1779,7 @@ export class PlayRecorder {
   private onUpdateCombat(
     rawCombat: unknown,
     rawChanged: unknown,
-    _options: unknown,
+    options: unknown,
     userId: unknown
   ): void {
     if (!this.isGM()) return;
@@ -1781,6 +1788,7 @@ export class PlayRecorder {
     if (!combat || !combatId) return;
     const changed = asRecord(rawChanged);
     if (changed?.round === undefined && changed?.turn === undefined) return;
+    if (startedOnUpdate(rawCombat, changed, options)) this.onCombatStart(rawCombat);
     const round = num(combat.round) ?? 0;
     const turn = num(combat.turn) ?? 0;
     this.lastCombatTurn.set(combatId, turn);

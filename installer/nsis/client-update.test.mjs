@@ -44,9 +44,25 @@ describe('client-update.ps1 source', () => {
   test('waits for Claude Desktop, then checks the hash and Claude Desktop again right before the installer', () => {
     const wait = src.indexOf('while (Test-InUse)');
     const hash = src.indexOf('Assert-Hash $exe $release.Hash');
-    const last = src.indexOf('if (-not (Test-InUse)) { break }');
+    const off = src.indexOf('if (Test-SwitchedOff) { exit 0 }', hash);
+    const last = src.indexOf('if (-not (Test-InUse)) {', hash);
     const run = src.indexOf('Start-Process -FilePath $exe');
-    assert.ok(wait > 0 && hash > wait && last > hash && run > last);
+    assert.ok(wait > 0 && hash > wait && off > hash && last > off && run > last);
+  });
+  test('setup and uninstall hold the mutex the updater looks for', () => {
+    const nsi = readFileSync(path.join(here, 'foundry-mcp-server.nsi'), 'utf8');
+    const name = 'Local\\FoundryAiToolClientSetup';
+    assert.ok(nsi.includes(`t "${name}"`) && src.includes(`TryOpenExisting('${name}'`));
+    assert.match(nsi, /Function \.onInit\r?\n\s+!insertmacro HoldSetupLock/);
+    assert.match(nsi, /Function un\.onInit\r?\n\s+!insertmacro HoldSetupLock/);
+  });
+  test('a silent install stops at a locked node.exe before it replaces anything', () => {
+    const nsi = readFileSync(path.join(here, 'foundry-mcp-server.nsi'), 'utf8');
+    assert.match(
+      nsi,
+      /ClearErrors\s+File "node\.exe"[\s\S]{0,300}\$\{AndIf\} \$\{Silent\}\s+SetErrorLevel 6\s+Abort/
+    );
+    assert.ok(nsi.indexOf('File "node.exe"') < nsi.indexOf('File "foundry-mcp-client'));
   });
   test('the sign-in task may wait for hours and does not hold the install folder', () => {
     assert.match(src, /-ExecutionTimeLimit \(New-TimeSpan -Seconds 0\)/);
@@ -113,6 +129,8 @@ describe('client-update.ps1 behaviour', { skip: !canRun && 'needs Windows and cs
       `using System; using System.IO;
 class P { static int Main(string[] a) {
   string d = ""; foreach (var x in a) if (x.StartsWith("/D=")) d = x.Substring(3);
+  string busy = Environment.GetEnvironmentVariable("FAKE_BUSY_ONCE"), seen = Path.Combine(d, "busy.txt");
+  if (busy != null && !File.Exists(seen)) { File.WriteAllText(seen, busy); return int.Parse(busy); }
   File.WriteAllText(Path.Combine(d, "args.txt"), string.Join(" ", a));
   File.WriteAllText(Path.Combine(d, "sentinel.txt"), "new");
   return int.Parse(Environment.GetEnvironmentVariable("FAKE_EXIT") ?? "0"); } }`
@@ -285,7 +303,103 @@ class P { static int Main(string[] a) {
       await untilWaiting(d);
       rmSync(path.join(d.state, 'autoupdate.on'));
       assert.equal((await done).code, 0);
+      assert.equal(status(d).result, 'skipped', 'no stale "waiting"');
       assert.ok(!existsSync(path.join(d.inst, 'args.txt')));
+    } finally {
+      await stop();
+    }
+  });
+
+  // Holds the mutex a running setup or uninstall holds.
+  async function holdSetup() {
+    const p = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        "$m = New-Object System.Threading.Mutex($false, 'Local\\FoundryAiToolClientSetup'); 'held'; Start-Sleep 60; $m.Dispose()",
+      ],
+      { windowsHide: true }
+    );
+    await new Promise((ok, bad) => p.stdout.once('data', ok) && p.once('error', bad));
+    return async () => {
+      if (p.exitCode !== null || p.signalCode !== null) return;
+      const gone = new Promise(ok => p.once('exit', ok));
+      p.kill();
+      await gone;
+    };
+  }
+
+  test('a setup started by hand is waited for; an address it changed is not written back', async () => {
+    const d = fresh('setup-running');
+    sumsLine = goodSums();
+    const stop = await holdSetup();
+    try {
+      const done = run(d, ['-ClaudeProcess', 'NoSuchProcessXyz', '-PollSeconds', '1']);
+      await untilWaiting(d);
+      writeFileSync(
+        path.join(d.state, 'tunnel.json'),
+        JSON.stringify({ host: 'new.example.com', port: 31999 })
+      );
+      await stop();
+      assert.equal((await done).code, 0);
+      assert.equal(status(d).result, 'skipped');
+      assert.ok(!existsSync(path.join(d.inst, 'args.txt')));
+    } finally {
+      await stop();
+    }
+  });
+
+  test('uninstalled while waiting: stops, writes nothing', async () => {
+    const d = fresh('uninstalled');
+    sumsLine = goodSums();
+    const stop = await holdSetup();
+    try {
+      const done = run(d, ['-ClaudeProcess', 'NoSuchProcessXyz', '-PollSeconds', '1']);
+      await untilWaiting(d);
+      rmSync(d.state, { recursive: true, force: true });
+      await stop();
+      assert.equal((await done).code, 0);
+      assert.ok(!existsSync(d.state), 'the state folder stays gone');
+      assert.ok(!existsSync(path.join(d.inst, 'args.txt')));
+    } finally {
+      await stop();
+    }
+  });
+
+  for (const code of ['5', '6']) {
+    test(`installer exit ${code} (nothing changed): tries again`, async () => {
+      const d = fresh(`busy-${code}`);
+      sumsLine = goodSums();
+      const args = ['-ClaudeProcess', 'NoSuchProcessXyz', '-PollSeconds', '1'];
+      const r = await run(d, args, { FAKE_BUSY_ONCE: code });
+      assert.equal(r.code, 0, r.out);
+      assert.equal(status(d).result, 'updated');
+      assert.ok(existsSync(path.join(d.inst, 'busy.txt')));
+      assert.ok(existsSync(path.join(d.inst, 'args.txt')));
+    });
+  }
+
+  test('installer exit 3 (Claude Desktop opened meanwhile): installed, not rolled back', async () => {
+    const d = fresh('exit3');
+    sumsLine = goodSums();
+    const r = await run(d, ['-ClaudeProcess', 'NoSuchProcessXyz'], { FAKE_EXIT: '3' });
+    assert.equal(r.code, 0, r.out);
+    assert.equal(status(d).result, 'updated');
+    assert.equal(readFileSync(path.join(d.inst, 'sentinel.txt'), 'utf8'), 'new');
+  });
+
+  test('a rollback goes on past a file in use, and says so', async () => {
+    const d = fresh('restore-locked');
+    sumsLine = goodSums();
+    const locked = path.join(d.inst, 'a-locked.exe'); // sorts before sentinel.txt
+    copyFileSync(idleExe, locked);
+    const stop = await start(locked);
+    try {
+      const r = await run(d, ['-ClaudeProcess', 'NoSuchProcessXyz'], { FAKE_EXIT: '1' });
+      assert.equal(r.code, 1);
+      assert.match(status(d).detail, /1 old files could not be put back/);
+      assert.equal(readFileSync(path.join(d.inst, 'sentinel.txt'), 'utf8'), 'old');
     } finally {
       await stop();
     }
@@ -381,6 +495,11 @@ class P { static int Main(string[] a) {
     const r = await run(d, ['-ClaudeProcess', 'NoSuchProcessXyz'], { FAKE_EXIT: '1' });
     assert.equal(r.code, 1);
     assert.equal(status(d).result, 'failed');
+    assert.match(
+      status(d).detail,
+      /code 1; the old files were put back/,
+      'the rollback ran to its end'
+    );
     assert.equal(readFileSync(path.join(d.inst, 'sentinel.txt'), 'utf8'), 'old');
     assert.equal(readFileSync(path.join(d.state, 'token.dpapi'), 'utf8'), 'TOKEN-BYTES');
   });

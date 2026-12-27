@@ -34,6 +34,11 @@ export function noteDamageApply(actor: unknown, options: unknown): void {
   else pending.delete(uuid);
 }
 
+function dropDamageApply(actor: unknown): void {
+  const uuid = asRecord(actor)?.uuid;
+  if (typeof uuid === 'string') pending.delete(uuid);
+}
+
 export function stampDamageOrigin(actor: unknown, changes: unknown, options: unknown): void {
   const uuid = asRecord(actor)?.uuid;
   if (typeof uuid !== 'string') return;
@@ -52,5 +57,9 @@ export function installDamageOriginHooks(): void {
   });
   Hooks.on('preUpdateActor', (actor: unknown, changes: unknown, options: unknown) => {
     stampDamageOrigin(actor, changes, options);
+  });
+  // An application whose update was blocked must not be credited to a later hand edit.
+  Hooks.on('dnd5e.applyDamage', (actor: unknown) => {
+    dropDamageApply(actor);
   });
 }

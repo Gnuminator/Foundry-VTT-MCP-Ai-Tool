@@ -543,6 +543,19 @@ describe('EventTracker session events', () => {
     ]);
   });
 
+  it('credits a card applied in another browser from the update options', () => {
+    const t = new EventTracker();
+    t.registerHooks();
+    const wolf = { id: 'w1', uuid: 'Actor.w1', name: 'Wolf' };
+    const change = { system: { attributes: { hp: { value: 31 } } } };
+    fire('updateActor', wolf, { system: { attributes: { hp: { value: 40 } } } });
+    fire('createChatMessage', damageMessage({ id: 'sword', timestamp: Date.now() - 17_000 }));
+    fire('updateActor', wolf, change, { 'foundry-mcp-bridge': { damageMessageId: 'sword' } });
+
+    const [damage] = t.getSessionLog({ eventType: 'damage' });
+    expect([damage?.details.sourceMessageId, damage?.details.sourceExact]).toEqual(['sword', true]);
+  });
+
   it('detects healing and stabilization', () => {
     const t = new EventTracker();
     t.registerHooks();

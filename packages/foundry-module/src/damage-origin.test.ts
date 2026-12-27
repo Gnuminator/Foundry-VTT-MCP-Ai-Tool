@@ -68,5 +68,12 @@ describe('damage origin across browsers', () => {
     const options: Record<string, unknown> = {};
     hooks['preUpdateActor']?.(actor, hpUpdate, options);
     expect(damageOriginOf(options)).toBe('card1');
+
+    // Applied but never written (another module blocked it): a later edit gets no card.
+    hooks['dnd5e.preApplyDamage']?.(actor, 5, {}, card);
+    hooks['dnd5e.applyDamage']?.(actor, 5, card);
+    const later: Record<string, unknown> = {};
+    hooks['preUpdateActor']?.(actor, hpUpdate, later);
+    expect(damageOriginOf(later)).toBeNull();
   });
 });

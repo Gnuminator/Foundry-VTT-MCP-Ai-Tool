@@ -10,7 +10,7 @@ const actor = {
 const token = { uuid: 'Scene.s.Token.t', name: 'Gnome', texture: { src: 'g.webp' }, actor };
 const scenes = { get: (): object => ({ tokens: { get: (): typeof token => token } }) };
 
-type Message = Parameters<typeof targetSelf>[0] & { updateSource: ReturnType<typeof vi.fn> };
+type Message = Parameters<typeof targetSelf>[0];
 
 function message(type: string, affects: string, activityType = 'utility'): Message {
   return {

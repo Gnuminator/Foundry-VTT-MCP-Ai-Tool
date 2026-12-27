@@ -13,6 +13,7 @@ import { changeJournal } from './change-journal.js';
 import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
+import { installSelfTargets } from './self-targets.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
@@ -606,6 +607,16 @@ Hooks.once('ready', () => {
     );
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up bloodied token rings:`, error);
+  }
+});
+
+// A Self feature's card (Rage, Shield, False Life) applies to its user, not to whatever the player had
+// targeted. On every client: the one that uses the item writes the card. Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installSelfTargets();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the Self targets:`, error);
   }
 });
 

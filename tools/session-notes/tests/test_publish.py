@@ -176,7 +176,15 @@ def test_publish_writes_approved_json_once_approved(tmp_path: Path) -> None:
     assert marker["by"] == "reveal (Foundry)"
 
 
-def test_publish_later_when_bridge_down_or_no_world(tmp_path: Path) -> None:
+def test_publish_later_when_bridge_down_or_no_world(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from session_notes.claude_runner import ClaudeError
+
+    def no_claude() -> None:
+        raise ClaudeError("no claude in tests")
+
+    monkeypatch.setattr("session_notes.cli.ClaudeCli", no_claude)
     s = make_session(tmp_path)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

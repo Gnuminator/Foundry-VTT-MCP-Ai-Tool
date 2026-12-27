@@ -15,6 +15,7 @@ import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.j
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installSelfTargets } from './self-targets.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
+import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
@@ -582,6 +583,16 @@ Hooks.once('ready', () => {
     installFirstTurnHooks();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the first turn of planned fights:`, error);
+  }
+});
+
+// A player runs their own summon: it joins the fight under its owner, shares the turn, may be moved
+// on it and dismissed. Every client. Own try block.
+Hooks.once('ready', () => {
+  try {
+    installSummons();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up players' summons:`, error);
   }
 });
 

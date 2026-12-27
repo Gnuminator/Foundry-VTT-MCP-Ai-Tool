@@ -52,14 +52,16 @@ export function spentSinceOwnTurn(
   actorId: string,
   combatId: string | null,
   uses: readonly SpentUse[],
-  timeline: readonly TurnMark[]
+  timeline: readonly TurnMark[],
+  /** Whose turns open the window: the owner's for a summon, else the actor's own. */
+  turnsOf: string = actorId
 ): SpentActionsResult {
   const turns = timeline.filter(t => (t.combatId ?? null) === combatId);
   if (combatId === null || turns.length === 0)
     return { success: true, tracked: false, sinceOwnTurn: [] };
   // Before its first turn of this combat an actor has had no turn to spend anything in; a
   // reaction it used earlier in the round still counts, so the window opens with the combat.
-  const own = [...turns].reverse().find(t => t.actorId === actorId) ?? turns[0];
+  const own = [...turns].reverse().find(t => t.actorId === turnsOf) ?? turns[0];
   const since = own.timestampMs;
   return {
     success: true,

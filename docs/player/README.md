@@ -14,7 +14,8 @@ New to the table? Start with [Join the game](join.md) (the address, logging in, 
 [Make your character](make-a-character.md). Want to try the buttons first? Ask for the
 [practice room](practice-room.md). Want an AI helper for your own character and the
 rules? See [The D&D helper for players](dnd-helper.md), and its ready-made requests in the
-[D&D helper cookbook](cookbook.md).
+[D&D helper cookbook](cookbook.md). Got a cannon, a companion or another creature? See
+[Your summons](summons.md).
 
 ## What you see
 

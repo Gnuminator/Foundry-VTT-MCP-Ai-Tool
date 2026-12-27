@@ -11,6 +11,7 @@ import { firstTurnFollowsTop } from '../combat-first-turn.js';
 import { resolveCombat } from '../combat-resolve.js';
 import { encounterBudget } from '../encounter-budget.js';
 import { eventTracker } from '../session-events.js';
+import { turnCombatant } from '../summons.js';
 
 /** The roll-shape fields `rollSavingThrows` forwards to the dnd5e roll dispatch. */
 interface SaveRollRequest {
@@ -281,11 +282,13 @@ export class CombatDataAccess {
       img?: string | null;
     };
     const actorExtra = actor as { id?: string | null; statuses?: Iterable<unknown> } | null;
+    const turn = turnCombatant(c);
     return {
       id: c.id,
       name: c.name,
       initiative: c.initiative,
       isCurrentTurn: idx === currentIndex,
+      ...(turn !== c && turn.id ? { turnOf: turn.id } : {}),
       actedThisRound: started ? idx < currentIndex : false,
       tokenId: cExtra.tokenId ?? cExtra.token?.id ?? null,
       actorId: actorExtra?.id ?? null,
@@ -327,7 +330,8 @@ export class CombatDataAccess {
 
     if (data.skipTo) {
       const turns = combat.turns ?? [];
-      const target = turns.indexOf(findCombatant(turns, data.skipTo));
+      // A summon has no turn of its own: go to its owner's.
+      const target = turns.indexOf(turnCombatant(findCombatant(turns, data.skipTo)));
       await combat.update({ turn: target });
       return {
         success: true,

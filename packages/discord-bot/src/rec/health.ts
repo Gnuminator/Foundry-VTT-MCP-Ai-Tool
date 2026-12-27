@@ -11,7 +11,7 @@
 import { bi } from '../i18n.js';
 
 /** A member in the channel with no packet for this long is reported once. */
-export const SILENCE_MS = 5 * 60_000;
+export const SILENCE_MS = 15 * 60_000;
 /** The same kind of problem is reported at most this often. */
 export const REPEAT_ALERT_MS = 5 * 60_000;
 /** Rejoin attempts from this number on are worth a message. */

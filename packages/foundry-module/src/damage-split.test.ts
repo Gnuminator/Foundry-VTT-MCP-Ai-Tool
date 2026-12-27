@@ -153,6 +153,23 @@ describe('damage split', () => {
     expect(appliedAdjustment(hero, [bite], 3, true)).toHaveLength(1);
   });
 
+  it('does not borrow a big hit on someone else for an HP set to 0', () => {
+    const hero = actor('hero', { dr: ['piercing'] });
+    setUser({ id: 'gm', isGM: true }, [hero]);
+    const other = card([roll(30, 'piercing')]);
+    expect(appliedAdjustment(hero, [other], 3, true)).toEqual([]);
+    expect(appliedAdjustment(hero, [other], 3, true, true)).toHaveLength(1);
+  });
+
+  it('says the number is of the full damage on a card with a save', () => {
+    const hero = actor('hero', { dr: ['fire'] });
+    setUser({ id: 'gm', isGM: true }, [hero]);
+    const message = card([roll(28, 'fire')], [], {
+      system: { targets: [target('Hero', hero)], onSave: 'half' },
+    });
+    expect(cardLines(message)).toEqual(['Hero: fire resisted (−14), of the full damage']);
+  });
+
   it('takes the named card, else the recent damage cards newest first', () => {
     const byId: Record<string, unknown> = { a: { id: 'a' }, b: { id: 'b' }, c: { id: 'c' } };
     g.game = { messages: { get: (id: string): unknown => byId[id] } };

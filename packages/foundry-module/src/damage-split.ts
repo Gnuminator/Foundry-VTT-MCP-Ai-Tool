@@ -166,16 +166,20 @@ export function appliedAdjustment(
   actor: unknown,
   messages: unknown[],
   lost: number,
-  stoppedAtZero: boolean
+  stoppedAtZero: boolean,
+  named = false
 ): DamageAdjustment[] {
   const uuid = asRecord(actor)?.uuid;
   const ordered = [...messages].sort((a, b) => Number(targets(uuid, b)) - Number(targets(uuid, a)));
   for (const message of ordered) {
     const parts = damageParts((message as Rec | null)?.rolls);
+    // A bigger roll than the loss only counts for a card that hit this actor: an HP
+    // set to 0 by hand must not borrow someone else's big hit.
+    const mayOvershoot = stoppedAtZero && (named || targets(uuid, message));
     for (const multiplier of [1, 0.5, 2]) {
       const outcome = damageOutcome(actor, message, parts, multiplier);
       if (!outcome) break;
-      const fits = outcome.amount === lost || (stoppedAtZero && outcome.amount > lost);
+      const fits = outcome.amount === lost || (mayOvershoot && outcome.amount > lost);
       if (fits) return outcome.adjustments;
     }
   }
@@ -217,7 +221,8 @@ export function lossNote(
   if (changeId) return none;
   try {
     const messages = damageMessages(chat, pending?.messageId ?? null, Date.now());
-    const adjustments = appliedAdjustment(actor, messages, lost, stoppedAtZero);
+    const named = Boolean(pending?.messageId);
+    const adjustments = appliedAdjustment(actor, messages, lost, stoppedAtZero, named);
     if (adjustments.length === 0) return none;
     return { suffix: `, ${adjustmentText(adjustments)}`, details: { adjustments } };
   } catch (error) {
@@ -249,7 +254,9 @@ export function cardLines(message: unknown): string[] {
     const outcome = damageOutcome(actor, message, parts, 1);
     if (!outcome || outcome.adjustments.length === 0) continue;
     const name = typeof target.name === 'string' && target.name ? target.name : actor.name;
-    lines.push(`${name ?? 'Target'}: ${adjustmentText(outcome.adjustments)}`);
+    // With a save on the card (half damage), Apply uses less than the full roll.
+    const ofFull = asRecord((message as Rec).system)?.onSave ? ', of the full damage' : '';
+    lines.push(`${name ?? 'Target'}: ${adjustmentText(outcome.adjustments)}${ofFull}`);
   }
   return lines;
 }

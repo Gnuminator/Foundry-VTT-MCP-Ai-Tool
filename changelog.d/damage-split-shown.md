@@ -5,4 +5,5 @@
   takes off. The split is for everyone who sees the card; the resistance line only for the GM and
   the target's owner.
 - The GM's live feed shows the split on a damage roll and, when damage is applied from a card, what
-  resistance took off ("acid resisted (−2)"). The player page does not.
+  resistance took off ("acid resisted (−2)"). The player page's damage-roll line ends in the same
+  split (numbers it already listed) and never says what was resisted.

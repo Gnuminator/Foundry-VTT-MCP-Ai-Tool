@@ -9,7 +9,8 @@ import {
   isUsageCard,
 } from './systems/dnd5e/chat-roll-kind.js';
 import { describeMessageRolls } from './systems/dnd5e/roll-breakdown.js';
-import { hpChangeFitsRoll, originatingMessageId } from './hp-credit.js';
+import { lossNote } from './damage-split.js';
+import { appliedChangeId, hpChangeFitsRoll, originatingMessageId } from './hp-credit.js';
 import { eventVisibilityFor, playerFacingSceneName } from './player-visibility.js';
 import { EffectEventDeduper } from './effect-dedupe.js';
 import { logInfo } from './log.js';
@@ -128,19 +129,6 @@ export interface CombatTimelineEntry {
 
 const DEFAULT_CHAT_BUFFER = 200;
 const MAX_SESSION_BUFFER = 1000;
-
-/**
- * The change id of the guarded apply that made this write, or '' (an undo or rollback is no apply:
- * its "Undid: ..." row stays in the feed).
- */
-function appliedChangeId(options: unknown): string {
-  const marker = rec(rec(options)?.[MODULE_ID]);
-  return marker?.changeMode === 'apply' &&
-    marker.hpLine === true &&
-    typeof marker.changeId === 'string'
-    ? marker.changeId
-    : '';
-}
 
 export class EventTracker {
   private chatLog: ChatLogEntry[] = [];
@@ -912,9 +900,11 @@ export class EventTracker {
             const marker = rec(rec(options)?.[MODULE_ID]);
             const typeName = typeof marker?.damageType === 'string' ? marker.damageType : '';
             const changeId = appliedChangeId(options);
+            // What a resistance took off (GM text only: the player feed builds its own line).
+            const note = lossNote(actor, this.chatLog, pending, changeId, damage, to <= 0);
             this.logSessionEvent(
               'damage',
-              `${actorName} took ${damage}${damageTypeLabel(typeName)} damage${toTempText}${hpText}`,
+              `${actorName} took ${damage}${damageTypeLabel(typeName)} damage${toTempText}${hpText}${note.suffix}`,
               {
                 actorName,
                 actorId,
@@ -922,6 +912,7 @@ export class EventTracker {
                   amount: damage,
                   ...(typeName ? { damageType: typeName } : {}),
                   ...(changeId ? { changeId } : {}),
+                  ...note.details,
                   from: prev,
                   to,
                   ...(tempLost > 0

@@ -14,6 +14,7 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
+import { installFarMoveGuard } from './far-move-guard.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
 import { diagnostics } from './diagnostics.js';
@@ -561,6 +562,15 @@ Hooks.once('ready', () => {
     }
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not guard Combat creation:`, error);
+  }
+});
+
+// A GM's long drag of a player's token asks first, so a wrong drop does not show rooms. Own try block.
+Hooks.once('ready', () => {
+  try {
+    installFarMoveGuard();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the long-drag question:`, error);
   }
 });
 

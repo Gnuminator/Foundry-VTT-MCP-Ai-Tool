@@ -179,3 +179,17 @@ h1#_top,
   color: var(--sl-color-gray-2);
   font-size: var(--sl-text-sm);
 }
+
+/* Printing a page: drop the pager footer and the full-height layout, which add an empty last sheet. */
+@media print {
+  footer {
+    display: none;
+  }
+  html,
+  body,
+  .page,
+  .main-frame {
+    min-height: 0;
+    height: auto;
+  }
+}

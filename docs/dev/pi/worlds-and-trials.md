@@ -34,6 +34,21 @@ the same check as `gm-passwords.sh`): it warns when Foundry has no administrator
 Gamemaster or Assistant GM without one, so a world or GM user added after stage 12 is noticed. It changes
 nothing and does not fail the stage. Without the extra file the stage warns that the check was skipped.
 
+**A lost GM password** (`set-user-password.sh`): Foundry lets only a full Gamemaster change a full
+Gamemaster's password, so a lost one is written into the world's users database with Foundry stopped. You
+run the real run yourself, in your own terminal, because the new password is typed there at a hidden prompt.
+It changes only that user's `password` and `passwordSalt`, keeps a root-only copy of the users database in
+`/var/lib/foundry-import/password-<time>/`, and needs a `dietpi-backup` snapshot from today and nobody
+online. It refuses a user whose password an env file on the Pi holds. Copy the files from the merge commit:
+
+```powershell
+scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-user-password.sh scripts\pi\remote\set-user-password.mjs foundry-pi:/tmp/
+```
+
+`ssh foundry-pi DRY_RUN=1 WORLD=<world-id> USER_NAME=<name> bash /tmp/set-user-password.sh` checks without
+changing anything; `ssh -t foundry-pi WORLD=<world-id> USER_NAME=<name> bash /tmp/set-user-password.sh` does
+it. `MODE=undo BACKUP=password-<time>` puts that user's old password back.
+
 Stage 13 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are stopped
 and started as the two existing containers (no recreate), the module folder and the worlds are the same bind-mounted
 folders, and the settings driver still runs on the Pi's own Chromium. A failed run puts options.json, the old module

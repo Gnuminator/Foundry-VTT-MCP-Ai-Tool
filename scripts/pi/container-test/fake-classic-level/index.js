@@ -23,6 +23,14 @@ class ClassicLevel {
 
   async close() {}
 
+  async put(key, value) {
+    if (fs.existsSync('/tmp/fake-level-drop-put')) return; // a write that is lost: the caller must notice
+    const at = this.entries.findIndex(([k]) => k === key);
+    if (at < 0) this.entries.push([key, value]);
+    else this.entries[at] = [key, value];
+    fs.writeFileSync(path.join(this.location, 'fake-docs.json'), JSON.stringify(this.entries));
+  }
+
   async *iterator() {
     for (const entry of this.entries) yield entry;
   }

@@ -21,6 +21,17 @@ export interface ActivitySummary {
   uses?: SheetUses;
 }
 
+/** One active effect that sits on an item (Reckless on Reckless Attack, Bless on the spell). */
+export interface ItemEffectDetails {
+  id: string;
+  name: string;
+  disabled: boolean;
+  /** True when the effect applies to the actor just by owning the item; false when applied by use. */
+  transfer: boolean;
+  duration: { value: number | null; units: string | null; expired: boolean };
+  changes: Array<{ key: string; mode: string; type: string; value: unknown }>;
+}
+
 /** The dnd5e 6 details of an item, read from the live item (derived values already computed). */
 export interface ItemEntityDetails {
   /** Spell level (0 for cantrips). */
@@ -35,6 +46,8 @@ export interface ItemEntityDetails {
   attuned?: boolean;
   uses?: SheetUses;
   activities?: ActivitySummary[];
+  /** The effects on the item; absent when it has none. */
+  effects?: ItemEffectDetails[];
 }
 
 /** `getCharacterEntity`: one item (with its dnd5e 6 details) or one effect, in full. */

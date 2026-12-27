@@ -9,9 +9,14 @@ import type {
   SpellInfo,
 } from './types.js';
 import { detectRulesVersion, readRulesTag } from '../systems/dnd5e/rules-version.js';
-import { effectChanges, effectDuration, effectImg } from '../systems/core.js';
+import { effectDuration, effectImg } from '../systems/core.js';
 import { num, rec, spellPrepared, str } from '../character-sheet-fields.js';
-import { itemEntityDetails } from './item-entity.js';
+import {
+  effectChangeList,
+  itemEffectDetails,
+  itemEffects,
+  itemEntityDetails,
+} from './item-entity.js';
 import { findAttackActivity } from './attack-activity.js';
 
 /** One `searchCharacterItems` match: an item, a spell or an effect. */
@@ -252,7 +257,7 @@ export class CharacterDataAccess {
   }
 
   /**
-   * Fetch one entity (item or effect) belonging to a character, in full. The
+   * Fetch one entity (item or effect, on the actor or on an item) of a character, in full. The
    * character resolves as in {@link getCharacterInfo} (id, name, unique partial
    * name; a token on the current scene wins); the entity by id or
    * case-insensitive name, items first, then effects. dnd5e 6 has no
@@ -512,31 +517,63 @@ export class CharacterDataAccess {
         ...(entity.img ? { img: entity.img } : {}),
         description: this.itemDescription(system),
         ...itemEntityDetails(entity.type, system),
+        ...this.effectsField(entity),
         system: sanitized,
       },
     };
   }
 
+  /** The item's own effects, spread in only when it has any. */
+  private effectsField(item: Item): { effects?: ReturnType<typeof itemEffectDetails>[] } {
+    const effects = itemEffects(item).map(itemEffectDetails);
+    return effects.length > 0 ? { effects } : {};
+  }
+
   /**
-   * Find an effect by id or name and return the effect entity envelope, else
-   * null. `icon`/`duration`/`changes` go through the version adapter
-   * (`systems/core.ts`) instead of the raw v13 fields (`entity.icon`,
-   * `entity.duration.rounds/turns/seconds`, `entity.changes`), which v14
-   * either removes (`icon`) or moves (`duration` shape, `changes` lives at
-   * `system.changes`).
+   * Find an effect by id or name, on the actor or on one of its items, and return the effect
+   * entity envelope, else null. An id of the actor's own effect wins; otherwise several matches
+   * are listed with where they sit, instead of picking one. `icon`/`duration`/`changes` go
+   * through the version adapter (`systems/core.ts`) instead of the raw v13 fields
+   * (`entity.icon`, `entity.duration.rounds/turns/seconds`, `entity.changes`), which v14
+   * either removes (`icon`) or moves (`duration` shape, `changes` lives at `system.changes`).
    */
   private findEffectEntity(
     character: Actor,
     entityIdentifier: string
   ): CharacterEntityResult | null {
-    const effects = character.effects?.contents || [];
-    const entity = effects.find(
-      effect =>
-        effect.id === entityIdentifier ||
-        effect.name?.toLowerCase() === entityIdentifier.toLowerCase()
-    );
-    if (!entity) return null;
+    const needle = entityIdentifier.toLowerCase();
+    const matches = (effect: ActiveEffect): boolean =>
+      effect.id === entityIdentifier || effect.name?.toLowerCase() === needle;
 
+    const own = character.effects?.contents || [];
+    const byId = own.find(effect => effect.id === entityIdentifier);
+    if (byId) return this.effectEntity(byId);
+
+    const found: Array<{ effect: ActiveEffect; item?: Item }> = [
+      ...own.filter(matches).map(effect => ({ effect })),
+      ...character.items.contents.flatMap(item =>
+        itemEffects(item)
+          .filter(matches)
+          .map(effect => ({ effect, item }))
+      ),
+    ];
+    if (found.length > 1) {
+      const shown = found
+        .map(({ effect, item }) => {
+          const where = item ? `on item "${item.name}" (${item.id})` : 'on the character';
+          return `${effect.name} (${effect.id}) ${where}`;
+        })
+        .join('; ');
+      throw new Error(
+        `Multiple effects in "${character.name}" match "${entityIdentifier}": ${shown}. ` +
+          `Use the effect id, or get the item by its id to see its effects.`
+      );
+    }
+    const [hit] = found;
+    return hit ? this.effectEntity(hit.effect, hit.item) : null;
+  }
+
+  private effectEntity(entity: ActiveEffect, item?: Item): CharacterEntityResult {
     const rawDuration = entity.duration as Record<string, unknown> | undefined;
     const norm = rawDuration ? effectDuration(entity) : null;
     // `label` (pre-v11 name) and `description` have no declaration.
@@ -553,6 +590,9 @@ export class CharacterDataAccess {
           : {}),
         icon: effectImg(entity),
         disabled: entity.disabled,
+        ...(item
+          ? { transfer: legacy.transfer === true, item: { id: item.id, name: item.name } }
+          : {}),
         duration: norm
           ? {
               value: norm.value,
@@ -561,12 +601,7 @@ export class CharacterDataAccess {
               expired: norm.expired,
             }
           : rawDuration,
-        changes: effectChanges(entity).map(c => ({
-          key: c.key,
-          mode: c.type,
-          type: c.type,
-          value: c.value,
-        })),
+        changes: effectChangeList(entity),
       },
     };
   }

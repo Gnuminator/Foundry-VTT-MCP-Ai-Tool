@@ -3,8 +3,9 @@
  * about first, read from the live item so derived values (uses left, to-hit, save DC, damage
  * formulas) are already computed by the system. The full `system` still travels next to them.
  */
-import type { ActivitySummary, ItemEntityDetails } from '@gnuminator/shared';
+import type { ActivitySummary, ItemEffectDetails, ItemEntityDetails } from '@gnuminator/shared';
 import { contentsOf } from '../doc-read.js';
+import { effectChanges, effectDuration } from '../systems/core.js';
 import {
   labelText,
   num,
@@ -16,6 +17,34 @@ import {
 } from '../character-sheet-fields.js';
 
 export type { ActivitySummary, ItemEntityDetails };
+
+/** An effect's changes as `get-character-entity` shows them (`mode` kept next to v14's `type`). */
+export function effectChangeList(effect: ActiveEffect): ItemEffectDetails['changes'] {
+  return effectChanges(effect).map(c => ({
+    key: c.key,
+    mode: c.type,
+    type: c.type,
+    value: c.value,
+  }));
+}
+
+/** The effects that sit on an item (`item.effects`). */
+export function itemEffects(item: Item): ActiveEffect[] {
+  return contentsOf(rec(item).effects) as unknown as ActiveEffect[];
+}
+
+/** One effect on an item, in the fields the model needs to check what it does. */
+export function itemEffectDetails(effect: ActiveEffect): ItemEffectDetails {
+  const { value, units, expired } = effectDuration(effect);
+  return {
+    id: effect.id ?? '',
+    name: effect.name ?? '',
+    disabled: effect.disabled === true,
+    transfer: rec(effect).transfer === true,
+    duration: { value, units, expired },
+    changes: effectChangeList(effect),
+  };
+}
 
 /** The activities of a dnd5e 6 item: a live Collection, or a plain object keyed by id (source). */
 function activityList(activities: unknown): Rec[] {

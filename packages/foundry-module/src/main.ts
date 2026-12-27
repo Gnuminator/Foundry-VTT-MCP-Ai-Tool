@@ -14,6 +14,7 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
+import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
 import { diagnostics } from './diagnostics.js';
@@ -561,6 +562,15 @@ Hooks.once('ready', () => {
     }
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not guard Combat creation:`, error);
+  }
+});
+
+// A damage card applied here is named in the HP update, for the recorder in another browser.
+Hooks.once('ready', () => {
+  try {
+    installDamageOriginHooks();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up damage credit across browsers:`, error);
   }
 });
 

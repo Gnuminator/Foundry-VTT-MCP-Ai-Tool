@@ -497,6 +497,12 @@ describe('effects and tokens', () => {
 
 // --- Combat, scene, world time, users -------------------------------------------
 
+/** What every browser sees when a fight starts: the update, with the state before it. */
+function startFight(combat: any): void {
+  combat.previous = { round: 0 };
+  Hooks.callAll('updateCombat', combat, { round: combat.round, turn: combat.turn }, {}, 'u1');
+}
+
 describe('combat, scene, world time and users', () => {
   it('records combat-start, combat-turn (with the current combatant) and combat-end', () => {
     const now = Date.now();
@@ -510,7 +516,7 @@ describe('combat, scene, world time and users', () => {
       combatant,
       _stats: { modifiedTime: now },
     };
-    Hooks.callAll('combatStart', combat);
+    startFight(combat);
     combat.round = 1;
     combat.turn = 1;
     combat._stats.modifiedTime = now + 500;
@@ -518,15 +524,20 @@ describe('combat, scene, world time and users', () => {
     combat._stats.modifiedTime = now + 1000;
     Hooks.callAll('deleteCombat', combat);
     const records = recorder.getPlayRecords({}).records;
-    expect(records.map(r => r.kind)).toEqual(['combat-start', 'combat-turn', 'combat-end']);
+    expect(records.map(r => r.kind)).toEqual([
+      'combat-start',
+      'combat-turn', // the first turn, from the same update as the start
+      'combat-turn',
+      'combat-end',
+    ]);
     expect(records[0].key).toBe(playRecordKeys.combatStart('combat1'));
-    expect(records[1].key).toBe(playRecordKeys.combatTurn('combat1', 1, 1));
-    expect(records[1].actor?.uuid).toBe(actor.uuid);
+    expect(records[2].key).toBe(playRecordKeys.combatTurn('combat1', 1, 1));
+    expect(records[2].actor?.uuid).toBe(actor.uuid);
     // A delete hook never trusts the document's own modifiedTime: Date.now(), bucketed.
-    expect(records[2].key).toBe(
-      playRecordKeys.createDeleteBucketed('combat-end', 'combat1', records[2].t)
+    expect(records[3].key).toBe(
+      playRecordKeys.createDeleteBucketed('combat-end', 'combat1', records[3].t)
     );
-    expect(records[2].combat).toEqual({ id: 'combat1', round: 1, turn: 1 });
+    expect(records[3].combat).toEqual({ id: 'combat1', round: 1, turn: 1 });
   });
 
   it('combat-start and combat-end carry the roster, named like the turn records', () => {
@@ -552,10 +563,10 @@ describe('combat, scene, world time and users', () => {
       combatants: { size: 3, contents: combatants },
       _stats: { modifiedTime: now },
     };
-    Hooks.callAll('combatStart', combat);
+    startFight(combat);
     combatants.push({ name: 'Wolf 2', actor: { ...wolf, uuid: 'Actor.w2', name: 'Wolf 2' } });
     Hooks.callAll('deleteCombat', combat);
-    const [start, end] = recorder.getPlayRecords({}).records;
+    const [start, , end] = recorder.getPlayRecords({}).records;
     expect(start.data?.roster).toEqual(['Lurker', 'Test Hero', 'Wolf 1']);
     expect(end.data).toEqual({ rounds: 1, roster: ['Lurker', 'Test Hero', 'Wolf 1', 'Wolf 2'] });
   });
@@ -582,7 +593,7 @@ describe('combat, scene, world time and users', () => {
       combatants: { size: 2, contents: [{ actor: hero }, { actor: wolf }] },
       _stats: { modifiedTime: now },
     };
-    Hooks.callAll('combatStart', combat);
+    startFight(combat);
     const [start] = recorder.getPlayRecords({}).records;
     const plan = start.data?.plan as any;
     expect(plan.party).toEqual([{ name: 'Test Hero', level: 3, hpMax: 30 }]);
@@ -623,7 +634,7 @@ describe('combat, scene, world time and users', () => {
       },
       _stats: { modifiedTime: now },
     };
-    Hooks.callAll('combatStart', combat);
+    startFight(combat);
     const plan = recorder.getPlayRecords({}).records[0].data?.plan as any;
     expect(plan.party).toHaveLength(1);
     expect(plan.foes).toBe(1);
@@ -639,7 +650,7 @@ describe('combat, scene, world time and users', () => {
       combatants: { size: 0, contents: [] },
       _stats: { modifiedTime: now },
     };
-    Hooks.callAll('combatStart', combat);
+    startFight(combat);
     combat.turn = 2;
     Hooks.callAll('updateCombat', combat, { turn: 2 }, {}, 'u1');
     combat.turn = null; // v14 Combat#_onDelete runs before the hook
@@ -1473,6 +1484,24 @@ describe('exact HP credit from dnd5e damage application', () => {
     Hooks.callAll('dnd5e.applyDamage', actor, 7, {});
 
     expect(hpSources()).toEqual([{ messageId: 'bite', attributed: true, exact: true }]);
+  });
+
+  it('credits a card applied in another browser from the update options', () => {
+    const now = Date.now();
+    const actor = setupActor({ value: 20, max: 20 }, now - 30_000);
+    Hooks.callAll('createChatMessage', damageCard('bolt', 10, now - 17_000), {}, 'u1');
+    // Applied 17 s later elsewhere, with resistance: no preApplyDamage here.
+    actor._stats.modifiedTime = now;
+    const elsewhere = { 'foundry-mcp-bridge': { damageMessageId: 'bolt' } };
+    fireUpdate(
+      'updateActor',
+      actor,
+      { system: { attributes: { hp: { value: 15 } } } },
+      elsewhere,
+      'u1'
+    );
+
+    expect(hpSources()).toEqual([{ messageId: 'bolt', attributed: true, exact: true }]);
   });
 
   it('an application without a message is only credited when the roll fits the change', () => {

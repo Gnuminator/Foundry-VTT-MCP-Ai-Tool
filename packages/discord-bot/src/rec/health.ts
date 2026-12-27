@@ -249,14 +249,15 @@ export class RecorderHealth {
     }
     for (const m of this.members.values()) {
       if (m.muted) continue;
-      const since = m.lastPacket ?? m.joinedAt;
+      // The same window as silent(): unmuting or a reconnect starts a new one.
+      const since = Math.max(m.lastPacket ?? m.joinedAt, m.joinedAt);
       if (now - since < SILENCE_MS) continue;
       out.push({
         kind: 'silent',
         text:
           m.lastPacket === null
             ? `${m.name} has not been recorded at all`
-            : `${m.name} has not been recorded for ${formatAge(now - since)}`,
+            : `${m.name} has not been recorded for ${formatAge(now - m.lastPacket)}`,
       });
     }
     return out;

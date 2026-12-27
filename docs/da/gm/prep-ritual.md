@@ -1,6 +1,6 @@
 ---
 source: gm/prep-ritual.md
-sourceHash: d77d6b9538b0
+sourceHash: 324bab936f58
 title: Lad os forberede, forberedelsen på 30 minutter
 description: Én sætning, der fører dig gennem forberedelsen af næste session i fem trin og slutter med pre-flight-tjekket.
 ---
@@ -22,7 +22,9 @@ Claude Desktop, Settings, Plugins, og tilføj filen. Start derefter en ny chat o
 
 1. **Sidste session på én skærm.** Et kort "Previously on" fra din optagede session. Du siger til,
    hvis noget mangler.
-2. **Løse tråde.** Op til fem åbne tråde: quests, løfter, spørgsmål gruppen lod hænge. Du vælger
+2. **Løse tråde.** Først en påmindelse om ting, karaktererne har fundet, som ikke står på nogens
+   ark (hvem, hvad, hvornår), hvis session-noterne nævner nogen. Claude tilføjer intet, medmindre du
+   beder om det. Derefter op til fem åbne tråde: quests, løfter, spørgsmål gruppen lod hænge. Du vælger
    de to eller tre, du vil røre ved.
 3. **Aftenens scener.** Du vælger to til fire scener fra din verden og siger, hvad du vil have der
    sker i hver.

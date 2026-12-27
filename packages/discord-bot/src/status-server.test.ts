@@ -11,6 +11,17 @@ const servers: Array<{ close(): void }> = [];
 afterEach(() => servers.splice(0).forEach(s => s.close()));
 
 describe('RecorderHealth.problems', () => {
+  it('waits a full window after an unmute, then names the age since the last packet', () => {
+    const h = new RecorderHealth();
+    h.join('u1', 'Mara', false, T);
+    h.packet('u1', 'Mara', T);
+    h.setMuted('u1', true, T + 60_000);
+    const back = T + 30 * 60_000;
+    h.setMuted('u1', false, back);
+    expect(h.problems(back + SILENCE_MS - 1)).toEqual([]);
+    expect(h.problems(back + SILENCE_MS)[0]?.text).toContain('45 min');
+  });
+
   it('lists a silent speaker every time, and not a muted or departed one', () => {
     const h = new RecorderHealth();
     h.join('u1', 'Mara', false, T);

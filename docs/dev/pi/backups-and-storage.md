@@ -187,7 +187,7 @@ channel, so if `FOUNDRY_AI_PLAYER_PAGE_URL` carries a `?token=` (the player toke
 channel that holds nothing but players; never to one where non-players can read it.
 
 Health line dots (item health-line-dots, off by default): the GM health line can show a Recorder dot
-(a speaker silent for 5 minutes, a failed audio stream, the bot unable to rejoin) and a Play log dot.
+(a speaker silent for 15 minutes, a failed audio stream, the bot unable to rejoin) and a Play log dot.
 For the Recorder dot, set `FOUNDRY_AI_BOT_STATUS_PORT` (for example `3110`) in the bot's env file;
 the bot then answers `GET /status` with a small JSON document (is a recording running, what is
 wrong), no audio and no secrets. It listens on `127.0.0.1` unless `FOUNDRY_AI_BOT_STATUS_HOST` names

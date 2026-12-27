@@ -21,6 +21,11 @@ function fire(event: string, ...args: any[]): void {
   for (const cb of hooks[event] ?? []) cb(...args);
 }
 
+/** What every browser sees when a fight starts: the update, with the state before it. */
+function startFight(combat: Record<string, unknown>): void {
+  fire('updateCombat', { ...combat, previous: { round: 0 } }, { round: 1, turn: 0 }, {});
+}
+
 beforeEach(() => {
   hooks = {};
   (globalThis as any).Hooks = {
@@ -720,7 +725,7 @@ describe('EventTracker session events: visibility stamp (M2)', () => {
   it('combat-start/combat-end/journal events: no-subject visibility', () => {
     const t = new EventTracker();
     t.registerHooks();
-    fire('combatStart', { id: 'c1', round: 1, combatants: { size: 1 } });
+    startFight({ id: 'c1', round: 1, combatants: { size: 1 } });
     fire('deleteCombat', { id: 'c1', round: 3 });
     fire('createJournalEntry', { id: 'j1', name: 'Notes' });
     fire('updateJournalEntry', { id: 'j1', name: 'Notes' });
@@ -735,9 +740,9 @@ describe('EventTracker session events: visibility stamp (M2)', () => {
   it('combat-start/combat-end carry the scene id (combat mood)', () => {
     const t = new EventTracker();
     t.registerHooks();
-    fire('combatStart', { id: 'c1', round: 1, combatants: { size: 1 }, scene: { id: 's1' } });
+    startFight({ id: 'c1', round: 1, combatants: { size: 1 }, scene: { id: 's1' } });
     fire('deleteCombat', { id: 'c1', round: 2, sceneId: 's2' });
-    fire('combatStart', { id: 'c2', round: 1, combatants: { size: 1 } });
+    startFight({ id: 'c2', round: 1, combatants: { size: 1 } });
 
     const starts = t.getSessionLog({ eventType: 'combat-start' });
     expect(starts[0].details.sceneId).toBe('s1');
@@ -794,7 +799,7 @@ describe('EventTracker combat play-by-play', () => {
     const t = new EventTracker();
     t.registerHooks();
 
-    fire('combatStart', {
+    startFight({
       id: 'c1',
       round: 1,
       combatants: { size: 1 },
@@ -822,7 +827,7 @@ describe('EventTracker combat play-by-play', () => {
     const rat = { name: 'Rat', actor: { id: 'rat' } };
     const hero = { name: 'Silvera', actor: { id: 'actor1' } };
     // The fight starts before initiative, on the rat; the turn then moves to the hero unseen.
-    fire('combatStart', { id: 'c1', round: 1, combatants: { size: 2 }, combatant: rat });
+    startFight({ id: 'c1', round: 1, combatants: { size: 2 }, combatant: rat });
     // Reset initiative moves the index: not an advance, so no second entry.
     fire('updateCombat', { id: 'c1', round: 1, turn: 1 }, { combatants: [], turn: 1 });
     fire(

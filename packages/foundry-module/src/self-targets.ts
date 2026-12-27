@@ -58,7 +58,7 @@ function ownToken(
 }
 
 /** The stored form of one target, as dnd5e's `TargetsField` writes it. */
-export function selfDescriptor(actor: ActorLike, token?: TokenLike): Record<string, unknown> {
+function selfDescriptor(actor: ActorLike, token?: TokenLike): Record<string, unknown> {
   const ac = actor.statuses?.has('coverTotal') ? null : actor.system?.attributes?.ac?.value;
   return {
     actor: actor.uuid,

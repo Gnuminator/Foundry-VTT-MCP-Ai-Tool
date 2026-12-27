@@ -1,3 +1,8 @@
+---
+title: Your summons
+description: How to summon, move, use and dismiss your own summon, such as your Eldritch Cannon.
+---
+
 # Your summons
 
 A summon is a creature one of your features or spells puts on the map, such as an artificer's

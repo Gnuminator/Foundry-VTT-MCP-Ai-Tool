@@ -33,7 +33,7 @@ import { staleStamp } from './start-stamp.js';
 import { assertMacroCreateData } from '@gnuminator/shared/browser';
 import { assertMacroUpdateAllowed } from '../macro-forge.js';
 import { assertUserCreateAllowed, assertUserDeleteAllowed } from '../table-viewer-user.js';
-import { assertUserRoleChange, assertUserUpdate } from '../user-role.js';
+import { assertUserPlan, assertUserUpdate } from '../user-role.js';
 import { unsetKeyUpdate } from '../systems/core.js';
 import {
   assertSetupFeature,
@@ -384,12 +384,8 @@ async function snapshotOp(op: GuardedOp): Promise<OpSnapshot> {
       const doc = await resolve(op.uuid);
       if (!doc) return { exists: false };
       if (doc.documentName === 'Setting') throw new Error(SETTING_DOCUMENT_REFUSAL);
-      // A role plan is checked before the GM sees it (the feature is checked again at apply).
-      if (doc.documentName === 'User') {
-        assertUserRoleChange(doc, {
-          ...op.changes,
-        });
-      }
+      // A user plan is checked before the GM sees it (the feature is checked again at apply).
+      if (doc.documentName === 'User') assertUserPlan(doc, { ...op.changes });
       const source = sourceOf(doc);
       return {
         exists: true,
@@ -613,7 +609,8 @@ async function executeUpdate(
       Object.keys(op.changes ?? {}),
       op.unset ?? [],
       op.changes ?? {},
-      req.feature
+      req.feature,
+      req.mode
     );
   }
   if (doc.documentName === 'Macro') {

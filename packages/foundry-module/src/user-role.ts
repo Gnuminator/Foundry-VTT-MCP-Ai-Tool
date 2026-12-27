@@ -80,22 +80,108 @@ export function assertUserRoleChange(
   }
 }
 
+interface ActorLike {
+  id?: string;
+  name?: string;
+  type?: string;
+  ownership?: Record<string, number>;
+}
+
 /**
- * The User-update check of a guarded write: a role change passes when the rules above hold; every
- * other refusal of `assertUserUpdateAllowed` (permissions, password) stays.
+ * Whether the user can open the actor (Observer or better). An Assistant GM (role 3) opens every
+ * actor in Foundry without an ownership entry.
+ */
+export function canOpenActor(actor: ActorLike, user: UserLike): boolean {
+  if ((user.role ?? 0) >= 3) return true;
+  return (actor.ownership?.[user.id ?? ''] ?? actor.ownership?.default ?? 0) >= 2;
+}
+
+/**
+ * Throws unless `character` in `changes` is one a plan may set on this user (their assigned player
+ * character, or null). A Gamemaster and the bridge user are never changed, and the value is an actor
+ * id or null. Only a new change (the setup feature in `apply` mode) also needs a player character
+ * the user can open and nobody else has: an undo, redo or rollback puts an earlier value back
+ * whatever it was, and the plan-time probe (no feature) is also how those are snapshotted.
+ */
+function assertUserCharacterChange(
+  user: UserLike,
+  changes: Record<string, unknown>,
+  feature?: string,
+  mode?: 'apply' | 'undo'
+): void {
+  if (!('character' in changes)) return;
+  if (feature !== undefined && !ROLE_FEATURES.has(feature)) {
+    throw new Error(
+      `A User's character is only changed by the "${SETUP_FEATURE_ID}" feature (got "${feature}")`
+    );
+  }
+  if (typeof user.role === 'number' && user.role > 3) {
+    throw new Error(
+      `${user.name ?? 'This user'} is a Gamemaster; the AI Tool does not change them`
+    );
+  }
+  const g = game as unknown as {
+    user?: { id?: string };
+    actors?: { get(id: string): ActorLike | undefined };
+    users?: Iterable<{ id?: string; name?: string; character?: { id?: string } | null }>;
+  };
+  if (g.user?.id !== undefined && user.id === g.user.id) {
+    throw new Error('The user the bridge runs as cannot have its character changed by a plan');
+  }
+  const character = changes.character;
+  if (character === null) return;
+  if (typeof character !== 'string') {
+    throw new Error("A User's character is an actor id or null");
+  }
+  if (feature !== SETUP_FEATURE_ID || mode !== 'apply') return;
+  const actor = g.actors?.get(character);
+  if (actor?.type !== 'character') {
+    throw new Error('Only a player character of this world can be assigned to a user');
+  }
+  if (!canOpenActor(actor, user)) {
+    throw new Error(
+      `${user.name ?? 'This user'} cannot open ${actor.name ?? 'that character'}: give them ownership first`
+    );
+  }
+  const holder = [...(g.users ?? [])].find(u => u.id !== user.id && u.character?.id === character);
+  if (holder) {
+    throw new Error(
+      `${actor.name ?? 'That character'} is already ${holder.name ?? 'another user'}'s`
+    );
+  }
+}
+
+/** The plan-time check of a user update: its role and its character. */
+export function assertUserPlan(user: UserLike, changes: Record<string, unknown>): void {
+  assertUserRoleChange(user, changes);
+  assertUserCharacterChange(user, changes);
+}
+
+/**
+ * The User-update check of a guarded write: a role or character change passes when the rules above
+ * hold; every other refusal of `assertUserUpdateAllowed` (permissions, password) stays.
  */
 export function assertUserUpdate(
   user: UserLike,
   changePaths: readonly string[],
   unsetPaths: readonly string[],
   changes: Record<string, unknown>,
-  feature: string
+  feature: string,
+  mode: 'apply' | 'undo' = 'apply'
 ): void {
   const roleChange = changePaths.includes('role');
   if (roleChange) assertUserRoleChange(user, changes, feature);
   if (unsetPaths.some(path => path.replace(/^[-=]=/, '').split('.')[0] === 'role')) {
     throw new Error("A User's role cannot be unset");
   }
+  // `character` is only ever written whole: no "-=", "==", sub-path or unset.
+  const touchesCharacter = [...changePaths, ...unsetPaths].filter(
+    path => path.replace(/^[-=]=/, '').split('.')[0] === 'character'
+  );
+  if (touchesCharacter.some(path => path !== 'character' || unsetPaths.includes(path))) {
+    throw new Error("A User's character can only be set to an actor id or null");
+  }
+  if (touchesCharacter.length > 0) assertUserCharacterChange(user, changes, feature, mode);
   // The table viewer flag is what caps the shared login at Player: it cannot be changed or removed
   // first and the role raised in a second step.
   if (isTableViewerUser(user)) {

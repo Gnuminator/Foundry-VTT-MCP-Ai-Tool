@@ -94,6 +94,10 @@ interface UserRow {
   name: string;
   role: string;
   isGM: boolean;
+  /** Left out by a module older than the character plan. */
+  character?: { id: string; name: string } | null;
+  /** Player characters the user can open and no other user has. */
+  assignable?: Array<{ id: string; name: string }>;
 }
 
 interface OwnershipDocRow {
@@ -144,7 +148,7 @@ export class FoundrySetupTools {
       {
         name: 'plan-foundry-setup',
         description:
-          'Read or plan Foundry setup; apply with apply-planned-change, revert with undo-change. mode read lists, plan plans. area user: target a user name, value {role: NONE|PLAYER|TRUSTED|ASSISTANT} (read lists users, roles, actors; a Gamemaster is never changed; a role change signs them out; same name twice: use the id). area ownership: target journal:name or scene:name, value {default, users:{name or id: level}} (not actors). area module: target a module id or title (read lists all: on/off, requires, required by), value true or false; needed modules go on or dependents off with it, and windows reload on apply and undo. area setting: target namespace.key (read: partial name). area pack: target a pack id, value {ownership:{PLAYER,TRUSTED: NONE|LIMITED|OBSERVER|OWNER, ASSISTANT: OWNER only; a role gets the highest level of itself and lower roles}, locked, folder (name/null)}. Secrets are hidden. Needs the Foundry setup switch.',
+          'Read or plan Foundry setup; apply with apply-planned-change, revert with undo-change. mode read lists, plan plans. area user: target a user name, value {role: NONE|PLAYER|TRUSTED|ASSISTANT} or {character: actor name/id or null} (their assigned character; read lists users, roles, actors, characters; a Gamemaster is never changed; a role change signs them out; same name twice: use the id). area ownership: target journal:name or scene:name, value {default, users:{name or id: level}} (not actors). area module: target a module id or title (read lists all: on/off, requires, required by), value true or false; needed modules go on or dependents off with it, and windows reload on apply and undo. area setting: target namespace.key (read: partial name). area pack: target a pack id, value {ownership:{PLAYER,TRUSTED: NONE|LIMITED|OBSERVER|OWNER, ASSISTANT: OWNER only; a role gets the highest level of itself and lower roles}, locked, folder (name/null)}. Secrets are hidden. Needs the Foundry setup switch.',
         inputSchema: {
           type: 'object',
           properties: {
@@ -204,11 +208,21 @@ export class FoundrySetupTools {
     return this.planPack(p.target, p.value);
   }
 
-  /** A user's role: one update of `User.<id>` path `role`. Never a Gamemaster, never the bridge user. */
+  /**
+   * A user's role or assigned character: one update of `User.<id>`. Never a Gamemaster, never the
+   * bridge user.
+   */
   private async planUser(target: string, raw: unknown): Promise<unknown> {
     const value = z
-      .object({ role: z.enum(Object.keys(SETTABLE_USER_ROLES) as [string, ...string[]]) })
-      .strict()
+      .union(
+        [
+          z
+            .object({ role: z.enum(Object.keys(SETTABLE_USER_ROLES) as [string, ...string[]]) })
+            .strict(),
+          z.object({ character: z.string().min(1).nullable() }).strict(),
+        ],
+        { error: 'value is {role} or {character}, one of the two' }
+      )
       .parse(raw);
     const users = (await this.info('user', target.trim())).users ?? [];
     const wanted = target.trim().toLowerCase();
@@ -227,6 +241,7 @@ export class FoundrySetupTools {
     if (user.role === 'GAMEMASTER') {
       throw new Error(`${user.name} is a Gamemaster; the AI Tool never changes a Gamemaster`);
     }
+    if ('character' in value) return this.planUserCharacter(user, value.character);
     if (user.role === value.role) {
       throw new Error(`Nothing to change: ${user.name} already has the role ${user.role}`);
     }
@@ -250,6 +265,57 @@ export class FoundrySetupTools {
       notes,
     });
     this.logger.info(`Planned role change for ${user.name}`);
+    return { ...plan, notes, autoApply: false };
+  }
+
+  /** The character a player speaks and rolls as when no token is selected (hotbar macros). */
+  private async planUserCharacter(user: UserRow, wanted: string | null): Promise<unknown> {
+    if (user.character === undefined || user.assignable === undefined) {
+      throw new Error(
+        'The Foundry module is older than this server and cannot read assigned characters; update the module in Foundry first'
+      );
+    }
+    let next: { id: string; name: string } | null = null;
+    if (wanted !== null) {
+      const key = wanted.trim().toLowerCase();
+      const matches = user.assignable.filter(
+        a => a.id === wanted.trim() || a.name.toLowerCase() === key
+      );
+      if (matches.length > 1) {
+        throw new Error(
+          `More than one character is called "${wanted}" (ids ${matches.map(a => a.id).join(', ')}): give the id`
+        );
+      }
+      next = matches[0] ?? null;
+      if (!next) {
+        const list = user.assignable.map(a => a.name).join(', ');
+        throw new Error(
+          `${user.name} cannot take "${wanted}": a character must be a player character they can open and nobody else has${list ? ` (${list})` : ''}`
+        );
+      }
+    }
+    if ((user.character?.id ?? null) === (next?.id ?? null)) {
+      throw new Error(`Nothing to change: ${user.name} already has that character`);
+    }
+    const from = user.character?.name ?? 'none';
+    const to = next?.name ?? 'none';
+    const notes = [
+      'The assigned character is who a player rolls and speaks as when no token is selected; hotbar item macros need it. It changes no ownership.',
+    ];
+    const plan = await this.guardedWrites.createPlan({
+      feature: FOUNDRY_SETUP_FEATURE_ID,
+      summary: `Change ${user.name}'s character: ${from} to ${to}`,
+      ops: [
+        {
+          kind: 'update',
+          uuid: `${USER_UUID_PREFIX}${user.id}`,
+          changes: { character: next?.id ?? null },
+        },
+      ],
+      pathLabels: { character: `character of ${user.name}` },
+      notes,
+    });
+    this.logger.info(`Planned character change for ${user.name}`);
     return { ...plan, notes, autoApply: false };
   }
 

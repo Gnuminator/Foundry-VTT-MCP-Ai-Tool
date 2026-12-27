@@ -423,12 +423,13 @@ describe('getSetupInfo', () => {
         isGM: false,
         active: true,
         password: 'x',
+        character: { id: 'a1', name: 'Cora' },
       },
       { id: 'u2', name: 'Danni', role: 4, isGM: true, active: false },
     ];
     g.game.actors = [
-      { name: 'Cora', ownership: { u1: 3, default: 0 } },
-      { name: 'Wolf', ownership: {} },
+      { id: 'a1', name: 'Cora', type: 'character', ownership: { u1: 3, default: 0 } },
+      { id: 'a2', name: 'Wolf', type: 'npc', ownership: {} },
     ];
     const info = getSetupInfo({ area: 'user' }) as any;
     expect(info.users).toEqual([
@@ -439,6 +440,8 @@ describe('getSetupInfo', () => {
         isGM: false,
         active: true,
         owns: ['Cora'],
+        character: { id: 'a1', name: 'Cora' },
+        assignable: [{ id: 'a1', name: 'Cora' }],
       },
       {
         id: 'u2',
@@ -447,6 +450,8 @@ describe('getSetupInfo', () => {
         isGM: true,
         active: false,
         owns: [],
+        character: null,
+        assignable: [],
       },
     ]);
     expect(JSON.stringify(info)).not.toContain('"x"');

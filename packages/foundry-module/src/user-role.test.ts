@@ -148,6 +148,59 @@ describe('assertUserUpdate', () => {
   });
 });
 
+describe('assigned character', () => {
+  const set = (user: object, character: unknown, feature = 'foundry-setup'): (() => void) => {
+    return () => assertUserUpdate(user, ['character'], [], { character }, feature);
+  };
+
+  beforeEach(() => {
+    g.game.actors = new Map([
+      ['pc', { name: 'Gideon', type: 'character', ownership: { u1: 3 } }],
+      ['hidden', { name: 'Jorr', type: 'character', ownership: { default: 0 } }],
+      ['npc', { name: 'Strahd', type: 'npc', ownership: { default: 3 } }],
+      ['taken', { name: 'Ebbe', type: 'character', ownership: { default: 3 } }],
+    ]);
+    g.game.users = [{ id: 'u2', name: 'David', character: { id: 'taken' } }];
+  });
+
+  it('sets a player character the user can open, or null', () => {
+    expect(set(player, 'pc')).not.toThrow();
+    expect(set(player, null)).not.toThrow();
+  });
+
+  it('refuses an NPC, one the user cannot open, another user’s, and a non-id', () => {
+    expect(set(player, 'npc')).toThrow(/player character/);
+    expect(set(player, 'nothing')).toThrow(/player character/);
+    expect(set(player, 'hidden')).toThrow(/cannot open/);
+    expect(set(player, 'taken')).toThrow(/already David/);
+    expect(set(player, 5)).toThrow(/actor id or null/);
+  });
+
+  it('never touches a Gamemaster or the bridge user, and only the setup features may', () => {
+    expect(set({ id: 'gm', role: 4 }, 'pc')).toThrow(/Gamemaster/);
+    expect(set({ id: 'bridge', role: 3 }, 'pc')).toThrow(/bridge runs as/);
+    expect(set(player, 'pc', 'ownership')).toThrow(/only changed by/);
+  });
+
+  it('lets an undo put back any earlier character', () => {
+    for (const feature of ['change-undo', 'rollback']) {
+      expect(set(player, 'hidden', feature)).not.toThrow();
+      expect(set(player, null, feature)).not.toThrow();
+    }
+  });
+
+  it('refuses a sub-path, a delete or a replace of the field', () => {
+    for (const path of ['character.id', '-=character', '==character']) {
+      expect(() => assertUserUpdate(player, [path], [], { [path]: 'pc' }, 'foundry-setup')).toThrow(
+        /actor id or null/
+      );
+    }
+    expect(() => assertUserUpdate(player, [], ['character'], {}, 'foundry-setup')).toThrow(
+      /actor id or null/
+    );
+  });
+});
+
 describe('contract', () => {
   it('the module mirrors the shared role table', () => {
     expect(SETTABLE_USER_ROLES).toEqual({ ...SHARED_ROLES });

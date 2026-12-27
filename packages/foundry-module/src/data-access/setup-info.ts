@@ -299,6 +299,7 @@ interface UserLike {
   role?: number;
   isGM?: boolean;
   active?: boolean;
+  character?: { id?: string; name?: string } | null;
 }
 
 const ROLE_NAMES: Record<number, string> = {
@@ -317,18 +318,24 @@ const LEVEL_NAMES: Record<number, string> = {
 };
 
 /**
- * Users with their role (never a password or its hash) and the
- * actors each owns, for the setup tool and for a login check.
+ * Users with their role (never a password or its hash), the actors each owns, their assigned
+ * character and the characters they could be assigned (a player character they can open that no
+ * other user has), for the setup tool and for a login check.
  */
 function usersInfo(target: string | undefined): unknown {
   const lower = (target ?? '').trim().toLowerCase();
   const users = [...(game.users as unknown as Iterable<UserLike>)];
   const actors = [
     ...((game.actors ?? []) as unknown as Iterable<{
+      id?: string;
       name?: string;
+      type?: string;
       ownership?: Record<string, number>;
     }>),
   ];
+  const taken = new Map(
+    users.filter(u => u.character?.id).map(u => [u.character?.id as string, u.id])
+  );
   const rows = users
     .filter(u => !lower || `${u.id} ${u.name ?? ''}`.toLowerCase().includes(lower))
     .map(u => {
@@ -336,6 +343,15 @@ function usersInfo(target: string | undefined): unknown {
         .filter(a => a.ownership?.[u.id] === 3)
         .map(a => a.name ?? '?')
         .slice(0, 20);
+      const assignable = actors
+        .filter(
+          a =>
+            a.type === 'character' &&
+            (a.ownership?.[u.id] ?? a.ownership?.default ?? 0) >= 2 &&
+            (taken.get(a.id ?? '') ?? u.id) === u.id
+        )
+        .map(a => ({ id: a.id ?? '', name: a.name ?? '?' }))
+        .slice(0, 40);
       return {
         id: u.id,
         name: u.name ?? u.id,
@@ -343,6 +359,10 @@ function usersInfo(target: string | undefined): unknown {
         isGM: u.isGM === true,
         active: u.active === true,
         owns,
+        character: u.character?.id
+          ? { id: u.character.id, name: u.character.name ?? u.character.id }
+          : null,
+        assignable,
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));

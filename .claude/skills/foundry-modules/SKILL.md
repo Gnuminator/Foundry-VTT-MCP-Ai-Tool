@@ -20,7 +20,7 @@ version: the Pi gets the pinned set from stage 25 (`scripts/pi/remote/25-modules
 
 | Module id                  | Version         | Page                                     | Verdict  |
 | -------------------------- | --------------- | ---------------------------------------- | -------- |
-| `foundryvtt-actor-studio`  | 2.12.1-aitool.1 | `references/foundryvtt-actor-studio.md`  | keep     |
+| `foundryvtt-actor-studio`  | 2.12.1-aitool.2 | `references/foundryvtt-actor-studio.md`  | keep     |
 | `ddb-importer`             | 7.5.9           | `references/ddb-importer.md`             | drop     |
 | `dnd-players-handbook`     | 3.0.0           | `references/dnd-players-handbook.md`     | keep     |
 | `dnd-forge-artificer`      | 2.0.0           | `references/dnd-forge-artificer.md`      | keep     |

@@ -9,6 +9,7 @@ import {
   turnCombatant,
   withSummonTurnEvent,
   mayMoveOnOwnersTurn,
+  onCreateCombatant,
   onCreateToken,
   passOverSummons,
   rollWithoutSummons,
@@ -308,6 +309,26 @@ describe('syncSummon', () => {
     expect(combat.createEmbeddedDocuments).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps one row when a token has several', async () => {
+    const byHand = row('hand', 3, { tokenId: 't1' });
+    const combat = fight([
+      jorrRow(),
+      byHand,
+      summonRow('a', 'jorr', { tokenId: 't1' }),
+      summonRow('b', 'jorr', { tokenId: 't1' }),
+    ]);
+    await syncSummon(summonToken(), { combats: [combat] });
+    expect(combat.deleteEmbeddedDocuments).toHaveBeenCalledWith('Combatant', ['hand', 'b']);
+  });
+
+  it('keeps the restored row over one added while the undo ran', async () => {
+    const restored = summonRow('old', 'jorr', { tokenId: 't1', actor: cannonActor() });
+    const combat = fight([jorrRow(), summonRow('added', 'jorr', { tokenId: 't1' }), restored]);
+    vi.stubGlobal('game', { user: { isActiveGM: true } });
+    await onCreateCombatant(restored, { [MODULE_ID]: { restore: true } });
+    expect(combat.deleteEmbeddedDocuments).toHaveBeenCalledWith('Combatant', ['added']);
+  });
+
   it('brings only the joining owner’s summons', async () => {
     const combat = fight([jorrRow()]);
     vi.stubGlobal('game', { scenes: [{ id: 's', tokens: [summonToken()] }] });
@@ -356,7 +377,29 @@ describe('a summon and its owner’s turns', () => {
     expect(recover).toHaveBeenCalledExactlyOnceWith(['turnStart']);
   });
 
+  it('recovers a summon once, though its passed-over row raises events too', async () => {
+    const periods: string[] = [];
+    const combat = fight([
+      jorrRow(),
+      summonRow('s1', 'jorr', {
+        recoverCombatUses: p => {
+          periods.push(...p);
+          return Promise.resolve();
+        },
+      }),
+      row('wolf', 3),
+    ]);
+    for (const period of ['turnStart', 'turnEnd'] as const) {
+      const wrapped = withSummonTurnEvent(async c => {
+        await c.recoverCombatUses?.([period]);
+      }, period);
+      for (const c of Array.from(combat.combatants)) await wrapped.call(combat, c);
+    }
+    expect(periods).toEqual(['turnStart', 'turnEnd']);
+  });
+
   it('knows an undo from an ordinary create', () => {
+    expect(isRestore({ [MODULE_ID]: { changeMode: 'apply', restore: true } })).toBe(true);
     expect(isRestore({ [MODULE_ID]: { changeMode: 'undo' } })).toBe(true);
     expect(isRestore({ [MODULE_ID]: { changeMode: 'rollback' } })).toBe(true);
     expect(isRestore({ [MODULE_ID]: { changeMode: 'apply' } })).toBe(false);

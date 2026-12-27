@@ -552,14 +552,14 @@ interface Executed {
 /**
  * The marker every write of the executor carries in its operation options, so
  * the change journal (I-109) can say which AI change made it. A rollback
- * carries the original apply's changeId with mode `rollback`. A new object per
- * write: Foundry's pre-hooks add their stash to it.
+ * carries the original apply's changeId with mode `rollback`. A new object per write (pre-hooks add to it).
  */
 function writeMarker(
   req: GuardedApplyRequest,
   changeMode: ChangeWriteMode = req.mode
 ): Record<string, unknown> {
-  return { [MODULE_ID]: { changeId: req.changeId, changeMode } };
+  const restore = req.feature === 'change-undo' ? { restore: true } : {};
+  return { [MODULE_ID]: { changeId: req.changeId, changeMode, ...restore } };
 }
 
 /** The token fields Foundry 14 treats as movement (`TokenDocument.MOVEMENT_FIELDS`). */

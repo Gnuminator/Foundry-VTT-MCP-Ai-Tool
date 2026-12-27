@@ -1901,6 +1901,16 @@ describe('ownership key removal (F5 L3)', () => {
     expect(actor.source.flags.x).not.toHaveProperty('y');
   });
 
+  it('marks the writes of an undo planned from the history as a restore', async () => {
+    registerGuardedFeature({ id: 'change-undo', name: 'Undo', hint: 'Test.' });
+    world.setSetting(MODULE_ID, 'feature.change-undo.enabled', true);
+    const actor = ownershipActor({ default: 0 });
+    const updateSpy = vi.spyOn(actor, 'update');
+    const op = { kind: 'update' as const, uuid: actor.uuid, changes: { name: 'Back' } };
+    await applyGuardedOps(await request([op], { feature: 'change-undo' }));
+    expect(updateSpy.mock.calls[0]?.[1]).toMatchObject({ [MODULE_ID]: { restore: true } });
+  });
+
   it('removes several ownership keys in the one update', async () => {
     const actor = ownershipActor({ default: 0, u1: 2, u2: 3, u3: 1 });
     const updateSpy = vi.spyOn(actor, 'update');

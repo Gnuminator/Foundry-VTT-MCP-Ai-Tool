@@ -159,9 +159,13 @@ type TurnEvent = (
   ...context: unknown[]
 ) => Promise<unknown>;
 
-/** A summon has no turn of its own: run its turn start or end recoveries with its owner's. */
+/**
+ * A summon has no turn of its own: run its turn start or end recoveries with its owner's. Foundry
+ * also raises these events for the rows it passes over, so a summon's own event does nothing.
+ */
 export function withSummonTurnEvent(base: TurnEvent, period: 'turnStart' | 'turnEnd'): TurnEvent {
   return async function (this: CombatLike, combatant, ...context) {
+    if (sharesTurn(combatant)) return;
     await base.call(this, combatant, ...context);
     for (const c of Array.from(this.combatants)) {
       if (summonFlag(c) !== combatant.id || c.isDefeated) continue;
@@ -318,6 +322,28 @@ function serial(task: () => Promise<unknown>): Promise<void> {
 const DOWNED_FLAG = 'summonDowned';
 
 /**
+ * A summon has one row per fight. An undo can put the old row back after one was already added, so
+ * keep `keep` (else the first row under an owner) and remove the rest. Returns the rows left.
+ */
+async function dropExtraRows(
+  combat: CombatLike,
+  token: { id: string; sceneId: string | undefined },
+  keep?: string
+): Promise<CombatantLike[]> {
+  const rows = Array.from(combat.combatants).filter(
+    c => c.tokenId === token.id && c.sceneId === token.sceneId
+  );
+  // Rows the GM added by hand alone are the GM's business.
+  const ours = rows.find(c => c.id === keep) ?? rows.find(c => summonFlag(c));
+  if (rows.length < 2 || !ours || !rows.some(c => summonFlag(c))) return rows;
+  await combat.deleteEmbeddedDocuments(
+    'Combatant',
+    rows.filter(c => c !== ours).map(c => c.id)
+  );
+  return [ours];
+}
+
+/**
  * Bring one summon token into line in the given fights. `add` puts it in a fight its owner is in;
  * without it only a row that is already there changes, so a row the GM removed stays removed.
  */
@@ -332,7 +358,7 @@ export async function syncSummon(
   const downed = !!token.flags?.[MODULE_ID]?.[DOWNED_FLAG];
   for (const combat of combats) {
     const anchor = ownerCombatant(combat, owner);
-    const own = Array.from(combat.combatants).filter(c => c.tokenId === token.id);
+    const own = await dropExtraRows(combat, { id: token.id, sceneId: token.parent?.id });
     if (destroyed) {
       // Only a summon this module put under its owner: the GM keeps what the GM added apart.
       const ids = own.filter(c => summonFlag(c)).map(c => c.id);
@@ -483,14 +509,28 @@ function markTrackerRows(app: unknown, element: HTMLElement): void {
 
 /** Whether a create comes from a guarded undo or rollback (the change journal's marker). */
 export function isRestore(options: unknown): boolean {
-  const ns = (options as Record<string, { changeMode?: unknown } | undefined> | null)?.[MODULE_ID];
-  return ns?.changeMode === 'undo' || ns?.changeMode === 'rollback';
+  const ns = (
+    options as Record<string, { changeMode?: unknown; restore?: unknown } | undefined> | null
+  )?.[MODULE_ID];
+  // `restore` marks an undo planned from the change history, which applies in mode `apply`.
+  return ns?.changeMode === 'undo' || ns?.changeMode === 'rollback' || ns?.restore === true;
 }
 
 /** A new summon token joins its owner's fights. An undo restores the rows itself. */
 export function onCreateToken(token: TokenLike, options: unknown): Promise<void> {
   if (isRestore(options) || !isActiveGM()) return Promise.resolve();
   return serial(() => syncSummon(token, { add: true }));
+}
+
+/** A new row. A restored summon row wins over one added while the undo was running. */
+export function onCreateCombatant(combatant: CombatantLike, options: unknown): Promise<void> {
+  if (!isActiveGM()) return Promise.resolve();
+  if (!isRestore(options) || !summonerOf(combatant.actor)) {
+    return serial(() => onCombatant(combatant));
+  }
+  const { parent: combat, tokenId, sceneId, id } = combatant;
+  if (!combat || !tokenId) return Promise.resolve();
+  return serial(() => dropExtraRows(combat, { id: tokenId, sceneId: sceneId ?? undefined }, id));
 }
 
 /** The tokens showing this actor: its own for an unlinked one, else every linked one. */
@@ -554,8 +594,7 @@ export function installSummons(): void {
     if (isActiveGM()) void serial(() => syncCombat(combat, { add }));
   });
   Hooks.on('createCombatant', (combatant: CombatantLike, options: unknown) => {
-    if (isRestore(options) && summonerOf(combatant.actor)) return;
-    if (isActiveGM()) void serial(() => onCombatant(combatant));
+    void onCreateCombatant(combatant, options);
   });
   Hooks.on('updateCombatant', (combatant: CombatantLike, changes: unknown) => {
     const initiative = (changes as { initiative?: unknown } | null)?.initiative;

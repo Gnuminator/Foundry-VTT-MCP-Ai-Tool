@@ -5,6 +5,8 @@
  */
 
 import { asRecord } from '@gnuminator/shared/browser';
+import { MODULE_ID } from './constants.js';
+import { rec } from './doc-read.js';
 
 /**
  * The chat message a dnd5e damage application came from, from the
@@ -32,4 +34,17 @@ export function hpChangeFitsRoll(amount: number, total: number, stoppedAtLimit: 
   if (amount <= 0 || total <= 0) return false;
   if (amount === total || amount === Math.floor(total / 2) || amount === total * 2) return true;
   return stoppedAtLimit && amount < total;
+}
+
+/**
+ * The change id of the guarded apply that made this write, or '' (an undo or rollback is no apply:
+ * its "Undid: ..." row stays in the feed).
+ */
+export function appliedChangeId(options: unknown): string {
+  const marker = rec(rec(options)?.[MODULE_ID]);
+  return marker?.changeMode === 'apply' &&
+    marker.hpLine === true &&
+    typeof marker.changeId === 'string'
+    ? marker.changeId
+    : '';
 }

@@ -31,12 +31,14 @@ interface MoveToken {
   move(waypoints: unknown[], options: Record<string, unknown>): Promise<unknown>;
 }
 
+type Waypoint = Point & { intermediate?: boolean };
+
 interface Movement {
   method?: string;
   origin?: Point;
   destination?: Point;
-  passed?: { waypoints?: unknown[] };
-  pending?: { waypoints?: unknown[] };
+  passed?: { waypoints?: Waypoint[] };
+  pending?: { waypoints?: Waypoint[] };
   constrainOptions?: unknown;
   autoRotate?: boolean;
   showRuler?: boolean;
@@ -62,8 +64,23 @@ export function shouldAsk(
   if (token.actor?.hasPlayerOwner !== true) return false;
   const scene = token.parent;
   if (scene?.tokenVision !== true) return false;
-  if (!movement.origin || !movement.destination) return false;
-  return squaresMoved(movement.origin, movement.destination, scene.grid?.size ?? 0) > limit;
+  return farthestSquares(movement, scene.grid?.size ?? 0) > limit;
+}
+
+/**
+ * The farthest any point of a move is from its start, in grid squares. A drag with Ctrl+click
+ * waypoints (or one split at a region) stops at each checkpoint: `destination` is only the end of
+ * the first leg, the rest sits in `pending`.
+ */
+function farthestSquares(movement: Movement, gridSize: number): number {
+  const { origin } = movement;
+  if (!origin) return 0;
+  const points = [
+    ...(movement.passed?.waypoints ?? []),
+    ...(movement.pending?.waypoints ?? []),
+    movement.destination,
+  ] as (Point | undefined)[];
+  return Math.max(0, ...points.map(point => (point ? squaresMoved(origin, point, gridSize) : 0)));
 }
 
 interface Held {
@@ -98,17 +115,26 @@ async function askAndMove(batch: Held[]): Promise<void> {
     rejectClose: false,
   });
   if (answer !== true) return;
-  for (const { token, movement } of batch) {
-    const waypoints = [
-      ...(movement.passed?.waypoints ?? []),
-      ...(movement.pending?.waypoints ?? []),
-    ];
-    await token.move(waypoints, {
-      method: 'api',
-      constrainOptions: movement.constrainOptions,
-      autoRotate: movement.autoRotate,
-      showRuler: movement.showRuler,
-    });
+  // All at once, so a slow or failed move does not hold back the others. Foundry's own
+  // continuation drops the filled-in (intermediate) steps too.
+  const results = await Promise.allSettled(
+    batch.map(async ({ token, movement }) => {
+      const waypoints = [
+        ...(movement.passed?.waypoints ?? []),
+        ...(movement.pending?.waypoints ?? []),
+      ].filter(waypoint => !waypoint.intermediate);
+      await token.move(waypoints, {
+        method: 'api',
+        constrainOptions: movement.constrainOptions,
+        autoRotate: movement.autoRotate,
+        showRuler: movement.showRuler,
+      });
+    })
+  );
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      console.warn(`[${MODULE_ID}] Could not move a token after asking:`, result.reason);
+    }
   }
 }
 

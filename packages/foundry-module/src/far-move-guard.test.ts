@@ -47,6 +47,14 @@ describe('far move guard', () => {
     ).toBe(false);
   });
 
+  it('measures the whole path, not only the first leg of a waypoint drag', () => {
+    const legs = drag(300, { pending: { waypoints: [{ x: 2000, y: 0 }] } });
+    expect(shouldAsk(token(), legs, true, 6)).toBe(true);
+    // out and back again
+    const back = drag(0, { passed: { waypoints: [{ x: 900, y: 0 }] } });
+    expect(shouldAsk(token(), back, true, 6)).toBe(true);
+  });
+
   it('escapes names in the dialog', () => {
     expect(confirmContent(['<b>&'])).toContain('&lt;b&gt;&amp;');
   });
@@ -76,6 +84,33 @@ describe('far move guard', () => {
       expect.objectContaining({ method: 'api' })
     );
     expect(b.move).toHaveBeenCalledTimes(1);
+  });
+
+  it('replays every leg without the filled-in steps, with the drag options', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('foundry', {
+      applications: { api: { DialogV2: { confirm: vi.fn(async () => true) } } },
+    });
+    const t = token();
+    const move = drag(300, {
+      passed: {
+        waypoints: [
+          { x: 100, y: 0, intermediate: true },
+          { x: 300, y: 0 },
+        ],
+      },
+      pending: { waypoints: [{ x: 2000, y: 0 }] },
+      constrainOptions: { ignoreWalls: true },
+    });
+    expect(onPreMoveToken(t, move, true, 6)).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(t.move).toHaveBeenCalledWith(
+      [
+        { x: 300, y: 0 },
+        { x: 2000, y: 0 },
+      ],
+      expect.objectContaining({ constrainOptions: { ignoreWalls: true } })
+    );
   });
 
   it('lets other moves through', () => {

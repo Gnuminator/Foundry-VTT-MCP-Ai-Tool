@@ -42,6 +42,7 @@ Key prefix `monks-combat-details.`.
 
 ## Gotchas on Foundry 14 / dnd5e 6
 
+- **Second GM with the canvas off (the Pi's Assistant GM), found 2026-12-27:** upstream 14.03 throws on every turn change (`combat-turn.js:91`, `canvas.tokens` is undefined) and when a player moves a token in combat (`showShadow`, no token object), and every GM client applies the Defeated status, so Dead is created twice (`_id [dnd5edead0000000] already exists`; upstream issue 127). The throw also skips the rest of that hook there (the "Round N" card). We pin our fork build `14.03-aitool.1` (`Gnuminator/monks-combat-details`, three one-line fixes, `AITOOL-FORK.md` in it). When upstream releases a newer version, check the three points and go back to upstream if fixed. Stage 25 sees `14.03-aitool.1` as older than `14.03`, so it needs `ALLOW_DOWNGRADE=monks-combat-details` once.
 - Manifest verified "14". Large settings surface: change only the few above.
 - `reroll-initiative` is registered twice in the source; harmless.
 - Custom turn-message HTML files cannot be picked in Foundry's file picker; the path has to be typed.

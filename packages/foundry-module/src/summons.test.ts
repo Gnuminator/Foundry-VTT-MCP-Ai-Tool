@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
   DISMISS_SOCKET_TYPE,
   SUMMON_OF_FLAG,
@@ -62,13 +62,28 @@ function summonRow(id: string, ownerId: string, extra: Partial<Combatant> = {}):
   return row(id, 10, { flags: { [MODULE_ID]: { [SUMMON_OF_FLAG]: ownerId } }, ...extra });
 }
 
-interface FakeCombat extends Combat {
-  createEmbeddedDocuments: ReturnType<typeof vi.fn>;
-  deleteEmbeddedDocuments: ReturnType<typeof vi.fn>;
-}
+type Create = (type: string, data: unknown[]) => Promise<unknown>;
+type Delete = (type: string, ids: string[]) => Promise<unknown>;
+type FakeCombat = Combat & {
+  createEmbeddedDocuments: Mock<Create>;
+  deleteEmbeddedDocuments: Mock<Delete>;
+};
 
 function fight(rows: Combatant[], extra: Partial<Combat> = {}): FakeCombat {
   const list = [...rows];
+  const create = vi.fn<Create>((_type, data) => {
+    for (const d of data as Combatant[]) {
+      list.push(row(`new${list.length}`, d.initiative, { ...d, parent: combat }));
+    }
+    return Promise.resolve();
+  });
+  const remove = vi.fn<Delete>((_type, ids) => {
+    for (const id of ids) {
+      const at = list.findIndex(r => r.id === id);
+      list.splice(at, 1);
+    }
+    return Promise.resolve();
+  });
   const combat: FakeCombat = {
     id: 'c',
     scene: { id: 's' },
@@ -81,20 +96,9 @@ function fight(rows: Combatant[], extra: Partial<Combat> = {}): FakeCombat {
       { [Symbol.iterator]: () => list[Symbol.iterator]() },
       { get: (id: string) => list.find(r => r.id === id) }
     ),
-    createEmbeddedDocuments: vi.fn((_type: string, data: Combatant[]) => {
-      for (const d of data) {
-        list.push(row(`new${list.length}`, d.initiative, { ...d, parent: combat }));
-      }
-      return Promise.resolve();
-    }),
-    deleteEmbeddedDocuments: vi.fn((_type: string, ids: string[]) => {
-      for (const id of ids) {
-        const at = list.findIndex(r => r.id === id);
-        list.splice(at, 1);
-      }
-      return Promise.resolve();
-    }),
     ...extra,
+    createEmbeddedDocuments: create,
+    deleteEmbeddedDocuments: remove,
   };
   for (const r of list) r.parent = combat;
   return combat;

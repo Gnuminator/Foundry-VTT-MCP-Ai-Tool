@@ -88,15 +88,26 @@ interface ActorLike {
 }
 
 /**
+ * Whether the user can open the actor (Observer or better). An Assistant GM (role 3) opens every
+ * actor in Foundry without an ownership entry.
+ */
+export function canOpenActor(actor: ActorLike, user: UserLike): boolean {
+  if ((user.role ?? 0) >= 3) return true;
+  return (actor.ownership?.[user.id ?? ''] ?? actor.ownership?.default ?? 0) >= 2;
+}
+
+/**
  * Throws unless `character` in `changes` is one a plan may set on this user (their assigned player
- * character, or null). Called at plan time (no feature) and again at apply. A Gamemaster and the
- * bridge user are never changed. The new actor must be a player character the user can open and no
- * other user has; an undo or rollback puts the earlier value back whatever it was.
+ * character, or null). A Gamemaster and the bridge user are never changed, and the value is an actor
+ * id or null. Only a new change (the setup feature in `apply` mode) also needs a player character
+ * the user can open and nobody else has: an undo, redo or rollback puts an earlier value back
+ * whatever it was, and the plan-time probe (no feature) is also how those are snapshotted.
  */
 function assertUserCharacterChange(
   user: UserLike,
   changes: Record<string, unknown>,
-  feature?: string
+  feature?: string,
+  mode?: 'apply' | 'undo'
 ): void {
   if (!('character' in changes)) return;
   if (feature !== undefined && !ROLE_FEATURES.has(feature)) {
@@ -122,13 +133,12 @@ function assertUserCharacterChange(
   if (typeof character !== 'string') {
     throw new Error("A User's character is an actor id or null");
   }
-  if (feature !== undefined && feature !== SETUP_FEATURE_ID) return;
+  if (feature !== SETUP_FEATURE_ID || mode !== 'apply') return;
   const actor = g.actors?.get(character);
   if (actor?.type !== 'character') {
     throw new Error('Only a player character of this world can be assigned to a user');
   }
-  const level = actor.ownership?.[user.id ?? ''] ?? actor.ownership?.default ?? 0;
-  if (level < 2) {
+  if (!canOpenActor(actor, user)) {
     throw new Error(
       `${user.name ?? 'This user'} cannot open ${actor.name ?? 'that character'}: give them ownership first`
     );
@@ -156,7 +166,8 @@ export function assertUserUpdate(
   changePaths: readonly string[],
   unsetPaths: readonly string[],
   changes: Record<string, unknown>,
-  feature: string
+  feature: string,
+  mode: 'apply' | 'undo' = 'apply'
 ): void {
   const roleChange = changePaths.includes('role');
   if (roleChange) assertUserRoleChange(user, changes, feature);
@@ -170,7 +181,7 @@ export function assertUserUpdate(
   if (touchesCharacter.some(path => path !== 'character' || unsetPaths.includes(path))) {
     throw new Error("A User's character can only be set to an actor id or null");
   }
-  if (touchesCharacter.length > 0) assertUserCharacterChange(user, changes, feature);
+  if (touchesCharacter.length > 0) assertUserCharacterChange(user, changes, feature, mode);
   // The table viewer flag is what caps the shared login at Player: it cannot be changed or removed
   // first and the role raised in a second step.
   if (isTableViewerUser(user)) {

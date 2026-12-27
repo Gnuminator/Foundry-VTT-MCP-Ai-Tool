@@ -457,6 +457,20 @@ describe('getSetupInfo', () => {
     expect(JSON.stringify(info)).not.toContain('"x"');
   });
 
+  it('cuts assignable characters only in the whole list, and an Assistant GM sees all', () => {
+    g.game.users = [{ id: 'a1', name: 'Helper', role: 3 }];
+    g.game.actors = Array.from({ length: 45 }, (_, i) => ({
+      id: `c${i}`,
+      name: `Hero ${i}`,
+      type: 'character',
+      ownership: {},
+    }));
+    const all = getSetupInfo({ area: 'user' }) as any;
+    expect(all.users[0].assignable).toHaveLength(40);
+    const one = getSetupInfo({ area: 'user', target: 'Helper' }) as any;
+    expect(one.users[0].assignable).toHaveLength(45);
+  });
+
   it('lists journal and scene ownership by user name', () => {
     g.game.users = [{ id: 'u1', name: 'Ask', role: 1 }];
     g.game.journal = [

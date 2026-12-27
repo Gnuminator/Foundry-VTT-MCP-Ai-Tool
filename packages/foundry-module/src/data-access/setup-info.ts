@@ -23,6 +23,7 @@ import {
   registeredSettings,
   settingTypeName,
 } from './virtual-targets.js';
+import { canOpenActor } from '../user-role.js';
 
 const LIST_CAP = 50;
 
@@ -343,15 +344,14 @@ function usersInfo(target: string | undefined): unknown {
         .filter(a => a.ownership?.[u.id] === 3)
         .map(a => a.name ?? '?')
         .slice(0, 20);
+      // Cut only in the whole list: a plan names its user, and a name must match against them all.
       const assignable = actors
         .filter(
           a =>
-            a.type === 'character' &&
-            (a.ownership?.[u.id] ?? a.ownership?.default ?? 0) >= 2 &&
-            (taken.get(a.id ?? '') ?? u.id) === u.id
+            a.type === 'character' && canOpenActor(a, u) && (taken.get(a.id ?? '') ?? u.id) === u.id
         )
         .map(a => ({ id: a.id ?? '', name: a.name ?? '?' }))
-        .slice(0, 40);
+        .slice(0, lower ? undefined : 40);
       return {
         id: u.id,
         name: u.name ?? u.id,

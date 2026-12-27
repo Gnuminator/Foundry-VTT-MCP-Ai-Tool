@@ -149,8 +149,13 @@ describe('assertUserUpdate', () => {
 });
 
 describe('assigned character', () => {
-  const set = (user: object, character: unknown, feature = 'foundry-setup'): (() => void) => {
-    return () => assertUserUpdate(user, ['character'], [], { character }, feature);
+  const set = (
+    user: object,
+    character: unknown,
+    feature = 'foundry-setup',
+    mode: 'apply' | 'undo' = 'apply'
+  ): (() => void) => {
+    return () => assertUserUpdate(user, ['character'], [], { character }, feature, mode);
   };
 
   beforeEach(() => {
@@ -182,11 +187,21 @@ describe('assigned character', () => {
     expect(set(player, 'pc', 'ownership')).toThrow(/only changed by/);
   });
 
-  it('lets an undo put back any earlier character', () => {
-    for (const feature of ['change-undo', 'rollback']) {
-      expect(set(player, 'hidden', feature)).not.toThrow();
-      expect(set(player, null, feature)).not.toThrow();
+  it('lets an undo, redo or rollback put back any earlier character', () => {
+    for (const [feature, mode] of [
+      ['foundry-setup', 'undo'],
+      ['change-undo', 'apply'],
+      ['change-undo', 'undo'],
+      ['rollback', 'undo'],
+    ] as const) {
+      for (const earlier of ['hidden', 'taken', 'npc', 'deleted', null]) {
+        expect(set(player, earlier, feature, mode)).not.toThrow();
+      }
     }
+  });
+
+  it('lets an Assistant GM take a character without an ownership entry', () => {
+    expect(set({ id: 'u1', role: 3 }, 'hidden')).not.toThrow();
   });
 
   it('refuses a sub-path, a delete or a replace of the field', () => {

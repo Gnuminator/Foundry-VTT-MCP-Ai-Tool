@@ -609,7 +609,8 @@ async function executeUpdate(
       Object.keys(op.changes ?? {}),
       op.unset ?? [],
       op.changes ?? {},
-      req.feature
+      req.feature,
+      req.mode
     );
   }
   if (doc.documentName === 'Macro') {

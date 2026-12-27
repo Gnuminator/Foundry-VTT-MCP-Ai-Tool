@@ -41,6 +41,8 @@ the token is stored (encrypted, for your Windows user only). On an upgrade /TUNN
 remembered). The installer waits up to two minutes for Claude Desktop to quit; if it is still
 running, the Claude Desktop step is skipped and the exit code is 3. Exit code 2 means the address
 was missing or invalid, and 1 means Claude Desktop could not be configured (see the log below).
+Two codes mean nothing was changed, so run it again: 5 (another install or uninstall of this client
+was running) and 6 (node.exe was in use).
 The address is a host name or IP address; an IPv6 address goes in brackets. /D must be the last
 parameter and the folder must not be in quotes.
 

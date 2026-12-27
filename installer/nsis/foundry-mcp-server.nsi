@@ -115,8 +115,23 @@ Var TunnelTokenFile
 Var NoAutoUpdate
 
 ;--------------------------------
+; One setup or uninstall at a time. Windows drops the mutex when this program ends. The auto-updater
+; (client-update.ps1) waits while it is held, so it never installs in the middle of a manual run.
+; Exit code 5: another one is running, nothing was changed.
+!macro HoldSetupLock
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "Local\FoundryAiToolClientSetup") p .r1 ?e'
+  Pop $0
+  ${If} $0 == 183
+    MessageBox MB_ICONEXCLAMATION|MB_OK "The Foundry AI Tool client is being installed, updated or removed right now.$\r$\n$\r$\nWait a minute, then try again." /SD IDOK
+    SetErrorLevel 5
+    Abort
+  ${EndIf}
+!macroend
+
 ; Initialization: defaults, the previous answer, then the command line
 Function .onInit
+  !insertmacro HoldSetupLock
+
   StrCpy $BridgeHost ""
   StrCpy $BridgePort "31414"
   StrCpy $UseTunnel "0"
@@ -432,7 +447,11 @@ Function UpdateClaudeConfig
     ${If} $0 == 3
       DetailPrint "Claude Desktop is still running."
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Claude Desktop is running.$\r$\n$\r$\nIt rewrites its settings when it closes, which would undo this change. Quit it completely (right-click its icon in the system tray, then Quit) and click Retry.$\r$\n$\r$\nCancel skips the Claude Desktop step; run this installer again later to finish." /SD IDCANCEL IDRETRY config_try
-      SetErrorLevel 3
+      ; Never hide an earlier error (the tunnel step) behind this one
+      GetErrorLevel $2
+      ${If} $2 < 1
+        SetErrorLevel 3
+      ${EndIf}
       DetailPrint "Skipped: Claude Desktop was still running. Run the installer again after quitting it."
       Return
     ${EndIf}
@@ -558,7 +577,15 @@ Section "Foundry AI Tool Client" SecMain
 
   ; Node.js runtime (only node.exe is needed to run the client)
   DetailPrint "Installing Node.js runtime..."
+  ClearErrors
   File "node.exe"
+  ; A silent run skips a locked file by itself. Stop here instead, before anything is replaced:
+  ; a connector is running again (exit code 6; the auto-updater then waits for the next chance).
+  ${If} ${Errors}
+  ${AndIf} ${Silent}
+    SetErrorLevel 6
+    Abort
+  ${EndIf}
   File /nonfatal "node-LICENSE.txt"
 
   ; The MCP client that Claude Desktop starts
@@ -607,6 +634,10 @@ SectionEnd
 
 ;--------------------------------
 ; Uninstaller
+
+Function un.onInit
+  !insertmacro HoldSetupLock
+FunctionEnd
 
 ; Removes only the five Foundry AI Tool entries from Claude Desktop's config files.
 Function un.RemoveClaudeConfig

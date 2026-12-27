@@ -9,7 +9,7 @@
  */
 import { MODULE_ID } from './constants.js';
 
-const CARD_TYPES = new Set(['usage', 'damage']);
+const CARD_TYPES = new Set(['usage', 'damage', 'healing']);
 
 interface ActorLike {
   uuid: string;

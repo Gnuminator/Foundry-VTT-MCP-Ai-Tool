@@ -26,7 +26,7 @@ function message(type: string, affects: string): Message {
 
 describe('targetSelf', () => {
   it('replaces whatever was targeted with the user of a Self activity', () => {
-    for (const type of ['usage', 'damage']) {
+    for (const type of ['usage', 'damage', 'healing']) {
       const msg = message(type, 'self');
       expect(targetSelf(msg, scenes)).toBe(true);
       expect(msg.updateSource).toHaveBeenCalledWith({

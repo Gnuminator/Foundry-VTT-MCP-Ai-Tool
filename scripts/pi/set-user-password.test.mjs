@@ -149,9 +149,14 @@ describe('set-user-password.sh as text', () => {
     assert.equal(r.status, 0, r.stderr);
   });
 
-  test('the password is never an argument, an export or a written file', () => {
+  test('the password is never an argument or an export, and the only file is test-gm.env', () => {
     const uses = code.split('\n').filter(l => /\$\{?password\b/.test(l) || /\$\{?again\b/.test(l));
-    for (const l of uses) assert.match(l, /^\s*\[|\[\[ |printf '%s' "\$password" \| db set/, l);
+    const kept = uses.filter(l => l.includes('TEST_GM_PASSWORD='));
+    assert.equal(kept.length, 1);
+    assert.match(kept[0], /^\s*if printf .*>"\$tmp" &&$/);
+    assert.match(code, /tmp="\$\(umask 077 && mktemp "\$TOOL_ETC\/\.test-gm\.env\.XXXXXX"\)"/);
+    for (const l of uses.filter(l => l !== kept[0]))
+      assert.match(l, /^\s*\[|\[\[ |printf '%s' "\$password" \| db set/, l);
     assert.doesNotMatch(code, /export.*password|set -x/);
   });
 

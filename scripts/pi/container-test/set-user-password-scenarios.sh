@@ -198,6 +198,7 @@ prompt_refuse 'the password is empty' '' ''
 prompt_refuse 'the two passwords differ' "$NEW_PASS" "$NEW_PASS x"
 prompt_refuse 'starts or ends with a space' ' padded' ' padded'
 prompt_refuse 'control character' $'ab\tcd' $'ab\tcd'
+prompt_refuse 'holds both' "a'b\"c" "a'b\"c"
 
 # 4. the real run, on units
 fresh_pi
@@ -214,12 +215,18 @@ if cmp -s /tmp/users-before.json "$b/users/fake-docs.json" && [ "$(stat -c '%U %
   [ "$(stat -c '%U' "$users/fake-docs.json")" = foundry ] && grep -q 'MODE=undo' "$b/HOW-TO-UNDO.txt"; then
   pass "real run: the old database kept root only with the way back, the live one still foundry's"
 else fail "backup: $(ls -lR "$IMPORT") $(ls -l "$users")"; fi
+login=$TOOL_ETC/test-gm.env
+kept() { bash -c '. "$0"; env_file_value "$1" "$2"' "$LIB" "$login" "$1"; }
+if [ "$(stat -c '%U %a' "$login")" = 'root 600' ] && [ "$(kept TEST_GM_PASSWORD)" = "$NEW_PASS" ] && [ "$(kept TEST_GM_USER)" = TestGM ] &&
+  [ "$(kept TEST_GM_WORLD)" = curse-of-strahd ] && [ -z "$(find "$TOOL_ETC" -name '.test-gm.env.*')" ]; then
+  pass "real run: the login is kept in test-gm.env, root only"
+else fail "test-gm.env: $(ls -la "$TOOL_ETC")"; fi
 
 # 5. undo puts back only that user's old password
 node -e 'const fs=require("fs");const f=process.argv[1];const a=JSON.parse(fs.readFileSync(f));const i=a.findIndex(e=>JSON.parse(e[1]).name==="Player");const u=JSON.parse(a[i][1]);u.color="#000000";a[i][1]=JSON.stringify(u);fs.writeFileSync(f,JSON.stringify(a))' "$users/fake-docs.json"
 /bin/sleep 1.1
 run MODE=undo BACKUP="$(basename "$b")"
-if [ "$rc" = 0 ] && opens TestGM lost-secret-3 && [ "$(field Player color)" = '#000000' ] && ! secrets_shown; then
+if [ "$rc" = 0 ] && opens TestGM lost-secret-3 && [ "$(field Player color)" = '#000000' ] && [ ! -e "$login" ] && ! secrets_shown; then
   pass "undo: the old password is back, a later change to another user is kept"
 else fail "undo (rc $rc): $out"; fi
 
@@ -237,7 +244,8 @@ fresh_pi
 touch /tmp/fake-level-drop-put
 run_tty "$NEW_PASS" "$NEW_PASS"
 if [ "$rc" != 0 ] && grep -q 'the write or its check failed' <<<"$out" && grep -q 'the old users database is back' <<<"$out" && same_file &&
-  [ "$(stops | grep -o 'start foundry.service' | wc -l)" -ge 1 ] && [ ! -f /tmp/stopped-foundry.service ] && [ ! -f /tmp/stopped-foundry-ai-tool-gm-browser.service ]; then
+  [ "$(stops | grep -o 'start foundry.service' | wc -l)" -ge 1 ] && [ ! -f /tmp/stopped-foundry.service ] && [ ! -f /tmp/stopped-foundry-ai-tool-gm-browser.service ] &&
+  [ ! -e "$login" ]; then
   pass "a failed check: the old database is back and both are started"
 else fail "failed write (rc $rc): $out; $(stops)"; fi
 
@@ -290,6 +298,14 @@ run MODE=undo BACKUP="$b" WORLD=strahd-kit
 if [ "$rc" != 0 ] && grep -q "is not of 'TestGM' in strahd-kit" <<<"$out" && opens TestGM "$NEW_PASS" && [ -z "$(stops)" ]; then
   pass "undo: a backup of another world is refused"
 else fail "other world's backup (rc $rc): $out; $(stops)"; fi
+
+# 12. a password with a quote is kept readable; another user's password is not kept
+fresh_pi
+run_tty "it's \$HOME # 1" "it's \$HOME # 1"
+if [ "$rc" = 0 ] && [ "$(kept TEST_GM_PASSWORD)" = "it's \$HOME # 1" ]; then pass "a quote, a \$ and a # are kept as typed"; else fail "quoting (rc $rc): $out"; fi
+fresh_pi
+run_tty "$NEW_PASS" "$NEW_PASS" USER_NAME=Player
+if [ "$rc" = 0 ] && opens Player "$NEW_PASS" && [ ! -e "$login" ]; then pass "another user's password is not kept"; else fail "Player (rc $rc): $out"; fi
 
 if [ "$fails" = 0 ]; then echo "ALL SCENARIOS OK"; else
   echo "$fails scenario(s) failed"

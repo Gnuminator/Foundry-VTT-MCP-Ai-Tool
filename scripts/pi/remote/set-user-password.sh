@@ -4,7 +4,9 @@
 # Only that user's password and passwordSalt change; hash and salt come from Foundry's own createPassword.
 #
 # YOU run the real run, in your own terminal: the new password is typed twice at a hidden prompt, and is on no command
-# line, in no file and in no log. Copy the files over first (from the merge commit), then run with a terminal:
+# line and in no log. For the user TestGM, and no other, it is also kept in $TOOL_ETC/test-gm.env (root only, keys
+# TEST_GM_USER, TEST_GM_PASSWORD, TEST_GM_WORLD), written once the change stands; MODE=undo removes it. The Pi's
+# backups hold that file like the other env files. Copy the files over first (from the merge commit), then run with a terminal:
 #   scp scripts\pi\remote\lib.sh scripts\pi\remote\lib-stack.sh scripts\pi\remote\set-user-password.sh scripts\pi\remote\set-user-password.mjs foundry-pi:/tmp/
 #   ssh foundry-pi DRY_RUN=1 WORLD=curse-of-strahd USER_NAME=TestGM bash /tmp/set-user-password.sh    the checks only (no terminal needed)
 #   ssh -t foundry-pi WORLD=curse-of-strahd USER_NAME=TestGM bash /tmp/set-user-password.sh           the real run
@@ -21,7 +23,7 @@
 # not come up with the world, the copy goes back by itself and both are started again.
 # The way back: MODE=undo BACKUP=password-<time> (only that user's old password). The whole users database as it was is
 # in /var/lib/foundry-import/password-<time>/users; the whole world is in the nightly restic snapshots (stage 39).
-# Exit 0 done; 1 refused or failed (see the lines); the run is logged in /var/lib/foundry-import/password-<time>.log.
+# Exit 0 done; 1 refused or failed, or done with a warning (see the lines); the run is logged in /var/lib/foundry-import/password-<time>.log.
 
 here="$(dirname "${BASH_SOURCE[0]:-.}")"
 for f in lib.sh lib-stack.sh set-user-password.mjs; do
@@ -53,6 +55,9 @@ users_dir="$world_dir/data/users"
 
 need_lib_stack
 require_root
+test_env="$TOOL_ETC/test-gm.env"
+keep_login=""
+[ "${USER_NAME,,}" != testgm ] || keep_login=1
 case "$DRY_RUN" in "" | 1) ;; *) die "DRY_RUN must be 1 or left out (got '$DRY_RUN'). Nothing was changed" ;; esac
 case "$MODE" in "" | undo) ;; *) die "MODE must be undo or left out (got '$MODE'). Nothing was changed" ;; esac
 [[ "$WORLD" =~ ^[a-z0-9][a-z0-9_-]{0,60}$ ]] || die "set WORLD=<world id> (lowercase letters, digits, dashes). Nothing was changed"
@@ -196,6 +201,8 @@ if [ "$MODE" != undo ]; then
   [ -n "$password" ] || die "the password is empty. Nothing was changed"
   [ "$password" = "$again" ] || die "the two passwords differ. Nothing was changed"
   again=""
+  [ -z "$keep_login" ] || [[ "$password" != *\'* || "$password" != *\"* ]] ||
+    die "the password holds both ' and \", which $test_env cannot keep: use only one of them. Nothing was changed"
   [[ "$password" != *[[:cntrl:]]* ]] || die "the password holds a control character (an arrow or Tab key?). Nothing was changed"
   [[ "$password" != [[:space:]]* && "$password" != *[[:space:]] ]] || die "the password starts or ends with a space. Nothing was changed"
   require_quiet "setting a password (it stops Foundry)"
@@ -240,7 +247,6 @@ else
   # printf is a bash builtin: the password goes through a pipe, never a command line.
   result="$(printf '%s' "$password" | db set "$users_dir")" || rc=$?
 fi
-password=""
 chown -R "$owner" "$users_dir"
 out "$result"
 [ "$rc" = 0 ] && [[ "$result" == *"ok: "* ]] || die "the write or its check failed"
@@ -256,7 +262,31 @@ fi
 trap '' INT TERM # until the Assistant GM is started again
 stopped=0
 
+# The login file, after the change stands: env_file_value reads a quoted value up to the next quote of the same kind.
+write_login() {
+  local q="'" tmp
+  [[ "$password" != *\'* ]] || q='"'
+  tmp="$(umask 077 && mktemp "$TOOL_ETC/.test-gm.env.XXXXXX")" || return 1
+  if printf 'TEST_GM_WORLD=%s\nTEST_GM_USER="%s"\nTEST_GM_PASSWORD=%s%s%s\n' "$WORLD" "$USER_NAME" "$q" "$password" "$q" >"$tmp" &&
+    chmod 600 "$tmp" && mv -T "$tmp" "$test_env"; then
+    return 0
+  fi
+  rm -f "${tmp:?}"
+  return 1
+}
 problem=0
+if [ -n "$keep_login" ] && [ "$MODE" != undo ]; then
+  if write_login; then ok "the login is kept in $test_env (root only)"; else
+    warn "the password is changed, but it could NOT be kept in $test_env: remove any old copy of that file, or run again"
+    problem=1
+  fi
+elif [ -n "$keep_login" ] && [ "$(env_file_value "$test_env" TEST_GM_WORLD)" = "$WORLD" ]; then
+  if rm -f "$test_env"; then ok "removed $test_env: it held the password that was just undone"; else
+    warn "$test_env still holds the password that was just undone: remove it"
+    problem=1
+  fi
+fi
+password=""
 if [ "$was_gm" = 1 ]; then
   since="$(date '+%Y-%m-%d %H:%M:%S')"
   svc_start gm-browser || warn "the Assistant GM did not start; see: $(svc_logs_hint gm-browser)"

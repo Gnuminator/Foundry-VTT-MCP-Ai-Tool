@@ -37,7 +37,9 @@ nothing and does not fail the stage. Without the extra file the stage warns that
 **A lost GM password** (`set-user-password.sh`): Foundry lets only a full Gamemaster change a full
 Gamemaster's password, so a lost one is written into the world's users database with Foundry stopped. You
 run the real run yourself, in your own terminal, because the new password is typed there at a hidden prompt.
-It changes only that user's `password` and `passwordSalt`, keeps a root-only copy of the users database in
+For `TestGM`, and no other user, the same password
+is also kept in the root-only `/etc/foundry-ai-tool/test-gm.env` (and in the Pi's backups, like the other env
+files); `MODE=undo` removes it. It changes only that user's `password` and `passwordSalt`, keeps a root-only copy of the users database in
 `/var/lib/foundry-import/password-<time>/`, and needs a `dietpi-backup` snapshot from today and nobody
 online. It refuses a user whose password an env file on the Pi holds. Copy the files from the merge commit:
 

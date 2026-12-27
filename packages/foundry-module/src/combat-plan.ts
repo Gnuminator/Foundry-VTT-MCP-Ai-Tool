@@ -65,16 +65,31 @@ function combatantCount(combat: CombatDoc): number {
   return c?.size ?? c?.contents?.length ?? 0;
 }
 
+/** A guarded undo or rollback restores an old state; it is not something that happened now. */
+function isRestore(options: unknown): boolean {
+  const ns = (options as Record<string, { changeMode?: unknown } | undefined> | null)?.[MODULE_ID];
+  return ns?.changeMode === 'undo' || ns?.changeMode === 'rollback';
+}
+
 /**
  * Whether a just-created Combat is a start the logs should record: it is already begun (round >
- * 0, as plan-combat-change start makes it, and no combatStart hook fires for it) and no guarded
- * undo or rollback made it (that re-creates an ended fight with its old round).
+ * 0, as plan-combat-change start makes it) and no guarded undo or rollback made it (that
+ * re-creates an ended fight with its old round).
  */
 export function startedOnCreate(combat: unknown, options: unknown): boolean {
   const round = Number((combat as { round?: unknown } | null)?.round ?? 0);
-  if (!(round > 0)) return false;
-  const ns = (options as Record<string, { changeMode?: unknown } | undefined> | null)?.[MODULE_ID];
-  return ns?.changeMode !== 'undo' && ns?.changeMode !== 'rollback';
+  return round > 0 && !isRestore(options);
+}
+
+/**
+ * Whether this Combat update began the fight (round 0 to a real round). `combatStart` fires only
+ * in the browser that pressed the button, so a recorder elsewhere reads it off the update:
+ * Foundry keeps the state before it in `combat.previous` in every browser.
+ */
+export function startedOnUpdate(combat: unknown, changed: unknown, options: unknown): boolean {
+  if ((changed as { round?: unknown } | null)?.round === undefined) return false;
+  const c = combat as { round?: unknown; previous?: { round?: unknown } } | null;
+  return Number(c?.round ?? 0) > 0 && c?.previous?.round === 0 && !isRestore(options);
 }
 
 /** The details of a combat-start or combat-end event: the combat and its scene (combat mood), plus `extra`. */

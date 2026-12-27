@@ -1,4 +1,5 @@
-import { combatEventDetails, startedOnCreate } from './combat-plan.js';
+import { combatEventDetails, startedOnCreate, startedOnUpdate } from './combat-plan.js';
+import { damageOriginOf } from './damage-origin.js';
 import { MODULE_ID } from './constants.js';
 import {
   chatRollKind,
@@ -197,15 +198,8 @@ export class EventTracker {
         }
       });
 
-      Hooks.on('combatStart', (combat: unknown) => {
-        try {
-          this.onCombatStart(combat);
-        } catch (error) {
-          console.warn(`[${MODULE_ID}] EventTracker combatStart failed:`, error);
-        }
-      });
-
-      // A combat created already begun (plan-combat-change start) never fires combatStart.
+      // A fight's start is read off the update (see `startedOnUpdate`), or off the create
+      // for one made already begun (plan-combat-change start).
       Hooks.on('createCombat', (combat: unknown, options: unknown) => {
         try {
           if (startedOnCreate(combat, options)) this.onCombatStart(combat);
@@ -222,9 +216,9 @@ export class EventTracker {
         }
       });
 
-      Hooks.on('updateCombat', (combat: unknown, changed: unknown) => {
+      Hooks.on('updateCombat', (combat: unknown, changed: unknown, options: unknown) => {
         try {
-          this.onUpdateCombat(combat, changed);
+          this.onUpdateCombat(combat, changed, options);
         } catch (error) {
           console.warn(`[${MODULE_ID}] EventTracker updateCombat failed:`, error);
         }
@@ -813,9 +807,13 @@ export class EventTracker {
     );
   }
 
-  private onUpdateCombat(combat: unknown, changed: unknown): void {
+  private onUpdateCombat(combat: unknown, changed: unknown, options: unknown): void {
     // Resetting all initiative can move the turn index: nobody's turn has started.
     if (dig(changed, 'combatants') !== undefined) return;
+    if (startedOnUpdate(combat, changed, options)) {
+      this.onCombatStart(combat); // records the first turn too
+      return;
+    }
     if (dig(changed, 'round') !== undefined || dig(changed, 'turn') !== undefined) {
       this.correctFirstTurn(combat);
       this.recordCombatTurn(combat);
@@ -892,7 +890,9 @@ export class EventTracker {
       const tempLost = Math.max(0, prevTemp - toTemp);
       const damage = delta <= 0 ? tempLost - delta : 0;
       if (prev !== undefined && to !== undefined && (damage > 0 || delta > 0)) {
-        const pending = this.takePendingApply(dig(actor, 'uuid'));
+        const noted = this.takePendingApply(dig(actor, 'uuid'));
+        const carried = damageOriginOf(options);
+        const pending = carried ? { messageId: carried } : noted;
 
         if (damage > 0) {
           const credit = this.damageCredit(pending, damage, to <= 0);

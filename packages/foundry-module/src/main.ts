@@ -14,6 +14,7 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
+import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
 import { diagnostics } from './diagnostics.js';
@@ -50,6 +51,7 @@ import { registerStingerSettings, startStingers } from './stinger.js';
 import { logInfo } from './log.js';
 import { warmPlayerIndexes } from './player-read.js';
 import { toGmMessage } from './gm-message.js';
+import { decorateDamageCard } from './damage-split.js';
 // Connection control now handled through settings menu
 
 // Install diagnostic error capture as early as possible (module evaluation),
@@ -564,6 +566,15 @@ Hooks.once('ready', () => {
   }
 });
 
+// A damage card applied here is named in the HP update, for the recorder in another browser.
+Hooks.once('ready', () => {
+  try {
+    installDamageOriginHooks();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up damage credit across browsers:`, error);
+  }
+});
+
 // A planned fight gives the first turn to the highest initiative, on every client. Own try block.
 Hooks.once('ready', () => {
   try {
@@ -737,6 +748,15 @@ Hooks.on('closeSettingsConfig', () => {
     }
   } catch (error) {
     console.error(`[${MODULE_ID}] Error handling settings change:`, error);
+  }
+});
+
+// A damage card shows its total only: add the parts by type and what a target's resistance takes off.
+Hooks.on('dnd5e.renderChatMessage', (message: unknown, html: HTMLElement) => {
+  try {
+    decorateDamageCard(message, html);
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Damage split failed:`, error);
   }
 });
 

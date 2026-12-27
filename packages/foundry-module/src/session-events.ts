@@ -1,4 +1,5 @@
-import { combatEventDetails, startedOnCreate } from './combat-plan.js';
+import { combatEventDetails, startedOnCreate, startedOnUpdate } from './combat-plan.js';
+import { damageOriginOf } from './damage-origin.js';
 import { MODULE_ID } from './constants.js';
 import {
   chatRollKind,
@@ -9,7 +10,8 @@ import {
   isUsageCard,
 } from './systems/dnd5e/chat-roll-kind.js';
 import { describeMessageRolls } from './systems/dnd5e/roll-breakdown.js';
-import { hpChangeFitsRoll, originatingMessageId } from './hp-credit.js';
+import { lossNote } from './damage-split.js';
+import { appliedChangeId, hpChangeFitsRoll, originatingMessageId } from './hp-credit.js';
 import { eventVisibilityFor, playerFacingSceneName } from './player-visibility.js';
 import { EffectEventDeduper } from './effect-dedupe.js';
 import { logInfo } from './log.js';
@@ -129,19 +131,6 @@ export interface CombatTimelineEntry {
 const DEFAULT_CHAT_BUFFER = 200;
 const MAX_SESSION_BUFFER = 1000;
 
-/**
- * The change id of the guarded apply that made this write, or '' (an undo or rollback is no apply:
- * its "Undid: ..." row stays in the feed).
- */
-function appliedChangeId(options: unknown): string {
-  const marker = rec(rec(options)?.[MODULE_ID]);
-  return marker?.changeMode === 'apply' &&
-    marker.hpLine === true &&
-    typeof marker.changeId === 'string'
-    ? marker.changeId
-    : '';
-}
-
 export class EventTracker {
   private chatLog: ChatLogEntry[] = [];
   private sessionLog: SessionLogEntry[] = [];
@@ -197,15 +186,8 @@ export class EventTracker {
         }
       });
 
-      Hooks.on('combatStart', (combat: unknown) => {
-        try {
-          this.onCombatStart(combat);
-        } catch (error) {
-          console.warn(`[${MODULE_ID}] EventTracker combatStart failed:`, error);
-        }
-      });
-
-      // A combat created already begun (plan-combat-change start) never fires combatStart.
+      // A fight's start is read off the update (see `startedOnUpdate`), or off the create
+      // for one made already begun (plan-combat-change start).
       Hooks.on('createCombat', (combat: unknown, options: unknown) => {
         try {
           if (startedOnCreate(combat, options)) this.onCombatStart(combat);
@@ -222,9 +204,9 @@ export class EventTracker {
         }
       });
 
-      Hooks.on('updateCombat', (combat: unknown, changed: unknown) => {
+      Hooks.on('updateCombat', (combat: unknown, changed: unknown, options: unknown) => {
         try {
-          this.onUpdateCombat(combat, changed);
+          this.onUpdateCombat(combat, changed, options);
         } catch (error) {
           console.warn(`[${MODULE_ID}] EventTracker updateCombat failed:`, error);
         }
@@ -813,9 +795,13 @@ export class EventTracker {
     );
   }
 
-  private onUpdateCombat(combat: unknown, changed: unknown): void {
+  private onUpdateCombat(combat: unknown, changed: unknown, options: unknown): void {
     // Resetting all initiative can move the turn index: nobody's turn has started.
     if (dig(changed, 'combatants') !== undefined) return;
+    if (startedOnUpdate(combat, changed, options)) {
+      this.onCombatStart(combat); // records the first turn too
+      return;
+    }
     if (dig(changed, 'round') !== undefined || dig(changed, 'turn') !== undefined) {
       this.correctFirstTurn(combat);
       this.recordCombatTurn(combat);
@@ -892,7 +878,9 @@ export class EventTracker {
       const tempLost = Math.max(0, prevTemp - toTemp);
       const damage = delta <= 0 ? tempLost - delta : 0;
       if (prev !== undefined && to !== undefined && (damage > 0 || delta > 0)) {
-        const pending = this.takePendingApply(dig(actor, 'uuid'));
+        const noted = this.takePendingApply(dig(actor, 'uuid'));
+        const carried = damageOriginOf(options);
+        const pending = carried ? { messageId: carried } : noted;
 
         if (damage > 0) {
           const credit = this.damageCredit(pending, damage, to <= 0);
@@ -912,9 +900,11 @@ export class EventTracker {
             const marker = rec(rec(options)?.[MODULE_ID]);
             const typeName = typeof marker?.damageType === 'string' ? marker.damageType : '';
             const changeId = appliedChangeId(options);
+            // What a resistance took off (GM text only: the player feed builds its own line).
+            const note = lossNote(actor, this.chatLog, pending, changeId, damage, to <= 0);
             this.logSessionEvent(
               'damage',
-              `${actorName} took ${damage}${damageTypeLabel(typeName)} damage${toTempText}${hpText}`,
+              `${actorName} took ${damage}${damageTypeLabel(typeName)} damage${toTempText}${hpText}${note.suffix}`,
               {
                 actorName,
                 actorId,
@@ -922,6 +912,7 @@ export class EventTracker {
                   amount: damage,
                   ...(typeName ? { damageType: typeName } : {}),
                   ...(changeId ? { changeId } : {}),
+                  ...note.details,
                   from: prev,
                   to,
                   ...(tempLost > 0

@@ -21,7 +21,9 @@ Desktop, Settings, Plugins, and add the file. Then start a new chat and switch o
 
 1. **Last session in one screen.** A short "Previously on" from your recorded session. You say if
    something is missing.
-2. **Loose ends.** Up to five open threads: quests, promises, questions the party left hanging.
+2. **Loose ends.** First a reminder of things the characters found that are on nobody's sheet (who,
+   what, when), if the session notes listed any. Claude adds nothing unless you ask. Then up to five
+   open threads: quests, promises, questions the party left hanging.
    You pick the two or three you want to touch.
 3. **This night's scenes.** You pick two to four scenes from your world and say what you want to
    happen in each.

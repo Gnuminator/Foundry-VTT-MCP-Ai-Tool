@@ -124,7 +124,8 @@ describe('a stage run without lib-stack.sh', { skip: !hasBash && 'no bash here' 
       assert.equal(solo.status, 1);
       assert.match(`${solo.stdout}${solo.stderr}`, /lib-stack\.sh is missing/);
       for (const s of needing.filter(
-        n => n !== 'set-dashboard-access.sh' && n !== 'set-tunnel-token.sh'
+        // These are copied to the Pi with their helpers beside them and source them, so they are not piped.
+        n => !['set-dashboard-access.sh', 'set-tunnel-token.sh', 'set-user-password.sh'].includes(n)
       )) {
         const bundle =
           readFileSync(path.join(remote, 'lib.sh'), 'utf8') +

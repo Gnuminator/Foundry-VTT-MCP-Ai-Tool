@@ -424,3 +424,104 @@ describe('getCharacterEntity: entity not-found error', () => {
     ).rejects.toThrow('Entity not found: "Phantom Dagger" in character "Aldric"');
   });
 });
+
+describe('getCharacterEntity: effects on items', () => {
+  const reckless = (id: string): ReturnType<typeof makeEffect> =>
+    makeEffect({
+      id,
+      name: 'Reckless',
+      transfer: false,
+      disabled: false,
+      duration: { value: 1, units: 'rounds' },
+      system: {
+        changes: [{ key: 'flags.dnd5e.advantage.attack.mwak', type: 'override', value: '1' }],
+      },
+    });
+
+  const shape = {
+    id: 'reckless00000000',
+    name: 'Reckless',
+    disabled: false,
+    transfer: false,
+    duration: { value: 1, units: 'rounds', expired: false },
+    changes: [
+      { key: 'flags.dnd5e.advantage.attack.mwak', mode: 'override', type: 'override', value: '1' },
+    ],
+  };
+
+  function barbarian(
+    effects: ReturnType<typeof makeEffect>[] = [],
+    twice = false
+  ): ReturnType<typeof makeActor> {
+    const feature = (id: string, name: string): ReturnType<typeof makeItem> =>
+      makeItem({
+        id,
+        name,
+        type: 'feat',
+        system: {},
+        effects: { contents: [reckless('reckless00000000')] },
+      });
+    return makeActor({
+      id: 'barb000000000000',
+      name: 'Barnon',
+      type: 'character',
+      items: [
+        feature('attack0000000000', 'Reckless Attack'),
+        ...(twice ? [feature('strike0000000000', 'Reckless Strike')] : []),
+      ],
+      effects,
+    });
+  }
+
+  const get = (entityIdentifier: string): ReturnType<FoundryDataAccess['getCharacterEntity']> =>
+    da.getCharacterEntity({ characterIdentifier: 'Barnon', entityIdentifier });
+
+  it('returns the item with its effects', async () => {
+    world.actors.add(barbarian());
+    const result = await get('Reckless Attack');
+    expect(result.entity).toMatchObject({ effects: [shape] });
+  });
+
+  it('finds an effect on an item by name and by id, and says which item', async () => {
+    world.actors.add(barbarian());
+    for (const identifier of ['reckless', 'reckless00000000']) {
+      const result = await get(identifier);
+      expect(result.entityType).toBe('effect');
+      expect(result.entity).toMatchObject({
+        id: 'reckless00000000',
+        transfer: false,
+        item: { id: 'attack0000000000', name: 'Reckless Attack' },
+      });
+    }
+  });
+
+  it('adds the statuses an item effect puts on its target', async () => {
+    const actor = barbarian();
+    (actor.items.contents[0] as unknown as { effects: unknown }).effects = {
+      contents: [makeEffect({ id: 'fright0000000000', name: 'Afraid', statuses: ['frightened'] })],
+    };
+    world.actors.add(actor);
+    const result = await get('Afraid');
+    expect(result.entity).toMatchObject({ statuses: ['frightened'] });
+  });
+
+  it('lists the matches instead of picking one', async () => {
+    world.actors.add(barbarian([], true));
+    await expect(get('Reckless')).rejects.toThrow(
+      'Multiple effects in "Barnon" match "Reckless": Reckless (reckless00000000) on item "Reckless Attack" (attack0000000000); Reckless (reckless00000000) on item "Reckless Strike" (strike0000000000).'
+    );
+  });
+
+  it('lists an applied copy on the character next to the item effect', async () => {
+    world.actors.add(barbarian([reckless('applied000000000')]));
+    await expect(get('Reckless')).rejects.toThrow(
+      'Reckless (applied000000000) on the character; Reckless (reckless00000000) on item'
+    );
+  });
+
+  it("takes the character's own effect by id", async () => {
+    world.actors.add(barbarian([reckless('reckless00000000')]));
+    const result = await get('reckless00000000');
+    expect(result.entity).not.toHaveProperty('item');
+  });
+});

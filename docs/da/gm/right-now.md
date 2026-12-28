@@ -2,7 +2,7 @@
 source: gm/right-now.md
 title: Lige nu
 description: Siden du har åben, mens I spiller. Vis et billede, løs en sort skærm, tænd en fakkel, skjul et navn, start en kamp og de andre ting, der dukker op ved bordet.
-sourceHash: 64421b70e577
+sourceHash: fdc6c4713104
 ---
 
 # Lige nu
@@ -61,7 +61,9 @@ og sig ja til planen.
 
 ## Start en kamp
 
-1. Vælg alle tokens, der kæmper (træk en boks om dem, eller Shift+klik på hver).
+Mere til hele kampen (fortryd, ready en action, Guidance): [Under en kamp](fight-card.md).
+
+1. Shift+klik på hvert token, der kæmper. En boks kan fange et væsen i rummet ved siden af.
 2. Højreklik på et af dem, og klik på de krydsede sværd (**Enter Combat**). Alle valgte tokens kommer
    med.
 3. Åbn fanen **Combat Encounters**. Klik på **Roll NPCs**; hver spiller klikker på d20 på sin egen

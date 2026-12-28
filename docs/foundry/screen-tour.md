@@ -89,7 +89,7 @@ The GM presses the Space bar to pause. A **GAME PAUSED** banner shows for everyo
 Press Escape with nothing else open to get the main menu. Everyone gets **Reload Application** and **Log Out**. The GM also gets **User Management** and **Return to Setup**.
 
 :::caution
-Escape closes things first and only opens the menu when nothing else is open. If a window is open, press Escape until it is gone.
+Escape closes things first and only opens the menu when nothing else is open. One press closes every open window.
 :::
 
 ## What a player sees differently

@@ -124,6 +124,7 @@ const SIDEBAR = [
     label: 'Game night',
     pages: [
       'gm/right-now',
+      'gm/fight-card',
       'gm/before-session',
       'gm/before-session-quest',
       'gm/game-night-runbook',

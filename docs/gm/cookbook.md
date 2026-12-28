@@ -150,8 +150,8 @@ set says so.
 
 ### Start and end a fight
 
-- **In Foundry:** pick the tokens that fight (select them on the map, or drag a box around them),
-  right-click one and click the crossed swords (**Enter Combat**) in its token menu. That adds
+- **In Foundry:** Shift+click the tokens that fight (a drag box can catch a creature in the next
+  room), right-click one and click the crossed swords (**Enter Combat**) in its token menu. That adds
   every selected token to a new combat. Open the **Combat Encounters** tab and click **Roll All**
   (or **Roll NPCs**) for the initiative, then **Start Combat**. When the fight is over, click **End
   Combat** at the bottom of the tab and confirm.

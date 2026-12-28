@@ -2,6 +2,90 @@
 
 ## Unreleased
 
+## v0.38.0 (released 2026-12-28): players run their own summons, Rage stays on the one who rages, and nobody is stuck after a fight
+
+**Wire contracts:** additive only. New optional fields: `effects` on an item in the character details and `turnOf` on a combatant that acts on its owner's turn. `plan-foundry-setup` can also set a player's assigned character. No tool, bridge handler, module id, socket channel or settings namespace was renamed or removed.
+
+### Added
+
+- A damage card with two or more damage types now shows each one and the total under the number
+  ("9 piercing + 3 acid = 12"), and says what a target's resistance, immunity or vulnerability
+  takes off. The split is for everyone who sees the card; the resistance line only for the GM and
+  the target's owner.
+- The GM's live feed shows the split on a damage roll and, when damage is applied from a card, what
+  resistance took off ("acid resisted (−2)"). The player page's damage-roll line ends in the same
+  split (numbers it already listed) and never says what was resisted.
+- A Pi script (`set-user-password`) that sets a new password for one user in one world, typed by you at a
+  hidden prompt, with a copy of the users database kept and an undo. For `TestGM` the password is also kept on
+  the Pi in a root-only file, `test-gm.env`.
+
+### Fixes
+
+- **Fight start in the play log when another GM starts it:** the module now reads the start from the
+  combat update, so it is recorded whichever browser holds the link. Fight length and the planned
+  difficulty in the play statistics no longer fall back to the session start.
+- **Damage credit across GM browsers:** damage applied from a chat card in one GM's browser is
+  credited to that roll in the logs, however long after the roll it was clicked.
+- **Monk's Combat Details with a headless GM:** we pin our own build of the module, `14.03-aitool.2`, which lets "next turn" work through the Assistant GM browser, stops the errors it logged in a fight and adds the Dead effect only once.
+- **Players stay free when a fight ends:** Monk's TokenBar is now set not to switch to Combat Turn movement. In that mode one empty leftover fight locked every player after the real fight was deleted. Not Your Turn still blocks out-of-turn moves (Backlog move-lock-after-combat).
+
+### Session notes
+
+- **Found items the GM should create:** after a session the notes list what the characters found
+  that is on nobody's sheet (bags included), on the GM summary page, in a note to the GM that is
+  sent only after approval, and in the prep ritual. Nothing is created by itself; unclear finds are
+  asked about; players never see it.
+
+### Docs
+
+- **A one-page fight card for the GM** (English and Danish): start a fight with the right tokens,
+  see whose turn it is, undo a wrong click, close windows with the X, ready an action, and when
+  Guidance and Gnomish Cunning count (backlog gm-combat-card).
+- **Quick card for players:** one printed page for fights, in English and Danish: targeting, the
+  damage button, saving throws, a plain d20, Shield and what to do after a wrong click:
+  <https://gnuminator.github.io/Foundry-VTT-MCP-Ai-Tool/player/quick-card/> (player-quick-card).
+- **Wiki printing:** a printed page no longer ends with an empty sheet.
+
+### Module
+
+- **Assign a player's character:** `plan-foundry-setup` (area `user`) can now set or clear a player's
+  assigned character, with preview, apply and undo. Hotbar item macros need it when no token is
+  selected ("No selected or assigned actor could be found"). Only a player character the player can
+  already open and nobody else has; a Gamemaster is never changed.
+- **Players run their own summons:** a player character's summon (the Eldritch Cannon and the
+  like) joins the fight under its owner and shares the owner's turn, so "next turn" passes over it.
+  The owner can drag it on their turn even with Not Your Turn blocking moves, and dismisses it from
+  its token; at 0 hit points it leaves the tracker.
+- **Ask before a long drag of a player's token:** when the GM drags a player character farther than
+  6 squares, Foundry asks first, so a wrong drop does not show the player rooms on another floor.
+  The setting can change the distance or switch it off (rooms-shown-early).
+- **A Self feature stays on its user:** using a feature or spell that is set to target Self (such as
+  Rage or Shield) now lists only your own token on the chat card, so Apply no longer puts it on
+  whatever you had targeted. Attacks and saving throws are left as they were.
+
+### MCP tools
+
+- **Effects on items and features can be read:** `get-character-entity` now lists an item's effects (changes, duration, disabled, transfer), and an effect that sits on an item can be looked up by name or ID, which names the item (before: "Entity not found"). Several matches are listed instead of picking one.
+
+### Changed
+
+- **Recorder waits 15 minutes before it reports a silent speaker:** the #gm-bot message and the dashboard's amber "has not been recorded" line used to come after 5 minutes, which was too soon at the table. Stream errors and rejoin trouble are reported as fast as before. Needs a Discord bot update on the Pi.
+
+### Dashboard
+
+- **The fight strip updates after Undo:** an Undo used within a few seconds left the old hit points on screen. The dashboard window you press Undo in now reads the fight again.
+- **The player page on a phone:** the party stash sits below the fight and the feed and starts folded, and a handout you are reading stays open when the page reconnects or a new one arrives.
+- **Clicking a token no longer takes the keyboard from Foundry:** the damage box only takes the keyboard when you pick the creature in the strip itself.
+- **Typed text is kept:** closing the paper sheets or Tarokka drawer keeps what you typed until you apply it.
+
+### Orange Pi
+
+- **Actor Studio pin:** stage 13 now installs our fork's `2.12.1-aitool.2`, where spells added by the Spells tab keep their effect links, so Bless and the like can be applied again. Spells added earlier stay broken until removed and added again.
+
+### Installer
+
+- **Automatic updates no longer miss their chance when Claude Desktop is open:** the updater used to skip the update until the next sign-in, and on a PC where Claude Desktop starts early that could repeat every day. It now downloads the update, waits in the background and installs it when you quit Claude Desktop. "Update the client now" still works while it waits.
+
 ## v0.37.0 (released 2026-12-25): the highest initiative goes first, Claude says why something failed, and one world can be put back on its own
 
 **Wire contracts:** additive only. New optional fields: `firstTurn` in the combat answers, `rulesVersion` in the world info and `scenesWithoutNavName` in the pre-flight answer. No tool, bridge handler, module id, socket channel or settings namespace was renamed or removed.

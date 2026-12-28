@@ -4,6 +4,7 @@ import {
   MODULE_CAPABILITY_AI_CHANGES_SIGNAL,
   type ModuleHelloData,
 } from './constants.js';
+import { FAR_MOVE_DEFAULT_SQUARES, FAR_MOVE_SETTING } from './far-move-guard.js';
 import { createHelpMenu } from './help-menu.js';
 import { createJoinPageMenu } from './join-page.js';
 import type { BridgeConfig } from './socket-bridge.js';
@@ -397,6 +398,15 @@ export class ModuleSettings {
       config: true,
       type: Boolean,
       default: true,
+    });
+
+    game.settings.register(this.moduleId, FAR_MOVE_SETTING, {
+      name: "AI Tool: Ask before a long drag of a player's token",
+      hint: 'When you drag a player character farther than this many squares, Foundry asks first, so a wrong drop does not show the player rooms they should not see. 0 switches it off.',
+      scope: 'world',
+      config: true,
+      type: Number,
+      default: FAR_MOVE_DEFAULT_SQUARES,
     });
 
     game.settings.register(this.moduleId, 'autoReconnectEnabled', {

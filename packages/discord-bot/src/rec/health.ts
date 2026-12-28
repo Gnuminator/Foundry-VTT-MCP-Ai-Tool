@@ -11,7 +11,7 @@
 import { bi } from '../i18n.js';
 
 /** A member in the channel with no packet for this long is reported once. */
-export const SILENCE_MS = 5 * 60_000;
+export const SILENCE_MS = 15 * 60_000;
 /** The same kind of problem is reported at most this often. */
 export const REPEAT_ALERT_MS = 5 * 60_000;
 /** Rejoin attempts from this number on are worth a message. */
@@ -249,14 +249,15 @@ export class RecorderHealth {
     }
     for (const m of this.members.values()) {
       if (m.muted) continue;
-      const since = m.lastPacket ?? m.joinedAt;
+      // The same window as silent(): unmuting or a reconnect starts a new one.
+      const since = Math.max(m.lastPacket ?? m.joinedAt, m.joinedAt);
       if (now - since < SILENCE_MS) continue;
       out.push({
         kind: 'silent',
         text:
           m.lastPacket === null
             ? `${m.name} has not been recorded at all`
-            : `${m.name} has not been recorded for ${formatAge(now - since)}`,
+            : `${m.name} has not been recorded for ${formatAge(now - m.lastPacket)}`,
       });
     }
     return out;

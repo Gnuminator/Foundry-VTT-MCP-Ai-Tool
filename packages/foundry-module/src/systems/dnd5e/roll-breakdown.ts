@@ -17,6 +17,7 @@
  * back to a minimal breakdown built from the roll's own total.
  */
 import { asRecord } from '@gnuminator/shared/browser';
+import { damageParts, splitLine } from '../../damage-split.js';
 import { dnd5eMessageItemRef, dnd5eRollSubject } from './chat-roll-kind.js';
 
 const ABILITY_LABELS: Record<string, string> = {
@@ -564,7 +565,14 @@ export function describeMessageRolls(
     return { rolls, total, text: first.text, textPlayerSafe: first.textPlayerSafe };
   }
   const head = `${first.actorName}, ${first.label}: `;
-  const sum = rollType === 'damage' || rollType === 'healing' ? `; total ${total}` : '';
+  // Several damage types end as "9 piercing + 3 acid = 12", which is what matters for resistances.
+  const split = rollType === 'damage' ? splitLine(damageParts(rawRolls)) : '';
+  const sum =
+    rollType === 'damage' || rollType === 'healing'
+      ? split
+        ? `; ${split}`
+        : `; total ${total}`
+      : '';
   return {
     rolls,
     total,

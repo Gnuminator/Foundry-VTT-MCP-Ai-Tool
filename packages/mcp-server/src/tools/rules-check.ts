@@ -437,7 +437,12 @@ export class RulesCheckTools {
         inCombat: mine !== undefined || ambiguous,
         ...(ambiguous ? { ambiguous: true } : {}),
         ...(tokenId === undefined && sharedActor ? { sharedActor: true } : {}),
-        isCurrentTurn: mine?.isCurrentTurn === true,
+        // A summon acts on its owner's turn (`turnOf`).
+        isCurrentTurn:
+          mine?.isCurrentTurn === true ||
+          combatants.some(
+            c => mine?.turnOf !== undefined && c.id === mine.turnOf && c.isCurrentTurn === true
+          ),
         currentName: text(rec(state.current).name) ?? null,
       },
       tokenName: text(mine?.name) ?? actorName,

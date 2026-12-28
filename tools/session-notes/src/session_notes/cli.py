@@ -15,7 +15,7 @@ import os
 import sys
 from pathlib import Path
 
-from .claude_runner import ClaudeCli, ClaudeError
+from .claude_runner import ClaudeCli, ClaudeError, UsageLimitError
 from .consent import EXIT_NO_CONSENT, check_consent, load_consent, set_consent
 from .inbox import pending as inbox_pending
 from .inbox import sync as inbox_sync
@@ -127,6 +127,34 @@ def run_outbox(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_found(session: Path, args: argparse.Namespace) -> int:
+    from . import found
+    from .publish import BridgeError, EXIT_LATER, control_port
+
+    try:
+        if args.drop:
+            item = found.drop(session, args.drop)
+            print(f"Dropped: {item['who']}: {item['what_en']}")
+            return 0
+        runner = ClaudeCli()
+        inventory = found.inventories(args.port or control_port(), args.world)
+        data = found.find(session, runner, inventory, model=args.model)
+    except BridgeError as exc:
+        print(f"Cannot read the inventories: {exc}", file=sys.stderr)
+        return EXIT_LATER
+    except UsageLimitError as exc:
+        print(f"Paused: {exc}\nRun the same command again later.")
+        return EXIT_PAUSED
+    except (FileNotFoundError, ValueError, ClaudeError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    for item in found.open_items(data):
+        print(f"{item['status']:8} {item['id']}  {item['who']}: {item['what_en']} ({item['when']})")
+    if not found.open_items(data):
+        print("Nothing found that is missing from a sheet.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="session-notes", description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -188,6 +216,14 @@ def main(argv: list[str] | None = None) -> int:
     pub.add_argument("--port", type=int, help="bridge control port (default 31414; test 31514)")
     pub.add_argument("--world", help="Foundry world id, needed while Foundry is closed")
     pub.add_argument("--restage", action="store_true", help="stage again (only while staged)")
+    fnd = sub.add_parser(
+        "found", help="list what the characters found that is on nobody's sheet (GM reminder)"
+    )
+    fnd.add_argument("session")
+    fnd.add_argument("--port", type=int, help="bridge control port (as for publish)")
+    fnd.add_argument("--world", help="world id (as for publish)")
+    fnd.add_argument("--model", default="sonnet")
+    fnd.add_argument("--drop", metavar="ID", help="stop reminding of this item")
     rep = sub.add_parser(
         "report",
         help="send the newest run status and the approved recap to the bridge (best effort)",
@@ -350,12 +386,21 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "publish":
         try:
-            outcome = publish(session, port=args.port, world=args.world, restage=args.restage)
+            try:
+                runner = ClaudeCli()
+            except ClaudeError as exc:
+                print(f"{exc} The found-items list is left out.", file=sys.stderr)
+                runner = None
+            outcome = publish(
+                session, port=args.port, world=args.world, restage=args.restage, runner=runner
+            )
         except (FileNotFoundError, ValueError) as exc:
             print(exc, file=sys.stderr)
             return 1
         print(outcome.message, file=sys.stderr if outcome.code == 1 else sys.stdout)
         return outcome.code
+    if args.cmd == "found":
+        return run_found(session, args)
     if args.cmd == "check":
         from . import check
 

@@ -605,6 +605,37 @@ describe('applyGuardedOps: setup writes to users and ownership', () => {
     expect(user.source.role).toBe(1);
   });
 
+  it('puts an earlier character back even when another user now holds it', async () => {
+    registerGuardedFeature({ id: 'change-undo', name: 'Undo', hint: 'Test.' });
+    world.setSetting(MODULE_ID, 'feature.change-undo.enabled', true);
+    for (const [id, name] of [
+      ['gid', 'Gideon'],
+      ['ebbe', 'Ebbe'],
+    ] as const) {
+      world.addActor({ id, name, type: 'character', ownership: { default: 3 } });
+    }
+    const user = makeDoc('User', { name: 'Ask', role: 1, character: 'gid', flags: {} });
+    const set = (character: string): GuardedOp => ({
+      kind: 'update',
+      uuid: user.uuid,
+      changes: { character },
+    });
+    const applied = await applyGuardedOps(
+      await request([set('ebbe')], { feature: 'foundry-setup' })
+    );
+    world.addUser({ id: 'holder', name: 'David', role: 1, character: { id: 'gid' } });
+    // a new plan of the same value is still refused
+    await expect(
+      applyGuardedOps(await request([set('gid')], { feature: 'foundry-setup' }))
+    ).rejects.toThrow(/already David/);
+    // undo-change (the original feature in mode undo) and the Changes list (change-undo, apply)
+    await applyGuardedOps({ ...undoRequest(applied), feature: 'foundry-setup' });
+    expect(user.source.character).toBe('gid');
+    user.source.character = 'ebbe';
+    await applyGuardedOps({ ...undoRequest(applied), feature: 'change-undo', mode: 'apply' });
+    expect(user.source.character).toBe('gid');
+  });
+
   it('undoes a role lowering with the switch off in both real request shapes', async () => {
     // as main.ts registers it: the Changes list sends change-undo in mode apply
     registerGuardedFeature({ id: 'change-undo', name: 'Undo', hint: 'Test.' });
@@ -1899,6 +1930,17 @@ describe('ownership key removal (F5 L3)', () => {
       },
     ]);
     expect(actor.source.flags.x).not.toHaveProperty('y');
+  });
+
+  it('marks the writes of an undo planned from the history as a restore', async () => {
+    registerGuardedFeature({ id: 'change-undo', name: 'Undo', hint: 'Test.' });
+    world.setSetting(MODULE_ID, 'feature.change-undo.enabled', true);
+    const actor = ownershipActor({ default: 0 });
+    const updateSpy = vi.spyOn(actor, 'update');
+    const op = { kind: 'update' as const, uuid: actor.uuid, changes: { name: 'Back' } };
+    await applyGuardedOps(await request([op], { feature: 'change-undo' }));
+    const options = (updateSpy.mock.calls[0] as unknown[] | undefined)?.[1];
+    expect(options).toMatchObject({ [MODULE_ID]: { restore: true } });
   });
 
   it('removes several ownership keys in the one update', async () => {

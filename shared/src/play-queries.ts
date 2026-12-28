@@ -34,6 +34,8 @@ export interface CombatantSnapshot {
   name: string;
   initiative: number | null;
   isCurrentTurn: boolean;
+  /** Set on a summon that acts on another combatant's turn: that combatant's id. */
+  turnOf?: string;
   actedThisRound: boolean;
   tokenId: string | null;
   actorId: string | null;

@@ -118,6 +118,29 @@ describe('tryCheckMove', () => {
     move: { distance, units: 'ft', speed: 30, speedUnits: 'ft' },
   });
 
+  it('counts a summon as current on its owner’s turn only', async () => {
+    const fightOn = (ownersTurn: boolean): unknown => ({
+      success: true,
+      active: true,
+      round: 1,
+      current: { name: ownersTurn ? 'Jorr' : 'Zombie' },
+      combatants: [
+        { id: 'jorr', name: 'Jorr', tokenId: 'j', isCurrentTurn: ownersTurn },
+        { id: 'c', name: 'Cannon', tokenId: 't1', isCurrentTurn: false, turnOf: 'jorr' },
+        { id: 'z', name: 'Zombie', tokenId: 'z', isCurrentTurn: !ownersTurn },
+      ],
+    });
+    const move: LiveTargetPreview = {
+      ...preview(20),
+      target: 'Cannon',
+      actorUuid: 'Scene.s1.Token.t1',
+    };
+    const own = await tools({ combat: fightOn(true) }).t.tryCheckMove([move]);
+    expect(own?.checks[0]?.status).toBe('pass');
+    const other = await tools({ combat: fightOn(false) }).t.tryCheckMove([move]);
+    expect(other?.checks[0]?.reason).toContain("Zombie's turn, not Cannon's");
+  });
+
   it('pins the combatant by token id when several share a name', async () => {
     const zombies = {
       success: true,

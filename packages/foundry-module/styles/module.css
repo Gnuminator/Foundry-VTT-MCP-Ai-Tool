@@ -833,3 +833,9 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
 .mcp-run-mode-pill:hover {
   opacity: 1;
 }
+
+/* The parts of a damage roll and what resistance took off, under the card's total. */
+.fmb-damage-split {
+  text-align: center;
+  font-size: var(--font-size-13, 13px);
+}

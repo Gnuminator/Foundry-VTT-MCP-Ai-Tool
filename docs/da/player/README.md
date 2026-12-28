@@ -1,6 +1,6 @@
 ---
 source: player/README.md
-sourceHash: 794360cea00e
+sourceHash: acc465643c24
 title: Spillerguide
 description: Hvad spillere kan se, hvad værktøjet optager under spillet, hvilke dele der når en AI, og hvordan du får dine data slettet.
 ---
@@ -17,7 +17,8 @@ Er du ny ved bordet? Start med [Kom med i spillet](join.md) (adressen, login, Di
 [Lav din karakter](make-a-character.md). Hav [hurtigkortet til combat](quick-card.md) (én side) ved
 hånden under spillet. Vil du prøve knapperne først? Bed om [øverummet](practice-room.md).
 Vil du have en AI-hjælper til din egen karakter og reglerne? Se [D&D-hjælperen til
-spillere](dnd-helper.md).
+spillere](dnd-helper.md). Har du en cannon, en følgesvend eller et andet væsen? Se [Dine
+summons](summons.md).
 
 ## Det kan du se
 

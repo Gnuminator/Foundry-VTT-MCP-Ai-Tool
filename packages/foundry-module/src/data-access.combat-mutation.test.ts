@@ -181,6 +181,23 @@ describe('FoundryDataAccess: advanceCombatTurn', () => {
     expect(result.current).toBe('Bob');
   });
 
+  it('skipTo a summon goes to its owner’s turn', async () => {
+    const owner = makeCombatant({ id: 'c1', name: 'Jorr' });
+    const summon: any = makeCombatant({ id: 'c2', name: 'Cannon' });
+    summon.flags = { 'foundry-mcp-bridge': { summonOf: 'c1' } };
+    summon.parent = { combatants: new Map([['c1', owner]]) };
+    const combat = installCombat({
+      turns: [makeCombatant({ id: 'c0', name: 'Zombie' }), owner, summon],
+      turn: 0,
+      round: 1,
+    });
+
+    const result = await da.advanceCombatTurn({ skipTo: 'cannon' });
+
+    expect(combat.update).toHaveBeenCalledWith({ turn: 1 });
+    expect(result.current).toBe('Jorr');
+  });
+
   it('throws when skipTo matches no combatant', async () => {
     installCombat({ turns: [makeCombatant({ id: 'c1', name: 'Alice' })], turn: 0, round: 1 });
 

@@ -13,7 +13,9 @@ import { changeJournal } from './change-journal.js';
 import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
+import { installSelfTargets } from './self-targets.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
+import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
 import { installBloodiedRing, refreshRingsOfEffect } from './token-ring-bloodied.js';
@@ -584,6 +586,16 @@ Hooks.once('ready', () => {
   }
 });
 
+// A player runs their own summon: it joins the fight under its owner, shares the turn, may be moved
+// on it and dismissed. Every client. Own try block.
+Hooks.once('ready', () => {
+  try {
+    installSummons();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up players' summons:`, error);
+  }
+});
+
 // Players saw an empty Share Media history: a picture shared to all users while a player was offline
 // never listed that player. A GM client lists every player on them. Own hook and try block.
 Hooks.once('ready', () => {
@@ -617,6 +629,16 @@ Hooks.once('ready', () => {
     );
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up bloodied token rings:`, error);
+  }
+});
+
+// A Self feature's card (Rage, Shield, False Life) applies to its user, not to whatever the player had
+// targeted. On every client: the one that uses the item writes the card. Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installSelfTargets();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the Self targets:`, error);
   }
 });
 

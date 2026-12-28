@@ -46,7 +46,14 @@ const packRow = {
 };
 
 const userRows = [
-  { id: 'u1', name: 'Ask', role: 'PLAYER', isGM: false },
+  {
+    id: 'u1',
+    name: 'Ask',
+    role: 'PLAYER',
+    isGM: false,
+    character: null,
+    assignable: [{ id: 'a1', name: 'Gideon' }],
+  },
   { id: 'u2', name: 'Danni', role: 'GAMEMASTER', isGM: true },
   { id: 'u3', name: 'David', role: 'TRUSTED', isGM: false },
 ];
@@ -377,6 +384,31 @@ describe('plan-foundry-setup: users', () => {
     await expect(run('Nobody', { role: 'PLAYER' })).rejects.toThrow(/No user/);
     await expect(run('Ask', { role: 'PLAYER' })).rejects.toThrow(/Nothing to change/);
     await expect(run('Ask', { role: 'PLAYER', password: 'x' })).rejects.toThrow();
+  });
+
+  it('plans an assigned character by name as one update of User.<id> path character', async () => {
+    const { tools, createPlan } = buildTools();
+    await plan(tools, {
+      mode: 'plan',
+      area: 'user',
+      target: 'Ask',
+      value: { character: 'gideon' },
+    });
+    expect(createPlan.mock.calls[0][0].ops).toEqual([
+      { kind: 'update', uuid: 'User.u1', changes: { character: 'a1' } },
+    ]);
+  });
+
+  it('refuses an unusable character, a no-op, a Gamemaster and role with character', async () => {
+    const { tools } = buildTools();
+    const run = (target: string, value: unknown): Promise<any> =>
+      plan(tools, { mode: 'plan', area: 'user', target, value });
+    await expect(run('Ask', { character: 'Strahd' })).rejects.toThrow(/cannot take "Strahd"/);
+    await expect(run('Ask', { character: null })).rejects.toThrow(/Nothing to change/);
+    await expect(run('Danni', { character: 'Gideon' })).rejects.toThrow(/Gamemaster/);
+    await expect(run('Ask', { role: 'TRUSTED', character: 'a1' })).rejects.toThrow();
+    // David's row has no character fields: an older module.
+    await expect(run('David', { character: 'Gideon' })).rejects.toThrow(/older/);
   });
 });
 

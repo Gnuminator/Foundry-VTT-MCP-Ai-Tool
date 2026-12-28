@@ -59,6 +59,18 @@ and 3 only finish the characters note. Then publish (seconds), reveal the Recap 
 (After, Handouts, Reveal next, confirm), and the next `session.ps1` run writes `notes\approved.json`.
 Transcription was not rerun (the timeline already existed).
 
+## Found items that are on nobody's sheet
+
+`python -m session_notes found <session>` reads the scene notes and every player character's
+inventory (bags included) through the bridge and asks Claude once which finds are missing. It writes
+`notes/found-items.json`; still-missing finds of earlier sessions are checked again. Nothing is
+created: an unclear find is a question. `found <session> --drop <id>` stops a reminder.
+
+The list goes to three GM places: the GM summary page (`publish` makes it before the first
+staging, and waits if Foundry is closed), a `found-items` note to the GM in the outbox (sent only
+after `outbox approve`), and the prep ritual, which reads the summary page. Run `publish` or
+`found` before `outbox build`, or the note to the GM is not in it.
+
 ## Notes to the players: the outbox
 
 `python -m session_notes outbox build <session>` makes `notes/outbox/outbox.json` from the finished

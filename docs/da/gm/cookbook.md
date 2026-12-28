@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: d4cbce4be744
+sourceHash: e334ab478f46
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -153,8 +153,8 @@ andet set, siger det.
 
 ### Start og slut en combat
 
-- **I Foundry:** vælg de tokens, der kæmper (vælg dem på kortet, eller træk en boks rundt om dem),
-  højreklik på ét og klik på de krydsede sværd (**Enter Combat**) i dets token-menu. Det tilføjer alle
+- **I Foundry:** Shift+klik på de tokens, der kæmper (en boks kan fange et væsen i rummet ved siden
+  af), højreklik på ét og klik på de krydsede sværd (**Enter Combat**) i dets token-menu. Det tilføjer alle
   de valgte tokens til en ny combat. Åbn fanen **Combat Encounters** og klik **Roll All** (eller
   **Roll NPCs**) for initiative, så **Start Combat**. Når combaten er slut, klik **End Combat**
   nederst i fanen og bekræft.

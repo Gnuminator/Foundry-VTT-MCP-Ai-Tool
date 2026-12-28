@@ -1,6 +1,6 @@
 ---
 source: foundry/screen-tour.md
-sourceHash: 4c9f4789fa06
+sourceHash: 20780bc98235
 title: En rundtur på Foundry-skærmen
 description: 'Hvad hver del af Foundry 14-spilskærmen bruges til, fra kortet i midten til sidebar-fanerne til højre.'
 ---
@@ -91,7 +91,7 @@ GM'en trykker på mellemrumstasten for at sætte pause. Et **GAME PAUSED**-banne
 Tryk Escape, når intet andet er åbent, for at få hovedmenuen. Alle får **Reload Application** og **Log Out**. GM'en får også **User Management** og **Return to Setup**.
 
 :::caution
-Escape lukker ting først og åbner kun menuen, når intet andet er åbent. Hvis et vindue er åbent, så tryk Escape, til det er væk.
+Escape lukker ting først og åbner kun menuen, når intet andet er åbent. Ét tryk lukker alle åbne vinduer.
 :::
 
 ## Hvad en spiller ser anderledes

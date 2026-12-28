@@ -105,6 +105,7 @@
   "scripts/pi/remote/module-switch.mjs": 2,
   "scripts/pi/remote/player-creation-settings.mjs": 2,
   "scripts/pi/remote/set-dashboard-access.sh": 5,
+  "scripts/pi/remote/set-user-password.sh": 2,
   "scripts/pi/remote/switch-world.sh": 5,
   "scripts/pi/remote/world-switches.mjs": 2,
   "scripts/pi/who-uses-what-push.sh": 1,

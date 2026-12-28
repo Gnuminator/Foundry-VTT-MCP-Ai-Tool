@@ -59,7 +59,9 @@ play set on, ask Claude "Give these three tokens a torch" and say yes to its pla
 
 ## Start a fight
 
-1. Select every token that fights (drag a box around them, or Shift+click each one).
+More for the whole fight (undo, ready an action, Guidance): [During a fight](fight-card.md).
+
+1. Shift+click each token that fights. A drag box can catch a creature in the next room.
 2. Right-click one of them and click the crossed swords (**Enter Combat**). All selected tokens join.
 3. Open the **Combat Encounters** tab. Click **Roll NPCs**; each player clicks the d20 on their own
    row. (**Roll All** rolls for everyone.)

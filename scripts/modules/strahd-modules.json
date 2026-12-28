@@ -24,7 +24,12 @@
       "verdict": "keep",
       "note": "the pinned build is our fork, 2.10.5-aitool.N (I-116)"
     },
-    { "id": "monks-combat-details", "verdict": "keep" },
+    {
+      "id": "monks-combat-details",
+      "verdict": "keep",
+      "worldSettings": { "prevent-combat-spells": "false" },
+      "note": "Prevent Spell changes off (G2, 2026-12-27): it whispered 'has changed prepared spells' every time a player spent a spell slot in a fight."
+    },
     { "id": "monks-common-display", "verdict": "optional" },
     { "id": "monks-little-details", "verdict": "keep" },
     {

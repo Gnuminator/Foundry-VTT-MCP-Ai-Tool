@@ -20,7 +20,7 @@ Parameters:
 
 ## get-character-entity
 
-Retrieve full details for one item or effect of a character. Items (spells, weapons, equipment, features) come with their dnd5e details (spell level, rarity, quantity, equipped, attunement, uses left) and their activities (attacks with to-hit, saves with DC, damage formulas, activation, range, target), plus the complete description and system data. Effects come with duration and changes. Use this after get-character when you need detailed information about a specific entity.
+Retrieve full details for one item or effect of a character. Items (spells, weapons, equipment, features) come with their dnd5e details (spell level, rarity, quantity, equipped, attunement, uses left) and their activities (attacks with to-hit, saves with DC, damage formulas, activation, range, target), their effects (changes, statuses, duration, disabled, transfer), plus the complete description and system data. Effects come with duration and changes; an effect on an item is found by name or ID too and names the item, and several matches are listed. Use this after get-character when you need detailed information about a specific entity.
 
 Kind: read-only. Title: Get character item or effect.
 

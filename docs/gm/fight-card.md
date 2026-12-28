@@ -1,0 +1,60 @@
+---
+title: During a fight
+description: One page to keep open during a fight. Start it with the right tokens, see whose turn it is, undo a wrong click, ready an action, and when Guidance and Gnomish Cunning count.
+---
+
+# During a fight
+
+Keep this open while you fight. Words in **bold** are on the screen.
+
+## Start the fight
+
+1. Click an empty spot on the map, so nothing is selected.
+2. Shift+click only the tokens that fight. Do not drag a box: it can catch a creature in the next
+   room.
+3. Right-click one of them and click the crossed swords (**Enter Combat**).
+4. Open the **Combat Encounters** tab. Read the names. Wrong one? Right-click its row, **Remove
+   Combatant**.
+5. At the top of the tab, click **Roll NPCs** (hover an icon to see its name). Each player clicks
+   the d20 on their own row.
+6. Click **Start Combat**.
+
+A creature joins late: select only that token, right-click it, crossed swords.
+
+## Whose turn it is
+
+The highlighted row is up, and an orange ring marks the token. Creatures of one kind share a row:
+click it to see each one. The arrows at the bottom are **Next Turn** and **Previous Turn**. Done
+fighting: **End Combat**, **Yes**.
+
+## Undo a wrong click
+
+- **Turn went too far:** **Previous Turn**.
+- **You moved a token by mistake:** Ctrl+Z (your own last move).
+- **Wrong hit points, condition or effect:** click the wand at the bottom of the left toolbar
+  (**AI Tool**), then the clock icon (**Changes**). Find the line, click **Undo**, check what it will
+  put back and click **Undo** again. A dice roll cannot be undone.
+
+## Close windows with the X
+
+Escape closes every open window at once. Use the **X** at the top right of the window.
+
+## Ready an action
+
+There is no button. The player says aloud, on their turn, what they wait for and what they will do
+("if it comes through the door, I attack"). Remember it. When it happens, they use their Reaction:
+they click the attack or spell as usual. It is lost at the start of their next turn.
+
+A spell: its slot is spent when it is readied, but the sheet does not know about Ready. When it
+happens, they click the spell once. If it never happens, they mark one slot of that level as used
+on their sheet. While they hold it they need Concentration. Only spells with a casting time of an
+action can be readied.
+
+## Guidance and Gnomish Cunning
+
+| What            | Counts on                                                 | Not on                             |
+| --------------- | --------------------------------------------------------- | ---------------------------------- |
+| Guidance        | Ability checks with the one skill the caster chose (+1d4) | Saving throws, attacks, initiative |
+| Gnomish Cunning | Intelligence, Wisdom and Charisma saving throws           | Ability checks, other saves        |
+
+Gnomish Cunning gives Advantage, and the character sheet adds it by itself.

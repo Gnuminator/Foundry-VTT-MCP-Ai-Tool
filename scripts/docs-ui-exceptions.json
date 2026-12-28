@@ -110,6 +110,8 @@
     },
     { "name": "Select 2 more Languages", "reason": "Actor Studio message" },
     { "name": "Not Equipped", "reason": "Foundry dnd5e sheet tooltip" },
-    { "name": "Choices still open", "reason": "Actor Studio message" }
+    { "name": "Choices still open", "reason": "Actor Studio message" },
+    { "name": "d20", "reason": "Dice Tray module die button under the Foundry chat box" },
+    { "name": "Refund", "reason": "Foundry dnd5e chat card button" }
   ]
 }

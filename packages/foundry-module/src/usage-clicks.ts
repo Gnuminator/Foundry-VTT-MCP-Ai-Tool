@@ -25,7 +25,7 @@ export interface ElementInfo {
   attrs: Readonly<Record<string, string>>;
 }
 
-export interface ClickContext {
+interface ClickContext {
   /** Ids of the active modules, to name a module's own windows. */
   moduleIds: readonly string[];
 }
@@ -310,7 +310,7 @@ export interface PressedKey {
   metaKey: boolean;
 }
 
-export interface KeyBindingEntry {
+interface KeyBindingEntry {
   key: string;
   modifiers?: readonly string[];
 }

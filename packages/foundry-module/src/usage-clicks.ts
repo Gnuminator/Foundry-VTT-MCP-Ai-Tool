@@ -359,7 +359,7 @@ function describe(el: Element): ElementInfo {
   };
 }
 
-export function elementPath(target: EventTarget | null): ElementInfo[] {
+function elementPath(target: EventTarget | null): ElementInfo[] {
   const path: ElementInfo[] = [];
   let el = target instanceof Element ? target : null;
   while (el && el !== document.body && path.length < MAX_DEPTH) {

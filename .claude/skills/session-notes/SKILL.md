@@ -1,6 +1,6 @@
 ---
 name: session-notes
-description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan. Use after a recording when the automatic run did not happen or paused, or for a recap, transcript clean-up or pasted Discord text.
+description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan. Use after a recording when the automatic run did not happen or paused, or for a recap (also personal recap DMs and the #session-notes post), transcript clean-up or pasted Discord text.
 ---
 
 # Session notes (manual run)
@@ -84,12 +84,37 @@ recorded yes (`python -m session_notes consent check <session>`; `consent set <i
      user the plan (what goes where, what is held) and apply only after the OK, unless the additions
      switch is on and they said go ahead.
 10. The player recap (`recap.player.<lang>.md`) is a draft. Never post it to players, Discord or
-    Foundry from this skill; the GM approves it first.
+    Foundry from this skill; the GM approves the player recap first. The personal recaps and the
+    `#session-notes` post are written and approved as below.
+
+## Personal recaps and the #session-notes post
+
+These are the Discord DMs to each player and the one post in `#session-notes`. Write them this way
+the first time: drafts made from the summary as bullets of mechanics were rejected as soulless (the
+user, 2026-12-29). Before writing, read the approved example in the vault:
+`Dev/Foundry AI Tool/Handoff/recap drafts 2026-12-29 v2.md`.
+
+- **Source:** write from the session's transcript (`<session>/notes/transcript.<lang>.md`), never
+  from the summary or the pipeline's recap. Those can help you find a scene; the wording, the order
+  of events and who did what come from the transcript. Quote from the transcript of the spoken
+  language (`transcript.da.md` for Danish talk), never a translation. Write the DMs and the post in
+  Danish, as in the example, unless the user says otherwise.
+- **Form:** prose with real quotes and moments, never bullets of mechanics. A DM tells that player's
+  own moments; the post tells the session as a story. The example's post ends with a short list of
+  table rulings and the next session date, and only that part is a list.
+- **Sources list:** every quote and every moment gets a time and `u` number from the transcript, in a
+  `Sources` list under the draft. It is for checking and is not part of the message: mark the message
+  text itself (START and END lines). Say there when a quote was corrected or joined.
+- **Secrets:** a player's secret goes only in that player's own DM, never in another DM or the post.
+  Mark it `SECRET` in the Sources list.
+- **Approval before sending:** the GM approves the player recap first (step 10). Then show the user
+  the exact texts, every DM and the post, and send only what they OK'd. A changed text needs a new OK.
+- Keep the drafts in the session folder or the private vault (`Handoff/`), never in the repo.
 
 ## Rules
 
 - Never use `python3` on Windows (it is the Store stub and hangs); use `python`.
 - Audio, transcripts and notes stay on the PC: never commit them, never paste player speech into
-  the repo, an issue or a PR.
+  the repo, an issue or a PR. Recap drafts with their quotes may also go in the private vault.
 - Do not change the real campaign in Foundry from this skill; publishing to the real bridge
   (`session.ps1 -Real`) only on the user's word.

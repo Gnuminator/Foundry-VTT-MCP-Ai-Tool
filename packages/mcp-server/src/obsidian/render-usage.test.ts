@@ -136,13 +136,19 @@ describe('renderUsageNote', () => {
             name: 'module.ext.dice-so-nice.click',
             who: gm,
           }),
+          usageEvent({
+            t: T + 3,
+            surface: 'module',
+            name: 'module.core.hotbar.slot',
+            who: { role: 'player', userId: 'p2', name: 'David' },
+          }),
         ],
         catalog: clickCatalog,
         toolNames: [],
         sessions: [],
       })
     );
-    expect(clicks).toContain('Clicks inside Foundry: 2, of which 1 (50%)');
+    expect(clicks).toContain('Clicks inside Foundry: 3, of which 1 (33%)');
     expect(clicks).toContain('### Ask\n\n**Most used:** `module.core.combat.other` (1)');
     expect(clicks).toContain('**Not used (but used by others):** `module.core.hotbar.slot`');
     expect(clicks).toContain('### Outside a session');

@@ -53,7 +53,8 @@ const walk = (dir, out = [], skip = []) => {
   for (const n of readdirSync(dir)) {
     const p = path.join(dir, n);
     if (statSync(p).isDirectory()) {
-      if (n === 'node_modules' || n === 'dist' || n === '__screenshots__' || skip.includes(n)) continue;
+      if (n === 'node_modules' || n === 'dist' || n === '__screenshots__' || skip.includes(n))
+        continue;
       walk(p, out, skip);
     } else out.push(p);
   }
@@ -125,7 +126,10 @@ export function buildCorpus(root) {
   for (const d of SOURCE_DIRS) {
     // Storybook fixtures are not UI text a doc may name.
     for (const f of walk(path.join(root, d), [], ['storybook'])) {
-      if (!/\.(tsx?|jsx?|mjs|html)$/.test(f) || /\.(test|spec|stories)\.|\.d\.ts$/.test(f)) continue;
+      if (!/\.(tsx?|jsx?|mjs|html)$/.test(f) || /\.(test|spec|stories)\.|\.d\.ts$/.test(f))
+        continue;
+      // The click counter's list of control names: not text on screen.
+      if (f.endsWith('usage-click-names.ts')) continue;
       for (const s of sourceStrings(readFileSync(f, 'utf8'))) {
         const n = normalize(s);
         if (n) set.add(n);
@@ -245,7 +249,8 @@ export function check(root) {
         problems.push(`${rel}:${line}: "${name}" is in no dashboard string`);
     }
   }
-  if (!names) problems.push('no bold control names found in any page; did the pages or the matcher change?');
+  if (!names)
+    problems.push('no bold control names found in any page; did the pages or the matcher change?');
   for (const k of exceptions.keys()) {
     if (!used.has(k))
       problems.push(`${EXCEPTIONS_FILE}: "${k}" is named by no doc any more; remove the exception`);

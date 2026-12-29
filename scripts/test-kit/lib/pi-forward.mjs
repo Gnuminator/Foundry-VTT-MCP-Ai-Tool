@@ -64,7 +64,7 @@ const answers = async (/** @type {string} */ url, /** @type {typeof fetch} */ fe
  * Opens `ssh -N -L` to the Pi and waits until Foundry answers through it.
  * @param {{alias: string, localPort: number, remotePort: number, spawnImpl?: typeof spawn,
  *   fetchImpl?: typeof fetch, timeoutMs?: number, pollMs?: number}} o
- * @returns {Promise<{url: string, close: () => void}>}
+ * @returns {Promise<{url: string, close: () => void, died: Promise<void>}>}
  */
 export async function openPiForward({
   alias,
@@ -91,9 +91,19 @@ export async function openPiForward({
     windowsHide: true,
   });
   let gone = false;
-  child.on('exit', () => (gone = true));
-  child.on('error', () => (gone = true));
+  let closing = false;
+  // Settles only when ssh ends by itself, never on close().
+  /** @type {Promise<void>} */
+  const died = new Promise(resolve => {
+    const ended = () => {
+      gone = true;
+      if (!closing) resolve();
+    };
+    child.on('exit', ended);
+    child.on('error', ended);
+  });
   const close = () => {
+    closing = true;
     process.removeListener('exit', close);
     if (!gone) child.kill();
   };
@@ -101,7 +111,7 @@ export async function openPiForward({
   const deadline = Date.now() + timeoutMs;
   while (!gone && Date.now() < deadline) {
     if (await answers(url, fetchImpl)) {
-      if (!gone) return { url, close };
+      if (!gone) return { url, close, died };
       break;
     }
     await new Promise(r => setTimeout(r, pollMs));

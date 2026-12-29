@@ -69,6 +69,34 @@ test('openPiForward answers with a loopback url and close kills ssh', async () =
   assert.equal(calls[0].child.killed, true);
 });
 
+test('died settles when ssh ends by itself, not on close()', async () => {
+  const open = async () => {
+    const { spawnImpl, calls } = fakeSpawn();
+    const forward = await openPiForward({
+      alias: 'foundry-pi',
+      localPort: 30500,
+      remotePort: 30000,
+      spawnImpl,
+      fetchImpl: fetchAfterSpawn(calls),
+      pollMs: 1,
+    });
+    let died = false;
+    forward.died.then(() => (died = true));
+    return { forward, child: calls[0].child, died: () => died };
+  };
+  const lost = await open();
+  lost.child.emit('exit', 255);
+  await new Promise(r => setImmediate(r));
+  assert.equal(lost.died(), true);
+  lost.forward.close();
+
+  const closed = await open();
+  closed.forward.close();
+  closed.child.emit('exit', 0);
+  await new Promise(r => setImmediate(r));
+  assert.equal(closed.died(), false);
+});
+
 test('something already answering on the port is never signed in to', async () => {
   const { spawnImpl, calls } = fakeSpawn();
   await assert.rejects(

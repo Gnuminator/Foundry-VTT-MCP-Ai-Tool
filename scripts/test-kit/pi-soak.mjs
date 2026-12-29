@@ -296,12 +296,18 @@ async function main() {
   const playerLoops = [];
   /** @type {Awaited<ReturnType<typeof openPiForward>> | undefined} */
   let forward;
+  let forwardDied = false;
   try {
     // Players sign in through an ssh forward: over plain http the Secure session cookie is dropped.
     forward = await openPiForward({
       alias,
       localPort: target.forwardPort,
       remotePort: target.foundryPort,
+    });
+    // Every player goes through this one ssh: without it the Pi sits idle, so the run has failed.
+    forward.died.then(() => {
+      forwardDied = true;
+      stop('the ssh forward to the Pi died');
     });
     await piPreflight({ foundry: forward.url });
     for (const name of names) {
@@ -433,7 +439,7 @@ async function main() {
     samplingGaps,
     writesRequested: args.writes,
   });
-  if (state.reason.startsWith('REFUSED')) verdict.pass = false;
+  if (forwardDied || state.reason.startsWith('REFUSED')) verdict.pass = false;
   const unitSeries = /** @type {Record<string, number[]>} */ ({});
   for (const r of records)
     for (const [u, c] of Object.entries(r.unitCpu)) (unitSeries[u] ??= []).push(c);

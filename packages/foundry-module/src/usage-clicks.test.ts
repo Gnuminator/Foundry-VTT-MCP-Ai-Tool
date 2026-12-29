@@ -11,6 +11,7 @@ import {
   matchKeybinding,
   slug,
   type ElementInfo,
+  type PressedKey,
 } from './usage-clicks.js';
 import { MODULE_ID } from './constants.js';
 import { TABLE_VIEWER_FLAG } from './table-viewer-user.js';
@@ -153,7 +154,10 @@ describe('keybindings', () => {
     ['core.undo', [{ key: 'KeyZ', modifiers: ['Control'] }]],
     ['dice-so-nice.toggle', [{ key: 'KeyD' }]],
   ];
-  const press = (code: string, mods: Partial<Record<'ctrl' | 'shift', boolean>> = {}) => ({
+  const press = (
+    code: string,
+    mods: Partial<Record<'ctrl' | 'shift', boolean>> = {}
+  ): PressedKey => ({
     code,
     ctrlKey: !!mods.ctrl,
     shiftKey: !!mods.shift,

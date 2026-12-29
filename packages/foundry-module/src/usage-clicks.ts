@@ -369,15 +369,33 @@ export function elementPath(target: EventTarget | null): ElementInfo[] {
   return path;
 }
 
+/** The few things this file reads from Foundry's globals and documents. */
+interface FoundryGame {
+  modules: { entries(): Iterable<[string, { active?: boolean }]> };
+  keybindings: { bindings: Iterable<[string, readonly KeyBindingEntry[]]> };
+}
+
+interface AppLike {
+  document?: { documentName?: string; type?: string };
+  element?: Element;
+}
+
+interface UserLike {
+  name?: unknown;
+  isGM?: boolean;
+}
+
+const foundryGame = (): FoundryGame => game as unknown as FoundryGame;
+
 function activeModuleIds(): string[] {
-  return [...game.modules.entries()].filter(([, m]) => (m as any).active).map(([id]) => id);
+  return [...foundryGame().modules.entries()].filter(([, m]) => m.active).map(([id]) => id);
 }
 
 /**
  * The GM's automated Assistant GM browser and the TV (table viewer) user are
  * left out: they are not people choosing controls.
  */
-export function isCountedUser(user: any, webdriver: boolean): boolean {
+export function isCountedUser(user: UserLike | null | undefined, webdriver: boolean): boolean {
   if (!user || isTableViewerUser(user)) return false;
   if (typeof user.name === 'string' && user.name.trim().toLowerCase() === 'assistant gm') {
     return false;
@@ -391,7 +409,7 @@ function enabled(): boolean {
   } catch {
     return false;
   }
-  return isCountedUser(game.user, navigator.webdriver === true);
+  return isCountedUser(game.user as UserLike | undefined, navigator.webdriver === true);
 }
 
 function onClick(event: Event): void {
@@ -411,7 +429,7 @@ function onKey(event: KeyboardEvent): void {
     if (el && (el.isContentEditable || el.closest('input, textarea, select, [contenteditable]'))) {
       return;
     }
-    const match = matchKeybinding(event, (game as any).keybindings.bindings);
+    const match = matchKeybinding(event, foundryGame().keybindings.bindings);
     if (!match) return;
     usageRecorder.countControl(keyName(match[0], match[1], activeModuleIds()));
   } catch (error) {
@@ -420,7 +438,12 @@ function onKey(event: KeyboardEvent): void {
 }
 
 /** Sheet and module window openings, however they were opened. */
-function onWindowRender(app: any, _element: unknown, _context: unknown, options: any): void {
+function onWindowRender(
+  app: AppLike | undefined,
+  _element: unknown,
+  _context: unknown,
+  options: { isFirstRender?: boolean } | undefined
+): void {
   try {
     if (!options?.isFirstRender || !enabled()) return;
     const doc = app?.document;
@@ -435,7 +458,7 @@ function onWindowRender(app: any, _element: unknown, _context: unknown, options:
     } else if (kind === 'JournalEntry') {
       usageRecorder.countControl('module.sheet.open.journal', 'view');
     } else {
-      const root = app?.element ? describe(app.element as Element) : null;
+      const root = app?.element ? describe(app.element) : null;
       const owner = root ? moduleOf(root, activeModuleIds()) : null;
       if (owner) usageRecorder.countControl(`module.ext.${moduleSlug(owner)}.open`, 'view');
     }

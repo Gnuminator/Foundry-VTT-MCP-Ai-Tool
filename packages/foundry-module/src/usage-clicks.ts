@@ -409,7 +409,7 @@ function enabled(): boolean {
   } catch {
     return false;
   }
-  return isCountedUser(game.user as UserLike | undefined, navigator.webdriver === true);
+  return isCountedUser(game.user, navigator.webdriver === true);
 }
 
 function onClick(event: Event): void {

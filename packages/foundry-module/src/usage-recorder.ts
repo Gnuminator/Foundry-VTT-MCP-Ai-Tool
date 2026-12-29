@@ -386,6 +386,23 @@ export class UsageRecorder {
     }
   }
 
+  /**
+   * One click on one of Foundry's own controls (`usage-clicks.ts`). Unlike
+   * {@link trackUsage}, it merges with any waiting event of the same name, not
+   * only the previous one, so a busy night sends one counted event per control
+   * per flush interval.
+   */
+  countControl(name: string, kind: 'action' | 'view' = 'action'): void {
+    const waiting = this.outbox.find(
+      e => e.kind === kind && e.name === name && e.durationMs === undefined
+    );
+    if (waiting) {
+      waiting.count = Math.min((waiting.count ?? 1) + 1, USAGE_LIMITS.maxCount);
+      return;
+    }
+    this.trackUsage(kind, name);
+  }
+
   // -------------------------------------------------------------------------
   // Flush
   // -------------------------------------------------------------------------

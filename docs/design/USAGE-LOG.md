@@ -38,10 +38,26 @@ field.
 ## Obsidian note
 
 `AI Tool/Usage/Dashboard usage.md` in the GM vault (`obsidian/render-usage.ts`, model in
-`stats/usage.ts`, loaded in `export.ts`, linked from `Stats/Campaign.md`): period and totals; most
-used (top 20, uses, people); never used (catalogue minus names seen, by surface; tools never run);
-per person (views, time on view, actions, tools, top 3); per session (`[[<date> S<NN>]]`, events
-assigned by the play session's start and end); errors by name and code; unknown names.
+`stats/usage.ts`, loaded in `export.ts`, linked from `Stats/Campaign.md`): period and totals, with
+the share of Foundry clicks that fell into an area's `other`; most used (top 20, uses, people);
+never used (catalogue minus names seen, by surface, module controls one line per area; tools never
+run); per person (views, time on view, actions, tools, then most used and not used); per session
+(`[[<date> S<NN>]]`, events assigned by the play session's start and end, then most used and not
+used); errors by name and code; unknown names (`module.ext.*` counts as known). "Not used" means
+used by someone else (or in another session) but not by this one.
+
+## Clicks inside Foundry
+
+`usage-clicks.ts` (module) puts passive capture listeners for `click` and `keydown` on each client,
+plus `renderApplicationV2` for window openings. A pure classifier over the element path maps each to
+a literal name from `usage-click-names.ts` (the allowlist, which the catalogue script also reads):
+hotbar, sidebar, scene controls, navigation, token HUD, combat tracker, chat cards, sheets (tabs,
+skills, saves, checks, item use, rests), roll dialogs, journals, core windows and keybindings.
+Names never carry item, actor or journal names, typed text or ids; a control not in the list counts
+as its area's `other`, clicks on plain space and the map are not counted, and third-party modules
+show only as `module.ext.<id>.*`. `usageRecorder.countControl` merges by name between flushes.
+Excluded: the TV (table viewer) user, a user named "Assistant GM" and any GM browser under
+automation (`navigator.webdriver`). World setting `usageClickCounting`, default on.
 
 ## Catalogue
 

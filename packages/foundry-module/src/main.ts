@@ -14,6 +14,7 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installSelfTargets } from './self-targets.js';
+import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
 import { installSummons } from './summons.js';
@@ -639,6 +640,15 @@ Hooks.once('ready', () => {
     );
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up bloodied token rings:`, error);
+  }
+});
+
+// Count clicks on Foundry's own controls (usage log, fixed names only). Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installClickCounting();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the click counting:`, error);
   }
 });
 

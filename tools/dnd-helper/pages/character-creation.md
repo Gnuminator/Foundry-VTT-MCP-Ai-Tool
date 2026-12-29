@@ -130,4 +130,6 @@ ones that still apply before the player hits them:
 Also: a player cannot delete their own actor; the GM removes a wrong one. After the GM changes
 Actor Studio settings, the player reloads the page (F5). Closing Studio with Escape in the middle
 of the Advancements steps left a bare level-0 actor; after a reload the **Resume your character**
-box appeared, **Resume** restarted the steps from the first, and the build finished (verified).
+box appeared, **Resume** restarted the steps from the first, and the build finished (verified on
+an older fork build). From `2.15.1-aitool.1`, open the unfinished sheet instead and click
+**Continue in Actor Studio** in the "Unfinished Character" box.

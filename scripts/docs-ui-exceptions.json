@@ -74,6 +74,8 @@
       "name": "Resume in Actor Studio",
       "reason": "Actor Studio fork resume bar on the character sheet"
     },
+    { "name": "Unfinished Character", "reason": "Actor Studio resume box title" },
+    { "name": "Continue in Actor Studio", "reason": "Actor Studio resume box button" },
     { "name": "Advancements", "reason": "Actor Studio step" },
     { "name": "Add Selected", "reason": "Actor Studio button" },
     { "name": "Amulet", "reason": "dnd5e holy symbol item name" },

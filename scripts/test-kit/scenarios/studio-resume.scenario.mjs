@@ -12,6 +12,10 @@
  * After each resume the character is judged like a normal level-1 build (one species, one
  * background, one level of the class, full hit points, the player owns it), the saved picks are
  * gone and no second actor was made. Needs the real Foundry page; against the fake it skips.
+ *
+ * Fork 2.15.1-aitool.1 dropped our resume for upstream's own (flags asComplete and
+ * creationSelections instead of pendingCreation). Upstream offers it when the player opens the
+ * unfinished sheet, not at login, and needs no page reload after the X button.
  */
 import { KIT_PLAYER_USER } from '../lib/contract.mjs';
 import {
@@ -42,6 +46,8 @@ import { studioPump } from '../lib/studio-pump.mjs';
 
 const STUDIO_ERRORS = /actor-studio|gas\.[A-Za-z]+|\[GAS\]/i;
 const FLAG = 'pendingCreation';
+/** The first build with upstream's resume in place of ours. */
+const UPSTREAM_RESUME = '2.15.1-aitool.1';
 
 /** @param {number} ms */
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -135,7 +141,7 @@ export default {
     const raw = rawHeroes.find(h => h.classIdentifier === 'fighter' && h.abilities);
 
     /** @type {{player: import('playwright-core').Page | null, errors: () => any[], userId: string}} */
-    const ctx = { player: null, errors: () => [], userId: '', hasClaim: false };
+    const ctx = { player: null, errors: () => [], userId: '', hasClaim: false, upstream: false };
 
     await t.step('the table set-up: players may create actors, one Fighter to build', async () => {
       t.check(
@@ -163,6 +169,7 @@ export default {
         }, PLAYER_ROLE);
       }
       ctx.hasClaim = isFixedIn(info.version, '2.10.5-aitool.13');
+      ctx.upstream = isFixedIn(info.version, UPSTREAM_RESUME);
       await turnOffTrackingFor(gmPage, STUDIO_MODULE, KIT_PLAYER_USER);
       const settings = playerStudioSettings(studioSettingsFor(profile), packs, narrowSources);
       const saved = await readStudioSettings(gmPage, Object.keys(settings));
@@ -199,6 +206,15 @@ export default {
     const player = () => /** @type {import('playwright-core').Page} */ (ctx.player);
 
     /**
+     * Upstream's offer: open the unfinished sheet (if nothing did already) and take the dialog.
+     * @param {string} actorId
+     */
+    async function continueFromSheet(actorId) {
+      await player().evaluate(id => game.actors.get(id).sheet.render(true), actorId);
+      await pressDialog(player(), /Unfinished Character/i, /^\s*Continue in Actor Studio\s*$/i);
+    }
+
+    /**
      * Build up to the interruption: Create Character without the answer pump, wait until the actor
      * exists with its saved picks and the first advancement window has opened. Returns the actor id.
      * @param {string} name
@@ -222,11 +238,16 @@ export default {
       const actorId = await until(
         async () =>
           (await player().evaluate(
-            ({ name, flag, studio }) => {
+            ({ name, flag, studio, upstream }) => {
               const a = game.actors.find(x => x.name === name);
-              return a?.getFlag(studio, flag) ? a.id : null;
+              if (!a) return null;
+              const saved = upstream
+                ? a.getFlag(studio, 'asComplete') === false &&
+                  a.getFlag(studio, 'creationSelections')
+                : a.getFlag(studio, flag);
+              return saved ? a.id : null;
             },
-            { name, flag: FLAG, studio: STUDIO_MODULE }
+            { name, flag: FLAG, studio: STUDIO_MODULE, upstream: ctx.upstream }
           )) || null,
         { what: `an actor "${name}" with saved picks`, timeoutMs: 40000 }
       );
@@ -253,14 +274,19 @@ export default {
     /** What the GM page sees of the actor right after the interruption. @param {string} actorId */
     const interrupted = actorId =>
       gmPage.evaluate(
-        ({ id, flag, studio }) => {
+        ({ id, flag, studio, upstream }) => {
           const a = game.actors.get(id);
+          const saved = upstream
+            ? a.getFlag(studio, 'creationSelections')
+            : a.getFlag(studio, flag)?.picks;
           return {
-            picks: Object.keys(a.getFlag(studio, flag)?.picks ?? {}),
+            picks: Object.entries(saved ?? {})
+              .filter(([, uuid]) => uuid)
+              .map(([key]) => key),
             items: a.items.map(i => i.type),
           };
         },
-        { id: actorId, flag: FLAG, studio: STUDIO_MODULE }
+        { id: actorId, flag: FLAG, studio: STUDIO_MODULE, upstream: ctx.upstream }
       );
 
     /**
@@ -321,11 +347,13 @@ export default {
         baseAbilities: raw?.abilities ?? KIT_ABILITIES,
       });
       const left = await gmPage.evaluate(
-        ({ id, flag, studio }) => ({
-          flag: game.actors.get(id)?.getFlag(studio, flag) ?? null,
+        ({ id, flag, studio, upstream }) => ({
+          unfinished: upstream
+            ? game.actors.get(id)?.getFlag(studio, 'asComplete') !== true
+            : Boolean(game.actors.get(id)?.getFlag(studio, flag)),
           copies: game.actors.filter(a => a.name === game.actors.get(id)?.name).length,
         }),
-        { id: actorId, flag: FLAG, studio: STUDIO_MODULE }
+        { id: actorId, flag: FLAG, studio: STUDIO_MODULE, upstream: ctx.upstream }
       );
       t.log(`${name} is actor ${actorId}`);
       for (const n of verdict.notes) t.log(n);
@@ -337,12 +365,12 @@ export default {
           .join(' | ')}`,
         { problems: verdict.problems }
       );
-      t.check(left.flag === null, 'the saved picks are still on the actor after the resume');
+      t.check(!left.unfinished, 'the actor is still marked unfinished after the resume');
       t.check(
         left.copies === 1,
         `${left.copies} actors named "${name}" (a resume must not make a second)`
       );
-      return `${sheet.hp.max} HP, ${sheet.items.length} items, saved picks gone`;
+      return `${sheet.hp.max} HP, ${sheet.items.length} items, no longer unfinished`;
     }
 
     // --- A: a reload in the middle, the dialog on the next login ------------------------------------
@@ -359,7 +387,8 @@ export default {
         );
         await player().reload({ waitUntil: 'domcontentloaded' });
         await afterReload(player());
-        await pressDialog(player(), /Resume your character/i, /^Resume$/i);
+        if (ctx.upstream) await continueFromSheet(actorId);
+        else await pressDialog(player(), /Resume your character/i, /^Resume$/i);
         return finishAndJudge(actorId, name, 0);
       },
       { continueOnFail: true }
@@ -385,6 +414,11 @@ export default {
         });
         const state = await interrupted(actorId);
         t.check(state.picks.length >= 3, `only ${state.picks.join(', ')} were saved`, state);
+        // Upstream: no reload, the dialog on the sheet opens Actor Studio again.
+        if (ctx.upstream) {
+          await continueFromSheet(actorId);
+          return finishAndJudge(actorId, name, 1);
+        }
         // Closing the window opens the character's sheet by itself; the bar must show on it.
         await until(
           () =>

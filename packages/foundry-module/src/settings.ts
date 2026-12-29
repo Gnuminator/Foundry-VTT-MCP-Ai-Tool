@@ -5,6 +5,7 @@ import {
   type ModuleHelloData,
 } from './constants.js';
 import { FAR_MOVE_DEFAULT_SQUARES, FAR_MOVE_SETTING } from './far-move-guard.js';
+import { CLICK_COUNT_SETTING } from './usage-clicks.js';
 import { createHelpMenu } from './help-menu.js';
 import { createJoinPageMenu } from './join-page.js';
 import type { BridgeConfig } from './socket-bridge.js';
@@ -394,6 +395,15 @@ export class ModuleSettings {
     game.settings.register(this.moduleId, 'enableNotifications', {
       name: 'AI Tool: Show connection messages',
       hint: 'Shows a message when the AI Tool connects or disconnects.',
+      scope: 'world',
+      config: true,
+      type: Boolean,
+      default: true,
+    });
+
+    game.settings.register(this.moduleId, CLICK_COUNT_SETTING, {
+      name: 'AI Tool: Count clicks in Foundry',
+      hint: "Counts which of Foundry's own buttons, tabs and keys people use, by fixed name only (never item names or typed text), for the usage note in Obsidian.",
       scope: 'world',
       config: true,
       type: Boolean,

@@ -141,6 +141,14 @@ export function scanText(text, file, isHtml) {
     }
   }
 
+  // The click counter's table: every literal there is a control name.
+  if (file.endsWith('/usage-click-names.ts')) {
+    const literal = /'(module\.[^'\n]*)'/g;
+    for (let m = literal.exec(src); m; m = literal.exec(src)) {
+      found.push({ name: m[1], kind: 'action', at: m.index });
+    }
+  }
+
   for (const f of found) f.line = lineOf(src, f.at);
   // data-track with a template placeholder is not a literal name
   return {

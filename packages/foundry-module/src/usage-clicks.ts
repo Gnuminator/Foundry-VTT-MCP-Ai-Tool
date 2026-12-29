@@ -450,7 +450,7 @@ function onWindowRender(
     const kind = doc?.documentName;
     if (kind === 'Actor') {
       usageRecorder.countControl(
-        pick(`module.sheet.open.${slug(doc.type)}`, 'module.sheet.other'),
+        pick(`module.sheet.open.${slug(doc?.type)}`, 'module.sheet.other'),
         'view'
       );
     } else if (kind === 'Item') {

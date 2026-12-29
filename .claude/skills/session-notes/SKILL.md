@@ -85,7 +85,7 @@ recorded yes (`python -m session_notes consent check <session>`; `consent set <i
      switch is on and they said go ahead.
 10. The player recap (`recap.player.<lang>.md`) is a draft. Never post it to players, Discord or
     Foundry from this skill; the GM approves the player recap first. The personal recaps and the
-    `#session-notes` post are written as below, and need that approval too before anything is sent.
+    `#session-notes` post are written and approved as below.
 
 ## Personal recaps and the #session-notes post
 
@@ -96,7 +96,9 @@ user, 2026-12-29). Before writing, read the approved example in the vault:
 
 - **Source:** write from the session's transcript (`<session>/notes/transcript.<lang>.md`), never
   from the summary or the pipeline's recap. Those can help you find a scene; the wording, the order
-  of events and who did what come from the transcript.
+  of events and who did what come from the transcript. Quote from the transcript of the spoken
+  language (`transcript.da.md` for Danish talk), never a translation. Write the DMs and the post in
+  Danish, as in the example, unless the user says otherwise.
 - **Form:** prose with real quotes and moments, never bullets of mechanics. A DM tells that player's
   own moments; the post tells the session as a story. The example's post ends with a short list of
   table rulings and the next session date, and only that part is a list.
@@ -105,14 +107,14 @@ user, 2026-12-29). Before writing, read the approved example in the vault:
   text itself (START and END lines). Say there when a quote was corrected or joined.
 - **Secrets:** a player's secret goes only in that player's own DM, never in another DM or the post.
   Mark it `SECRET` in the Sources list.
-- **OK before sending:** show the user the exact texts, every DM and the post, and send only what
-  they OK'd. A changed text needs a new OK.
-- Keep the drafts in the vault or the session folder, never in the repo (see Rules).
+- **Approval before sending:** the GM approves the player recap first (step 10). Then show the user
+  the exact texts, every DM and the post, and send only what they OK'd. A changed text needs a new OK.
+- Keep the drafts in the session folder or the private vault (`Handoff/`), never in the repo.
 
 ## Rules
 
 - Never use `python3` on Windows (it is the Store stub and hangs); use `python`.
 - Audio, transcripts and notes stay on the PC: never commit them, never paste player speech into
-  the repo, an issue or a PR.
+  the repo, an issue or a PR. Recap drafts with their quotes may also go in the private vault.
 - Do not change the real campaign in Foundry from this skill; publishing to the real bridge
   (`session.ps1 -Real`) only on the user's word.

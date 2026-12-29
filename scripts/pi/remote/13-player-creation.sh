@@ -48,13 +48,13 @@ require_recent_snapshot
 use_stack "stage 13 (player creation)"
 require_arm64
 
-# The pinned build: the fork's 2.12.1-aitool.2 release (tag on commit b68ef401, upstream 2.12.1 merged in), sha256sum of its
+# The pinned build: the fork's 2.15.1-aitool.1 release (tag on commit 98b8bfc8, upstream 2.15.1 merged in), sha256sum of its
 # module.zip. For a newer build, set PINNED_SHA256=PENDING-RELEASE until its release exists: the stage then
 # refuses to run unless the environment gives it a zip and a checksum (STUDIO_ZIP and STUDIO_SHA256).
 # Stage 25 pins the same build (pinned.json in the PC module archive); `npm run studio:pin-check` fails when the
 # two differ, so bump both together.
-PINNED_VERSION=2.12.1-aitool.2
-PINNED_SHA256=4bac971180f89386dd580a54341777808577a7019e6f2f0cb7dfd71d23e310d6
+PINNED_VERSION=2.15.1-aitool.1
+PINNED_SHA256=c82154d72061a9577825cd4b7bc54aab165cb7d9a4b19170260496107aa3e042
 MODULE_ID=foundryvtt-actor-studio
 RELEASE_BASE=https://github.com/Gnuminator/foundryvtt-actor-studio/releases/download
 MAX_ZIP_BYTES=209715200 # 200 MiB, far above the real module (about 7 MB unpacked)

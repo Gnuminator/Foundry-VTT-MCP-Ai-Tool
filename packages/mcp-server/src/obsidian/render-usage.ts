@@ -192,7 +192,12 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
       ])
     ),
     ...model.sessions.flatMap(s =>
-      usageLists(s.label === null ? 'Outside a session' : cell(s.label), s.top, s.notUsed)
+      usageLists(
+        s.label === null ? 'Outside a session' : cell(s.label),
+        s.top,
+        s.notUsed,
+        'Not used (but used at other times)'
+      )
     ),
     '## Errors',
     '',

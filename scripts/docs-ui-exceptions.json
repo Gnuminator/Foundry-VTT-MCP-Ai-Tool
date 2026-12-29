@@ -70,11 +70,6 @@
     { "name": "Add the subclass", "reason": "Actor Studio fork sheet bar button (subclass guard)" },
     { "name": "Create Character", "reason": "Actor Studio button" },
     { "name": "Resume", "reason": "Actor Studio fork resume dialog button" },
-    {
-      "name": "Resume in Actor Studio",
-      "reason": "Actor Studio fork resume bar on the character sheet"
-    },
-    { "name": "Unfinished Character", "reason": "Actor Studio resume box title" },
     { "name": "Continue in Actor Studio", "reason": "Actor Studio resume box button" },
     { "name": "Advancements", "reason": "Actor Studio step" },
     { "name": "Add Selected", "reason": "Actor Studio button" },

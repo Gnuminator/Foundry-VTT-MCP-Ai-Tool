@@ -1,6 +1,6 @@
 ---
 source: player/README.md
-sourceHash: acc465643c24
+sourceHash: a4e919a60d3a
 title: Spillerguide
 description: Hvad spillere kan se, hvad værktøjet optager under spillet, hvilke dele der når en AI, og hvordan du får dine data slettet.
 ---

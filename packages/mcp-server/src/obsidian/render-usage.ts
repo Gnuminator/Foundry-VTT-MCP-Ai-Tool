@@ -50,14 +50,15 @@ function table(headers: string[], rows: string[][], emptyText = '(none)'): strin
 function usageLists(
   heading: string,
   top: UsageModel['people'][number]['top'],
-  notUsed: string[]
+  notUsed: string[],
+  notUsedTitle: string
 ): string[] {
   return [
     `### ${heading}`,
     '',
     `**Most used:** ${top.map(x => `${code(x.name)} (${x.uses})`).join(', ') || '(nothing)'}`,
     '',
-    `**Not used (but used by others):** ${notUsed.map(code).join(', ') || '(nothing)'}`,
+    `**${notUsedTitle}:**${notUsed.map(code).join(', ') || '(nothing)'}`,
     '',
   ];
 }
@@ -173,7 +174,9 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
         `${p.tools}`,
       ])
     ),
-    ...model.people.flatMap(p => usageLists(cell(p.name), p.top, p.notUsed)),
+    ...model.people.flatMap(p =>
+      usageLists(cell(p.name), p.top, p.notUsed, 'Not used (but used by others)')
+    ),
     '## Per session',
     '',
     ...table(

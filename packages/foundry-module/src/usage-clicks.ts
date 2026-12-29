@@ -80,6 +80,8 @@ function isControl(path: readonly ElementInfo[]): boolean {
 /** The module id that a window belongs to, or null. */
 function moduleOf(root: ElementInfo, moduleIds: readonly string[]): string | null {
   const words = [root.id.toLowerCase(), ...root.classes.map(c => c.toLowerCase())];
+  // The AI Tool's own windows are marked `fmb-`, not with the module id.
+  if (words.some(w => w.startsWith('fmb-'))) return MODULE_ID;
   return (
     moduleIds.find(id => {
       const low = id.toLowerCase();

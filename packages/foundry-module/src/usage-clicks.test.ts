@@ -128,6 +128,12 @@ describe('classifyClick', () => {
     );
   });
 
+  it("counts the AI Tool's own fmb- windows as the module", () => {
+    expect(
+      click(button('x'), el('div', { id: 'fmb-live-window', cls: 'application fmb-ai-window' }))
+    ).toBe(`module.ext.${MODULE_ID}.click`);
+  });
+
   it('gives only listed names apart from module windows', () => {
     const names = [
       click(button('nonsense'), sheetRoot),

@@ -146,6 +146,29 @@ describe('buildUsageModel', () => {
     expect(model.people.map(p => p.name)).toEqual(['Ada', 'Gamemaster']);
   });
 
+  it("leaves GM-only controls out of a player's not used list", () => {
+    const m = buildUsageModel({
+      events: [
+        usageEvent({ t: T, name: 'dash.gm.only', who: { role: 'gm', userId: 'g', name: 'Danni' } }),
+        usageEvent({
+          t: T + 1,
+          name: 'module.a.shared',
+          who: { role: 'player', userId: 'p1', name: 'Ask' },
+        }),
+        usageEvent({
+          t: T + 2,
+          name: 'module.a.other-player',
+          who: { role: 'player', userId: 'p2', name: 'David' },
+        }),
+      ],
+      catalog: CATALOG,
+      toolNames: null,
+      sessions: [],
+    });
+    expect(m.people.find(p => p.name === 'Ask')?.notUsed).toEqual(['module.a.other-player']);
+    expect(m.people.find(p => p.name === 'Danni')?.notUsed).toContain('module.a.shared');
+  });
+
   it('assigns events to play sessions by start and end, the rest to outside', () => {
     expect(model.sessions).toMatchObject([
       { label: '2026-09-28 S01', events: 9, people: 2, views: 1, actions: 5, tools: 2, errors: 1 },

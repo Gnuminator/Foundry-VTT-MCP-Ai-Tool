@@ -336,6 +336,12 @@ export function buildUsageModel(input: {
     unknownRows.set(event.name, (unknownRows.get(event.name) ?? 0) + uses(event));
   }
 
+  // A player is only compared with other players: GM controls are not theirs to miss.
+  const playerNames = new Set<string>();
+  for (const { person, names } of persons.values()) {
+    if (person.role !== 'player') continue;
+    for (const name of names.keys()) playerNames.add(name);
+  }
   const usedByAll: Array<{ name: string; uses: number }> = [...byName.entries()]
     .map(([name, v]) => ({ name, uses: v.uses }))
     .filter(e => !e.name.endsWith('.other'))
@@ -345,9 +351,9 @@ export function buildUsageModel(input: {
       .map(([name, count]) => ({ name, uses: count }))
       .sort(byUsesThenName)
       .slice(0, USAGE_TOP_LIMIT);
-  const notIn = (names: Map<string, number>): string[] =>
+  const notIn = (names: Map<string, number>, only?: ReadonlySet<string>): string[] =>
     usedByAll
-      .filter(e => !names.has(e.name))
+      .filter(e => !names.has(e.name) && (only?.has(e.name) ?? true))
       .slice(0, USAGE_NOT_USED_LIMIT)
       .map(e => e.name);
 
@@ -356,13 +362,21 @@ export function buildUsageModel(input: {
   );
   const clicks = { total: 0, other: 0 };
   for (const event of events) {
+    // Window openings and key presses are not clicks.
     if (!clickNames.has(event.name)) continue;
+    if (event.name.startsWith('module.sheet.open.') || event.name.startsWith('module.key.')) {
+      continue;
+    }
     clicks.total += uses(event);
     if (event.name.endsWith('.other')) clicks.other += uses(event);
   }
 
   const people: UsagePerson[] = [...persons.values()]
-    .map(({ person, names }) => ({ ...person, top: topOf(names), notUsed: notIn(names) }))
+    .map(({ person, names }) => ({
+      ...person,
+      top: topOf(names),
+      notUsed: notIn(names, person.role === 'player' ? playerNames : undefined),
+    }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 
   const order = new Map(sessionWindows.map((s, i) => [s.label, i]));

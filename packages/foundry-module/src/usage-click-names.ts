@@ -224,7 +224,6 @@ export const CLICK_NAMES = [
   'module.key.core.cycle-view',
   'module.key.core.pause',
   'module.key.core.delete',
-  'module.key.core.highlight',
   'module.key.core.select-all',
   'module.key.core.undo',
   'module.key.core.cut',

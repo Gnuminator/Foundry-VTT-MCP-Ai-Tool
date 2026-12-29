@@ -329,13 +329,18 @@ export function errorCounterRows(catalog) {
 
 /**
  * What does not line up between the usage catalog and the table: a `module.*` control (not an error
- * counter) with no row, and a `module.*` row that is not in the catalog.
- * @param {Array<{name: string, surface: string}>} catalog
+ * counter) with no row, and a `module.*` row that is not in the catalog. The click counter's names
+ * (`usage-click-names.ts`) are Foundry's own controls, not the module's, so they need no row.
+ * @param {Array<{name: string, surface: string, file?: string}>} catalog
  * @returns {Array<{name: string, problem: 'missing' | 'not in the catalog'}>}
  */
 export function unclassifiedModule(catalog) {
   const rows = new Set(FOUNDRY_CONTROLS.map(r => r.name));
-  const names = new Set(catalog.filter(c => c.surface === 'module').map(c => c.name));
+  const names = new Set(
+    catalog
+      .filter(c => c.surface === 'module' && !c.file?.endsWith('usage-click-names.ts'))
+      .map(c => c.name)
+  );
   /** @type {Array<{name: string, problem: 'missing' | 'not in the catalog'}>} */
   const problems = [];
   for (const name of names) {

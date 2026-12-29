@@ -125,7 +125,7 @@ there. A world migrates its data the first time it is launched on a new version,
 world does not go back. So a new dnd5e version (D-098, never on a game-night day) goes to the kit
 world first, the test kit runs there, and only then does the campaign get it. The version on trial
 is pinned in the script (`PIN_VERSION`, `PIN_URL` and `PIN_SHA256`, the release asset's digest on
-GitHub); the current pin is 6.1.2 (the Pi runs 6.1.1 until that trial is run; the first trial was 6.0.5 to 6.0.6, the second 6.0.6 to 6.1.1). A new version is a new reviewed change to those
+GitHub); the current pin is 6.1.2, which the Pi runs since 2026-12-29 (the earlier trials were 6.0.5 to 6.0.6 and 6.0.6 to 6.1.1). A new version is a new reviewed change to those
 lines.
 
 Stage 14 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are

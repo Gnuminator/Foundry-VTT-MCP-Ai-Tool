@@ -3,5 +3,5 @@
  * `scripts/sync-version.mjs` (`--tested <foundry> <dnd5e>`): do not edit by hand. The pre-flight
  * check "Tested Foundry and dnd5e versions" compares the running world with this pair.
  */
-export const TESTED_FOUNDRY_BUILD = '14.370';
-export const TESTED_DND5E_VERSION = '6.1.1';
+export const TESTED_FOUNDRY_BUILD = '14.371';
+export const TESTED_DND5E_VERSION = '6.1.2';

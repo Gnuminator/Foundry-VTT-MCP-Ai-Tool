@@ -60,7 +60,12 @@ test('the targets file: KIT_TARGETS_FILE wins, else %LOCALAPPDATA%\\foundry-ai-t
 test('an entry with nothing in it takes the defaults', () => {
   const { env, file } = setup({});
   assert.deepEqual(loadPiConfig(env), { file, ...PI_DEFAULTS });
-  assert.deepEqual(PI_DEFAULTS, { host: 'foundry-pi', dashboardPort: 3000, foundryPort: 30000 });
+  assert.deepEqual(PI_DEFAULTS, {
+    host: 'foundry-pi',
+    dashboardPort: 3000,
+    foundryPort: 30000,
+    forwardPort: 30500,
+  });
 });
 
 test('a missing or unreadable file, bad JSON and no pi entry are helpful EnvErrors without a stack', () => {
@@ -235,6 +240,8 @@ test('the pi target: URLs from host and ports, the fixed world, file paths and n
     foundry: 'http://foundry-pi:30000',
     world: 'strahd-kit',
     host: 'foundry-pi',
+    forwardPort: 30500,
+    foundryPort: 30000,
     dashboardTokenFile: tokenFile,
     kitGmPasswordFile: passwordFile,
     kitGmUser: 'Kit GM',

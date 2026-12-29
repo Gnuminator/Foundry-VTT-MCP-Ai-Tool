@@ -1571,7 +1571,8 @@ describe('kit-session.sh in an ARM64 container', { skip: containerReason }, () =
       /DRIVER ACTION=setup WORLD=strahd-kit HOME=\/var\/lib\/foundry-ai-tool TOOL_APP=\/opt\/foundry-ai-tool\/app MAX_DELETE= HAS_USER=true HAS_PW=true/
     );
     assert.match(r.output, /DRIVER_SEES options=strahd-kit foundry_runs=true/);
-    assert.match(r.output, /Join: {2}http:\/\/foundry-pi:30000\/join/);
+    assert.match(r.output, /Join: {2}http:\/\/127\.0\.0\.1:30500\/join/);
+    assert.match(r.output, /ssh -N -L 127\.0\.0\.1:30500:127\.0\.0\.1:30000 foundry-pi/);
     assert.match(r.output, /User: {2}Kit Player \(no password\)/);
     assert.match(r.output, /MODE=down/);
     assert.match(r.output, /The Assistant GM browser is stopped/);

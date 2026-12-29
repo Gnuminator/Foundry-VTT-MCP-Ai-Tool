@@ -13,8 +13,9 @@
 #
 # No secrets in any layer: the env files under /etc/foundry-ai-tool are read by compose at run time.
 
-# node:24-trixie-slim, digest fetched 2026-11-03. Bump it together with the Pi's Node (stage 1).
-ARG NODE_IMAGE=node:24-trixie-slim@sha256:54f84b4cf8432b21aaffd5d3ce8d41e12cea0d10d33c09d2f3c9879d49d6b446
+# node:24.22.3-trixie-slim (Foundry 14.371 needs >=24.22.3 <25), digest of the multi-arch index, fetched
+# 2026-12-29. Bump it together with the Pi's Node (stage 2).
+ARG NODE_IMAGE=node:24.22.3-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4
 
 # ---- build: needs devDependencies and tsc ---------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS build

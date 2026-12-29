@@ -102,6 +102,7 @@ Foundry's "Disable Canvas", does not have). It is a first slice: no clicking, no
        "host": "foundry-pi.your-tailnet.ts.net",
        "dashboardPort": 3000,
        "foundryPort": 30000,
+       "forwardPort": 30500,
        "dashboardTokenFile": "C:\\Users\\you\\AppData\\Local\\foundry-ai-tool\\dashboard-token.txt",
        "kitGmPasswordFile": "C:\\Users\\you\\AppData\\Local\\foundry-ai-tool\\kit-gm-password.txt"
      }
@@ -146,8 +147,20 @@ Foundry's "Disable Canvas", does not have). It is a first slice: no clicking, no
    sheet checks (`judgeSheet`) judge the result:
 
    ```powershell
-   node scripts/test-kit/player-run.mjs http://<pi-host>:30000 "Kit Player" Wizard "Elf, High" Sage --out $env:TEMP\player-run
+   node scripts/test-kit/player-run.mjs http://127.0.0.1:30500 "Kit Player" Wizard "Elf, High" Sage --out $env:TEMP\player-run
    ```
+
+   That address is an ssh port forward to the Pi, opened first and left running in another window:
+
+   ```powershell
+   ssh -N -L 127.0.0.1:30500:127.0.0.1:30000 foundry-pi
+   ```
+
+   With `proxySSL` on (the Pi has it), Foundry 14.371 marks the session cookie `Secure`, so a
+   sign-in over `http://<pi-host>:30000` reloads the join page for ever; `127.0.0.1` works, and the
+   forward stays off the public name and its login. `pi-soak.mjs` opens and closes its own forward
+   on the same port (`pi.forwardPort` in the targets file, default 30500; the live bridge, test server
+   and local Foundry ports are refused).
 
    Class, species and background are optional (those are the defaults). It refuses a GM user, the
    `curse-of-strahd` world and the live bridge ports; `result.json` and `sheet.png` go to `--out`

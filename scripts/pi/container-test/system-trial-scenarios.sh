@@ -83,14 +83,14 @@ make_zip() {
 }
 rm -rf /tmp/zips /tmp/zip-src
 mkdir -p /tmp/zips
-make_zip good 6.1.1 14.367 14 flat 6.0.0 # a release that asks for no migration: worlds on 6.0.6 are left as they are
-make_zip nested 6.1.1 14.367 14 nested 6.0.0
-make_zip migrating 6.1.1 14.367 14 flat 6.1.1 # a release that migrates the data of every world on 6.0.6
-make_zip toonew 6.1.1 14.369 14 flat
-make_zip maxbelow 6.1.1 14.300 13 flat
+make_zip good 6.1.2 14.367 14 flat 6.0.0 # a release that asks for no migration: worlds on 6.0.6 are left as they are
+make_zip nested 6.1.2 14.367 14 nested 6.0.0
+make_zip migrating 6.1.2 14.367 14 flat 6.1.2 # a release that migrates the data of every world on 6.0.6
+make_zip toonew 6.1.2 14.369 14 flat
+make_zip maxbelow 6.1.2 14.300 13 flat
 make_zip wrongver 6.0.7 14.367 14 flat
 # The release with one more file in it: same name, other bytes.
-make_zip tampered 6.1.1 14.367 14 flat 6.0.0
+make_zip tampered 6.1.2 14.367 14 flat 6.0.0
 echo "not in the release" >/tmp/zip-src/tampered/dnd5e/extra.txt
 (cd /tmp/zip-src/tampered/dnd5e && rm -f /tmp/zips/tampered.zip && zip -qr /tmp/zips/tampered.zip .)
 
@@ -259,9 +259,9 @@ s_zip_wrong_version() {
   serve wrongver
   run_stage trial MODE=trial
 }
-setup_already_installed() { set_installed_version 6.1.1; } # setup_<name> runs before the first state block
+setup_already_installed() { set_installed_version 6.1.2; } # setup_<name> runs before the first state block
 s_already_installed() { run_stage trial MODE=trial; }
-setup_newer_installed() { set_installed_version 6.1.2; }
+setup_newer_installed() { set_installed_version 6.1.3; }
 s_newer_installed() { run_stage trial MODE=trial; }
 setup_kit_launched() { echo '{"port":30000,"world":"strahd-kit"}' >"$FOUNDRY_DATA/Config/options.json"; }
 s_kit_launched() { run_stage trial MODE=trial; }
@@ -295,7 +295,7 @@ s_rollback_world_created() {
   run_stage trial MODE=trial
   kit_run
   mkdir -p "$data/worlds/new-world/data"
-  echo '{"id":"new-world","title":"new-world","system":"dnd5e","systemVersion":"6.1.1"}' >"$data/worlds/new-world/world.json"
+  echo '{"id":"new-world","title":"new-world","system":"dnd5e","systemVersion":"6.1.2"}' >"$data/worlds/new-world/world.json"
   run_stage rollback MODE=rollback
 }
 s_rollback_halfway() {

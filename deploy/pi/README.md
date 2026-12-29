@@ -7,14 +7,14 @@ each only with a `dietpi-backup` snapshot and an OK first (see the `pi-work` ski
 
 ## What runs where
 
-| In a container                                                                                               | Stays on the host                             |
-| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| foundry (`node:24-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image)  | Syncthing                                     |
-| bridge (control 31414, Foundry link 31415)                                                                   | cloudflared (the tunnel)                      |
-| dashboard (port 3000)                                                                                        | Tailscale and `tailscale serve`               |
-| gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098) | the GitHub runner, the stage scripts, backups |
-| discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)             |                                               |
-| tunnel (cloudflared; compose profile `tunnel`, only after `24-compose.sh` `MODE=tunnel`)                     |                                               |
+| In a container                                                                                                   | Stays on the host                             |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| foundry (`node:24.22.3-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image) | Syncthing                                     |
+| bridge (control 31414, Foundry link 31415)                                                                       | cloudflared (the tunnel)                      |
+| dashboard (port 3000)                                                                                            | Tailscale and `tailscale serve`               |
+| gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098)     | the GitHub runner, the stage scripts, backups |
+| discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)                 |                                               |
+| tunnel (cloudflared; compose profile `tunnel`, only after `24-compose.sh` `MODE=tunnel`)                         |                                               |
 
 Every container uses `network_mode: host`, so the loopback ports are the same ones as under systemd and Tailscale
 serve, the tunnel and Plan B need no change. The env files in `/etc/foundry-ai-tool/` are read as they are. The app

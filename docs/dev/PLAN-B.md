@@ -59,10 +59,10 @@ once). Real players never join the test server, and they join Plan B only on a g
 - [ ] The daily backup copy runs: `E:\PiBackup\restic-last-success.txt` shows today or yesterday
       (task "Foundry Pi restic copy", [Orange Pi setup](pi/backups-and-storage.md#restic-copies-on-this-pc)).
 - [ ] The restic password is in your password manager (Waiting item 11).
-- [ ] Node.js 24.22.1 or newer is installed (Foundry 14.370 needs it) and restic (`winget install restic.restic`).
+- [ ] Node.js 24.22.3 or newer is installed (Foundry 14.371 needs it; 14.370 needs 24.22.1) and restic (`winget install restic.restic`).
 - [ ] The repo's main checkout is built (`npm ci`, `npm run build`): Plan B runs the bridge and the
       dashboard from it.
-- [ ] Foundry's zip for the Pi's version is in `Downloads` (`FoundryVTT-Node-14.370.zip` once the Pi runs 14.370, before that `FoundryVTT-Node-14.368.zip`).
+- [ ] Foundry's zip for the Pi's version is in `Downloads` (`FoundryVTT-Node-14.370.zip` while the Pi runs 14.370, `FoundryVTT-Node-14.371.zip` once it runs 14.371; update the Plan B app at the same time).
       **After every Foundry update on the Pi, download the new version's Node.js zip too.**
       `restore.ps1` installs it when the world needs it, and refuses a mismatch: a newer Foundry
       would migrate the world so the Pi could not open it again.

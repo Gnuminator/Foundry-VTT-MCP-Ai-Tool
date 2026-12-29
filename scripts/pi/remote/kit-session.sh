@@ -4,7 +4,8 @@
 # The test kit also gets a GM there: the user "Kit GM" (made for the session, with a password made for the run) whose
 # headless browser holds the module's bridge link, so the kit can run tools against strahd-kit.
 #   scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=up bash -s'
-# ...the player makes a character at http://foundry-pi:30000/join as "Kit Player", then:
+# ...the player makes a character as "Kit Player" at http://127.0.0.1:30500/join, through an ssh forward kept open on the PC
+# (ssh -N -L 127.0.0.1:30500:127.0.0.1:30000 foundry-pi: with proxySSL on, a sign-in over http://foundry-pi loops since 14.371), then:
 #   cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/kit-session.sh | ssh foundry-pi 'MODE=down bash -s'
 # The scp copies the in-browser part (the stage installs it into /opt/foundry-ai-tool/gm-browser/ and removes the
 # upload, the same way stage 13 handles player-creation-settings.mjs). Environment variables go in front of bash.
@@ -613,7 +614,8 @@ if [ "$MODE" = up ]; then
 
   say "summary"
   echo "    The kit session is up. Foundry runs $KIT_WORLD (it launched ${orig_world:-no world} before)."
-  echo "    Join:  http://foundry-pi:30000/join"
+  echo "    Join:  http://127.0.0.1:30500/join, after this on the PC (kept open):"
+  echo "           ssh -N -L 127.0.0.1:30500:127.0.0.1:30000 foundry-pi"
   echo "    User:  $PLAYER_NAME (no password)"
   if [ "${SOAK_PLAYERS:-0}" -ge 2 ]; then echo "    Soak players: $PLAYER_NAME 2 to $PLAYER_NAME $SOAK_PLAYERS (no password)"; fi
   echo "    GM for the test kit: $KIT_GM_USER (Game Master, the module's bridge user); its browser ($KIT_GM_UNIT) holds the bridge link."

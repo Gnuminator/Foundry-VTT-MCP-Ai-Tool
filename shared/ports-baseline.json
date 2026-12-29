@@ -86,7 +86,7 @@
   "scripts/pi/remote/25-modules.sh": 3,
   "scripts/pi/remote/26-discord-game-server.sh": 4,
   "scripts/pi/remote/29-gamenight-watch.sh": 3,
-  "scripts/pi/remote/3-foundry.sh": 6,
+  "scripts/pi/remote/3-foundry.sh": 7,
   "scripts/pi/remote/30-player-connector.sh": 15,
   "scripts/pi/remote/34-map-upscale.sh": 2,
   "scripts/pi/remote/36-drop-ddb-importer.sh": 3,

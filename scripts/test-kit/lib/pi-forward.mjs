@@ -1,24 +1,23 @@
 /**
  * The SSH port forward the Pi runs sign in through. Since Foundry 14.371, a Pi with `proxySSL` on
- * marks the session cookie `Secure`, so joining over `http://foundry-pi:30000` reloads the join
+ * marks the session cookie `Secure`, so joining over plain http on the Pi's name reloads the join
  * page for ever; `http://127.0.0.1` works. The forward keeps the traffic on the tailnet and off the
  * public name and its login. Status checks carry no login and stay on the plain address.
  */
 import { spawn } from 'node:child_process';
-import { LIVE_BRIDGE_PORTS } from './contract.mjs';
+import { readFileSync } from 'node:fs';
 import { EnvError } from './errors.mjs';
-import { TEST_SERVERS } from './targets.mjs';
 
-/** Local ports that belong to something else on the PC: never used for the forward. */
-export function reservedPorts(servers = TEST_SERVERS) {
-  const test = Object.values(servers).flatMap(s => [
-    s.FoundryPort,
-    s.ControlPort,
-    s.LinkPort,
-    s.DashboardPort,
-  ]);
-  // 30000, 30100, 31614, 31615: a local or Plan B Foundry and its rehearsal; 3200, 3300: control centre, rehearsal dashboard.
-  return new Set([...LIVE_BRIDGE_PORTS, ...test, 30000, 30100, 31614, 31615, 3200, 3300]);
+/**
+ * Local ports that belong to something else on the PC: never used for the forward. The list in
+ * shared/ports.json covers the live, test, rehearsal and control centre ports.
+ */
+export function reservedPorts() {
+  return new Set(
+    JSON.parse(
+      readFileSync(new URL('../../../shared/ports.json', import.meta.url), 'utf8')
+    ).forbidden
+  );
 }
 
 /** @param {number} port */
@@ -51,9 +50,13 @@ export function forwardArgs(alias, localPort, remotePort) {
   ];
 }
 
+const PROBE_TIMEOUT_MS = 3000;
+
 const answers = async (/** @type {string} */ url, /** @type {typeof fetch} */ fetchImpl) => {
   try {
-    const res = await fetchImpl(`${url}/api/status`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetchImpl(`${url}/api/status`, {
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
     return res.ok;
   } catch {
     return false;

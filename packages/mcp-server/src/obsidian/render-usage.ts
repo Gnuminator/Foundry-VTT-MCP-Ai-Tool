@@ -58,7 +58,7 @@ function usageLists(
     '',
     `**Most used:** ${top.map(x => `${code(x.name)} (${x.uses})`).join(', ') || '(nothing)'}`,
     '',
-    `**${notUsedTitle}:**${notUsed.map(code).join(', ') || '(nothing)'}`,
+    `**${notUsedTitle}:** ${notUsed.map(code).join(', ') || '(nothing)'}`,
     '',
   ];
 }

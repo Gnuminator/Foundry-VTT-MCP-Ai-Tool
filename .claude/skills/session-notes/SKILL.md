@@ -1,6 +1,6 @@
 ---
 name: session-notes
-description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan. Use after a recording when the automatic run did not happen or paused, or for a recap, transcript clean-up or pasted Discord text.
+description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan. Use after a recording when the automatic run did not happen or paused, or for a recap (also personal recap DMs and the #session-notes post), transcript clean-up or pasted Discord text.
 ---
 
 # Session notes (manual run)
@@ -84,7 +84,30 @@ recorded yes (`python -m session_notes consent check <session>`; `consent set <i
      user the plan (what goes where, what is held) and apply only after the OK, unless the additions
      switch is on and they said go ahead.
 10. The player recap (`recap.player.<lang>.md`) is a draft. Never post it to players, Discord or
-    Foundry from this skill; the GM approves it first.
+    Foundry from this skill; the GM approves the player recap first. The personal recaps and the
+    `#session-notes` post are written as below, and need that approval too before anything is sent.
+
+## Personal recaps and the #session-notes post
+
+These are the Discord DMs to each player and the one post in `#session-notes`. Write them this way
+the first time: drafts made from the summary as bullets of mechanics were rejected as soulless (the
+user, 2026-12-29). Before writing, read the approved example in the vault:
+`Dev/Foundry AI Tool/Handoff/recap drafts 2026-12-29 v2.md`.
+
+- **Source:** write from the session's transcript (`<session>/notes/transcript.<lang>.md`), never
+  from the summary or the pipeline's recap. Those can help you find a scene; the wording, the order
+  of events and who did what come from the transcript.
+- **Form:** prose with real quotes and moments, never bullets of mechanics. A DM tells that player's
+  own moments; the post tells the session as a story. The example's post ends with a short list of
+  table rulings and the next session date, and only that part is a list.
+- **Sources list:** every quote and every moment gets a time and `u` number from the transcript, in a
+  `Sources` list under the draft. It is for checking and is not part of the message: mark the message
+  text itself (START and END lines). Say there when a quote was corrected or joined.
+- **Secrets:** a player's secret goes only in that player's own DM, never in another DM or the post.
+  Mark it `SECRET` in the Sources list.
+- **OK before sending:** show the user the exact texts, every DM and the post, and send only what
+  they OK'd. A changed text needs a new OK.
+- Keep the drafts in the vault or the session folder, never in the repo (see Rules).
 
 ## Rules
 

@@ -134,22 +134,25 @@ describe('buildUsageModel', () => {
     expect(m.unknown.map(u => u.name)).toEqual(['dash.old.thing']);
   });
 
-  it('summarizes each person with their top three', () => {
+  it('summarizes each person with their most used and not used', () => {
     const gm = model.people.find(p => p.name === 'Gamemaster');
     expect(gm).toMatchObject({ role: 'gm', views: 1, timeOnViewMs: 90_000, actions: 4, tools: 2 });
-    expect(gm?.top).toEqual([
+    expect(gm?.top.slice(0, 3)).toEqual([
       { name: 'dash.tarokka.roll', uses: 3 },
       { name: 'tool.get-world-info', uses: 2 },
       { name: 'dash.main.view', uses: 1 },
     ]);
+    expect(gm?.notUsed).toEqual(['player.handouts.open']);
     expect(model.people.map(p => p.name)).toEqual(['Ada', 'Gamemaster']);
   });
 
   it('assigns events to play sessions by start and end, the rest to outside', () => {
-    expect(model.sessions).toEqual([
+    expect(model.sessions).toMatchObject([
       { label: '2026-09-28 S01', events: 9, people: 2, views: 1, actions: 5, tools: 2, errors: 1 },
       { label: null, events: 1, people: 1, views: 0, actions: 1, tools: 0, errors: 0 },
     ]);
+    expect(model.sessions[1]?.top).toEqual([{ name: 'dash.tarokka.roll', uses: 1 }]);
+    expect(model.sessions[1]?.notUsed).toContain('tool.get-world-info');
   });
 
   it('counts errors by name and code (failed tool runs too)', () => {

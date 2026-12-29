@@ -50,8 +50,10 @@ export interface UsagePerson {
   timeOnViewMs: number;
   actions: number;
   tools: number;
-  /** Up to three most used names with their counts. */
+  /** The most used names with their counts. */
   top: Array<{ name: string; uses: number }>;
+  /** Names others used that this person never did, most used first. */
+  notUsed: string[];
 }
 
 export interface UsageSessionRow {
@@ -63,6 +65,10 @@ export interface UsageSessionRow {
   actions: number;
   tools: number;
   errors: number;
+  /** The most used names with their counts. */
+  top: Array<{ name: string; uses: number }>;
+  /** Names used at other times that were not used in this session, most used first. */
+  notUsed: string[];
 }
 
 export interface UsageErrorRow {
@@ -102,9 +108,17 @@ export interface UsageModel {
   sessions: UsageSessionRow[];
   errors: UsageErrorRow[];
   unknown: UsageUnknownRow[];
+  /** Clicks inside Foundry, and how many fell into an area's `other` (not in the list). */
+  clicks: { total: number; other: number };
 }
 
 const USAGE_MOST_USED_LIMIT = 20;
+const USAGE_TOP_LIMIT = 8;
+const USAGE_NOT_USED_LIMIT = 15;
+/** Catalogue file that lists the click counter's names. */
+const CLICK_NAMES_FILE = 'usage-click-names.ts';
+/** A third-party module's window or key: its name is the module id, so no catalogue lists it. */
+const MODULE_EXT_PREFIX = 'module.ext.';
 
 const SURFACES: readonly UsageSurface[] = ['dashboard', 'player', 'module'];
 
@@ -166,13 +180,29 @@ export function buildUsageModel(input: {
     .map(s => ({ label: s.label, from: Date.parse(s.startedAt), to: Date.parse(s.endedAt) }))
     .filter(s => Number.isFinite(s.from) && Number.isFinite(s.to))
     .sort((a, b) => a.from - b.from);
-  const sessionRows = new Map<string | null, { row: UsageSessionRow; people: Set<string> }>();
-  const sessionRow = (label: string | null): { row: UsageSessionRow; people: Set<string> } => {
+  interface SessionEntry {
+    row: UsageSessionRow;
+    people: Set<string>;
+    names: Map<string, number>;
+  }
+  const sessionRows = new Map<string | null, SessionEntry>();
+  const sessionRow = (label: string | null): SessionEntry => {
     let entry = sessionRows.get(label);
     if (!entry) {
       entry = {
-        row: { label, events: 0, people: 0, views: 0, actions: 0, tools: 0, errors: 0 },
+        row: {
+          label,
+          events: 0,
+          people: 0,
+          views: 0,
+          actions: 0,
+          tools: 0,
+          errors: 0,
+          top: [],
+          notUsed: [],
+        },
         people: new Set(),
+        names: new Map(),
       };
       sessionRows.set(label, entry);
     }
@@ -201,6 +231,7 @@ export function buildUsageModel(input: {
           actions: 0,
           tools: 0,
           top: [],
+          notUsed: [],
         },
         names: new Map(),
         role: event.who.role,
@@ -251,6 +282,7 @@ export function buildUsageModel(input: {
 
     if (event.kind !== 'error') {
       person.names.set(event.name, (person.names.get(event.name) ?? 0) + n);
+      session.names.set(event.name, (session.names.get(event.name) ?? 0) + n);
       const entry = byName.get(event.name) ?? { kind: event.kind, uses: 0, people: new Map() };
       entry.uses += n;
       entry.people.set(key, pname);
@@ -299,24 +331,48 @@ export function buildUsageModel(input: {
   for (const event of events) {
     const known = event.name.startsWith('tool.')
       ? toolSet === null || toolSet.has(event.name.slice('tool.'.length))
-      : catalogNames.has(event.name);
+      : catalogNames.has(event.name) || event.name.startsWith(MODULE_EXT_PREFIX);
     if (known) continue;
     unknownRows.set(event.name, (unknownRows.get(event.name) ?? 0) + uses(event));
   }
 
+  const usedByAll: Array<{ name: string; uses: number }> = [...byName.entries()]
+    .map(([name, v]) => ({ name, uses: v.uses }))
+    .filter(e => !e.name.endsWith('.other'))
+    .sort(byUsesThenName);
+  const topOf = (names: Map<string, number>): Array<{ name: string; uses: number }> =>
+    [...names.entries()]
+      .map(([name, count]) => ({ name, uses: count }))
+      .sort(byUsesThenName)
+      .slice(0, USAGE_TOP_LIMIT);
+  const notIn = (names: Map<string, number>): string[] =>
+    usedByAll
+      .filter(e => !names.has(e.name))
+      .slice(0, USAGE_NOT_USED_LIMIT)
+      .map(e => e.name);
+
+  const clickNames = new Set(
+    input.catalog.filter(e => e.file.endsWith(CLICK_NAMES_FILE)).map(e => e.name)
+  );
+  const clicks = { total: 0, other: 0 };
+  for (const event of events) {
+    if (!clickNames.has(event.name)) continue;
+    clicks.total += uses(event);
+    if (event.name.endsWith('.other')) clicks.other += uses(event);
+  }
+
   const people: UsagePerson[] = [...persons.values()]
-    .map(({ person, names }) => ({
-      ...person,
-      top: [...names.entries()]
-        .map(([name, count]) => ({ name, uses: count }))
-        .sort(byUsesThenName)
-        .slice(0, 3),
-    }))
+    .map(({ person, names }) => ({ ...person, top: topOf(names), notUsed: notIn(names) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
 
   const order = new Map(sessionWindows.map((s, i) => [s.label, i]));
   const sessions = [...sessionRows.values()]
-    .map(({ row, people: set }) => ({ ...row, people: set.size }))
+    .map(({ row, people: set, names }) => ({
+      ...row,
+      people: set.size,
+      top: topOf(names),
+      notUsed: notIn(names),
+    }))
     .sort((a, b) => {
       if (a.label === null) return 1;
       if (b.label === null) return -1;
@@ -343,5 +399,6 @@ export function buildUsageModel(input: {
     unknown: [...unknownRows.entries()]
       .map(([name, count]) => ({ name, uses: count }))
       .sort(byUsesThenName),
+    clicks,
   };
 }

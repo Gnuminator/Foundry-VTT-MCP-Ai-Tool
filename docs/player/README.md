@@ -91,12 +91,16 @@ from it are in the GM's Obsidian notes. None of it is stored in the Foundry worl
 Besides the play log, the tool keeps a few other things about you. Each line says who can read it
 and how it goes away:
 
-- **Which buttons you press.** The player page, My character and Foundry's own roll buttons note
-  which control was used and how long a view was open. On the player page and My character it is
-  filed under the name you picked; for Foundry's roll buttons it is your Foundry user. It never
-  keeps what you type, only which button. The GM sees it as totals in the GM's Obsidian notes
-  (most used, never used, per person). Nobody else can read it. To have it removed, ask the GM
-  (see "Having your data removed").
+- **Which buttons you press.** The player page, My character and Foundry itself note which
+  control was used and how long a view was open. In Foundry that covers clicks on the hotbar,
+  your character sheet (tabs, skills, saves, items), chat cards, the sidebar, dialogs, the combat
+  tracker and keyboard shortcuts. It is counted by a fixed control name such as "inventory tab"
+  or "Athletics", never by the name of an item, a character or a journal, and never what you
+  type. Clicks on the map are not counted. On the player page and My character it is filed under
+  the name you picked; in Foundry it is your Foundry user. The GM sees it as totals in the GM's
+  Obsidian notes (most used, not used, per person and per session). Nobody else can read it. The
+  GM can switch the counting in Foundry off (**AI Tool: Count clicks in Foundry**). To have it
+  removed, ask the GM (see "Having your data removed").
 - **That you opened a handout.** The first time you open a handout on the player page, the tool
   notes that you did, which handout and when, so the GM can see who has read it. The GM can read
   that; other players cannot. To have it removed, ask the GM, who passes it on to whoever runs the tool.

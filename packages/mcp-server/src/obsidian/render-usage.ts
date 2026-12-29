@@ -46,6 +46,36 @@ function table(headers: string[], rows: string[][], emptyText = '(none)'): strin
   ];
 }
 
+/** One "Most used" and "Not used" pair under a heading, for a person or a session. */
+function usageLists(
+  heading: string,
+  top: UsageModel['people'][number]['top'],
+  notUsed: string[]
+): string[] {
+  return [
+    `### ${heading}`,
+    '',
+    `**Most used:** ${top.map(x => `${code(x.name)} (${x.uses})`).join(', ') || '(nothing)'}`,
+    '',
+    `**Not used (but used by others):** ${notUsed.map(code).join(', ') || '(nothing)'}`,
+    '',
+  ];
+}
+
+/**
+ * Module controls are many, so they are listed one line per area
+ * (`module.core.combat.`: names); the other surfaces one control per line.
+ */
+function groupedByArea(entries: Array<{ name: string }>): string[] {
+  const areas = new Map<string, string[]>();
+  for (const { name } of entries) {
+    const dot = name.lastIndexOf('.');
+    const area = name.slice(0, dot + 1);
+    areas.set(area, [...(areas.get(area) ?? []), name.slice(dot + 1)]);
+  }
+  return [...areas].map(([area, names]) => `- ${code(area)} ${names.map(cell).join(', ')}`);
+}
+
 export function renderUsageNote(worldId: string, model: UsageModel): string {
   const t = model.totals;
   const props = generatedProps(
@@ -63,11 +93,12 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
 
   const lines: string[] = [
     frontmatter(props),
-    '# Dashboard usage',
+    '# Usage: dashboard, player page and Foundry',
     '',
     GENERATED_BANNER,
     '',
-    'Which controls of the dashboard, the player page and the Foundry module get used. ' +
+    'Which controls of the dashboard, the player page and Foundry itself (including the AI Tool ' +
+      "module's) get used. " +
       'Only fixed control names are logged, never typed text, tool arguments or setting values. ' +
       'Rebuilt from the usage log on every export.',
     '',
@@ -92,6 +123,12 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
         ],
       ]
     ),
+    model.clicks.total === 0
+      ? 'No clicks inside Foundry recorded yet.'
+      : `Clicks inside Foundry: ${model.clicks.total}, of which ${model.clicks.other} ` +
+        `(${Math.round((100 * model.clicks.other) / model.clicks.total)}%) fell into an area's ` +
+        '"other" (a control the list does not name).',
+    '',
     '## Most used',
     '',
     ...table(
@@ -108,7 +145,9 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
     lines.push(
       ...(entries.length === 0
         ? ['Everything in the catalogue was used at least once.', '']
-        : [...entries.map(e => `- ${code(e.name)} (${e.kind})`), ''])
+        : surface === 'module'
+          ? [...groupedByArea(entries), '']
+          : [...entries.map(e => `- ${code(e.name)} (${e.kind})`), ''])
     );
   }
   lines.push('### Tools never run from the Tool Runner', '');
@@ -124,7 +163,7 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
     '## Per person',
     '',
     ...table(
-      ['Person', 'Role', 'Views', 'Time on views', 'Actions', 'Tool runs', 'Top 3'],
+      ['Person', 'Role', 'Views', 'Time on views', 'Actions', 'Tool runs'],
       model.people.map(p => [
         cell(p.name),
         p.role,
@@ -132,9 +171,9 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
         formatUsageDuration(p.timeOnViewMs),
         `${p.actions}`,
         `${p.tools}`,
-        cell(p.top.map(x => `${x.name} (${x.uses})`).join(', ')),
       ])
     ),
+    ...model.people.flatMap(p => usageLists(cell(p.name), p.top, p.notUsed)),
     '## Per session',
     '',
     ...table(
@@ -148,6 +187,9 @@ export function renderUsageNote(worldId: string, model: UsageModel): string {
         `${s.tools}`,
         `${s.errors}`,
       ])
+    ),
+    ...model.sessions.flatMap(s =>
+      usageLists(s.label === null ? 'Outside a session' : cell(s.label), s.top, s.notUsed)
     ),
     '## Errors',
     '',

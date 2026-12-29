@@ -122,6 +122,21 @@ describe('merging identical neighbours', () => {
     rec.flush();
     expect(rec.getUsageRecords({}).records).toHaveLength(4);
   });
+
+  it('countControl merges a name with any waiting event of that name', () => {
+    const rec = new UsageRecorder();
+    rec.countControl('module.core.hotbar.slot');
+    rec.countControl('module.sheet.tab.inventory');
+    rec.countControl('module.core.hotbar.slot');
+    rec.countControl('module.sheet.open.character', 'view');
+
+    const res = rec.getUsageRecords({});
+    expect(res.records.map(r => [r.name, r.kind, r.count ?? 1])).toEqual([
+      ['module.core.hotbar.slot', 'action', 2],
+      ['module.sheet.tab.inventory', 'action', 1],
+      ['module.sheet.open.character', 'view', 1],
+    ]);
+  });
 });
 
 describe('what is accepted', () => {

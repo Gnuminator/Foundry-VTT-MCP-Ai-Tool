@@ -96,10 +96,15 @@ statistik, der laves ud fra den, ligger i GM'ens Obsidian-noter. Intet af det ge
 Ud over play log gemmer værktøjet nogle få andre ting om dig. Hver linje siger, hvem der kan læse
 det, og hvordan det forsvinder:
 
-- **Hvilke knapper du trykker på.** Spillersiden, My character og Foundrys egne roll-knapper noterer,
-  hvilken knap der blev brugt, og hvor længe en visning var åben. På spillersiden og My character lægges det under det navn, du
-  valgte; for Foundrys roll-knapper er det din Foundry-bruger. Det gemmer aldrig, hvad du skriver, kun hvilken knap. GM'en ser det som totaler i GM'ens
-  Obsidian-noter (mest brugt, aldrig brugt, pr. person). Ingen andre kan læse det. Vil du have det
+- **Hvilke knapper du trykker på.** Spillersiden, My character og selve Foundry noterer, hvilken
+  knap der blev brugt, og hvor længe en visning var åben. I Foundry gælder det klik på hotbar,
+  dit character sheet (faner, skills, saves, items), chat cards, sidebar, dialoger, combat
+  tracker og tastaturgenveje. Det tælles på et fast navn for knappen, fx "inventory-fanen" eller
+  "Athletics", aldrig på navnet på et item, en karakter eller en journal, og aldrig på det, du
+  skriver. Klik på kortet tælles ikke. På spillersiden og My character lægges det under det navn,
+  du valgte; i Foundry er det din Foundry-bruger. GM'en ser det som totaler i GM'ens
+  Obsidian-noter (mest brugt, ikke brugt, pr. person og pr. session). Ingen andre kan læse det.
+  GM'en kan slå optællingen i Foundry fra (**AI Tool: Count clicks in Foundry**). Vil du have det
   fjernet, så spørg GM'en (se "Få dine data slettet").
 - **At du har åbnet en handout.** Første gang du åbner en handout på spillersiden, noterer værktøjet,
   at du gjorde det, hvilken handout og hvornår, så GM'en kan se, hvem der har læst den. GM'en kan

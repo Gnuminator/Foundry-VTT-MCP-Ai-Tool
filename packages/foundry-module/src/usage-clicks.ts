@@ -230,12 +230,13 @@ function windowClick(
       'module.sheet.roll-dialog.other'
     );
   }
-  if (has(root, 'dnd5e2') && has(root, 'sheet')) return sheet(path);
+  // Before the sheet check: dnd5e styles journals as `dnd5e2 sheet` too.
   if (has(root, 'journal-sheet') || has(root, 'journal-entry')) {
     return find(path, e => 'data-page-id' in e.attrs)
       ? 'module.core.journal.page'
       : 'module.core.journal.other';
   }
+  if (has(root, 'dnd5e2') && has(root, 'sheet')) return sheet(path);
   if (has(root, 'dialog')) {
     return pick(
       `module.core.dialog.${slug(attr(path, 'data-action'))}`,

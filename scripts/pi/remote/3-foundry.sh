@@ -155,6 +155,8 @@ if can_drive; then
   done
   if curl -fs -o /dev/null http://127.0.0.1:30000/; then
     ok "Foundry answers on port 30000: open http://$(hostname).local:30000 on the PC"
+    echo "    With proxySSL on (stage 12) a LAN address cannot sign in (the session cookie is Secure): use the public name, or on the PC run"
+    echo "    ssh -N -L 127.0.0.1:30500:127.0.0.1:30000 foundry-pi   and open http://127.0.0.1:30500"
   else
     warn "Foundry did not answer on port 30000 yet; see: $(svc_logs_hint foundry) (the zip is kept until it answers)"
     zip_installed=0

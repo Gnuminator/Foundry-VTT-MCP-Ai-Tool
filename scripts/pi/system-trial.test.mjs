@@ -38,7 +38,7 @@ const containerReason = saved
 // In CI a missing Docker is a failure, not a skip: the step would go green without running a scenario.
 const noDockerInCi = Boolean(process.env.CI) && containerReason === 'no Docker here';
 const PIN_URL =
-  'https://github.com/foundryvtt/dnd5e/releases/download/release-6.1.1/dnd5e-release-6.1.1.zip';
+  'https://github.com/foundryvtt/dnd5e/releases/download/release-6.1.2/dnd5e-release-6.1.2.zip';
 
 // The scenarios are listed in the script (SCENARIOS=( ... )). They run in a few containers side by side, because
 // under QEMU emulation on a PC one container takes close to an hour (apt and every node start are slow); on an
@@ -212,7 +212,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
   };
 
   const INSTALLED = 'dnd5e 6.0.6 files';
-  const NEW = 'dnd5e 6.1.1 files';
+  const NEW = 'dnd5e 6.1.2 files';
   const WORLDS = ['curse-of-strahd', 'frostmaiden-training', 'pi-check', 'strahd-kit'];
   /** A world as the scenario script made it, never opened since. */
   const untouched = {
@@ -232,16 +232,16 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assert.deepEqual([...actual].sort(), [...expected].sort(), message ?? actual.join('\n'));
 
   /**
-   * The Pi after a good trial: 6.1.1 installed, strahd-kit launched on it (and opened by Foundry), the other worlds as
+   * The Pi after a good trial: 6.1.2 installed, strahd-kit launched on it (and opened by Foundry), the other worlds as
    * they were. `campaign` is the world curse-of-strahd as it was at the trial's start, `prev` the folders in the
    * import folder from before.
    */
   const assertTrialState = (st, { campaign = untouched, prev = [] } = {}) => {
-    assert.equal(st.system, `6.1.1 (${NEW})`);
+    assert.equal(st.system, `6.1.2 (${NEW})`);
     assert.equal(st.options, 'strahd-kit');
     assert.equal(st.stopped, 'none');
     assert.deepEqual(Object.keys(st.worlds).sort(), WORLDS);
-    assert.deepEqual(st.worlds['strahd-kit'], opened('6.1.1'));
+    assert.deepEqual(st.worlds['strahd-kit'], opened('6.1.2'));
     assert.deepEqual(st.worlds['curse-of-strahd'], campaign);
     for (const id of ['frostmaiden-training', 'pi-check'])
       assert.deepEqual(st.worlds[id], untouched, id);
@@ -251,10 +251,10 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       phase: 'trial',
       started: 'STAMP',
       system: 'dnd5e',
-      to: '6.1.1',
+      to: '6.1.2',
     });
     assert.deepEqual(st.trialDir, ['dnd5e-6.0.6', 'started', 'state', 'worlds']);
-    // The copies are the worlds as they were before anything ran on 6.1.1.
+    // The copies are the worlds as they were before anything ran on 6.1.2.
     assert.deepEqual(Object.keys(st.copies).sort(), WORLDS);
     for (const id of WORLDS) {
       const { opened: _, ...copy } = id === 'curse-of-strahd' ? campaign : untouched;
@@ -273,20 +273,20 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assert.equal(start.zips, 'none');
     assert.equal(r.exit('trial'), '0', r.output('trial'));
     const out = r.output('trial');
-    assert.match(out, /downloaded \/var\/lib\/foundry-import\/dnd5e-release-6\.1\.1\.zip/);
+    assert.match(out, /downloaded \/var\/lib\/foundry-import\/dnd5e-release-6\.1\.2\.zip/);
     assert.match(out, /sha256 matches the pin/);
-    assert.match(out, /dnd5e 6\.1\.1 fits Foundry 14\.368\.0 \(minimum 14\.367, maximum 14\)/);
+    assert.match(out, /dnd5e 6\.1\.2 fits Foundry 14\.368\.0 \(minimum 14\.367, maximum 14\)/);
     assert.match(out, /copied: curse-of-strahd frostmaiden-training pi-check strahd-kit/);
     assert.match(
       out,
-      /dnd5e 6\.1\.1 installed; 6\.0\.6 kept in \/var\/lib\/foundry-import\/system-trial\/dnd5e-6\.0\.6/
+      /dnd5e 6\.1\.2 installed; 6\.0\.6 kept in \/var\/lib\/foundry-import\/system-trial\/dnd5e-6\.0\.6/
     );
     assert.match(out, /strahd-kit is running/);
-    assert.match(out, /Foundry reports dnd5e 6\.1\.1/);
+    assert.match(out, /Foundry reports dnd5e 6\.1\.2/);
     // The release's needsMigrationVersion (6.0.0) is older than the kit world's setting (6.0.6): no migration to wait for.
     assert.match(
       out,
-      /strahd-kit needs no dnd5e data migration for 6\.1\.1 \(needsMigrationVersion 6\.0\.0\)/
+      /strahd-kit needs no dnd5e data migration for 6\.1\.2 \(needsMigrationVersion 6\.0\.0\)/
     );
     assert.doesNotMatch(out, /did not finish|waiting for the dnd5e data migration/);
     // The first line says the run is logged; the log holds the lines of the run, each with a time.
@@ -302,12 +302,12 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assert.match(log, /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ==> checking the request \(MODE=trial\)$/m);
     assert.match(log, / {4}ok: sha256 matches the pin$/m);
     assert.match(log, / {4}ok: strahd-kit is running$/m);
-    assert.match(log, / {4}ok: strahd-kit needs no dnd5e data migration for 6\.1\.1/);
+    assert.match(log, / {4}ok: strahd-kit needs no dnd5e data migration for 6\.1\.2/);
     assert.match(log, / {4}next: run the test kit on strahd-kit, then MODE=switch/);
     assert.deepEqual(r.downloads('trial'), [PIN_URL]);
     const st = r.state('trial');
     assertTrialState(st);
-    assert.equal(st.zips, 'dnd5e-release-6.1.1.zip');
+    assert.equal(st.zips, 'dnd5e-release-6.1.2.zip');
     // Every world keeps its setting (6.0.6); nothing was migrated.
     for (const id of WORLDS) assert.deepEqual(st.settings[id], { setting: '6.0.6', gm: '-' }, id);
     for (const id of WORLDS) assert.equal(st.copySettings[id], '6.0.6', `copy of ${id}`);
@@ -357,7 +357,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRefused(
       r,
       'trial',
-      /the download from https:\/\/github\.com\/.*dnd5e-release-6\.1\.1\.zip failed/
+      /the download from https:\/\/github\.com\/.*dnd5e-release-6\.1\.2\.zip failed/
     );
     assert.equal(r.state('trial').zips, 'none');
   });
@@ -387,7 +387,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRefused(
       r,
       'trial',
-      /dnd5e 6\.1\.1 needs Foundry 14\.369 or newer; the Pi runs 14\.368\.0/
+      /dnd5e 6\.1\.2 needs Foundry 14\.369 or newer; the Pi runs 14\.368\.0/
     );
     assert.deepEqual(r.calls('trial'), [], 'not even a systemctl call');
     assert.equal(r.state('trial').work, 'none', 'the unpacked zip is removed');
@@ -395,19 +395,19 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
 
   test('zip-max-below: a zip that supports only older Foundry builds is refused', () => {
     const r = run('zip-max-below');
-    assertRefused(r, 'trial', /dnd5e 6\.1\.1 supports Foundry up to 13; the Pi runs 14\.368\.0/);
+    assertRefused(r, 'trial', /dnd5e 6\.1\.2 supports Foundry up to 13; the Pi runs 14\.368\.0/);
     assert.deepEqual(r.calls('trial'), []);
   });
 
   test('zip-wrong-version: a zip that holds another version is refused', () => {
     const r = run('zip-wrong-version');
-    assertRefused(r, 'trial', /the zip holds dnd5e 6\.0\.7, not 6\.1\.1/);
+    assertRefused(r, 'trial', /the zip holds dnd5e 6\.0\.7, not 6\.1\.2/);
     assert.deepEqual(r.calls('trial'), []);
   });
 
   test('already-installed: the pinned version installed already is refused', () => {
     const r = run('already-installed');
-    assertRefused(r, 'trial', /dnd5e 6\.1\.1 is installed already/);
+    assertRefused(r, 'trial', /dnd5e 6\.1\.2 is installed already/);
     assert.deepEqual(r.calls('trial'), []);
     assert.equal(r.state('trial').zips, 'none', 'nothing was downloaded');
     assert.deepEqual(r.downloads('trial'), []);
@@ -418,7 +418,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRefused(
       r,
       'trial',
-      /dnd5e 6\.1\.1 is not newer than the installed 6\.1\.2: a trial goes forward only/
+      /dnd5e 6\.1\.2 is not newer than the installed 6\.1\.3: a trial goes forward only/
     );
   });
 
@@ -437,7 +437,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRefused(
       r,
       'second',
-      /a trial is open \(\/var\/lib\/foundry-import\/system-trial, phase trial, dnd5e 6\.0\.6 to 6\.1\.1\): finish it with MODE=switch or MODE=rollback first/,
+      /a trial is open \(\/var\/lib\/foundry-import\/system-trial, phase trial, dnd5e 6\.0\.6 to 6\.1\.2\): finish it with MODE=switch or MODE=rollback first/,
       'trial'
     );
     assert.deepEqual(r.calls('second'), []);
@@ -504,11 +504,11 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     const out = r.output('rollback');
     assert.match(
       out,
-      /dnd5e 6\.1\.1 to 6\.0\.6; reset from the trial's copies: strahd-kit; then Foundry launches curse-of-strahd/
+      /dnd5e 6\.1\.2 to 6\.0\.6; reset from the trial's copies: strahd-kit; then Foundry launches curse-of-strahd/
     );
     assert.match(
       out,
-      /dnd5e 6\.0\.6 is back; 6\.1\.1 kept in .*prev-\d{8}-\d{6}-system-trial\/dnd5e-6\.1\.1/
+      /dnd5e 6\.0\.6 is back; 6\.1\.2 kept in .*prev-\d{8}-\d{6}-system-trial\/dnd5e-6\.1\.2/
     );
     assert.match(out, /strahd-kit reset from the trial's copy/);
     assert.match(out, /curse-of-strahd is running/);
@@ -518,7 +518,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRolledBack(st);
     sameSet(st.prev, [
       ARCHIVE,
-      `${ARCHIVE}/dnd5e-6.1.1`,
+      `${ARCHIVE}/dnd5e-6.1.2`,
       `${ARCHIVE}/trial`,
       `${ARCHIVE}/trial/restored-strahd-kit`,
       `${ARCHIVE}/trial/started`,
@@ -527,7 +527,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       `${ARCHIVE}/worlds`,
       `${ARCHIVE}/worlds/strahd-kit`,
     ]);
-    assert.equal(st.zips, 'dnd5e-release-6.1.1.zip', 'the downloaded zip is kept');
+    assert.equal(st.zips, 'dnd5e-release-6.1.2.zip', 'the downloaded zip is kept');
     const calls = r.calls('rollback');
     assert.ok(calls.includes('stop foundry.service') && calls.includes('restart foundry.service'));
   });
@@ -537,18 +537,18 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     const before = r.state('before');
     assert.deepEqual(
       before.worlds['frostmaiden-training'],
-      opened('6.1.1'),
-      'it migrated on 6.1.1'
+      opened('6.1.2'),
+      'it migrated on 6.1.2'
     );
-    assert.deepEqual(before.worlds['strahd-kit'], opened('6.1.1', ['kit-run.txt']));
+    assert.deepEqual(before.worlds['strahd-kit'], opened('6.1.2', ['kit-run.txt']));
     assertRefused(
       r,
       'rollback',
-      /launched during the trial, so they may be migrated to 6\.1\.1: frostmaiden-training\. RESTORE_MIGRATED=1 puts them back from the trial's copies too/,
+      /launched during the trial, so they may be migrated to 6\.1\.2: frostmaiden-training\. RESTORE_MIGRATED=1 puts them back from the trial's copies too/,
       'before'
     );
     assert.deepEqual(r.calls('rollback'), []);
-    assert.equal(r.state('rollback').system, `6.1.1 (${NEW})`);
+    assert.equal(r.state('rollback').system, `6.1.2 (${NEW})`);
   });
 
   test('rollback-restore-migrated: RESTORE_MIGRATED=1 puts the migrated world back from the trial copy too', () => {
@@ -582,7 +582,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     );
     const st = r.state('rollback');
     assertRolledBack(st);
-    assert.equal(st.worlds['new-world'].systemVersion, '6.1.1', 'left as it was');
+    assert.equal(st.worlds['new-world'].systemVersion, '6.1.2', 'left as it was');
   });
 
   test('rollback-halfway: a rollback that stops after the system swap says so and a rerun finishes it', () => {
@@ -604,7 +604,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assert.equal(half.trial?.restore, 'strahd-kit');
     assert.ok(half.trialDir.includes('restored-strahd-kit'), half.trialDir.join(' '));
     assert.ok(
-      half.prev.some(p => p.endsWith('-system-trial/dnd5e-6.1.1')),
+      half.prev.some(p => p.endsWith('-system-trial/dnd5e-6.1.2')),
       half.prev.join('\n')
     );
     assert.ok(
@@ -625,7 +625,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       st.prev.join('\n')
     );
     assert.ok(
-      st.prev.some(p => p.endsWith('-system-trial/dnd5e-6.1.1')),
+      st.prev.some(p => p.endsWith('-system-trial/dnd5e-6.1.2')),
       st.prev.join('\n')
     );
     assert.ok(
@@ -638,7 +638,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     );
     assert.equal(archives.size, 1, st.prev.join('\n'));
     assert.match(r.output('rerun'), /dnd5e 6\.0\.6 is back already/);
-    assert.match(r.output('rerun'), /kept in \S+-system-trial: dnd5e 6\.1\.1,/);
+    assert.match(r.output('rerun'), /kept in \S+-system-trial: dnd5e 6\.1\.2,/);
     assert.doesNotMatch(r.output('rerun'), /6\.0\.6 to 6\.0\.6/);
   });
 
@@ -747,21 +747,21 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     const out = r.output('switch');
     assert.match(
       out,
-      /curse-of-strahd goes to dnd5e 6\.1\.1 \(it migrates on this launch\); frostmaiden-training pi-check migrate\(s\) when next launched/
+      /curse-of-strahd goes to dnd5e 6\.1\.2 \(it migrates on this launch\); frostmaiden-training pi-check migrate\(s\) when next launched/
     );
     assert.match(out, /curse-of-strahd is running/);
     assert.match(
       out,
-      /curse-of-strahd runs on dnd5e 6\.1\.1; Foundry launches it again after a reboot/
+      /curse-of-strahd runs on dnd5e 6\.1\.2; Foundry launches it again after a reboot/
     );
     const st = r.state('switch');
-    assert.equal(st.system, `6.1.1 (${NEW})`);
+    assert.equal(st.system, `6.1.2 (${NEW})`);
     assert.equal(st.options, 'curse-of-strahd');
     assert.equal(st.stopped, 'none');
-    assert.deepEqual(st.worlds['curse-of-strahd'], opened('6.1.1'), 'the campaign migrated');
+    assert.deepEqual(st.worlds['curse-of-strahd'], opened('6.1.2'), 'the campaign migrated');
     assert.deepEqual(
       st.worlds['strahd-kit'],
-      opened('6.1.1', ['kit-run.txt']),
+      opened('6.1.2', ['kit-run.txt']),
       'the kit run stays'
     );
     for (const id of ['frostmaiden-training', 'pi-check'])
@@ -788,7 +788,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assert.match(out, /curse-of-strahd is not running on port 30000/);
     assert.match(out, /curse-of-strahd is back from the trial's copy, still on 6\.0\.6 data/);
     const st = r.state('switch');
-    assert.equal(st.system, `6.1.1 (${NEW})`, 'a failed switch leaves the new version');
+    assert.equal(st.system, `6.1.2 (${NEW})`, 'a failed switch leaves the new version');
     assert.equal(st.options, 'strahd-kit');
     assert.equal(st.stopped, 'none');
     assert.deepEqual(st.worlds['curse-of-strahd'], untouched, 'the campaign is the copy again');
@@ -804,7 +804,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
   test('switch-twice: a second switch is refused and nothing changes', () => {
     const r = run('switch-twice');
     assert.equal(r.exit('switch'), '0', r.output('switch'));
-    assertRefused(r, 'second', /the trial of dnd5e 6\.1\.1 was switched already/, 'switch');
+    assertRefused(r, 'second', /the trial of dnd5e 6\.1\.2 was switched already/, 'switch');
     assert.deepEqual(r.calls('second'), []);
   });
 
@@ -820,7 +820,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     assertRefused(
       r,
       'rollback',
-      /the trial was switched: curse-of-strahd runs on dnd5e 6\.1\.1\. Going back means restoring the snapshot from before the switch/,
+      /the trial was switched: curse-of-strahd runs on dnd5e 6\.1\.2\. Going back means restoring the snapshot from before the switch/,
       'switch'
     );
     assert.deepEqual(r.calls('rollback'), []);
@@ -832,22 +832,22 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
     const out = r.output('status');
     assert.match(
       out,
-      /Foundry 14\.368\.0, dnd5e 6\.1\.1 in \/var\/lib\/foundry\/Data\/systems\/dnd5e; options\.json launches strahd-kit/
+      /Foundry 14\.368\.0, dnd5e 6\.1\.2 in \/var\/lib\/foundry\/Data\/systems\/dnd5e; options\.json launches strahd-kit/
     );
     assert.match(
       out,
-      /trial: phase trial, dnd5e 6\.0\.6 to 6\.1\.1, began \d{8}-\d{6}, Foundry ran curse-of-strahd before it/
+      /trial: phase trial, dnd5e 6\.0\.6 to 6\.1\.2, began \d{8}-\d{6}, Foundry ran curse-of-strahd before it/
     );
     assert.match(
       out,
-      /world frostmaiden-training: dnd5e 6\.1\.1 \(launched since the trial began\)/
+      /world frostmaiden-training: dnd5e 6\.1\.2 \(launched since the trial began\)/
     );
     assert.match(out, /world pi-check: dnd5e 6\.0\.6 \(not launched since the trial began\)/);
     assert.match(
       out,
       /world curse-of-strahd: dnd5e 6\.0\.6 \(not launched since the trial began\)/
     );
-    assert.match(out, /world strahd-kit: dnd5e 6\.1\.1 \(launched since the trial began\)/);
+    assert.match(out, /world strahd-kit: dnd5e 6\.1\.2 \(launched since the trial began\)/);
     assert.deepEqual(r.calls('status'), [], 'no systemctl call');
     assert.equal(r.rawState('status'), r.rawState('before'));
   });
@@ -860,7 +860,7 @@ describe('14-system-trial.sh in an ARM64 container', { skip: containerReason }, 
       out,
       /Foundry 14\.368\.0, dnd5e 6\.0\.6 in .*; options\.json launches curse-of-strahd/
     );
-    assert.match(out, /no trial open \(pinned for the next one: dnd5e 6\.1\.1\)/);
+    assert.match(out, /no trial open \(pinned for the next one: dnd5e 6\.1\.2\)/);
     assert.match(out, /world strahd-kit: dnd5e 6\.0\.6$/m);
     assert.deepEqual(r.calls('status'), []);
     assert.equal(r.rawState('status'), r.rawState('start'));

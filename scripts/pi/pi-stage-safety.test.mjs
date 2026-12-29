@@ -786,17 +786,17 @@ NODE_DIR=${posix(root)}/node24
 NEW_PATH="$NODE_DIR.new"; TARGET_PATH="$NODE_DIR"
 require_root() { :; }; require_recent_snapshot() { :; }; require_arm64() { :; }
 ln() { :; }
-node() { echo v24.21.0; }; npm() { echo 11.0.0; }
+node() { echo v24.22.3; }; npm() { echo 11.0.0; }
 sha256sum() { echo "abc123  -"; }
 curl() {
   local out=""
   while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; shift; fi; shift; done
-  if [ -n "$out" ]; then echo x >"$out"; else echo "abc123  node-v24.21.0-linux-arm64.tar.xz"; fi
+  if [ -n "$out" ]; then echo x >"$out"; else echo "abc123  node-v24.22.3-linux-arm64.tar.xz"; fi
 }
 tar() {
   local dir=""
   while [ $# -gt 0 ]; do if [ "$1" = -C ]; then dir="$2"; fi; shift; done
-  mkdir -p "$dir/bin"; printf '#!/bin/sh\\necho v24.21.0\\n' >"$dir/bin/node"; chmod +x "$dir/bin/node"
+  mkdir -p "$dir/bin"; printf '#!/bin/sh\\necho v24.22.3\\n' >"$dir/bin/node"; chmod +x "$dir/bin/node"
 }
 ${failMv}
 `;
@@ -818,7 +818,7 @@ ${failMv}
       const { root, prelude } = setup();
       const r = go(false, root, prelude);
       assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.equal(version(join(root, 'node24', 'bin', 'node')), 'v24.21.0');
+      assert.equal(version(join(root, 'node24', 'bin', 'node')), 'v24.22.3');
       assert.equal(version(join(root, 'node24.prev', 'bin', 'node')), 'v24.20.0');
     });
 

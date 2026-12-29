@@ -29,6 +29,7 @@ export const PI_DEFAULTS = Object.freeze({
   host: 'foundry-pi',
   dashboardPort: 3000,
   foundryPort: 30000,
+  forwardPort: 30500,
 });
 
 /** The keys the `pi` entry may have; any other key is refused. */
@@ -36,6 +37,7 @@ export const PI_KEYS = [
   'host',
   'dashboardPort',
   'foundryPort',
+  'forwardPort',
   'dashboardTokenFile',
   'kitGmPasswordFile',
 ];
@@ -149,7 +151,7 @@ function isAbsolutePath(p) {
  * the load fail with an error that names the key and never its value. Nothing in an error message
  * comes from the file's text (not even a JSON parse message, which can quote it).
  * @param {Record<string, string | undefined>} [env]
- * @returns {{file: string, host: string, dashboardPort: number, foundryPort: number, dashboardTokenFile?: string, kitGmPasswordFile?: string}}
+ * @returns {{file: string, host: string, dashboardPort: number, foundryPort: number, forwardPort: number, dashboardTokenFile?: string, kitGmPasswordFile?: string}}
  */
 export function loadPiConfig(env = process.env) {
   const file = kitTargetsFile(env);
@@ -189,7 +191,7 @@ export function loadPiConfig(env = process.env) {
       `${file}: pi.host must be a hostname or an IPv4 address (letters, digits, dots and hyphens only).`
     );
   }
-  /** @param {'dashboardPort' | 'foundryPort'} key */
+  /** @param {'dashboardPort' | 'foundryPort' | 'forwardPort'} key */
   const port = key => {
     const v = entry[key] === undefined ? PI_DEFAULTS[key] : entry[key];
     if (!Number.isInteger(v) || v < 1 || v > 65535) {
@@ -211,6 +213,7 @@ export function loadPiConfig(env = process.env) {
     host,
     dashboardPort: port('dashboardPort'),
     foundryPort: port('foundryPort'),
+    forwardPort: port('forwardPort'),
   };
   const tokenFile = secretPath('dashboardTokenFile');
   if (tokenFile) config.dashboardTokenFile = tokenFile;
@@ -225,7 +228,7 @@ export function loadPiConfig(env = process.env) {
  * an unknown key in the targets file. The returned object holds file paths for the secrets and
  * never a secret.
  * @param {{world?: string, fake?: boolean, notGameNight?: boolean, env?: Record<string, string | undefined>}} [opts]
- * @returns {{name: 'pi', dashboard: string, foundry: string, world: string, host: string, dashboardTokenFile?: string, kitGmPasswordFile?: string, kitGmUser: string}}
+ * @returns {{name: 'pi', dashboard: string, foundry: string, world: string, host: string, forwardPort: number, foundryPort: number, dashboardTokenFile?: string, kitGmPasswordFile?: string, kitGmUser: string}}
  */
 export function resolvePiTarget({
   world,
@@ -270,6 +273,9 @@ export function resolvePiTarget({
     foundry,
     world: PI_WORLD,
     host: hostname,
+    // Sign-ins go through an ssh forward on this PC (lib/pi-forward.mjs); foundry above is for status.
+    forwardPort: cfg.forwardPort,
+    foundryPort: cfg.foundryPort,
     ...(cfg.dashboardTokenFile ? { dashboardTokenFile: cfg.dashboardTokenFile } : {}),
     ...(cfg.kitGmPasswordFile ? { kitGmPasswordFile: cfg.kitGmPasswordFile } : {}),
     kitGmUser: KIT_GM_USER,

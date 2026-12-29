@@ -14,7 +14,9 @@
  *    core clocks, unit states; nothing is written on the Pi). The ssh alias is `foundry-pi`
  *    (PI_SSH_ALIAS overrides it).
  *  - Players: one headless browser each on this PC, joined to the Pi's Foundry as the passwordless
- *    kit users; they roll in chat, open and close sheets and switch sidebar tabs at random.
+ *    kit users through an ssh port forward that the run opens and closes (127.0.0.1, the targets
+ *    file's pi.forwardPort, default 30500; a sign-in over http://foundry-pi loops since 14.371).
+ *    They roll in chat, open and close sheets and switch sidebar tabs at random.
  *  - The dashboard: health, world info, prep digest, party and a party plan on a rhythm (reads and
  *    plan-* tools only, through the Pi guard).
  *  - With --writes, and only then: a small plan, apply and undo of 1 to 5 HP on one actor of strahd-kit and a
@@ -32,6 +34,7 @@ import { promisify } from 'node:util';
 import { createDashboardClient } from './lib/dashboard.mjs';
 import { EnvError } from './lib/errors.mjs';
 import { joinAs } from './lib/gm.mjs';
+import { openPiForward } from './lib/pi-forward.mjs';
 import { piPreflight, readDashboardToken, resolvePiTarget } from './lib/pi-target.mjs';
 import { createPiSoakGuard } from './lib/pi-soak-guard.mjs';
 import { REMOTE_SAMPLE } from './pi-measure.mjs';
@@ -291,13 +294,26 @@ async function main() {
   };
   /** @type {Promise<void>[]} */
   const playerLoops = [];
+  /** @type {Awaited<ReturnType<typeof openPiForward>> | undefined} */
+  let forward;
+  let forwardDied = false;
   try {
+    // Players sign in through an ssh forward: over plain http the Secure session cookie is dropped.
+    forward = await openPiForward({
+      alias,
+      localPort: target.forwardPort,
+      remotePort: target.foundryPort,
+    });
+    // Every player goes through this one ssh: without it the Pi sits idle, so the run has failed.
+    forward.died.then(() => {
+      forwardDied = true;
+      stop('the ssh forward to the Pi died');
+    });
+    await piPreflight({ foundry: forward.url });
     for (const name of names) {
       const t0 = performance.now();
       try {
-        sessions.push(
-          await joinAs({ foundryUrl: target.foundry, world: target.world, user: name })
-        );
+        sessions.push(await joinAs({ foundryUrl: forward.url, world: target.world, user: name }));
       } catch (e) {
         throw new EnvError(
           `${name} could not join the Pi's Foundry (${String(e).split('\n')[0].slice(0, 160)}). Is the kit session up with SOAK_PLAYERS=${args.players}?`
@@ -379,6 +395,7 @@ async function main() {
     state.stop = true;
     await Promise.allSettled([...playerLoops, dashLoop, writeLoop]);
     await closeAll();
+    forward?.close();
     await sampler.catch(() => {});
   }
 
@@ -422,7 +439,7 @@ async function main() {
     samplingGaps,
     writesRequested: args.writes,
   });
-  if (state.reason.startsWith('REFUSED')) verdict.pass = false;
+  if (forwardDied || state.reason.startsWith('REFUSED')) verdict.pass = false;
   const unitSeries = /** @type {Record<string, number[]>} */ ({});
   for (const r of records)
     for (const [u, c] of Object.entries(r.unitCpu)) (unitSeries[u] ??= []).push(c);

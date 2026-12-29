@@ -125,7 +125,7 @@ there. A world migrates its data the first time it is launched on a new version,
 world does not go back. So a new dnd5e version (D-098, never on a game-night day) goes to the kit
 world first, the test kit runs there, and only then does the campaign get it. The version on trial
 is pinned in the script (`PIN_VERSION`, `PIN_URL` and `PIN_SHA256`, the release asset's digest on
-GitHub); the current pin is 6.1.1 (the Pi runs 6.1.1 since the switch; the first trial was 6.0.5 to 6.0.6, the second 6.0.6 to 6.1.1). A new version is a new reviewed change to those
+GitHub); the current pin is 6.1.2 (the Pi runs 6.1.1 until that trial is run; the first trial was 6.0.5 to 6.0.6, the second 6.0.6 to 6.1.1). A new version is a new reviewed change to those
 lines.
 
 Stage 14 works on the Docker stack too (D-153): after the cutover Foundry and the Assistant GM browser are
@@ -365,7 +365,9 @@ scp scripts/pi/remote/kit-session.mjs foundry-pi:/root/ && cat scripts/pi/remote
   second run changes nothing. When it works, Foundry stays on `strahd-kit` and the Assistant GM
   browser stays **stopped**: it would join `strahd-kit` and move the bridge link (and with it the
   Claude Desktop connectors) to the test world. The stage prints the join address
-  (`http://foundry-pi:30000/join`) and the user name. If anything fails after the services stopped,
+  (`http://127.0.0.1:30500/join`, with the `ssh -N -L 127.0.0.1:30500:127.0.0.1:30000 foundry-pi`
+  forward it needs, because a sign-in over `http://foundry-pi:30000` loops with `proxySSL` on since
+  Foundry 14.371) and the user name. If anything fails after the services stopped,
   `options.json`, Foundry and the Assistant GM browser are put back as they were and the state file
   is removed, even when the ssh session drops in the middle of the run. A run that fails after the
   world was started may leave `Kit Player` and `Kit GM` in `strahd-kit`; the stage says so, and

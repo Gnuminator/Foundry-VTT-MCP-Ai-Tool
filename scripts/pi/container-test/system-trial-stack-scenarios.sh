@@ -9,7 +9,7 @@
 # container, and it opens the world options.json names (it writes into it and sets its systemVersion to the installed dnd5e).
 # Scenarios:
 #   1 MODE=status on Compose is read-only: it says the stack runs as containers, touches no container and writes nothing
-#   2 MODE=trial: only the foundry and gm-browser containers are stopped and started (never recreated, never removed), dnd5e 6.1.1 is in,
+#   2 MODE=trial: only the foundry and gm-browser containers are stopped and started (never recreated, never removed), dnd5e 6.1.2 is in,
 #     the kit world is launched, the old version and the world copies are kept, no systemctl start or stop, no compose call
 #   3 MODE=rollback after it: 6.0.6 back, the kit reset from the copy, the campaign launched again, the same two containers only
 #   4 MODE=switch after a trial: the campaign is launched on the new version, phase switched
@@ -76,7 +76,7 @@ EOF
     printf '{"id":"%s","system":"dnd5e","systemVersion":"6.0.6","flags":{"dnd5e":{"version":"6.0.6"}}}\n' "$w" >"$DATA/worlds/$w/world.json"
     echo original >"$DATA/worlds/$w/data/marker.txt"
   done
-  mkzip "$IMPORT/release.zip" 6.1.1
+  mkzip "$IMPORT/release.zip" 6.1.2
   SHA="$(sha256sum "$IMPORT/release.zip" | cut -d' ' -f1)"
   for w in foundry gm-browser bridge dashboard; do
     echo running >"$FAKE_DOCKER_DIR/c/$w"
@@ -206,15 +206,15 @@ fi
 # 2. trial
 new_pi
 out="$(run_stage MODE=trial ZIP="$IMPORT/release.zip")"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(sysver)" = 6.1.1 ] && [ "$(opt_world)" = strahd-kit ] && [ "$(state_of phase)" = trial ] && [ "$(state_of launched_before)" = curse-of-strahd ] &&
+if [ "$rc" -eq 0 ] && [ "$(sysver)" = 6.1.2 ] && [ "$(opt_world)" = strahd-kit ] && [ "$(state_of phase)" = trial ] && [ "$(state_of launched_before)" = curse-of-strahd ] &&
   [ -d "$TRIAL/dnd5e-6.0.6" ] && [ "$(cat "$TRIAL/worlds/strahd-kit/data/marker.txt")" = original ] && [ -f "$DATA/worlds/strahd-kit/data/opened-by-foundry.txt" ] &&
   [ ! -e "$DATA/worlds/curse-of-strahd/data/opened-by-foundry.txt" ]; then
-  pass "trial: dnd5e 6.1.1 installed, 6.0.6 and the copy of every world kept, only strahd-kit launched"
+  pass "trial: dnd5e 6.1.2 installed, 6.0.6 and the copy of every world kept, only strahd-kit launched"
 else
   fail "trial (exit $rc): $out"
 fi
 if only_two && no_unit_changes && both_run && [ "$(events | tr '\n' ';')" = "stop gm-browser;stop foundry;restart foundry;start gm-browser;" ] &&
-  echo "$out" | grep -q 'Foundry reports dnd5e 6.1.1'; then
+  echo "$out" | grep -q 'Foundry reports dnd5e 6.1.2'; then
   pass "trial: docker stop gm-browser, stop foundry, restart foundry, start gm-browser; nothing else touched, no systemctl, no compose; both run"
 else
   fail "trial events: $(events | tr '\n' ';'); calls: $(tr '\n' ';' <"$FAKE_DOCKER_CALLS"); out: $out"
@@ -226,7 +226,7 @@ kit_open_now
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_stage MODE=rollback)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(sysver)" = 6.0.6 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$DATA/worlds/strahd-kit/data/marker.txt")" = original ] &&
-  [ ! -e "$DATA/worlds/strahd-kit/data/kit-run.txt" ] && [ ! -e "$TRIAL" ] && ls "$IMPORT"/prev-*-system-trial/dnd5e-6.1.1 >/dev/null 2>&1; then
+  [ ! -e "$DATA/worlds/strahd-kit/data/kit-run.txt" ] && [ ! -e "$TRIAL" ] && ls "$IMPORT"/prev-*-system-trial/dnd5e-6.1.2 >/dev/null 2>&1; then
   pass "rollback: 6.0.6 back, strahd-kit reset from the copy, the campaign launched again, the trial's run kept in prev"
 else
   fail "rollback (exit $rc): $out"
@@ -242,9 +242,9 @@ new_pi
 run_stage MODE=trial ZIP="$IMPORT/release.zip" >/dev/null || fail "setup trial for the switch"
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_stage MODE=switch)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(sysver)" = 6.1.1 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(state_of phase)" = switched ] && only_two && both_run &&
+if [ "$rc" -eq 0 ] && [ "$(sysver)" = 6.1.2 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(state_of phase)" = switched ] && only_two && both_run &&
   [ -f "$DATA/worlds/curse-of-strahd/data/opened-by-foundry.txt" ]; then
-  pass "switch: the campaign is launched on 6.1.1, phase switched, only the two containers touched"
+  pass "switch: the campaign is launched on 6.1.2, phase switched, only the two containers touched"
 else
   fail "switch (exit $rc): $out; events $(events | tr '\n' ';')"
 fi
@@ -292,7 +292,7 @@ kit_open_now
 echo '{"port":30000,"world":"strahd-kit"}' >"$FD/Config/options.json"
 touch "$SB/failnext-start-gm-browser"
 out="$(run_stage MODE=switch)"; rc=$?
-if [ "$rc" -ne 0 ] && [ "$(state_of phase)" = trial ] && [ "$(sysver)" = 6.1.1 ] && [ "$(opt_world)" = strahd-kit ] && both_run && only_two &&
+if [ "$rc" -ne 0 ] && [ "$(state_of phase)" = trial ] && [ "$(sysver)" = 6.1.2 ] && [ "$(opt_world)" = strahd-kit ] && both_run && only_two &&
   [ "$(cat "$DATA/worlds/curse-of-strahd/data/marker.txt")" = original ] && [ ! -e "$DATA/worlds/curse-of-strahd/data/opened-by-foundry.txt" ] &&
   [ -f "$IMPORT"/prev-*-failed-switch/worlds/curse-of-strahd/data/opened-by-foundry.txt ]; then
   pass "a switch whose Assistant GM container does not start: the campaign the switch opened is put back from the copy (the opened one kept in prev), phase trial again, both containers run"
@@ -316,7 +316,7 @@ new_pi
 touch "$SB/hookstop" "$SB/failnext-start-gm-browser"
 out="$(run_stage MODE=trial ZIP="$IMPORT/release.zip")"; rc=$?
 rm -f /tmp/stopfail
-if [ "$rc" -ne 0 ] && [ "$(sysver)" = 6.1.1 ] && [ -d "$TRIAL/dnd5e-6.0.6" ] && echo "$out" | grep -q 'Foundry could not be stopped, so nothing was put back'; then
+if [ "$rc" -ne 0 ] && [ "$(sysver)" = 6.1.2 ] && [ -d "$TRIAL/dnd5e-6.0.6" ] && echo "$out" | grep -q 'Foundry could not be stopped, so nothing was put back'; then
   pass "when Foundry cannot be stopped before the undo, the dnd5e folder and the worlds are not moved, the trial folder is kept and the by-hand steps are named"
 else
   fail "undo without stop (exit $rc): $(echo "$out" | tail -5)"

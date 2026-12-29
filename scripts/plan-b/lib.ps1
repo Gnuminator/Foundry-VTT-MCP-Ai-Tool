@@ -632,14 +632,27 @@ function Get-PlanBWorldCoreVersion($Layout, [string]$World) {
   return [string]((Get-Content -LiteralPath $file -Raw | ConvertFrom-Json).coreVersion)
 }
 
+# Portable Node builds unpacked under <Root>\node (the zip from nodejs.org, newest first), so a
+# Foundry that needs a newer Node than the PC's installed one does not need the PC's Node changed.
+function Get-PlanBPortableNodes($Layout) {
+  $dir = Join-Path $Layout.Root 'node'
+  if (-not (Test-Path -LiteralPath $dir)) { return @() }
+  return @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^node-v(\d+\.\d+\.\d+)-' } |
+    Sort-Object { [version]($_.Name -replace '^node-v(\d+\.\d+\.\d+)-.*$', '$1') } -Descending |
+    ForEach-Object { Join-Path $_.FullName 'node.exe' } |
+    Where-Object { Test-Path -LiteralPath $_ })
+}
+
 # A Node that satisfies Foundry's engines.node (Foundry 14 needs 24). The bridge, the dashboard
-# and the Assistant GM run on the same Node, as on the Pi.
+# and the Assistant GM run on the same Node, as on the Pi. Plan B's own portable Node comes first.
 function Get-PlanBNodeExe($Layout) {
   $pkg = Join-Path $Layout.AppDir 'package.json'
   $range = if (Test-Path -LiteralPath $pkg) { (Get-Content -LiteralPath $pkg -Raw | ConvertFrom-Json).engines.node } else { $null }
   $min = if ($range -match '>=\s*(\d+\.\d+\.\d+)') { [version]$Matches[1] } else { [version]'24.0.0' }
   $max = if ($range -match '<\s*(\d+\.\d+\.\d+)') { [version]$Matches[1] } else { $null }
-  $candidates = @(Get-Command node -All -ErrorAction SilentlyContinue | ForEach-Object Source)
+  $candidates = @(Get-PlanBPortableNodes $Layout)
+  $candidates += @(Get-Command node -All -ErrorAction SilentlyContinue | ForEach-Object Source)
   if ($IsWindows) { $candidates += Join-Path $env:ProgramFiles 'nodejs' 'node.exe' }
   foreach ($exe in ($candidates | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique)) {
     try {
@@ -650,7 +663,7 @@ function Get-PlanBNodeExe($Layout) {
       }
     } catch { }
   }
-  throw "No Node.js matching Foundry's requirement '$range' (install Node 24 from nodejs.org)."
+  throw "No Node.js matching Foundry's requirement '$range': unpack the matching Node zip from nodejs.org into $(Join-Path $Layout.Root 'node') (or install it)."
 }
 
 # Headless Edge or Chrome for the Assistant GM.

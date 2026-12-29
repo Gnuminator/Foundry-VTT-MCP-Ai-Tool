@@ -56,6 +56,25 @@ function ps(body) {
 }
 
 describe('Plan B', { skip: !hasPwsh && 'PowerShell 7 (pwsh) is not available' }, () => {
+  test('portable Node: only node-v folders with node.exe under <root>/node, newest version first', () => {
+    const root = path.join(tmp, 'portable-root');
+    for (const name of ['node-v24.9.0-win-x64', 'node-v24.22.3-win-x64', 'node-v24.30.0-win-x64']) {
+      mkdirSync(path.join(root, 'node', name), { recursive: true });
+      writeFileSync(path.join(root, 'node', name, 'node.exe'), '');
+    }
+    // Not counted: no node.exe, and a folder that is not a Node build.
+    mkdirSync(path.join(root, 'node', 'node-v24.40.0-win-x64'), { recursive: true });
+    mkdirSync(path.join(root, 'node', 'other'), { recursive: true });
+    const r = ps(`
+      , @(Get-PlanBPortableNodes ([pscustomobject]@{ Root = '${root.replace(/'/g, "''")}' }) |
+        ForEach-Object { Split-Path (Split-Path $_) -Leaf })`);
+    assert.deepEqual(r, ['node-v24.30.0-win-x64', 'node-v24.22.3-win-x64', 'node-v24.9.0-win-x64']);
+    const none = ps(
+      `, @(Get-PlanBPortableNodes ([pscustomobject]@{ Root = '${tmp.replace(/'/g, "''")}' }))`
+    );
+    assert.deepEqual(none, []);
+  });
+
   test('every Plan B script parses', () => {
     const files = readdirSync(here).filter(f => f.endsWith('.ps1'));
     assert.ok(files.length >= 8, `expected the Plan B scripts, found ${files.join(', ')}`);

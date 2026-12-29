@@ -27,6 +27,7 @@ is down, and read the backup copies in `E:\PiBackup\restic` without locking them
 | Folder                       | What                                                                    |
 | ---------------------------- | ----------------------------------------------------------------------- |
 | `C:\FoundryPlanB\app`        | Foundry itself, the same version as on the Pi                           |
+| `C:\FoundryPlanB\node`       | A portable Node.js for Plan B, when the PC's own is too old (optional)  |
 | `C:\FoundryPlanB\data`       | Foundry's data: worlds, modules, maps from the backup; its own settings |
 | `C:\FoundryPlanB\tool`       | The bridge vault (change history) and the dashboard state               |
 | `C:\FoundryPlanB\secrets`    | The Assistant GM login from the backup, readable by you only            |
@@ -59,7 +60,10 @@ once). Real players never join the test server, and they join Plan B only on a g
 - [ ] The daily backup copy runs: `E:\PiBackup\restic-last-success.txt` shows today or yesterday
       (task "Foundry Pi restic copy", [Orange Pi setup](pi/backups-and-storage.md#restic-copies-on-this-pc)).
 - [ ] The restic password is in your password manager (Waiting item 11).
-- [ ] Node.js 24.22.3 or newer is installed (Foundry 14.371 needs it; 14.370 needs 24.22.1) and restic (`winget install restic.restic`).
+- [ ] Node.js 24.22.3 or newer is available (Foundry 14.371 needs it; 14.370 needs 24.22.1): installed on the PC, or
+      unpacked from nodejs.org's Windows zip (check it against `SHASUMS256.txt`) into
+      `C:\FoundryPlanB\node\node-v24.x.y-win-x64`, which the scripts try first and which leaves the PC's Node as it is.
+- [ ] restic is installed (`winget install restic.restic`).
 - [ ] The repo's main checkout is built (`npm ci`, `npm run build`): Plan B runs the bridge and the
       dashboard from it.
 - [ ] Foundry's zip for the Pi's version is in `Downloads` (`FoundryVTT-Node-14.370.zip` while the Pi runs 14.370, `FoundryVTT-Node-14.371.zip` once it runs 14.371; update the Plan B app at the same time).

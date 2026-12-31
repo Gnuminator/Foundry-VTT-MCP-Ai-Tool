@@ -28,6 +28,13 @@
   text-align: center;
 }
 
+.round {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  gap: var(--space-2);
+}
+
 /* Who has been asked and who has rolled: a full row under the pickers. */
 .status {
   flex-basis: 100%;

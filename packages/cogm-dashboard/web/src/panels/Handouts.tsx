@@ -118,11 +118,14 @@ export function HandoutsDrawer({
   open,
   onOpenChange,
   onQueuePage,
+  countView = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** "+ Queue a page": the Tool Runner on plan-page-reveal, queue, for the active scene if known. */
   onQueuePage: (sceneId: string | null) => void;
+  /** False when the caller counts the look (Party and Handouts side by side are one look). */
+  countView?: boolean;
 }): JSX.Element {
   const toast = useToast();
   const live = useLivePlay();
@@ -146,12 +149,13 @@ export function HandoutsDrawer({
 
   useEffect(() => {
     if (!open) return;
-    usage().trackView('dash.handouts.view');
-    return (): void => {
-      usage().endView('dash.handouts.view');
-      setShowNow(false);
-    };
+    return (): void => setShowNow(false);
   }, [open]);
+  useEffect(() => {
+    if (!open || !countView) return;
+    usage().trackView('dash.handouts.view');
+    return (): void => usage().endView('dash.handouts.view');
+  }, [open, countView]);
 
   // A failed reload keeps the last rows and says so in the queue.
   const s = handouts.data;

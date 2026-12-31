@@ -41,6 +41,7 @@ import {
 } from './components/Moments';
 import { RoleNotice } from './components/RoleNotice';
 import { panelChunk, LazyPanel, usePreloadPanels } from './components/LazyPanel';
+import { usage } from './lib/usage';
 import { PreflightButton, VersionBanner, usePreflightOnReconnect } from './panels/Preflight';
 import type { ToolRequest } from './panels/Tools';
 import { appVersionLabel } from './lib/app-version';
@@ -236,6 +237,15 @@ function Dashboard(): JSX.Element {
     name !== 'twin' &&
     name !== 'readaloud' &&
     dockOf(name) !== null;
+  // Party and Handouts docked side by side are one look, counted once (I-214). Simple view hides
+  // the Party slot: nobody sees it there, so it counts nothing until opened over the page.
+  const partyHidden = during.screen.view === 'simple' && docked('party');
+  const sidePair = !partyHidden && docked('party') && docked('handouts');
+  useEffect(() => {
+    if (!sidePair) return;
+    usage().trackView('dash.during.view');
+    return (): void => usage().endView('dash.during.view');
+  }, [sidePair]);
   const setDrawer = (name: DrawerName, open: boolean): void => {
     if (!open) setFloated(f => (f[name as DockName] ? { ...f, [name]: false } : f));
     setDrawers(d => ({ ...d, [name]: open }));
@@ -589,6 +599,7 @@ function Dashboard(): JSX.Element {
           shell={{ id: 'party-drawer', title: '🛡 Party' }}
           show={shown('party')}
           open={shown('party')}
+          countView={!sidePair && !partyHidden}
           onOpenChange={open => setDrawer('party', open)}
         />
       )}
@@ -599,6 +610,7 @@ function Dashboard(): JSX.Element {
           shell={{ id: 'handouts-drawer', title: '📜 Handouts' }}
           show={shown('handouts')}
           open={shown('handouts')}
+          countView={!sidePair}
           onOpenChange={open => setDrawer('handouts', open)}
           onQueuePage={sceneId => {
             setToolRequest(r => ({

@@ -10,6 +10,7 @@
  */
 import { toGmMessage } from './gm-message.js';
 import { openAiChangesWindow } from './ai-changes-window.js';
+import { openBringPartyHere } from './bring-party-tool.js';
 import { openCombatWindow } from './combat-window.js';
 import { MODULE_ID } from './constants.js';
 import { FIGHT_HERE_ICON, FIGHT_HERE_TITLE, openFightHereWindow } from './fight-here-window.js';
@@ -111,6 +112,12 @@ export const AI_TOOL_BUTTONS: readonly AiToolButton[] = [
     icon: 'fa-solid fa-coins',
     open: () => openLootWindow(),
     gmWindow: true,
+  },
+  {
+    name: 'bringParty',
+    title: 'Bring the party here',
+    icon: 'fa-solid fa-people-arrows',
+    open: () => openBringPartyHere(),
   },
   {
     name: 'runMode',

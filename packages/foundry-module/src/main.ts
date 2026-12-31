@@ -52,6 +52,7 @@ import { registerPartyAuto, registerPartyAutoSettings } from './party-auto.js';
 import { registerSessionSwitchSettings } from './session-switches.js';
 import { registerDiceThemes } from './dice-themes.js';
 import { installTurnStrip, registerTurnStripSetting } from './my-turn-strip.js';
+import { registerPlayerHealthSettings, startPlayerHealth } from './player-health.js';
 import { TAROKKA_FEATURE_ID } from './tarokka.js';
 import {
   onTableSettingChanged,
@@ -657,6 +658,22 @@ Hooks.once('ready', () => {
     installTurnStrip();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the my turn strip:`, error);
+  }
+});
+
+// "Is it me or the server" (I-208), on every client. Own hooks and try blocks.
+Hooks.once('init', () => {
+  try {
+    registerPlayerHealthSettings();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not register the player health setting:`, error);
+  }
+});
+Hooks.once('ready', () => {
+  try {
+    startPlayerHealth();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the player health report:`, error);
   }
 });
 

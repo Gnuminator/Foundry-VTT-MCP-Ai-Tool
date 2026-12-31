@@ -61,24 +61,36 @@ describe('far move guard', () => {
 
   const run = async (answer: unknown, tokens = [token()]): Promise<ReturnType<typeof vi.fn>> => {
     vi.useFakeTimers();
-    const confirm = vi.fn(async () => answer);
-    vi.stubGlobal('foundry', { applications: { api: { DialogV2: { confirm } } } });
+    const ask = vi.fn(async () => answer);
+    vi.stubGlobal('foundry', { applications: { api: { DialogV2: { wait: ask } } } });
     for (const t of tokens) expect(onPreMoveToken(t, drag(900), true, 6)).toBe(false);
     await vi.runAllTimersAsync();
-    return confirm;
+    return ask;
   };
 
-  it('leaves the token when the GM cancels', async () => {
+  it.each(['cancel', null])('leaves the token on %s', async answer => {
     const t = token();
-    await run(false, [t]);
+    await run(answer, [t]);
     expect(t.move).not.toHaveBeenCalled();
   });
 
-  it('moves once, as an api move, after one question for the whole group', async () => {
+  it('offers Jump, Walk and Cancel, with Cancel as the default', async () => {
+    const ask = await run('cancel');
+    const options = (ask.mock.calls[0] as unknown[])[0] as {
+      buttons: { action: string; label: string; default?: boolean }[];
+    };
+    expect(options.buttons.map(b => [b.action, b.label, b.default === true])).toEqual([
+      ['jump', 'Jump there', false],
+      ['walk', 'Walk there', false],
+      ['cancel', 'Cancel', true],
+    ]);
+  });
+
+  it('walks once, as an api move, after one question for the whole group', async () => {
     const a = token();
     const b = token({ name: 'Ask' });
-    const confirm = await run(true, [a, b]);
-    expect(confirm).toHaveBeenCalledTimes(1);
+    const ask = await run('walk', [a, b]);
+    expect(ask).toHaveBeenCalledTimes(1);
     expect(a.move).toHaveBeenCalledWith(
       [{ x: 900, y: 0 }],
       expect.objectContaining({ method: 'api' })
@@ -86,10 +98,52 @@ describe('far move guard', () => {
     expect(b.move).toHaveBeenCalledTimes(1);
   });
 
+  it('jumps straight to the drop spot, ignoring the points on the way', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('foundry', {
+      applications: { api: { DialogV2: { wait: vi.fn(async () => 'jump') } } },
+    });
+    const t = token();
+    const move = drag(300, {
+      passed: { waypoints: [{ x: 300, y: 0, action: 'walk' }] },
+      pending: {
+        waypoints: [
+          { x: 900, y: 400, elevation: 10, level: 'up', checkpoint: true },
+          { x: 2000, y: 500, elevation: 0, intermediate: false },
+        ],
+      },
+      constrainOptions: { ignoreWalls: false },
+    });
+    expect(onPreMoveToken(t, move, true, 6)).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(t.move).toHaveBeenCalledTimes(1);
+    expect(t.move).toHaveBeenCalledWith(
+      [{ action: 'displace', x: 2000, y: 500, elevation: 0 }],
+      expect.objectContaining({
+        method: 'api',
+        constrainOptions: { ignoreWalls: true, ignoreCost: true, ignoreTokens: true },
+      })
+    );
+  });
+
+  it('jumps to the destination when the drag gave no waypoints', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('foundry', {
+      applications: { api: { DialogV2: { wait: vi.fn(async () => 'jump') } } },
+    });
+    const t = token();
+    onPreMoveToken(t, drag(900, { passed: undefined, pending: undefined }), true, 6);
+    await vi.runAllTimersAsync();
+    expect(t.move).toHaveBeenCalledWith(
+      [{ action: 'displace', x: 900, y: 0 }],
+      expect.objectContaining({ method: 'api' })
+    );
+  });
+
   it('replays every leg without the filled-in steps, with the drag options', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('foundry', {
-      applications: { api: { DialogV2: { confirm: vi.fn(async () => true) } } },
+      applications: { api: { DialogV2: { wait: vi.fn(async () => 'walk') } } },
     });
     const t = token();
     const move = drag(300, {

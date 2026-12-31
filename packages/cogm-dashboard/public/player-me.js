@@ -211,12 +211,12 @@ function usesText(u) {
   return u && typeof u.max === 'number' && u.max > 0 ? `${u.value}/${u.max} left` : '';
 }
 
-/** Every slot pool of the spell's level: a multiclass warlock has both kinds at one level. */
+/** Every slot pool the spell can use: its own level, and pact slots of its level or higher. */
 function slotsLeft(sheet, spell) {
-  // At-will and innate spells spend no slot (their own uses, if any, are not on this sheet).
-  if (spell.method === 'atwill' || spell.method === 'innate') return '';
+  // These spend no slot (their own uses, if any, are not on this sheet).
+  if (['atwill', 'innate', 'ritual'].includes(spell.method)) return '';
   return (Array.isArray(sheet.slots) ? sheet.slots : [])
-    .filter(x => x && x.level === spell.level && x.max > 0)
+    .filter(x => x && x.max > 0 && (x.pact ? x.level >= spell.level : x.level === spell.level))
     .map(x => `${x.value}/${x.max} ${x.pact ? 'pact slots' : 'slots'} left`)
     .join(', ');
 }

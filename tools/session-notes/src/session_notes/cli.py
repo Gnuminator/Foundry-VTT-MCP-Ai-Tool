@@ -410,8 +410,9 @@ def main(argv: list[str] | None = None) -> int:
             print(exc, file=sys.stderr)
             return 1
         print(
-            f"{rep.entries} name(s) and {rep.facts} fact(s) to check ({rep.flagged} uncertain words "
-            f"before merging); {rep.answered} answered, {rep.new_answers} new answer(s) read; "
+            f"{rep.entries} name(s) ({rep.folded} under \"Probably nothing\") and {rep.facts} fact(s) to "
+            f"check ({rep.flagged} uncertain words before merging, {rep.left_out} ordinary word(s) left "
+            f"out); {rep.answered} answered, {rep.new_answers} new answer(s) read; "
             f"{len(rep.names_added)} name(s) added to names.txt, {rep.rules_added} rule(s) to rules.json."
         )
         for line in rep.conflicts:

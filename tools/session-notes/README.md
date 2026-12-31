@@ -59,6 +59,12 @@ and 3 only finish the characters note. Then publish (seconds), reveal the Recap 
 (After, Handouts, Reveal next, confirm), and the next `session.ps1` run writes `notes\approved.json`.
 Transcription was not rerun (the timeline already existed).
 
+## After a real game: what went wrong
+
+The trouble list (what failed or slowed the table, with times and likely causes) and the prove list
+(fixes not yet seen working in play) are not a command here: the `session-notes` skill has Claude
+read the whole transcript next to the night's logs and write them into the user's private vault.
+
 ## Found items that are on nobody's sheet
 
 `python -m session_notes found <session>` reads the scene notes and every player character's

@@ -17,6 +17,10 @@ skips them). Output goes to `<session>/notes/names-check/`.
 The page "Names and facts to check" (the uncertain words and their variants, with the pipeline's
 suggestion), the NPC names in `notes/notes.json`, and a `--candidates file.json`
 (`[{ "word", "also": [], "guess": {"type":"spelling","value","from"}, "note" }]`) for anything else.
+The entries folded under "Probably nothing" get cards too (their note says so), so each has its
+clips; the words on the page's "Left out as ordinary words" line are not listed again by the sweep.
+
+A table recording has one microphone: clips are cut from `<speaker>.flac` (here `table.flac`).
 
 ## Matching rules
 

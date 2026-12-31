@@ -199,9 +199,12 @@ const messageById = (id: string | null): MessageLike | null =>
 async function rollDamage(entry: Pending, click: MouseEvent): Promise<void> {
   const card = messageById(entry.cardId);
   const attack = messageById(entry.attackId);
+  // dnd5e opens the window just above the click; the strip sits at the bottom of the screen, so
+  // the height is capped to keep the window's buttons on screen.
+  const lowest = typeof innerHeight === 'number' ? Math.max(80, innerHeight - 400) : Infinity;
   const event = {
     type: 'click',
-    clientY: click.clientY,
+    clientY: Math.min(click.clientY, lowest),
     shiftKey: click.shiftKey,
     altKey: click.altKey,
     ctrlKey: click.ctrlKey,

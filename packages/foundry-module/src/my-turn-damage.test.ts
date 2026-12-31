@@ -10,6 +10,8 @@ const messages = new Map<string, Record<string, unknown>>();
 const chatAction = vi.fn();
 const combat = { id: 'fight', started: true, round: 1, combatant: { id: 'c1' } };
 
+let clickY = 5;
+
 class FakeEl {
   className = '';
   textContent = '';
@@ -20,7 +22,7 @@ class FakeEl {
     this.clicks.push(fn);
   }
   click(): void {
-    for (const fn of this.clicks) fn({ clientY: 5 });
+    for (const fn of this.clicks) fn({ clientY: clickY });
   }
   append(...items: FakeEl[]): void {
     this.children.push(...items);
@@ -90,6 +92,8 @@ beforeEach(async () => {
   stored.clear();
   messages.clear();
   chatAction.mockReset();
+  vi.unstubAllGlobals();
+  clickY = 5;
   vi.stubGlobal('sessionStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => stored.set(key, value),
@@ -180,6 +184,15 @@ describe('the damage button', () => {
     expect(target.dataset.action).toBe('rollDamage');
     expect(event.target.closest().dataset.messageId).toBe('card-Flail');
     expect(message.getAssociatedRolls('attack').map(m => m.id)).toEqual(['roll-Flail']);
+  });
+
+  it('lowers a click near the bottom so the damage window stays on screen', async () => {
+    vi.stubGlobal('innerHeight', 900);
+    clickY = 700;
+    attack('Flail');
+    click('If it hits: roll damage');
+    await vi.waitFor(() => expect(chatAction).toHaveBeenCalled());
+    expect((chatAction.mock.calls[0]?.[0] as { clientY: number }).clientY).toBe(500);
   });
 
   it('leaves with the damage roll, the older one staying', () => {

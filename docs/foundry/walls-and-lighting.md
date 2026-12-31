@@ -50,6 +50,8 @@ Doors show a small door icon on the map. Switch to **Token Controls** and click 
 
 Walls only matter for sight when the scene uses token vision. Open the scene settings (Scenes tab, right-click the scene, **Edit**) and look at the **Visibility** tab. It has **Token Vision**, the fog of war **Exploration Mode** and **Global Illumination**. Each token has its own **Vision** tab in its settings, with **Vision Enabled** and a **Vision Range (ft)**.
 
+**Dragging a player's token shows the way.** A token you drag walks there, and the player sees and remembers every room it passes, even one it never stops in. With the AI Tool module, a drag of more than six squares asks first: **Jump there** teleports the token to the drop spot, **Walk there** walks it, **Cancel** (the default) moves nobody. For a short move that must not show the way, right-click the token, **Select Movement Action**, **Teleport (Blink)**, and drag. A jump does not set off a stair teleport on the landing spot.
+
 **Reset Fog of War** in the Lighting Controls wipes what the players have explored on this scene.
 
 ## Watch out

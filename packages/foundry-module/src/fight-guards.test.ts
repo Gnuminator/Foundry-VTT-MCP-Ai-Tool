@@ -175,6 +175,10 @@ describe('asksAboutHidden', () => {
     );
     expect(asksAboutHidden(hidden, { [MODULE_ID]: { hiddenAsked: true } })).toBe(false);
     expect(asksAboutHidden(hidden, { [MODULE_ID]: { changeMode: 'undo' } })).toBe(false);
+    // An undo planned from the change history applies in mode `apply` and marks `restore`.
+    expect(asksAboutHidden(hidden, { [MODULE_ID]: { changeMode: 'apply', restore: true } })).toBe(
+      false
+    );
   });
 });
 

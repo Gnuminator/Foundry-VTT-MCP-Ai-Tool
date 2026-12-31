@@ -12,7 +12,7 @@
  */
 import { escapeHtml } from './ai-changes-model.js';
 import { MODULE_ID } from './constants.js';
-import { SUMMON_OF_FLAG } from './summons.js';
+import { isRestore, SUMMON_OF_FLAG } from './summons.js';
 
 export const NOBODY_MESSAGE = 'Nobody is in this fight yet.';
 const EMPTY_REUSED_MESSAGE =
@@ -55,7 +55,7 @@ export function asksAboutHidden(combatant: unknown, options: unknown): boolean {
   const ns = (options as Record<string, Record<string, unknown> | undefined> | null)?.[MODULE_ID];
   // The GM already decided (the Fight here window), or an undo or rollback puts it back.
   if (ns?.hiddenAsked === true) return false;
-  return ns?.changeMode !== 'undo' && ns?.changeMode !== 'rollback';
+  return !isRestore(options);
 }
 
 /** The dialog's words for one or more hidden creatures. */

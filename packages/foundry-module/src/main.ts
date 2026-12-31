@@ -14,6 +14,7 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installSelfSpells } from './self-spells.js';
+import { installRollReasons } from './roll-reasons-hooks.js';
 import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
@@ -699,6 +700,16 @@ Hooks.once('ready', () => {
     installSelfSpells();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the self-applied spells:`, error);
+  }
+});
+
+// The roll window and the chat card say why a roll has advantage or a bonus die (I-209). It only
+// explains; no roll changes. At init, because the chat history is drawn before ready.
+Hooks.once('init', () => {
+  try {
+    installRollReasons();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the roll reasons:`, error);
   }
 });
 

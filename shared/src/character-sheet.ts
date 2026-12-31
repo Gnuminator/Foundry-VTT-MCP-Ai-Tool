@@ -86,6 +86,8 @@ export interface SheetSpell {
   /** Components, e.g. "V, S, M". */
   components: string;
   material: string | null;
+  /** dnd5e's casting method (`spell`, `pact`, `atwill`, `innate`, `ritual`); older modules send none. */
+  method?: string;
 }
 
 export interface SheetFeature {

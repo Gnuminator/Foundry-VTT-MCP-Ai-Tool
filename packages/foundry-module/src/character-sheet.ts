@@ -122,6 +122,7 @@ function spellOf(item: SheetActorItem): SheetSpell {
     ritual: props.includes('ritual'),
     components,
     material: strOrNull(rec(s.materials).value),
+    method: str(s.method),
   };
 }
 

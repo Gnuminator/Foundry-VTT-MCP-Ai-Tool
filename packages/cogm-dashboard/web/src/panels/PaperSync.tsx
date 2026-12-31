@@ -112,7 +112,15 @@ function CharacterCard({ sheet, drafts }: { sheet: SheetLike; drafts: Drafts }):
   const [draft, setDraft] = useState<PaperDraft>(() => kept?.draft ?? initialDraft(sheet));
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const [notice, setNotice] = useState<Notice>(null);
+  // A kept draft for an older version of the sheet is not used, and the card says so.
+  const [notice, setNotice] = useState<Notice>(() =>
+    !kept && drafts.has(sheet.id)
+      ? {
+          kind: 'err',
+          text: 'This sheet changed in Foundry, so the numbers you had typed were cleared.',
+        }
+      : null
+  );
   const [pickerOpen, setPickerOpen] = useState<number | null>(null);
   const [names] = useState(() => kept?.names ?? new Map<string, string>());
   const nextKey = useRef(Math.max(0, ...draft.added.map(a => a.key)) + 1);

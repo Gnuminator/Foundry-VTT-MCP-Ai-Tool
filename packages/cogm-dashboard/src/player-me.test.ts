@@ -274,6 +274,26 @@ describe('turnOptions', () => {
     );
   });
 
+  it('shows both slot kinds on a multiclass warlock and none on at-will or innate spells', () => {
+    const groups = turnOptions({
+      slots: [
+        { level: 1, value: 2, max: 4, pact: false },
+        { level: 1, value: 1, max: 2, pact: true },
+      ],
+      spells: [
+        { name: 'Hex', level: 1, prepared: true, castingTime: 'Bonus Action', method: 'pact' },
+        { name: 'Jump', level: 1, prepared: true, castingTime: 'Action', method: 'atwill' },
+        { name: 'Faerie Fire', level: 1, prepared: true, castingTime: 'Action', method: 'innate' },
+      ],
+    });
+    type Grp = { id: string; options: { name: string; note: string }[] };
+    const note = (name: string): string =>
+      (groups as Grp[]).flatMap(g => g.options).find(o => o.name === name)?.note ?? '';
+    expect(note('Hex')).toContain('2/4 slots left, 1/2 pact slots left');
+    expect(note('Jump')).not.toContain('slots');
+    expect(note('Faerie Fire')).not.toContain('slots');
+  });
+
   it('returns nothing without a sheet', () => {
     expect(turnOptions(null)).toEqual([]);
   });

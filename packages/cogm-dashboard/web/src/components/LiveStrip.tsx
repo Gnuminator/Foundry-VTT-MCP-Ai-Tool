@@ -859,7 +859,7 @@ export function LiveStrip({
           </div>
 
           {party.length > 0 && (
-            <QuickRollBar roll={roll} idPrefix="live-roll">
+            <QuickRollBar roll={roll} idPrefix="live-roll" roundFirst={pinned}>
               {!pinned && askPicked}
               <Button
                 type="button"

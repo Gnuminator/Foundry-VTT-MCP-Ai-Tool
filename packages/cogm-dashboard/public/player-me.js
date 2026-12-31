@@ -211,9 +211,14 @@ function usesText(u) {
   return u && typeof u.max === 'number' && u.max > 0 ? `${u.value}/${u.max} left` : '';
 }
 
-function slotsLeft(sheet, level) {
-  const sl = (Array.isArray(sheet.slots) ? sheet.slots : []).find(x => x && x.level === level);
-  return sl && sl.max > 0 ? `${sl.value}/${sl.max} slots left` : '';
+/** Every slot pool of the spell's level: a multiclass warlock has both kinds at one level. */
+function slotsLeft(sheet, spell) {
+  // At-will and innate spells spend no slot (their own uses, if any, are not on this sheet).
+  if (spell.method === 'atwill' || spell.method === 'innate') return '';
+  return (Array.isArray(sheet.slots) ? sheet.slots : [])
+    .filter(x => x && x.level === spell.level && x.max > 0)
+    .map(x => `${x.value}/${x.max} ${x.pact ? 'pact slots' : 'slots'} left`)
+    .join(', ');
 }
 
 /**
@@ -253,7 +258,7 @@ export function turnOptions(sheet) {
     if (sp.level > 0 && !sp.prepared) continue;
     const g = CASTING_GROUP.find(([re]) => re.test(sp.castingTime ?? ''));
     if (!g) continue;
-    const left = sp.level > 0 ? slotsLeft(sheet, sp.level) : '';
+    const left = sp.level > 0 ? slotsLeft(sheet, sp) : '';
     const bits = [sp.level === 0 ? 'Cantrip' : `Level ${sp.level}`, left, sp.range, sp.duration];
     add(g[1], sp.name, bits.filter(Boolean).join(', '));
   }

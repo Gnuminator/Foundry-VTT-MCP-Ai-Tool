@@ -33,6 +33,8 @@ export interface SwitchesWrite {
   gmActionsChanged: boolean;
   /** Turn on also started a play session. */
   sessionStarted?: boolean;
+  /** Turn on started none, because one ended under an hour ago. */
+  sessionSkipped?: boolean;
 }
 
 export type SwitchAction = 'ready' | 'end';
@@ -79,6 +81,12 @@ export function applySwitchesWrite(
       'ok'
     );
     if (data.sessionStarted) toast('✓ Play session started', 'ok');
+    if (data.sessionSkipped) {
+      toast(
+        'No play session started: one ended under an hour ago. Press Start session for a new one.',
+        'ok'
+      );
+    }
   } else if (changed.length > 0) {
     toast(`✓ Turned off again: ${changed.join(', ')}`, 'ok');
   }

@@ -296,7 +296,8 @@ These need the **play** set switched on.
 
 ### Does my prep still fit?
 
-- **Say:** "Compare last session with my pages for next time and list only what no longer fits."
+- **Say:** "Compare last session with my pages for next time and list only what no longer fits,
+  seven points at most."
 - **What happens:** Claude reads the last GM summary and the pages ahead, and lists up to seven
   places where the table has moved past what you wrote, with the page, the line and the time. It
   changes none of your pages. "Nothing found" is a normal answer.

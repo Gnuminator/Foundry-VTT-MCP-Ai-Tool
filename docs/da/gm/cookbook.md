@@ -1,6 +1,6 @@
 ---
 source: gm/cookbook.md
-sourceHash: 6bdd9eda0ff6
+sourceHash: 38f77edace98
 title: Cookbook
 description: Færdige forespørgsler og klik til GM'en, grupperet efter det øjeblik du har brug for dem (før, under og efter en session), med hvad der sker og ét tip til hver.
 ---
@@ -299,7 +299,7 @@ Det kræver, at **play**-settet er tændt.
 ### Passer min forberedelse stadig?
 
 - **Sig:** "Sammenlign sidste session med mine sider til næste gang, og nævn kun det, der ikke
-  længere passer."
+  længere passer, højst syv punkter."
 - **Det sker:** Claude læser den seneste GM summary og siderne forude og nævner op til syv steder,
   hvor bordet er kommet videre end det, du skrev, med side, linje og tidspunkt. Claude ændrer ingen
   af dine sider. "Intet fundet" er et helt normalt svar.

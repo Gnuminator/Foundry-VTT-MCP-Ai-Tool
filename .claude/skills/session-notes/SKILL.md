@@ -1,6 +1,6 @@
 ---
 name: session-notes
-description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan. Use after a recording when the automatic run did not happen or paused, or for a recap (also personal recap DMs and the #session-notes post), transcript clean-up or pasted Discord text.
+description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan, plus the trouble list and prove list. Use after a recording when the automatic run did not happen or paused, after a real game to list what went wrong and check fixes, or for a recap (also personal recap DMs and the #session-notes post), transcript clean-up or pasted Discord text.
 ---
 
 # Session notes (manual run)
@@ -110,6 +110,95 @@ user, 2026-12-29). Before writing, read the approved example in the vault:
 - **Approval before sending:** the GM approves the player recap first (step 10). Then show the user
   the exact texts, every DM and the post, and send only what they OK'd. A changed text needs a new OK.
 - Keep the drafts in the session folder or the private vault (`Handoff/`), never in the repo.
+
+## Trouble list and prove list (after every real game)
+
+Run this once the transcript exists (`<session>/notes/transcript.da.md`). It is its own job: trouble
+is seen here, fixed, and proven at a later game. Both notes go in the user's private vault (folder
+`Dev/Foundry AI Tool/Handoff/`). They quote friends and campaign content: never in the repo, a PR or
+a public page.
+
+### 1. Gather the night (within 7 days, while the change journal still exists)
+
+Copy the logs into `<session>/logs/`, read-only on the Pi (load `pi-work` first), or use what is
+already there (older nights: `g2-data/`). Under `/var/lib/foundry-ai-tool/vault/`:
+`<world>/sessions/<date>.jsonl`, `.play.jsonl` and `.usage.jsonl`, `<world>/gm/changes-<date>.jsonl`
+(the undo journal, 7 days) and `_usage/<date>.calls.jsonl`. Module errors: `docker logs` of the
+`foundry` and `gm-browser` containers (they reach back only so far), or `get-module-errors` if asked
+soon after. Chat: `<session>/chat-log.json` or `get-chat-log`. Note what is missing; a night with
+fewer logs gives weaker rows. A recording of one shared microphone cannot say reliably who spoke.
+Log times are epoch or UTC; transcript times count from the recording start
+(`raw/session.json`, else the time in the folder name). Show every time as local.
+
+### 2. Read the whole transcript
+
+Read the **whole** Danish transcript, in parts, from the first line to the last: not a summary, not
+the notes, not keyword hits. A keyword search misses the trouble that is only a long pause, a
+"hvad?", a workaround, a repeated click or a joke. Read the logs beside it and match by clock time.
+Also read the logs on their own once, for trouble nobody said aloud: errors, undos, the same roll
+twice, a fight that starts twice, a character changed by the wrong login, players who stopped moving.
+Listen to the audio where a line is doubtful; do not guess words.
+
+Look for: something that fails or does nothing, "I can't", "how do I", "why", "where is", waiting,
+someone doing it by hand or by another route, sound and lag, spoilers shown by mistake, and jokes or
+swearing about the tool, Foundry or the rules. Small nuisances too: drop nothing as too small.
+Also read the `Waiting.md` and Backlog items for what is already known, but only to mark rows: the
+list comes from the night.
+
+### 3. Write `Handoff/Trouble list <date>.md`
+
+One row per trouble: **time**; **what happened and who**, with a short quote; **about how long the
+table waited**; **likely cause**, one of: our tool, Foundry, dnd5e, module, world data, sound,
+rules, how-to, not known; **where it stands now** (fixed, open, its Backlog item or PR, or nothing
+decided). A trouble seen before is marked as such, with its Backlog item.
+
+- **Minutes** are only the time when the whole table waited, from the first sign until play went on.
+  Overlapping troubles count once. Always write "about". A trouble nobody waited for is 0.
+- **Order:** spoilers shown by mistake and lost trust first, whatever the minutes; the rest by
+  minutes.
+- **Groups:** rules confusion and "how do I" moments go in their own group, so the minutes lost to
+  the tool stay honest.
+- Say what was not checked. Say when the cause is not known.
+
+### 4. The section "What the dashboard was opened for"
+
+A short section in the same note, from the night's usage log (`.usage.jsonl`, and the trouble rows).
+One small table: time, what was opened, what was going on at the table, the matching trouble row, and
+a verdict: **answered**, **gave up** or **can't tell**.
+
+- The log's time is when a look was **reported**: the look began `durationMs` earlier.
+- One row per look: the events of one visit (a minute or so) are one row; Party and Handouts at the
+  same time are one look.
+- Leave out `dash.damage.amount` rows until the counting fix is live: the box is counted when the
+  page focuses it, not when someone types.
+- The log only says "gm". Write "GM login, probably Danni" unless the talk shows someone else.
+- Clicks inside Foundry only explain a trouble already on the list; they never make rows of their
+  own.
+- A quiet night is neutral. Nothing is removed from the dashboard before three or four nights agree.
+
+### 5. The user picks
+
+Show the user the top ten rows (from the top of the order above). The user picks what to fix. Only
+those become Backlog items (`node scripts/backlog.mjs`), each with one **to prove** line: what must
+be seen in play for the fix to count. The full list is for the user only. If Danni should hear that
+something is fixed, write a short friendly message in Danish, show the user the exact text and send
+only what they OK'd.
+
+### 6. The prove list: `Handoff/Prove list.md`
+
+One line per fix that came from a trouble list and has not been seen working in a real game: what
+must be seen, who it touches, the Backlog item or PR, the date it went live. Two groups: **someone
+has to try it** (at most five for one night) and **the logs can tell**.
+
+- **Before a game:** check each fix is really live (Pi build, module versions, world data, read-only)
+  and leave out what is not; say which and why. The `Waiting.md` item for the next game points to the
+  note.
+- **During the game:** nobody ticks anything and no player is asked to act out a test.
+- **After the game** (same run as the trouble list): look each fix up in the recording and logs and
+  suggest **worked**, **failed** or **next time**, with the time it was seen. "Worked" needs a time
+  when the situation really came up: a quiet log is not proof. The user corrects what is wrong.
+  Worked: the line leaves the note. Failed: a new Backlog item that names the old one. Three games
+  without coming up: ask whether to test it on the test server or let it go.
 
 ## Rules
 

@@ -36,6 +36,11 @@ type DomNode = ReturnType<typeof parseDocument>['children'][number];
 const SECRET_CLASSES = new Set(['secret', 'gm-only', 'gmonly', 'gm-note', 'gmnote']);
 /** Elements that are secrets by their tag name. */
 const SECRET_TAGS = new Set(['secret-block']);
+/**
+ * The parser reads what is inside these as plain text, so a secret block in there is not seen:
+ * they go with their content, without counting as a removed secret.
+ */
+const RAW_TEXT_TAGS = new Set(['noembed', 'noframes', 'plaintext', 'xmp']);
 
 interface ElementLike {
   name: string;
@@ -69,6 +74,11 @@ function prune(nodes: DomNode[]): number {
       if (isSecretElement(node)) {
         DomUtils.removeElement(node);
         removed += 1;
+      } else if (RAW_TEXT_TAGS.has(node.name.toLowerCase())) {
+        DomUtils.removeElement(node);
+      } else if (node.name.toLowerCase() === 'iframe') {
+        // Also read as plain text, but the embed itself stays.
+        node.children.length = 0;
       } else {
         removed += prune(node.children);
       }

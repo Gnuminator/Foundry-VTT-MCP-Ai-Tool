@@ -174,6 +174,29 @@ describe('bring the party here', () => {
     expect(scene.deleteEmbeddedDocuments).toHaveBeenCalledWith('Token', ['new0']);
   });
 
+  it('puts the moved tokens back when adding the missing one fails', async () => {
+    const { scene } = setup();
+    scene.createEmbeddedDocuments.mockRejectedValueOnce(new Error('refused'));
+    const entries = partyEntries(scene, grid, [], []);
+    await expect(placeParty(scene, entries, { x: 1050, y: 550 }, null)).rejects.toThrow('refused');
+    const [, back] = scene.updateEmbeddedDocuments.mock.calls[1] as unknown as [
+      string,
+      { _id: string; x: number }[],
+    ];
+    expect(back.map(u => [u._id, u.x])).toEqual([
+      ['t1', 0],
+      ['t3', 200],
+      ['t2', 100],
+    ]);
+  });
+
+  it('lists a summon that is also a group member once, under its owner', () => {
+    const { scene, group, tokens } = setup();
+    group.system.members.push({ actor: tokens[2]?.actor as never });
+    const entries = partyEntries(scene, grid, [], []);
+    expect(entries.filter(e => e.key === 't3').map(e => e.ownerKey)).toEqual(['t1']);
+  });
+
   it('brings a token from another level onto the viewed one', async () => {
     const { scene } = setup();
     const entries = partyEntries(scene, grid, ['t2'], []);

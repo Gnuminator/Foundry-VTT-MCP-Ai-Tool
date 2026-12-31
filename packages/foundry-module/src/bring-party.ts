@@ -122,14 +122,17 @@ export function partyEntries(
       });
     }
   }
+  // A summon that is also a group member is listed once, as the summon, so it follows its owner.
+  const summoned = new Set(out.filter(e => e.ownerKey).map(e => e.key));
+  const listed = out.filter(e => e.ownerKey || !summoned.has(e.key));
   const picked = new Set(selected);
-  if (out.some(e => e.tokenId && picked.has(e.tokenId))) {
-    for (const entry of out) entry.ticked = !!entry.tokenId && picked.has(entry.tokenId);
-    for (const entry of out) {
-      if (entry.ownerKey && out.find(e => e.key === entry.ownerKey)?.ticked) entry.ticked = true;
+  if (listed.some(e => e.tokenId && picked.has(e.tokenId))) {
+    for (const entry of listed) entry.ticked = !!entry.tokenId && picked.has(entry.tokenId);
+    for (const entry of listed) {
+      if (entry.ownerKey && listed.find(e => e.key === entry.ownerKey)?.ticked) entry.ticked = true;
     }
   }
-  return out;
+  return listed;
 }
 
 /** Tick or untick one line; an owner takes their summons with them. */
@@ -270,8 +273,14 @@ export async function placeParty(
   }
   await displace(doc, updates);
   if (creates.length > 0) {
-    const made = contents(await doc.createEmbeddedDocuments('Token', creates));
-    placed.added = made.map(t => String(t.id));
+    try {
+      const made = contents(await doc.createEmbeddedDocuments('Token', creates));
+      placed.added = made.map(t => String(t.id));
+    } catch (error) {
+      // No Undo would be offered for the tokens already moved, so put them back now.
+      await undoPlacement(placed);
+      throw error;
+    }
   }
   return placed;
 }

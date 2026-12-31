@@ -63,7 +63,8 @@ interface ToolGlobals {
   canvas?: {
     ready?: boolean;
     scene?: Rec;
-    level?: { id?: string; elevation?: { bottom?: number } };
+    // `base` stays finite; `bottom` is -Infinity on a level without one.
+    level?: { id?: string; elevation?: { base?: number } };
     mousePosition?: Point;
     tokens?: { controlled: { id: string }[] };
     app: { view: EventTarget };
@@ -132,7 +133,7 @@ async function ghost(entry: PartyEntry, size: number): Promise<Display> {
 function viewedLevel(): Level | null {
   const level = g().canvas?.level;
   if (!level?.id) return null;
-  return { id: level.id, elevation: level.elevation?.bottom ?? 0 };
+  return { id: level.id, elevation: level.elevation?.base ?? 0 };
 }
 
 async function afterPlacing(placed: Placed): Promise<void> {
@@ -224,6 +225,13 @@ export async function openBringPartyHere(): Promise<void> {
     event.stopImmediatePropagation();
     at = point(event);
     const chosen = entries.map(entry => ({ ...entry }));
+    // A click that can place nobody keeps the tool and its ticks.
+    if (spotsFor(scene, chosen, at).size === 0) {
+      ui.notifications.warn(
+        chosen.some(e => e.ticked) ? 'No free room there.' : 'Nobody is ticked.'
+      );
+      return;
+    }
     stop();
     placeParty(scene, chosen, at, viewedLevel())
       .then(afterPlacing)

@@ -52,6 +52,8 @@ Walls only matter for sight when the scene uses token vision. Open the scene set
 
 **Dragging a player's token shows the way.** A token you drag walks there, and the player sees and remembers every room it passes, even one it never stops in. With the AI Tool module, a drag of more than six squares asks first: **Jump there** teleports the token to the drop spot, **Walk there** walks it, **Cancel** (the default) moves nobody. For a short move that must not show the way, right-click the token, **Select Movement Action**, **Teleport (Blink)**, and drag. A jump does not set off a stair teleport on the landing spot.
 
+**Bring the party here.** The button in the AI Tool toolbar puts faded copies of the party at your mouse, on free squares. Untick who stays behind, then click the map: they teleport there, a member without a token is added, and **Undo** takes it all back. Esc or a right-click cancels.
+
 **Reset Fog of War** in the Lighting Controls wipes what the players have explored on this scene.
 
 ## Watch out

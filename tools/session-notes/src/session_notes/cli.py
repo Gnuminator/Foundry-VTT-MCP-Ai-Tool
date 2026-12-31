@@ -223,6 +223,16 @@ def main(argv: list[str] | None = None) -> int:
     pub.add_argument("--port", type=int, help="bridge control port (default 31414; test 31514)")
     pub.add_argument("--world", help="Foundry world id, needed while Foundry is closed")
     pub.add_argument("--restage", action="store_true", help="stage again (only while staged)")
+    gmr = sub.add_parser(
+        "gm-recap", help="DM the approved Danish recap to the GM with two buttons (I-224)"
+    )
+    gmr_sub = gmr.add_subparsers(dest="gm_cmd", required=True)
+    gmr_send = gmr_sub.add_parser("send", help="send it (a real message)")
+    gmr_show = gmr_sub.add_parser("preview", help="print the message, send nothing")
+    for p in (gmr_send, gmr_show):
+        p.add_argument("session")
+        p.add_argument("--plain", action="store_true", help="no buttons: he answers 'ok' or what is wrong")
+    gmr_send.add_argument("--to", help="Discord user id (default: Danni from the recording's tracks)")
     fnd = sub.add_parser(
         "found", help="list what the characters found that is on nobody's sheet (GM reminder)"
     )
@@ -335,6 +345,19 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "outbox":
         return run_outbox(args)
+    if args.cmd == "gm-recap":
+        from . import gm_recap
+
+        session = resolve_session(args.session)
+        try:
+            if args.gm_cmd == "preview":
+                print(gm_recap.preview(session, plain=args.plain))
+            else:
+                print(gm_recap.send(session, to=args.to, plain=args.plain))
+        except (gm_recap.GmRecapError, OSError, KeyError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
     if args.cmd == "agenda":
         from . import agenda
 

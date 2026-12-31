@@ -424,11 +424,17 @@ def publish(
             return Outcome(EXIT_LATER, f"Not published yet: {exc}")
         return Outcome(1, f"The bridge refused: {exc} ({exc.code})")
 
+    # The GM's yes on the Discord buttons (I-224). Only now that the notes are in: approved.json
+    # ends the publish passes (auto.ps1), so writing it with the bridge away would leave them out.
+    from .gm_recap import sync as sync_gm_recap
+
+    gm_note = sync_gm_recap(session)
+
     approved = item.get("approvedAt")
     if approved and not (session / "notes" / APPROVED).exists():
         when = datetime.fromisoformat(approved.replace("Z", "+00:00"))
         approve(session, by=f"{item.get('approvedBy') or 'GM'} (Foundry)", now=when)
-    return Outcome(0, describe(item) + warning, item)
+    return Outcome(0, describe(item) + warning + gm_note, item)
 
 
 def describe(item: dict[str, Any]) -> str:

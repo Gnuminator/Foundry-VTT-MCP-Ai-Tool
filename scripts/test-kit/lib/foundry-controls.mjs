@@ -280,6 +280,18 @@ export const FOUNDRY_CONTROLS = [
   },
 
   // --- My turn strip -----------------------------------------------------------------------------
+  ...[
+    ['damage-shown', 'The damage button is shown after an attack or save spell'],
+    ['damage-roll', 'Damage button: roll damage'],
+    ['damage-cleared', 'Damage button: It missed or Clear'],
+  ].map(([id, label]) => ({
+    name: `module.turn-strip.${id}`,
+    area: 'turn-strip',
+    label,
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a player after their own attack in a fight; unit tests and the live check cover it',
+  })),
   {
     name: 'module.turn-strip.asked',
     area: 'turn-strip',

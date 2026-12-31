@@ -11,6 +11,14 @@
 import { MODULE_ID } from './constants.js';
 import { logInfo } from './log.js';
 import { useFromMessage } from './spent-actions.js';
+import {
+  damageRow,
+  forgetDamageMessage,
+  hasDamage,
+  loadDamage,
+  noteDamageMessage,
+  pruneDamage,
+} from './my-turn-damage.js';
 import { trackUsage } from './usage-recorder.js';
 import {
   addUse,
@@ -183,11 +191,15 @@ function text(className: string, value: string): HTMLSpanElement {
   return el;
 }
 
-function draw(turn: MyTurn, pulse: boolean): HTMLElement {
+/** The strip; with no turn of your own it holds only the damage button (an opportunity attack). */
+function draw(turn: MyTurn | null, pulse: boolean): HTMLElement {
   const bar = document.createElement('div');
   bar.id = TURN_STRIP_ID;
   bar.className = 'mcp-turn-strip';
   bar.setAttribute('role', 'status');
+  const damage = damageRow(() => refreshTurnStrip());
+  if (damage) bar.append(damage);
+  if (!turn) return bar;
   if (asking === turn.key) {
     if (pulse) bar.classList.add('mcp-turn-strip-pulse');
     bar.append(
@@ -231,8 +243,9 @@ function refreshTurnStrip({ pulse = false }: { pulse?: boolean } = {}): void {
     if (asking && (asking !== turn?.key || spentOf(state, turn.actor.id).action)) {
       asking = null;
     }
+    pruneDamage(currentCombat());
     const old = document.getElementById(TURN_STRIP_ID);
-    if (!turn) {
+    if (!turn && !(enabled() && hasDamage())) {
       old?.remove();
       return;
     }
@@ -262,23 +275,43 @@ function noteUse(message: unknown): void {
   save();
 }
 
+/**
+ * The damage button. With Dice So Nice it waits for the dice, so the total does not spoil the
+ * player's own roll.
+ */
+async function noteDamage(message: { id?: string; type?: string }): Promise<void> {
+  if (message.type === 'attack' && message.id) {
+    const dice = (game as { dice3d?: { waitFor3DAnimationByMessageID(id: string): unknown } })
+      .dice3d;
+    await dice?.waitFor3DAnimationByMessageID(message.id);
+  }
+  if (noteDamageMessage(message, currentCombat())) refreshTurnStrip();
+}
+
 /** Every player client. A GM client registers nothing to show. */
 export function installTurnStrip(): void {
   if (installed || game.user?.isGM) return;
   installed = true;
   load();
+  loadDamage();
   const redraw = (): void => refreshTurnStrip();
   Hooks.on('preUpdateCombat', holdEndTurn);
-  Hooks.on('createChatMessage', (message: unknown) => {
+  Hooks.on('createChatMessage', (message: { id?: string; type?: string }) => {
     try {
       noteUse(message);
     } catch (error) {
       console.warn(`[${MODULE_ID}] Turn strip could not read a use:`, error);
     }
     redraw();
+    noteDamage(message).catch(error => {
+      console.warn(`[${MODULE_ID}] Turn strip could not read a roll:`, error);
+    });
   });
   Hooks.on('deleteChatMessage', (message: { id?: string }) => {
-    if (message?.id) removeMessage(state, message.id);
+    if (message?.id) {
+      removeMessage(state, message.id);
+      forgetDamageMessage(message.id);
+    }
     save();
     redraw();
   });

@@ -202,12 +202,12 @@ describe('the trust rule', () => {
   });
 
   it('expects normal for no reason', () => {
-    expect(expectedMode({ adv: [], dis: [], bonus: [] })).toBe(0);
+    expect(expectedMode({ adv: [], dis: [], bonus: [], fromOpponent: false })).toBe(0);
   });
 });
 
 describe('the chat card', () => {
-  const none = { adv: [], dis: [], bonus: [] };
+  const none = { adv: [], dis: [], bonus: [], fromOpponent: false };
   const reasons = collectReasons(input(save('wis'), { effects: [cunning] }));
 
   it('repeats the reason when the lit button was used, or there was no window', () => {

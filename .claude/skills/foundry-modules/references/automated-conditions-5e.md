@@ -47,6 +47,7 @@ Keys are the strings in `scripts/ac5e-settings.mjs`, prefixed `automated-conditi
 ## Gotchas on Foundry 14 / dnd5e 6
 
 - Tight version window: dnd5e 6.0.0 to 6.1.0. A dnd5e update past 6.1.0 may make Foundry flag it as incompatible; check before updating either one.
+- An attack or save asked for with `configure: false` still opens the roll dialog when AC5E has an optional choice to offer (seen with "Cannot See Target" on an unlit scene, 14.612.6, dnd5e 6.1.2). The call waits until somebody presses a button. The world setting `keepFastForward` (`cover`, `visibility`, `dodge`, `outOfRange`; default none) keeps those rolls headless.
 - Roll behavior changes with Midi-QOL on or off (it switches to a Midi code path). Only matters if Midi is ever added; the table runs without it.
 - The module deprecation warnings in the console are known and listed as out of scope in `docs/dev/RUNTIME-TEST-PLAN.md`.
 - Its status-effect handling can copy dnd5e statuses; a world without it keeps the plain dnd5e conditions and any custom effects it created as ordinary Active Effects (not verified).

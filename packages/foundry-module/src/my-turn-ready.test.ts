@@ -5,6 +5,7 @@ vi.mock('./usage-recorder.js', () => ({ trackUsage: vi.fn() }));
 import {
   attackNow,
   expireReady,
+  installReadyExpiry,
   readiedActors,
   readiedOf,
   readyIt,
@@ -179,6 +180,21 @@ describe('Ready', () => {
     players[0] = { active: false, isGM: false };
     await expireReady([actor], []);
     expect(readiedOf(actor)).toBeNull();
+  });
+
+  it("ending a fight drops an unlinked token's hourglass", async () => {
+    const actor = actorWith();
+    await readyIt(actor, greatsword, 'x', combat('barnon', 1));
+    const hooks: Record<string, (arg: unknown) => void> = {};
+    vi.stubGlobal('Hooks', {
+      on: (name: string, fn: (arg: unknown) => void) => {
+        hooks[name] = fn;
+      },
+    });
+    vi.stubGlobal('game', { user: { id: 'me', isGM: false }, actors: [], combats: [] });
+    installReadyExpiry();
+    hooks.deleteCombat?.({ id: 'fight', combatants: [{ actor }] });
+    await vi.waitFor(() => expect(readiedOf(actor)).toBeNull());
   });
 
   it('lists only owned characters holding an attack in this fight', async () => {

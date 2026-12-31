@@ -81,7 +81,7 @@ let installed = false;
 export function registerTurnStripSetting(): void {
   game.settings.register(MODULE_ID, TURN_STRIP_SETTING, {
     name: 'AI Tool: My turn strip',
-    hint: 'A small bar above the hotbar on your own turn, with your action, bonus action, reaction and End turn. It asks once if you end a turn with your action unused.',
+    hint: 'A small bar above the hotbar on your own turn, with your action, bonus action, reaction and End turn. It asks once if you end a turn with your action unused. On other turns it also shows the damage button, and the Now! button for an attack you have readied.',
     // Foundry 13+: follows the user to any computer.
     scope: 'user',
     config: true,

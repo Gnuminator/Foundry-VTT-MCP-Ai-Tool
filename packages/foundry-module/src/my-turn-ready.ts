@@ -56,6 +56,8 @@ interface EffectLike {
 
 export interface ReadyActor {
   id?: string | null;
+  /** Differs between unlinked tokens of one actor, which share the id. */
+  uuid?: string;
   name?: string;
   isOwner?: boolean;
   items?: Iterable<ItemLike>;
@@ -117,6 +119,9 @@ export const triggerText = (raw: string): string =>
     .trim()
     .replace(/^when\s+/i, '')
     .replace(/[.!]+$/, '');
+
+const actorKey = (actor: ReadyActor | null | undefined): string | undefined =>
+  actor?.uuid ?? actor?.id ?? undefined;
 
 /** Deletes on their way, so two quick combat updates do not delete the same hourglass twice. */
 const dropping = new Set<string>();
@@ -302,10 +307,11 @@ export function readiedActors(
   const found = new Map<string, { actor: ReadyActor; name: string; data: Readied }>();
   for (const combatant of combat.combatants ?? []) {
     const actor = combatant.actor;
-    if (!actor?.id || !actor.isOwner) continue;
+    const key = actorKey(actor);
+    if (!actor || !key || !actor.isOwner) continue;
     const readied = readiedOf(actor);
     if (!readied || readied.data.combatId !== combat.id) continue;
-    found.set(actor.id, { actor, name: combatant.name ?? actor.name ?? '', data: readied.data });
+    found.set(key, { actor, name: combatant.name ?? actor.name ?? '', data: readied.data });
   }
   return [...found.values()];
 }
@@ -325,7 +331,8 @@ export async function expireReady(
     if (!readied || !mayExpire(actor)) continue;
     const combat = running.get(readied.data.combatId);
     const myTurnAgain =
-      combat?.combatant?.actor?.id === actor.id && (combat?.round ?? 0) > readied.data.round;
+      actorKey(combat?.combatant?.actor) === actorKey(actor) &&
+      (combat?.round ?? 0) > readied.data.round;
     if (!combat || myTurnAgain) await dropEffect(actor, readied.effectId);
   }
 }
@@ -347,23 +354,24 @@ export function installReadyExpiry(): void {
     'function'
       ? Array.from(value as Iterable<T>)
       : [];
-  const expire = (): void => {
-    const combats = list<CombatLike>(game.combats);
+  // A deleted fight is already out of game.combats, so its combatants come from the hook.
+  const expire = (deleted?: CombatLike): void => {
+    const combats = list<CombatLike>(game.combats).filter(c => !deleted || c.id !== deleted.id);
     const actors = new Map<string, ReadyActor>();
-    for (const actor of list<ReadyActor>(game.actors)) {
-      if (actor.id) actors.set(actor.id, actor);
-    }
-    for (const combat of combats) {
-      for (const c of list<{ actor?: ReadyActor | null }>(combat.combatants)) {
-        if (c.actor?.id) actors.set(c.actor.id, c.actor);
-      }
+    const add = (actor: ReadyActor | null | undefined): void => {
+      const key = actorKey(actor);
+      if (actor && key) actors.set(key, actor);
+    };
+    for (const actor of list<ReadyActor>(game.actors)) add(actor);
+    for (const combat of deleted ? [...combats, deleted] : combats) {
+      for (const c of list<{ actor?: ReadyActor | null }>(combat.combatants)) add(c.actor);
     }
     expireReady(actors.values(), combats).catch(error => {
       console.warn(`[${MODULE_ID}] Ready could not clean up:`, error);
     });
   };
-  Hooks.on('updateCombat', expire);
-  Hooks.on('deleteCombat', expire);
+  Hooks.on('updateCombat', () => expire());
+  Hooks.on('deleteCombat', (combat: unknown) => expire(combat as CombatLike));
   expire();
 }
 

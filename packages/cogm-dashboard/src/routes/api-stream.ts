@@ -40,12 +40,14 @@ export function mountApiStreamRoutes(app: Express, ctx: RouteContext): void {
     ctx.attachPlayerStream(res);
   });
 
-  app.get('/api/state', (req: Request, res: Response) => {
+  app.get('/api/state', async (req: Request, res: Response) => {
     const role = resolveRole(req, config.auth);
     if (!role) {
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
+    // A one-off read (Plan B check, test kit) that wakes the nap gets the fresh state.
+    await ctx.woken();
     if (role === 'player') {
       // The player role gets exactly what /api/player/state serves, plus whether the token it
       // sent is unknown: then it is a GM's stale link, and the GM page stays (web/src/lib/role.ts).
@@ -60,8 +62,8 @@ export function mountApiStreamRoutes(app: Express, ctx: RouteContext): void {
     }
     void sendJsonGzip(req, res, {
       role,
-      status: ctx.status(),
-      combat: state.combat,
+      status: ctx.shownStatus(),
+      combat: ctx.shownCombat(),
       events: state.recentEvents,
       errors: state.recentErrors,
       settings: ctx.settingsPayload(),
@@ -85,7 +87,7 @@ export function mountApiStreamRoutes(app: Express, ctx: RouteContext): void {
     const world = ctx.world();
     sse.add(res, role);
     sse.send(res, 'role', { role });
-    sse.send(res, 'status', ctx.stamped(ctx.status()));
+    sse.send(res, 'status', ctx.stamped(ctx.shownStatus()));
     sse.send(res, 'recording-health', ctx.recordingHealth());
     if (world) sse.send(res, 'world', world);
     sse.send(res, 'settings', ctx.settingsPayload());
@@ -97,7 +99,7 @@ export function mountApiStreamRoutes(app: Express, ctx: RouteContext): void {
     // otherwise keep showing it as live (the broadcast of the end went to nobody).
     sse.send(res, 'rolls', { rows: ctx.currentRolls().rows });
     sse.send(res, 'spotlight', state.spotlight.snapshot());
-    sse.send(res, 'combat', { combat: state.combat });
+    sse.send(res, 'combat', { combat: ctx.shownCombat() });
     sse.send(res, 'events', { events: state.recentEvents, initial: true });
     // The stream tests wait for this as the last snapshot event of the GM stream (SNAPSHOT_END in
     // stream-combat.app.test.ts and dashboard-prefs.app.test.ts): keep it last, or update both.

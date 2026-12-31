@@ -44,6 +44,10 @@ import type {
  */
 const RESYNC_EVERY_POLLS = 8;
 
+/** While asleep: new events once a minute (the light check), the rest every ten minutes. */
+const SLEEPING_EVENTS_MS = 60_000;
+const SLEEPING_SLOW_MS = 10 * 60_000;
+
 /** How many events a resync reads: as many as one cursor read, so a burst is not cut. */
 const RESYNC_LIMIT = 100;
 
@@ -80,6 +84,11 @@ export interface PollingFeedOptions {
   combatPollIntervalMs: number;
   /** How often to poll module diagnostics, in ms. */
   errorPollIntervalMs: number;
+  /**
+   * May a timer read now? The nap (nap.ts) slows each read while nobody is there, to the given
+   * interval. Default: always.
+   */
+  due?: ((key: string, sleepingEveryMs: number) => boolean) | undefined;
   /** How many recent events/errors to backfill on first connect. */
   backfillLimit?: number;
   logger: Logger;
@@ -99,6 +108,7 @@ export class PollingGameFeed implements GameFeed {
   private eventPollInFlight = false;
   private eventPollQueued = false;
   private combatPollInFlight = false;
+  private combatPoll: Promise<void> = Promise.resolve();
   private errorCursor: string | null = null;
   private firstErrorPoll = true;
   private errorPollInFlight = false;
@@ -142,7 +152,7 @@ export class PollingGameFeed implements GameFeed {
       this.publishStatus();
       // Kick an immediate poll so the UI populates without waiting a full tick.
       void this.pollEvents();
-      void this.pollCombat();
+      this.combatPoll = this.pollCombat();
       void this.pollErrors();
     });
 
@@ -154,9 +164,18 @@ export class PollingGameFeed implements GameFeed {
 
     this.client.start();
 
-    this.eventTimer = setInterval(() => void this.pollEvents(), this.options.pollIntervalMs);
-    this.combatTimer = setInterval(() => void this.pollCombat(), this.options.combatPollIntervalMs);
-    this.errorTimer = setInterval(() => void this.pollErrors(), this.options.errorPollIntervalMs);
+    const due = this.options.due ?? ((): boolean => true);
+    this.eventTimer = setInterval(() => {
+      if (due('events', SLEEPING_EVENTS_MS)) void this.pollEvents();
+    }, this.options.pollIntervalMs);
+    this.combatTimer = setInterval(() => {
+      if (due('combat', SLEEPING_SLOW_MS) && !this.combatPollInFlight) {
+        this.combatPoll = this.pollCombat();
+      }
+    }, this.options.combatPollIntervalMs);
+    this.errorTimer = setInterval(() => {
+      if (due('errors', SLEEPING_SLOW_MS)) void this.pollErrors();
+    }, this.options.errorPollIntervalMs);
     this.publishStatus();
   }
 
@@ -180,6 +199,15 @@ export class PollingGameFeed implements GameFeed {
   pollNow(): void {
     if (this.eventPollInFlight) this.eventPollQueued = true;
     else void this.pollEvents();
+  }
+
+  /** Just woken: read events, combat and module errors now. Resolves once the combat read answered. */
+  wake(): Promise<void> {
+    this.pollNow();
+    void this.pollErrors();
+    if (this.combatPollInFlight) return this.combatPoll;
+    this.combatPoll = this.pollCombat();
+    return this.combatPoll;
   }
 
   /**

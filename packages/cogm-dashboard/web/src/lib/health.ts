@@ -84,6 +84,8 @@ function bridgePart({ status }: HealthInput): HealthPart {
 function foundryPart({ status }: HealthInput): HealthPart {
   const base = { key: 'foundry', label: 'Foundry' } as const;
   if (!status) return { ...base, tone: 'unknown', text: 'waiting' };
+  // Just woken: grey "checking", never amber, for the moment the first fresh read takes.
+  if (status.waking) return { ...base, tone: 'unknown', text: 'checking' };
   if (status.foundry === 'reachable') return { ...base, tone: 'ok', text: 'reachable' };
   if (status.foundry === 'unreachable') {
     const since = clock(status.foundryDownSince);
@@ -94,6 +96,7 @@ function foundryPart({ status }: HealthInput): HealthPart {
 
 function updatePart({ status, heardAt, now }: HealthInput): HealthPart {
   const base = { key: 'update', label: 'Last update' } as const;
+  if (status?.waking) return { ...base, tone: 'unknown', text: 'waking up' };
   const at = status?.lastPollAt ? Date.parse(status.lastPollAt) : NaN;
   if (Number.isNaN(at)) return { ...base, tone: 'unknown', text: 'none yet' };
   // Both stamps come from the server, so this browser's clock cannot skew the age: the server's

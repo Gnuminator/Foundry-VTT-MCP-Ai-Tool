@@ -17,6 +17,7 @@ import {
 import { buildPlayerState } from './player/projection.js';
 import { buildRollRows, openRolls } from './roll-status.js';
 import { PlayerViewSource } from './player/source.js';
+import { Nap } from './nap.js';
 import type { RuntimeSettings } from './routes/context.js';
 import { asRecord, readStr } from './routes/util.js';
 import type { PlayerDirectory } from './usage-route.js';
@@ -43,6 +44,14 @@ const STATUS_HEARTBEAT_MS = 17_000;
 const RECORDING_HEALTH_MS = 15_000;
 /** Player-state broadcasts are coalesced over this window. */
 const PLAYER_BROADCAST_DEBOUNCE_MS = 250;
+/** The default bridge user, which is not a person in the world (DASHBOARD_BRIDGE_USER). */
+const DEFAULT_BRIDGE_USER = 'Assistant GM';
+/** While asleep: how often the timers that are not the light check still read. */
+const SLEEPING_READ_MS = 10 * 60_000;
+/** The player vaults change only with play, so asleep a slower clock still is enough. */
+const SLEEPING_VAULT_MS = 30 * 60_000;
+/** The longest the pages show "waking up" if the first fresh reads never answer. */
+const WAKE_TIMEOUT_MS = 5_000;
 
 function mapWorld(raw: unknown): FeedWorld {
   const r = asRecord(raw);
@@ -64,6 +73,13 @@ function mapWorld(raw: unknown): FeedWorld {
   };
 }
 
+/** What the dashboard asks of the feed: read now, read again from the start, wake from the nap. */
+interface FeedControls {
+  pollNow: () => void;
+  resync?: () => void;
+  wake?: () => Promise<void>;
+}
+
 /** What the live state reads from `app.ts`. */
 interface LiveStateInputs {
   deps: DashboardDeps;
@@ -75,8 +91,6 @@ interface LiveStateInputs {
   themes: ThemeStore;
   prefs: DashboardPrefsStore;
   playerDirectory: PlayerDirectory;
-  /** Set by `server.ts` after the feed exists, so read lazily. */
-  resyncFeed: () => void;
 }
 
 interface LiveState {
@@ -86,6 +100,16 @@ interface LiveState {
   status: () => BridgeStatus;
   recordingHealth: () => RecordingHealth;
   stamped: <S extends object>(s: S) => S & { now: string };
+  /** The status and combat as the pages see them: while waking, not yet the old ones. */
+  shownStatus: () => BridgeStatus;
+  shownCombat: () => CombatState | null;
+  /** Resolves once the reads of a wake are in (at once when not waking). */
+  woken: () => Promise<void>;
+  /** The nap: asked by every timer, told of every page request. */
+  nap: Nap;
+  /** `server.ts` hands in the feed once it exists; `feed` calls it (nothing happens before then). */
+  onFeed: (next: FeedControls) => void;
+  feed: Required<FeedControls>;
   currentPlayerState: () => ReturnType<typeof buildPlayerState>;
   /**
    * The player vault parts of the route context, spread into it: how the passes went (null when the
@@ -127,6 +151,11 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     foundryDownSince: null,
   };
   let world: FeedWorld | null = null;
+  const feed: Required<FeedControls> = {
+    pollNow: () => undefined,
+    resync: () => undefined,
+    wake: () => Promise.resolve(),
+  };
   /** The last world id seen, kept when `world` is nulled on a drop, to spot a switch. */
   let lastWorldId: string | null = null;
   let lastCombatJson = '';
@@ -139,6 +168,16 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     ...s,
     now: new Date().toISOString(),
   });
+
+  // --- The nap (item dashboard-sleeps) -----------------------------------------
+  /** Just woken and the first fresh reads have not answered: old combat must not look live. */
+  let waking = false;
+  /** Whether the wake has had a combat answer; without one the old fight is dropped. */
+  let combatAnswered = false;
+  let wakeDone: Promise<void> = Promise.resolve();
+  const shownStatus = (): BridgeStatus =>
+    waking ? { ...currentStatus, foundry: 'unknown', waking: true } : currentStatus;
+  const shownCombat = (): CombatState | null => (waking ? null : state.combat);
 
   // --- Recorder and Play log dots (item health-line-dots) -----------------------
   let recordingHealth: RecordingHealth = { recorder: null, playLog: null };
@@ -196,6 +235,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
           config.stateDir ? path.join(config.stateDir, 'player-vault-log') : null,
           logger.child('player-vault')
         ),
+        due: (): boolean => nap.due('vaults', SLEEPING_VAULT_MS),
         world: (): { id: string; title: string } | null =>
           world ? { id: world.id, title: world.title } : null,
         players: (): VaultPlayer[] => playerDirectory.list(),
@@ -206,12 +246,60 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
       })
     : null;
 
+  const nap = new Nap({
+    bridgeUser: config.bridgeUser ?? DEFAULT_BRIDGE_USER,
+    now: deps.napNow,
+    pageOpen: (): boolean => sse.size + playerHub.size > 0,
+    sessionOpen: (): boolean => playerView.sessionOpen === true,
+    async readWorld(): Promise<unknown> {
+      if (client.isConnected === false) throw new Error('control channel down');
+      const raw = await client.callTool('get-world-info');
+      playerDirectory.harvest(raw);
+      return raw;
+    },
+    onWake: (): void => wakeUp(),
+  });
+
+  deps.onNap?.(nap);
+
+  /** Everything read slowly while asleep, read fresh now; "waking up" until the first of it is in. */
+  function wakeUp(): void {
+    logger.info('Nap over: reading everything again');
+    waking = true;
+    combatAnswered = false;
+    // The next combat answer is sent even when it matches the one from before the nap.
+    lastCombatJson = '';
+    sse.broadcast('status', stamped(shownStatus()), gmOnly);
+    sse.broadcast('combat', { combat: null }, gmOnly);
+    schedulePlayerBroadcast();
+    void refreshRecordingHealth().catch(() => undefined);
+    let timeout: NodeJS.Timeout | null = null;
+    const fresh = Promise.all([feed.wake(), playerView.refresh()]);
+    const gaveUp = new Promise<void>(resolve => {
+      timeout = setTimeout(resolve, WAKE_TIMEOUT_MS);
+      timeout.unref();
+    });
+    wakeDone = Promise.race([fresh, gaveUp])
+      .catch(() => undefined)
+      .then(() => {
+        if (timeout) clearTimeout(timeout);
+        waking = false;
+        // A slow or failed read: better no fight than the one from before the nap.
+        if (!combatAnswered) state.setCombat(null);
+        sse.broadcast('status', stamped(shownStatus()), gmOnly);
+        lastCombatJson = JSON.stringify(state.combat);
+        sse.broadcast('combat', { combat: state.combat }, gmOnly);
+        schedulePlayerBroadcast();
+        void playerVaults?.rebuild();
+      });
+  }
+
   function currentPlayerState(): ReturnType<typeof buildPlayerState> {
     return buildPlayerState({
-      status: currentStatus,
+      status: shownStatus(),
       world,
       visibility: playerView.visibility,
-      combat: state.combat,
+      combat: shownCombat(),
       events: state.recentEvents,
       handouts: playerView.handouts,
       newSinceMs: playerView.sessionSinceMs,
@@ -317,7 +405,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     if (started !== null) state.spotlight.setSessionStart(started);
     sse.broadcast('reset', {}, gmOnly);
     // The new world's first reads may have come before this; read them again.
-    inputs.resyncFeed();
+    feed.resync();
     logger.info('World changed: cleared the events and errors of the previous world');
   }
 
@@ -369,7 +457,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
       const wasReachable = currentStatus.foundry === 'reachable';
       const becameReachable = status.foundry === 'reachable' && !wasReachable;
       currentStatus = status;
-      sse.broadcast('status', stamped(status), gmOnly);
+      sse.broadcast('status', stamped(shownStatus()), gmOnly);
       schedulePlayerBroadcast();
       if (becameReachable) {
         void refreshWorld();
@@ -399,6 +487,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     onCombat(rawCombat: CombatState | null) {
       const combat = withPortraitUrls(rawCombat, normalizeFoundryUrl(config.foundryUrl ?? ''));
       state.setCombat(combat);
+      combatAnswered = true;
 
       const json = JSON.stringify(combat);
       if (json !== lastCombatJson) {
@@ -414,6 +503,14 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     playerView,
     world: () => world,
     status: () => currentStatus,
+    shownStatus,
+    shownCombat,
+    woken: () => wakeDone,
+    nap,
+    feed,
+    onFeed(next: FeedControls): void {
+      Object.assign(feed, next);
+    },
     recordingHealth: () => recordingHealth,
     stamped,
     currentPlayerState,
@@ -434,20 +531,26 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     broadcastTheme,
     broadcastSettings,
     start(): void {
-      playerView.start(PLAYER_SOURCE_INTERVAL_MS, () => currentStatus.foundry === 'unreachable');
+      playerView.start(
+        PLAYER_SOURCE_INTERVAL_MS,
+        () => currentStatus.foundry === 'unreachable' || !nap.due('player', SLEEPING_READ_MS)
+      );
       playerVaults?.start();
+      nap.start();
       // The heartbeat (item gm-health-line): the status again every STATUS_HEARTBEAT_MS, so a page
       // can tell "quiet" from "the stream died without telling it" (its watchdog is 45 s).
       if (heartbeatTimer === null) {
         heartbeatTimer = setInterval(() => {
-          sse.broadcast('status', stamped(currentStatus), gmOnly);
+          sse.broadcast('status', stamped(shownStatus()), gmOnly);
         }, deps.statusHeartbeatMs ?? STATUS_HEARTBEAT_MS);
         heartbeatTimer.unref();
       }
       if (recordingHealthTimer === null) {
         const tick = (): void => void refreshRecordingHealth().catch(() => undefined);
         tick();
-        recordingHealthTimer = setInterval(tick, deps.recordingHealthMs ?? RECORDING_HEALTH_MS);
+        recordingHealthTimer = setInterval(() => {
+          if (nap.due('recording', SLEEPING_READ_MS)) tick();
+        }, deps.recordingHealthMs ?? RECORDING_HEALTH_MS);
         recordingHealthTimer.unref();
       }
     },
@@ -458,6 +561,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
       recordingHealthTimer = null;
       playerView.stop();
       playerVaults?.stop();
+      nap.stop();
       if (playerTimer) clearTimeout(playerTimer);
       if (worldRetryTimer) clearTimeout(worldRetryTimer);
     },

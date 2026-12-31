@@ -7,6 +7,7 @@ import type { Config } from './config.js';
 import type { GameFeedHandlers } from './feed/types.js';
 import type { GmConnectorOptions } from './gm-connector.js';
 import type { Logger } from './logger.js';
+import type { Nap } from './nap.js';
 import type { OpenRouteOptions } from './open-route.js';
 import type { PlayerConnectorOptions } from './player-connector.js';
 import type { SessionNotesAction } from './session-notes-route.js';
@@ -94,6 +95,10 @@ export interface DashboardDeps {
   spaceNow?: () => number;
   /** Test only: the client version registry (default a fresh one). */
   clients?: ClientRegistry;
+  /** Test only: the nap's clock. */
+  napNow?: () => number;
+  /** Test only: handed the nap, so a test can run its light check. */
+  onNap?: (nap: Nap) => void;
   /** Test only: the status heartbeat interval in ms (default STATUS_HEARTBEAT_MS). */
   statusHeartbeatMs?: number;
   /** Test only: the bot status URL (default config.botStatusUrl). */
@@ -108,7 +113,9 @@ export interface Dashboard {
   app: Express;
   handlers: GameFeedHandlers;
   /** The feed's way to read events at once; server.ts sets it once the feed exists. */
-  onFeed(feed: { pollNow: () => void; resync?: () => void }): void;
+  onFeed(feed: { pollNow: () => void; resync?: () => void; wake?: () => Promise<void> }): void;
+  /** The nap's answer for the feed's timers (nap.ts). */
+  due(key: string, sleepingEveryMs: number): boolean;
   /** Start background work (player view polling). */
   start(): void;
   /** Stop background work and end every stream. */

@@ -41,6 +41,12 @@ export interface Config {
    * line shows no Recorder dot at all.
    */
   readonly botStatusUrl?: string;
+  /**
+   * `DASHBOARD_BRIDGE_USER`: the Foundry user the bridge itself runs as (the Pi's headless
+   * "Assistant GM"). It does not count as a person in the world (the nap, nap.ts). Default
+   * "Assistant GM".
+   */
+  readonly bridgeUser?: string;
   /** MCP backend control-channel host (JSON-lines TCP). */
   readonly mcpHost: string;
   /** MCP backend control-channel port. */
@@ -218,6 +224,7 @@ export const config: Config = {
   allowedHosts: parseAllowedHosts(process.env.DASHBOARD_ALLOWED_HOSTS ?? ''),
   foundryUrl: readString('DASHBOARD_FOUNDRY_URL', ''),
   botStatusUrl: readString('DASHBOARD_BOT_STATUS_URL', ''),
+  bridgeUser: readString('DASHBOARD_BRIDGE_USER', 'Assistant GM'),
   mcpHost: readString('MCP_CONTROL_HOST', '127.0.0.1'),
   mcpPort: readNumber('MCP_CONTROL_PORT', DEFAULT_CONTROL_PORT),
   pollIntervalMs,

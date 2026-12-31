@@ -34,6 +34,8 @@ export interface ModuleErrorLog {
 
 /** The bridge link (feed/types.ts BridgeStatus on the server). */
 export interface BridgeStatus {
+  /** Just woken from the dashboard's nap: the reads are old until the next one answers. */
+  waking?: boolean;
   controlChannel: 'connected' | 'disconnected';
   foundry: 'reachable' | 'unreachable' | 'unknown';
   lastError: string | null;

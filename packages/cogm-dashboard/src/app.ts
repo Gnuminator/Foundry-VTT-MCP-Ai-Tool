@@ -19,6 +19,7 @@ import {
   mountRawBodyRoutes,
   type FeatureRouteDeps,
 } from './routes/features.js';
+import { mountNapUse } from './routes/nap.js';
 import { mountPageRoutes } from './routes/pages-static.js';
 import { PlayerDirectory } from './usage-route.js';
 import { PlayerLinkStore } from './player-links.js';
@@ -86,10 +87,6 @@ export function createDashboard(deps: DashboardDeps): Dashboard {
   const readCache = createReadCache();
   const playerHub = new SseHub(logger.child('player'));
 
-  // Set by server.ts through `onFeed` once the feed exists; read lazily.
-  let pollEventsNow: () => void = () => undefined;
-  let resyncFeed: () => void = () => undefined;
-
   // The bridge status, world, feed handlers and stream broadcasts (live-state.ts).
   const live = createLiveState({
     deps,
@@ -101,7 +98,6 @@ export function createDashboard(deps: DashboardDeps): Dashboard {
     themes,
     prefs,
     playerDirectory,
-    resyncFeed: () => resyncFeed(),
   });
 
   // --- Routes ------------------------------------------------------------------
@@ -115,13 +111,16 @@ export function createDashboard(deps: DashboardDeps): Dashboard {
     themes,
     prefs,
     playerView: live.playerView,
-    pollEventsNow: () => pollEventsNow(),
+    pollEventsNow: () => live.feed.pollNow(),
     broadcastTheme: live.broadcastTheme,
     broadcastSettings: live.broadcastSettings,
     state,
     sse,
     world: live.world,
     status: live.status,
+    shownStatus: live.shownStatus,
+    shownCombat: live.shownCombat,
+    woken: live.woken,
     recordingHealth: live.recordingHealth,
     requireGm: createRequireGm(config.auth),
     stamped: live.stamped,
@@ -160,6 +159,7 @@ export function createDashboard(deps: DashboardDeps): Dashboard {
   );
   // Cloudflare Access (I-022, routes/auth.ts): the verified email on the request before any route.
   mountAccessIdentity(app, { config, logger, accessFetch: deps.accessFetch });
+  mountNapUse(app, live.nap);
   // Open in Foundry, usage log, handout seen log, player connector: each parses its own body.
   const playerConnector = mountRawBodyRoutes(app, ctx, featureDeps);
   app.use(express.json({ limit: '256kb' }));
@@ -177,11 +177,8 @@ export function createDashboard(deps: DashboardDeps): Dashboard {
   return {
     app,
     handlers: live.handlers,
-    /** The feed's way to read events at once; set by server.ts after the feed exists. */
-    onFeed(feed: { pollNow: () => void; resync?: () => void }): void {
-      pollEventsNow = feed.pollNow;
-      resyncFeed = feed.resync ?? ((): void => undefined);
-    },
+    onFeed: live.onFeed,
+    due: (key, sleepingEveryMs) => live.nap.due(key, sleepingEveryMs),
     start: live.start,
     close(): void {
       live.stop();

@@ -30,6 +30,7 @@ const feed = new PollingGameFeed(client, dashboard.handlers, {
   pollIntervalMs: config.pollIntervalMs,
   combatPollIntervalMs: config.combatPollIntervalMs,
   errorPollIntervalMs: config.errorPollIntervalMs,
+  due: (key: string, sleepingEveryMs: number): boolean => dashboard.due(key, sleepingEveryMs),
   logger,
   backfillLimit: 25,
 });
@@ -43,7 +44,11 @@ if (refusal) {
   process.exit(1);
 }
 
-dashboard.onFeed({ pollNow: () => feed.pollNow(), resync: () => feed.resync() });
+dashboard.onFeed({
+  pollNow: () => feed.pollNow(),
+  resync: () => feed.resync(),
+  wake: () => feed.wake(),
+});
 feed.start();
 dashboard.start();
 

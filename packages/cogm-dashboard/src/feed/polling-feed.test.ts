@@ -487,3 +487,53 @@ describe('PollingGameFeed while Foundry is unreachable', () => {
     feed.stop();
   });
 });
+
+describe('PollingGameFeed and the nap', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('asks before each timer read, and wake reads combat, events and errors at once', async () => {
+    const client = new FakeClient();
+    const calls: string[] = [];
+    const original = client.callTool.bind(client);
+    client.callTool = (tool: string): Promise<unknown> => {
+      calls.push(tool);
+      return original(tool);
+    };
+    const asked: string[] = [];
+    const feed = new PollingGameFeed(
+      client as unknown as McpControlClient,
+      {
+        onEvents: (): void => {},
+        onCombat: (): void => {},
+        onErrors: (): void => {},
+        onStatus: (): void => {},
+      },
+      {
+        pollIntervalMs: 1000,
+        combatPollIntervalMs: 1000,
+        errorPollIntervalMs: 1000,
+        logger: new Logger('error'),
+        due: (key, sleeping): boolean => {
+          asked.push(`${key}:${sleeping}`);
+          return false;
+        },
+      }
+    );
+    feed.start();
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(calls).toEqual([]);
+    expect(new Set(asked)).toEqual(new Set(['events:60000', 'combat:600000', 'errors:600000']));
+
+    await feed.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toEqual(
+      expect.arrayContaining(['get-recent-events', 'get-combat-state', 'get-module-errors'])
+    );
+    feed.stop();
+  });
+});

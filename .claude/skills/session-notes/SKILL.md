@@ -135,9 +135,22 @@ Log times are epoch or UTC; transcript times count from the recording start
 Read the **whole** Danish transcript, in parts, from the first line to the last: not a summary, not
 the notes, not keyword hits. A keyword search misses the trouble that is only a long pause, a
 "hvad?", a workaround, a repeated click or a joke. Read the logs beside it and match by clock time.
-Also read the logs on their own once, for trouble nobody said aloud: errors, undos, the same roll
+Then go through the logs on their own, file by file (errors and warnings in every log, then the play
+log fight by fight), for trouble nobody said aloud: errors, undos, the same roll
 twice, a fight that starts twice, a character changed by the wrong login, players who stopped moving.
-Listen to the audio where a line is doubtful; do not guess words.
+Do not guess words: mark a doubtful line as doubtful, and ask the user to listen if a row hangs on
+it. Transcript lines from overlapping speakers can be slightly out of time order, and container logs
+may carry both UTC and local stamps.
+
+Three kinds slip through unless you hunt for them on purpose:
+
+- **A wish or an action said aloud** ("I want to ...", "can I make ..."): follow each one to what
+  happened next, in the talk and in the change journal. Quietly dropped, done by hand, the wrong
+  thing made or a use spent for nothing is a row.
+- **A rule, effect or bonus** the table argued about, applied by hand, forgot or chose to skip
+  (advantage, disadvantage, conditions, weapon effects): a row, even when play went straight on.
+- **Something the logs should hold and do not:** check each fight for a start record, turns and an
+  end, and each hit for its damage and who did it. A missing record is a row.
 
 Look for: something that fails or does nothing, "I can't", "how do I", "why", "where is", waiting,
 someone doing it by hand or by another route, sound and lag, spoilers shown by mistake, and jokes or
@@ -154,24 +167,27 @@ decided). A trouble seen before is marked as such, with its Backlog item.
 
 - **Minutes** are only the time when the whole table waited, from the first sign until play went on.
   Overlapping troubles count once. Always write "about". A trouble nobody waited for is 0.
-- **Order:** spoilers shown by mistake and lost trust first, whatever the minutes; the rest by
-  minutes.
+- **Order:** spoilers shown by mistake (players seeing rooms, names or numbers they should not) and
+  lost trust (someone says it does not work, or gives up on the tool or Foundry and does it another
+  way) first, whatever the minutes; the rest by minutes.
 - **Groups:** rules confusion and "how do I" moments go in their own group, so the minutes lost to
-  the tool stay honest.
+  the tool stay honest. Trouble found only in the logs goes in a third group.
 - Say what was not checked. Say when the cause is not known.
 
 ### 4. The section "What the dashboard was opened for"
 
 A short section in the same note, from the night's usage log (`.usage.jsonl`, and the trouble rows).
 One small table: time, what was opened, what was going on at the table, the matching trouble row, and
-a verdict: **answered**, **gave up** or **can't tell**.
+a verdict: **answered** (the act the look was for followed, or the talk shows they got it), **gave
+up** (they then asked aloud or did it another way) or **can't tell**.
 
 - The log's time is when a look was **reported**: the look began `durationMs` earlier.
 - One row per look: the events of one visit (a minute or so) are one row; Party and Handouts at the
   same time are one look.
 - Leave out `dash.damage.amount` rows until the counting fix is live: the box is counted when the
   page focuses it, not when someone types.
-- The log only says "gm". Write "GM login, probably Danni" unless the talk shows someone else.
+- The log only says "gm". During play write "GM login, probably Danni" unless the talk shows someone
+  else; before and after play just "GM login".
 - Clicks inside Foundry only explain a trouble already on the list; they never make rows of their
   own.
 - A quiet night is neutral. Nothing is removed from the dashboard before three or four nights agree.

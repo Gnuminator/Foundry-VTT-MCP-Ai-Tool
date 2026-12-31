@@ -14,6 +14,7 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installSelfSpells } from './self-spells.js';
+import { installSpellGive } from './spell-give-card.js';
 import { installRollReasons } from './roll-reasons-hooks.js';
 import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
@@ -556,6 +557,16 @@ Hooks.once('init', async () => {
     await foundryMCPBridge.initialize();
   } catch (error) {
     console.error(`[${MODULE_ID}] Initialization failed:`, error);
+  }
+});
+
+// Bless and other buffs land on the targeted friends; the cast card shows their faces (I-196). At
+// init, so the cards already in the chat get faces too. Own hook and try block.
+Hooks.once('init', () => {
+  try {
+    installSpellGive();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the spell buffs:`, error);
   }
 });
 

@@ -1,6 +1,6 @@
 ---
 source: player/quick-card.md
-sourceHash: a746420d3561
+sourceHash: 0666648077b3
 title: Hurtigkort til combat
 description: En printet side til spillet om target, Damage-knappen, saving throws, en almindelig d20, Shield og forkerte klik.
 ---
@@ -38,6 +38,10 @@ nederst, vælger et våben eller cantrip og skriver hvornår. Når det sker, try
    eller **(free casting)**, og så **Cast Spell**.
 2. På dit kort i chatten, under **Effects**, trykker du **Apply**. Ingen knap? Spørg GM'en.
 3. Tjek din sheet: AC er 5 højere, indtil din næste turn starter.
+
+**En buff til venner (Bless).** Target dine venner (**T**, **Shift** for flere), og cast så. De får
+den med det samme. Har du ikke targetet nogen? Dit kort i chatten viser gruppens ansigter: klik på
+dem, der skal have den. Et guldansigt har den; klik igen for at tage den af.
 
 **Klikkede du forkert?**
 

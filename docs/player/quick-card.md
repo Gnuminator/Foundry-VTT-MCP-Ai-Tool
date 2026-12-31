@@ -38,6 +38,10 @@ reaction).
 2. On your card in the chat, under **Effects**, press **Apply**. No button? Ask the GM.
 3. Check your sheet: AC is 5 higher until your next turn starts.
 
+**A buff for friends (Bless).** Target the friends (**T**, **Shift** for more), then cast. They get
+it at once. Nobody targeted? Your card in the chat shows the party's faces: click the ones who get
+it. A gold face has it; click it again to take it off.
+
 **Clicked the wrong thing?**
 
 - A dialog you did not want: close it with its **X**, before you roll.

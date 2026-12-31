@@ -74,6 +74,7 @@ const greatsword: ReadyOption = {
 
 beforeEach(() => {
   used.mockReset();
+  used.mockResolvedValue({});
   chat.mockReset();
   vi.stubGlobal('CONST', {});
   vi.stubGlobal('ChatMessage', { create: chat, getSpeaker: () => ({ actor: 'barnon' }) });
@@ -129,6 +130,21 @@ describe('Ready', () => {
     };
     expect(useFromMessage(card, 'fight', 1)?.activation).toBe('reaction');
     expect(useFromMessage({ ...card, flags: {} }, 'fight', 1)?.activation).toBe('action');
+  });
+
+  it('a double click on Now! attacks once', async () => {
+    const actor = actorWith();
+    await readyIt(actor, greatsword, 'x', combat('barnon', 1));
+    await Promise.all([attackNow(actor), attackNow(actor)]);
+    expect(used).toHaveBeenCalledTimes(1);
+  });
+
+  it('a closed use window keeps the attack readied', async () => {
+    used.mockResolvedValue(undefined);
+    const actor = actorWith();
+    await readyIt(actor, greatsword, 'x', combat('barnon', 1));
+    await attackNow(actor);
+    expect(readiedOf(actor)).not.toBeNull();
   });
 
   it('keeps it through the others, drops it on the next own turn or when the fight ends', async () => {

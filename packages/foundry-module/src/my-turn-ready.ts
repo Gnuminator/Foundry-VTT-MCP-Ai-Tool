@@ -10,6 +10,7 @@
  */
 import { escapeHtml } from './ai-changes-model.js';
 import { MODULE_ID } from './constants.js';
+import { canAct } from './my-turn-strip-model.js';
 import { trackUsage } from './usage-recorder.js';
 
 interface DialogApi {
@@ -117,12 +118,22 @@ export const triggerText = (raw: string): string =>
     .replace(/^when\s+/i, '')
     .replace(/[.!]+$/, '');
 
+/** Deletes on their way, so two quick combat updates do not delete the same hourglass twice. */
+const dropping = new Set<string>();
+/** Actors with a Now! attack or a Ready window in progress: a second click does nothing. */
+const attacking = new Set<string>();
+const asking = new Set<string>();
+
 async function dropEffect(actor: ReadyActor, effectId: string): Promise<void> {
+  if (dropping.has(effectId)) return;
+  dropping.add(effectId);
   try {
     await actor.deleteEmbeddedDocuments?.('ActiveEffect', [effectId]);
   } catch (error) {
     // Already gone (the GM's client cleaned it up first): nothing left to do.
     console.warn(`[${MODULE_ID}] Ready hourglass already gone:`, error);
+  } finally {
+    dropping.delete(effectId);
   }
 }
 
@@ -171,16 +182,27 @@ export async function readyIt(
 /** The normal attack window; the usage card is marked as the reaction. */
 export async function attackNow(actor: ReadyActor): Promise<void> {
   const readied = readiedOf(actor);
-  if (!readied) return;
-  const activity = (await fromUuid(readied.data.activityUuid)) as ActivityLike | null;
-  if (!activity?.use) {
-    ui.notifications?.warn(`AI Tool: ${readied.data.itemName} is no longer on this character.`);
-    await dropEffect(actor, readied.effectId);
-    return;
+  const id = actor.id ?? '';
+  if (!readied || attacking.has(id)) return;
+  attacking.add(id);
+  try {
+    const activity = (await fromUuid(readied.data.activityUuid)) as ActivityLike | null;
+    if (!activity?.use) {
+      ui.notifications?.warn(`AI Tool: ${readied.data.itemName} is no longer on this character.`);
+      await dropEffect(actor, readied.effectId);
+      return;
+    }
+    trackUsage('action', 'module.turn-strip.ready-now');
+    const result = await activity.use(
+      {},
+      {},
+      { data: { flags: { [MODULE_ID]: { readyReaction: true } } } }
+    );
+    // A closed use window uses nothing, so the attack stays readied.
+    if (result) await dropEffect(actor, readied.effectId);
+  } finally {
+    attacking.delete(id);
   }
-  trackUsage('action', 'module.turn-strip.ready-now');
-  await dropEffect(actor, readied.effectId);
-  await activity.use({}, {}, { data: { flags: { [MODULE_ID]: { readyReaction: true } } } });
 }
 
 async function letGo(actor: ReadyActor): Promise<void> {
@@ -190,8 +212,25 @@ async function letGo(actor: ReadyActor): Promise<void> {
   await dropEffect(actor, readied.effectId);
 }
 
-/** The window behind the strip's Ready button. */
+/** The window behind the strip's Ready button. One at a time per character. */
 export async function openReadyDialog(actor: ReadyActor, combat: CombatLike): Promise<void> {
+  const id = actor.id ?? '';
+  if (asking.has(id)) return;
+  asking.add(id);
+  try {
+    await askReady(actor, combat);
+  } finally {
+    asking.delete(id);
+  }
+}
+
+/** The fight may have moved on while the window was open. */
+function stillMyTurn(actor: ReadyActor, combat: CombatLike): boolean {
+  const now = combat.id ? (game.combats?.get(combat.id) as CombatLike | undefined) : undefined;
+  return Boolean(now?.started) && now?.combatant?.actor?.id === actor.id;
+}
+
+async function askReady(actor: ReadyActor, combat: CombatLike): Promise<void> {
   const options = readyOptions(actor);
   if (!options.length) {
     ui.notifications?.warn('AI Tool: no weapon attack or cantrip to ready.');
@@ -246,6 +285,10 @@ export async function openReadyDialog(actor: ReadyActor, combat: CombatLike): Pr
   if (!chosen || !option) return;
   if (!triggerText(chosen.trigger)) {
     ui.notifications?.warn('AI Tool: say when you attack. Nothing was readied.');
+    return;
+  }
+  if (readiedOf(actor) || !stillMyTurn(actor, combat)) {
+    ui.notifications?.warn('AI Tool: your turn has passed. Nothing was readied.');
     return;
   }
   await readyIt(actor, option, chosen.trigger, combat);
@@ -369,6 +412,9 @@ export function readyRows(
       if (actor.id && reactionSpent(actor.id)) {
         now.disabled = true;
         now.title = 'Your reaction is used';
+      } else if (!canAct(actor)) {
+        now.disabled = true;
+        now.title = 'You cannot take reactions now';
       }
       row.append(now);
     }

@@ -140,6 +140,8 @@ def send(session: Path, to: str | None = None, plain: bool = False, now: datetim
     if not channel:
         raise GmRecapError("Discord gave no DM channel")
     old = read_sent(session)
+    # A message answered with yes has no buttons left and keeps its "you said yes" line.
+    old_answered = (read_answer(session) or {}).get("answer") == "yes"
     parts = messages(session, item, plain)
     last_id = ""
     for n, text in enumerate(parts):
@@ -156,7 +158,7 @@ def send(session: Path, to: str | None = None, plain: bool = False, now: datetim
     }
     (session / "notes" / SENT).write_text(json.dumps(record) + "\n", encoding="utf-8")
     note = ""
-    if old and old.get("buttons") and old.get("message"):
+    if old and old.get("buttons") and old.get("message") and not old_answered:
         try:
             discord(
                 token,

@@ -51,7 +51,12 @@ function actor(name: string, type = 'character'): ActorDoc & { list: EffectDoc[]
 
 const ebbe = () => actors.ebbe;
 let actors: Record<string, ActorDoc & { list: EffectDoc[] }>;
-let tokens: Array<{ actor: ActorDoc; disposition: number; hidden?: boolean }>;
+let tokens: Array<{
+  actor: ActorDoc;
+  disposition: number;
+  hidden?: boolean;
+  displayName?: number;
+}>;
 let emitted: unknown[];
 let warnings: string[];
 let card: CardDoc;
@@ -110,6 +115,7 @@ beforeEach(() => {
     socket: { emit: (_c: string, data: unknown) => emitted.push(data) },
   };
   g.ui = { notifications: { warn: (t: string) => warnings.push(t) } };
+  g.CONST = { TOKEN_DISPLAY_MODES: { NONE: 0, HOVER: 30, ALWAYS: 50 } };
   g.fromUuid = async (uuid: string) =>
     Object.values(actors).find(a => a.uuid === uuid) ??
     tokens.find(t => `Token.${t.actor.name}` === uuid) ??
@@ -135,6 +141,7 @@ beforeEach(() => {
 afterEach(() => {
   delete g.game;
   delete g.ui;
+  delete g.CONST;
   delete g.fromUuid;
   delete g.customElements;
 });
@@ -281,12 +288,30 @@ describe('who counts and what a player sees', () => {
 
   it('shows a player only known creatures, under the token name', () => {
     (g.game as any).user = { id: 'player', isGM: false };
-    tokens[0] = { ...tokens[0], name: 'Old man', object: { visible: false } } as never;
+    tokens[0] = {
+      ...tokens[0],
+      name: 'Old man',
+      displayName: 30,
+      object: { visible: false },
+    } as never;
     expect(viewOf(card)!.faces.map(f => f.name)).not.toContain('Old man');
     (tokens[0] as any).object.visible = true;
     const names = viewOf(card)!.faces.map(f => f.name);
     expect(names).toContain('Old man');
     expect(names).not.toContain('Ismark');
+  });
+
+  it('hides a name the token does not show to players', () => {
+    (g.game as any).user = { id: 'player', isGM: false };
+    tokens[0] = {
+      ...tokens[0],
+      name: 'Old man',
+      displayName: 0,
+      object: { visible: true },
+    } as never;
+    const names = viewOf(card)!.faces.map(f => f.name);
+    expect(names).toContain('Unknown creature');
+    expect(names).not.toContain('Old man');
   });
 });
 

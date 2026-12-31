@@ -13,12 +13,15 @@
  */
 import { changeJournal } from './change-journal.js';
 import { MODULE_ID } from './constants.js';
+import { UNKNOWN_CREATURE, tokenNameForPlayers } from './player-visibility.js';
 
 export const SPELL_GIVE_SOCKET = 'spell-give';
 export const SPELL_GIVE_NOTE_SOCKET = 'spell-give-note';
 export const SPELL_GIVE_SETTING = 'giveSpellEffects';
 /** Flag on a given effect: `flags.<module>.given = <card uuid>`. */
 export const GIVEN_FLAG = 'given';
+
+const MYSTERY_IMG = 'icons/svg/mystery-man.svg';
 
 const HOSTILE = -1;
 const FRIENDLY = 1;
@@ -48,6 +51,7 @@ export interface ActorDoc {
   name: string;
   img?: string;
   type?: string;
+  hasPlayerOwner?: boolean;
   effects: Iterable<EffectDoc> & { get(id: string): EffectDoc | undefined };
   createEmbeddedDocuments(type: string, data: unknown[]): Promise<unknown>;
   deleteEmbeddedDocuments(type: string, ids: string[]): Promise<unknown>;
@@ -177,18 +181,24 @@ export function friendsOf(card: CardDoc): ActorDoc[] {
 }
 
 /**
- * The name and picture the table knows this creature by: the actor's for the party, else the
- * token's, so a friendly stranger's real name never shows on a chat card.
+ * The name and picture the reader knows this creature by: the actor's for the party, else the
+ * token's. A player sees a name only when the token shows it to them (else "Unknown creature"),
+ * so a friendly stranger's name never shows on their card.
  */
-export function faceOf(card: CardDoc, actor: ActorDoc): { name: string; img: string } {
+export function faceOf(
+  card: CardDoc,
+  actor: ActorDoc,
+  forPlayer = !g().user.isGM
+): { name: string; img: string } {
   if (partyMembers().some(a => a.uuid === actor.uuid)) {
     return { name: actor.name, img: actor.img ?? '' };
   }
   const token = sceneTokens(card).find(t => t.actor?.uuid === actor.uuid);
-  return {
-    name: token?.name ?? actor.name,
-    img: token?.texture?.src ?? actor.img ?? '',
-  };
+  const img = token?.texture?.src ?? actor.img ?? '';
+  if (!forPlayer) return { name: token?.name ?? actor.name, img };
+  const owned = actor.hasPlayerOwner === true;
+  if (token) return { name: tokenNameForPlayers(token, owned), img };
+  return owned ? { name: actor.name, img } : { name: UNKNOWN_CREATURE, img: MYSTERY_IMG };
 }
 
 /** Whether this player may see a face for a creature that does not hold the buff yet. */
@@ -257,7 +267,8 @@ function sameBuffFrom(
   card: CardDoc,
   actor: ActorDoc,
   activity: ActivityDoc,
-  source: SourceEffect
+  source: SourceEffect,
+  forPlayer: boolean
 ): string | null {
   const identifier = activity.item?.system?.identifier;
   const sync = (globalThis as { fromUuidSync?: (u: string) => ActivityDoc | null }).fromUuidSync;
@@ -272,8 +283,8 @@ function sameBuffFrom(
     // The caster's own recast refreshes the effect (dnd5e's Apply does the same).
     const casterUuid = activity.actor?.uuid;
     if (theirs?.actor && theirs.actor.uuid === casterUuid) continue;
-    const who = theirs?.actor ? faceOf(card, theirs.actor).name : 'someone else';
-    return `${faceOf(card, actor).name} already has ${activity.item?.name ?? 'it'} from ${who}.`;
+    const who = theirs?.actor ? faceOf(card, theirs.actor, forPlayer).name : 'someone else';
+    return `${faceOf(card, actor, forPlayer).name} already has ${activity.item?.name ?? 'it'} from ${who}.`;
   }
   return null;
 }
@@ -304,8 +315,15 @@ async function effectDataFor(
   return tray._prepareEffectData(source, actor);
 }
 
-/** Give the card's effect to one actor. GM clients only; every refusal says why. */
-export async function giveSpellEffect(card: CardDoc, actor: ActorDoc): Promise<Outcome> {
+/**
+ * Give the card's effect to one actor. GM clients only; every refusal says why. `forPlayer` says
+ * who reads the reason, so a hidden name stays hidden from them.
+ */
+export async function giveSpellEffect(
+  card: CardDoc,
+  actor: ActorDoc,
+  forPlayer = false
+): Promise<Outcome> {
   const activity = activityOf(card);
   if (!activity || !isGivableActivity(activity)) {
     return { ok: false, reason: 'This cast has no effect to give.' };
@@ -317,7 +335,7 @@ export async function giveSpellEffect(card: CardDoc, actor: ActorDoc): Promise<O
   if (!isFriend(card, actor)) {
     return {
       ok: false,
-      reason: `${faceOf(card, actor).name} is not a friend: ${name} is for allies.`,
+      reason: `${faceOf(card, actor, forPlayer).name} is not a friend: ${name} is for allies.`,
     };
   }
   if (givenEffects(card, actor).length) return { ok: true };
@@ -330,7 +348,7 @@ export async function giveSpellEffect(card: CardDoc, actor: ActorDoc): Promise<O
   }
   const source = await activity.applicableEffects?.[0]?.getEffect();
   if (!source) return { ok: false, reason: `${name}'s effect could not be read.` };
-  const same = sameBuffFrom(card, actor, activity, source);
+  const same = sameBuffFrom(card, actor, activity, source, forPlayer);
   if (same) return { ok: false, reason: same };
   let { action, data } = await effectDataFor(card, source, actor);
   if (action === 'update') {
@@ -347,7 +365,10 @@ export async function giveSpellEffect(card: CardDoc, actor: ActorDoc): Promise<O
   if (action === 'update') {
     const existing = actor.effects.get(String(data._id));
     if (!existing)
-      return { ok: false, reason: `${name} could not be put on ${faceOf(card, actor).name}.` };
+      return {
+        ok: false,
+        reason: `${name} could not be put on ${faceOf(card, actor, forPlayer).name}.`,
+      };
     await existing.update(written);
   } else {
     await actor.createEmbeddedDocuments('ActiveEffect', [written]);
@@ -402,6 +423,8 @@ function isActiveGm(): boolean {
 /** The tokens targeted at the cast that are friends get the effect. Returns the refusals. */
 async function giveToTargets(card: CardDoc): Promise<string[]> {
   const targets = card.system?.targets ?? [];
+  // The refusals go to the card's author.
+  const forPlayer = !g().users.get(card.author?.id ?? '')?.isGM;
   return inTurn(async () => {
     const refusals: string[] = [];
     for (const target of targets) {
@@ -412,11 +435,13 @@ async function giveToTargets(card: CardDoc): Promise<string[]> {
       // An enemy among the targets is not an ally to be refused out loud: the card asks instead.
       if (token?.disposition === HOSTILE || !isFriend(card, actor)) continue;
       try {
-        const outcome = await giveSpellEffect(card, actor);
+        const outcome = await giveSpellEffect(card, actor, forPlayer);
         if (!outcome.ok) refusals.push(outcome.reason);
       } catch (error) {
         console.warn(`[${MODULE_ID}] Could not give a buff:`, error);
-        refusals.push(`${faceOf(card, actor).name} did not get it. Click their face to try again.`);
+        refusals.push(
+          `${faceOf(card, actor, forPlayer).name} did not get it. Click their face to try again.`
+        );
       }
     }
     return [...new Set(refusals)];
@@ -456,7 +481,7 @@ export async function onSpellGiveRequest(data: unknown, senderId: unknown): Prom
   const actor = typeof message.actorUuid === 'string' ? await byUuid(message.actorUuid) : null;
   if (!actor || !('effects' in actor)) return true;
   try {
-    const outcome = await changeHolder(card, actor, message.take === true);
+    const outcome = await changeHolder(card, actor, message.take === true, !sender.isGM);
     if (!outcome.ok) tell(senderId, outcome.reason);
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not change a buff:`, error);
@@ -466,8 +491,15 @@ export async function onSpellGiveRequest(data: unknown, senderId: unknown): Prom
 }
 
 /** Give or take on this GM client, one write at a time. */
-export function changeHolder(card: CardDoc, actor: ActorDoc, take: boolean): Promise<Outcome> {
-  return inTurn(() => (take ? takeSpellEffect(card, actor) : giveSpellEffect(card, actor)));
+export function changeHolder(
+  card: CardDoc,
+  actor: ActorDoc,
+  take: boolean,
+  forPlayer = false
+): Promise<Outcome> {
+  return inTurn(() =>
+    take ? takeSpellEffect(card, actor) : giveSpellEffect(card, actor, forPlayer)
+  );
 }
 
 /** A face click: write here as the active GM, else ask the active GM. */

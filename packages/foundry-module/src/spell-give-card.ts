@@ -4,6 +4,7 @@
  * when an effect appears or goes.
  */
 import { MODULE_ID } from './constants.js';
+import { UNKNOWN_CREATURE } from './player-visibility.js';
 import {
   BONUS_TEXT,
   GIVEN_FLAG,
@@ -29,7 +30,8 @@ import {
 
 const SECTION = 'mcp-spell-give';
 
-const firstName = (name: string): string => name.split(' ')[0] ?? name;
+const firstName = (name: string): string =>
+  name === UNKNOWN_CREATURE ? name : (name.split(' ')[0] ?? name);
 
 /** "Gideon, Barnon and Jorr" */
 export function listNames(names: string[]): string {
@@ -106,7 +108,9 @@ function fill(section: HTMLElement, card: CardDoc, view: CardView): void {
   if (section.dataset.view === signature) return;
   // Only a face that just turned gold closes its ring; the first drawing closes none.
   const before = section.dataset.view ? new Set(section.dataset.given?.split(' ')) : null;
-  const focused = (section.ownerDocument.activeElement as HTMLElement | null)?.dataset?.actor;
+  // Restore focus only if it was inside this card, not on a face in another one.
+  const active = section.ownerDocument.activeElement as HTMLElement | null;
+  const focused = active && section.contains(active) ? active.dataset?.actor : undefined;
   section.dataset.view = signature;
   section.dataset.given = view.faces
     .filter(f => f.given)
@@ -248,6 +252,8 @@ export function installSpellGive(): void {
       warn('Could not add the faces to a cast card', error);
     }
   });
+  // Cards can be drawn before the canvas has its tokens; NPC faces need them.
+  Hooks.on('canvasReady', () => redraw());
   Hooks.on('createChatMessage', (message: unknown) => {
     void onCardCreated(message as CardDoc).catch(error => warn('Could not give a buff', error));
   });

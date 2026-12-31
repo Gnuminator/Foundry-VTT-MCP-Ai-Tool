@@ -18,7 +18,7 @@ interface DialogApi {
 
 const EFFECT_ICON = `modules/${MODULE_ID}/styles/ready-hourglass.svg`;
 
-export const READY_TRIGGERS = [
+const READY_TRIGGERS = [
   'something comes within my reach',
   'something comes through the door',
   'someone attacks a friend',
@@ -183,7 +183,7 @@ export async function attackNow(actor: ReadyActor): Promise<void> {
   await activity.use({}, {}, { data: { flags: { [MODULE_ID]: { readyReaction: true } } } });
 }
 
-export async function letGo(actor: ReadyActor): Promise<void> {
+async function letGo(actor: ReadyActor): Promise<void> {
   const readied = readiedOf(actor);
   if (!readied) return;
   trackUsage('action', 'module.turn-strip.ready-let-go');

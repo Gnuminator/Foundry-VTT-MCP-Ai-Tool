@@ -12,12 +12,14 @@ import {
   activityOf,
   clickFace,
   concentrationEnded,
+  faceOf,
   friendsOf,
   givenEffects,
   holders,
   isEnabled,
   isGivableActivity,
   isFriend,
+  isKnownHere,
   onCardCreated,
   onSpellGiveRequest,
   reachOf,
@@ -39,7 +41,7 @@ interface CardView {
   header: string;
   line: string;
   count: string | null;
-  faces: Array<{ actor: ActorDoc; given: boolean }>;
+  faces: Array<{ actor: ActorDoc; given: boolean; name: string; img: string }>;
   ended: boolean;
 }
 
@@ -52,27 +54,32 @@ export function viewOf(card: CardDoc): CardView | null {
   if (!caster || !isFriend(card, caster)) return null;
   const name = activity.item?.name ?? 'Spell';
   const ended = concentrationEnded(card);
-  const holding = new Set(holders(card).map(a => a.uuid));
-  const faces = friendsOf(card).map(actor => ({ actor, given: holding.has(actor.uuid) }));
+  const holding = holders(card);
+  const given = new Set(holding.map(a => a.uuid));
+  const everyone = new Map([...friendsOf(card), ...holding].map(a => [a.uuid, a]));
+  // A player sees no face for a creature they cannot see, unless it already has the buff.
+  const faces = [...everyone.values()]
+    .filter(actor => given.has(actor.uuid) || isKnownHere(card, actor))
+    .map(actor => ({ actor, given: given.has(actor.uuid), ...faceOf(card, actor) }));
   const reach = reachOf(activity);
   const level = card.system?.level;
   const header = [
     name,
-    firstName(caster.name),
+    firstName(faceOf(card, caster).name),
     ...(level ? [`level ${level}`] : []),
     ...(card.system?.concentration ? ['Concentration'] : []),
   ].join(' · ');
   const bonus = BONUS_TEXT[activity.item?.system?.identifier ?? ''];
-  const given = faces.filter(f => f.given).map(f => firstName(f.actor.name));
+  const names = faces.filter(f => f.given).map(f => firstName(f.name));
   const line = ended
     ? `Concentration ended. ${name} is off everyone.`
-    : given.length
-      ? `Given to ${listNames(given)}${bonus ? `: ${bonus}` : ''}.`
+    : names.length
+      ? `Given to ${listNames(names)}${bonus ? `: ${bonus}` : ''}.`
       : 'Who gets it?';
   return {
     header,
     line,
-    count: ended ? null : reach === null ? null : `${given.length} of ${reach}`,
+    count: ended ? null : reach === null ? null : `${names.length} of ${reach}`,
     faces,
     ended,
   };
@@ -83,8 +90,28 @@ function canChange(card: CardDoc): boolean {
   return !!user.isGM || card.author?.id === user.id;
 }
 
+/** What would be drawn, so an unrelated effect change redraws nothing. */
+function signatureOf(view: CardView): string {
+  return JSON.stringify([
+    view.header,
+    view.line,
+    view.count,
+    view.faces.map(f => [f.actor.uuid, f.given, f.name, f.img]),
+  ]);
+}
+
 /** Fill one section from the card's present state. */
 function fill(section: HTMLElement, card: CardDoc, view: CardView): void {
+  const signature = signatureOf(view);
+  if (section.dataset.view === signature) return;
+  // Only a face that just turned gold closes its ring; the first drawing closes none.
+  const before = section.dataset.view ? new Set(section.dataset.given?.split(' ')) : null;
+  const focused = (section.ownerDocument.activeElement as HTMLElement | null)?.dataset?.actor;
+  section.dataset.view = signature;
+  section.dataset.given = view.faces
+    .filter(f => f.given)
+    .map(f => f.actor.uuid)
+    .join(' ');
   const make = (tag: string, cls: string, text?: string): HTMLElement => {
     const node = section.ownerDocument.createElement(tag);
     node.className = cls;
@@ -106,15 +133,15 @@ function fill(section: HTMLElement, card: CardDoc, view: CardView): void {
       button.type = 'button';
       button.disabled = !mine;
       button.classList.toggle('given', face.given);
+      button.classList.toggle('just', face.given && !!before && !before.has(face.actor.uuid));
       button.setAttribute('aria-pressed', String(face.given));
-      button.title = face.given
-        ? `Take it off ${face.actor.name}`
-        : `Give it to ${face.actor.name}`;
+      button.title = face.given ? `Take it off ${face.name}` : `Give it to ${face.name}`;
       button.setAttribute('aria-label', button.title);
+      button.dataset.actor = face.actor.uuid;
       const img = make('img', `${SECTION}-img`) as HTMLImageElement;
-      img.src = face.actor.img ?? '';
+      img.src = face.img;
       img.alt = '';
-      button.append(img, make('span', `${SECTION}-name`, firstName(face.actor.name)));
+      button.append(img, make('span', `${SECTION}-name`, firstName(face.name)));
       button.addEventListener('click', event => {
         event.preventDefault();
         event.stopPropagation();
@@ -127,6 +154,11 @@ function fill(section: HTMLElement, card: CardDoc, view: CardView): void {
     parts.push(row);
   }
   section.replaceChildren(...parts);
+  if (focused) {
+    Array.from(section.querySelectorAll<HTMLElement>(`.${SECTION}-face`))
+      .find(b => b.dataset.actor === focused)
+      ?.focus();
+  }
 }
 
 /** Add the faces to a rendered cast card. */

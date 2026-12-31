@@ -74,9 +74,9 @@ action can be readied.
 
 A player who targets friends and casts gives them the effect at once; you do nothing. With nobody
 targeted their card shows the party's faces, and you can click the same faces. A gold face has the
-buff: click it to take it off. When the caster's Concentration ends, it goes from everyone. To take
-a whole cast back, use the wand (Changes). Turn it off in the module settings: **Spell buffs: give
-them from the cast card**.
+buff: click it to take it off. When the caster's Concentration ends, it goes from everyone. The
+wand (Changes) takes the buff off everyone in one go; the spell slot and Concentration are separate
+changes. Turn it off in the module settings: **Spell buffs: give them from the cast card**.
 
 ## Guidance and Gnomish Cunning
 

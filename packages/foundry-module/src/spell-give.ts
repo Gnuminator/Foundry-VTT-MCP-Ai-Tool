@@ -89,7 +89,11 @@ export interface CardDoc {
 interface TokenDoc {
   hidden?: boolean;
   disposition?: number;
+  name?: string;
+  texture?: { src?: string };
   actor?: ActorDoc | null;
+  /** The token on the canvas, when this client shows its scene. */
+  object?: { visible?: boolean } | null;
 }
 
 type Outcome = { ok: true } | { ok: false; reason: string };
@@ -172,6 +176,31 @@ export function friendsOf(card: CardDoc): ActorDoc[] {
   return [...friends.values()];
 }
 
+/**
+ * The name and picture the table knows this creature by: the actor's for the party, else the
+ * token's, so a friendly stranger's real name never shows on a chat card.
+ */
+export function faceOf(card: CardDoc, actor: ActorDoc): { name: string; img: string } {
+  if (partyMembers().some(a => a.uuid === actor.uuid)) {
+    return { name: actor.name, img: actor.img ?? '' };
+  }
+  const token = sceneTokens(card).find(t => t.actor?.uuid === actor.uuid);
+  return {
+    name: token?.name ?? actor.name,
+    img: token?.texture?.src ?? actor.img ?? '',
+  };
+}
+
+/** Whether this player may see a face for a creature that does not hold the buff yet. */
+export function isKnownHere(card: CardDoc, actor: ActorDoc): boolean {
+  if (g().user.isGM) return true;
+  if (partyMembers().some(a => a.uuid === actor.uuid)) return true;
+  if ((actor as { isOwner?: boolean }).isOwner) return true;
+  return sceneTokens(card).some(
+    t => t.actor?.uuid === actor.uuid && !t.hidden && t.object?.visible === true
+  );
+}
+
 /** Whether this actor may be given the card's effect. */
 export function isFriend(card: CardDoc, actor: ActorDoc): boolean {
   const tokens = sceneTokens(card).filter(t => t.actor?.uuid === actor.uuid);
@@ -185,9 +214,22 @@ export function givenEffects(card: CardDoc, actor: ActorDoc): EffectDoc[] {
   return [...actor.effects].filter(e => e.system?.origin?.message === card.uuid);
 }
 
-/** Who on the friends list has the card's effect. */
+/**
+ * Everyone who has the card's effect: the party, every creature on the cast's scene (hidden or
+ * not) and the targets the card recorded. The count and the faces both come from this list.
+ */
 export function holders(card: CardDoc): ActorDoc[] {
-  return friendsOf(card).filter(a => givenEffects(card, a).length > 0);
+  const all = new Map(partyMembers().map(a => [a.uuid, a]));
+  for (const token of sceneTokens(card)) {
+    if (token.actor && !all.has(token.actor.uuid)) all.set(token.actor.uuid, token.actor);
+  }
+  const sync = (globalThis as { fromUuidSync?: (u: string) => ActorDoc | null }).fromUuidSync;
+  for (const target of card.system?.targets ?? []) {
+    if (!target.actor || all.has(target.actor)) continue;
+    const actor = sync?.(target.actor);
+    if (actor?.effects) all.set(actor.uuid, actor);
+  }
+  return [...all.values()].filter(a => givenEffects(card, a).length > 0);
 }
 
 /** Whether the cast's Concentration has ended (a cast without Concentration never ends so). */
@@ -230,8 +272,8 @@ function sameBuffFrom(
     // The caster's own recast refreshes the effect (dnd5e's Apply does the same).
     const casterUuid = activity.actor?.uuid;
     if (theirs?.actor && theirs.actor.uuid === casterUuid) continue;
-    const who = theirs?.actor?.name ?? 'someone else';
-    return `${actor.name} already has ${activity.item?.name ?? 'it'} from ${who}.`;
+    const who = theirs?.actor ? faceOf(card, theirs.actor).name : 'someone else';
+    return `${faceOf(card, actor).name} already has ${activity.item?.name ?? 'it'} from ${who}.`;
   }
   return null;
 }
@@ -273,7 +315,10 @@ export async function giveSpellEffect(card: CardDoc, actor: ActorDoc): Promise<O
     return { ok: false, reason: `Concentration ended. ${name} is off everyone.` };
   }
   if (!isFriend(card, actor)) {
-    return { ok: false, reason: `${actor.name} is not a friend: ${name} is for allies.` };
+    return {
+      ok: false,
+      reason: `${faceOf(card, actor).name} is not a friend: ${name} is for allies.`,
+    };
   }
   if (givenEffects(card, actor).length) return { ok: true };
   const reach = reachOf(activity);
@@ -287,17 +332,44 @@ export async function giveSpellEffect(card: CardDoc, actor: ActorDoc): Promise<O
   if (!source) return { ok: false, reason: `${name}'s effect could not be read.` };
   const same = sameBuffFrom(card, actor, activity, source);
   if (same) return { ok: false, reason: same };
-  const { action, data } = await effectDataFor(card, source, actor);
+  let { action, data } = await effectDataFor(card, source, actor);
+  if (action === 'update') {
+    // A recast: the old buff may be on its way out with the old Concentration. Updating it would
+    // lose the new one, so finish taking it off and make a fresh effect.
+    const existing = actor.effects.get(String(data._id));
+    if (!existing || isEnding(existing)) {
+      if (existing) await removeQuietly(actor, existing.id);
+      ({ action, data } = await effectDataFor(card, source, actor));
+    }
+  }
   const flags = { [MODULE_ID]: { [GIVEN_FLAG]: card.uuid } };
+  const written = { ...data, flags: { ...(data.flags as object), ...flags } };
   if (action === 'update') {
     const existing = actor.effects.get(String(data._id));
-    await existing?.update({ ...data, flags: { ...(data.flags as object), ...flags } });
+    if (!existing)
+      return { ok: false, reason: `${name} could not be put on ${faceOf(card, actor).name}.` };
+    await existing.update(written);
   } else {
-    await actor.createEmbeddedDocuments('ActiveEffect', [
-      { ...data, flags: { ...(data.flags as object), ...flags } },
-    ]);
+    await actor.createEmbeddedDocuments('ActiveEffect', [written]);
   }
   return { ok: true };
+}
+
+/** Whether what this effect depends on (the old Concentration) is gone. */
+function isEnding(effect: EffectDoc): boolean {
+  const on = (effect.flags?.dnd5e as { dependentOn?: string } | undefined)?.dependentOn;
+  if (!on) return false;
+  const sync = (globalThis as { fromUuidSync?: (u: string) => unknown }).fromUuidSync;
+  return !sync?.(on);
+}
+
+async function removeQuietly(actor: ActorDoc, id: string): Promise<void> {
+  try {
+    await actor.deleteEmbeddedDocuments('ActiveEffect', [id]);
+  } catch (error) {
+    // Foundry took it off first.
+    console.warn(`[${MODULE_ID}] The old effect was already gone:`, error);
+  }
 }
 
 /** Take the card's effect off one actor. GM clients only. */
@@ -334,13 +406,18 @@ async function giveToTargets(card: CardDoc): Promise<string[]> {
     const refusals: string[] = [];
     for (const target of targets) {
       const doc = target.token ? await byUuid(target.token) : null;
-      const token = doc as TokenDoc | null;
+      const token = doc && 'actor' in doc ? doc : null;
       const actor = token?.actor ?? (target.actor ? await byUuid(target.actor) : null);
       if (!actor || !('effects' in actor)) continue;
       // An enemy among the targets is not an ally to be refused out loud: the card asks instead.
       if (token?.disposition === HOSTILE || !isFriend(card, actor)) continue;
-      const outcome = await giveSpellEffect(card, actor);
-      if (!outcome.ok) refusals.push(outcome.reason);
+      try {
+        const outcome = await giveSpellEffect(card, actor);
+        if (!outcome.ok) refusals.push(outcome.reason);
+      } catch (error) {
+        console.warn(`[${MODULE_ID}] Could not give a buff:`, error);
+        refusals.push(`${faceOf(card, actor).name} did not get it. Click their face to try again.`);
+      }
     }
     return [...new Set(refusals)];
   });
@@ -378,8 +455,13 @@ export async function onSpellGiveRequest(data: unknown, senderId: unknown): Prom
   }
   const actor = typeof message.actorUuid === 'string' ? await byUuid(message.actorUuid) : null;
   if (!actor || !('effects' in actor)) return true;
-  const outcome = await changeHolder(card, actor, message.take === true);
-  if (!outcome.ok) tell(senderId, outcome.reason);
+  try {
+    const outcome = await changeHolder(card, actor, message.take === true);
+    if (!outcome.ok) tell(senderId, outcome.reason);
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not change a buff:`, error);
+    tell(senderId, 'That did not work. Try the face again.');
+  }
   return true;
 }
 

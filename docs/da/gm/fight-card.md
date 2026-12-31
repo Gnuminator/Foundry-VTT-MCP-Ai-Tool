@@ -1,6 +1,6 @@
 ---
 source: gm/fight-card.md
-sourceHash: 92c0f36ce661
+sourceHash: 9d137cd18a36
 title: Under en kamp
 description: Én side, du har åben under en kamp. Start den med de rigtige tokens, se hvis tur det er, fortryd et forkert klik, ready en action, og hvornår Guidance og Gnomish Cunning tæller.
 ---
@@ -77,8 +77,9 @@ readies.
 En spiller, der targeter venner og caster, giver dem effekten med det samme; du gør ingenting. Har
 de ikke targetet nogen, viser deres kort gruppens ansigter, og du kan klikke på de samme ansigter.
 Et guldansigt har buffen: klik på det for at tage den af. Når casterens Concentration slutter,
-forsvinder den fra alle. Vil du tage et helt cast tilbage, så brug tryllestaven (Changes). Slå det
-fra i modulets indstillinger: **Spell buffs: give them from the cast card**.
+forsvinder den fra alle. Tryllestaven (Changes) tager buffen af alle på én gang; spell slotten og
+Concentration er separate ændringer. Slå det fra i modulets indstillinger: **Spell buffs: give them
+from the cast card**.
 
 ## Guidance og Gnomish Cunning
 

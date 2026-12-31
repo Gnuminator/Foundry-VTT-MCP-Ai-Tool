@@ -219,6 +219,77 @@ describe('giving the effect', () => {
   });
 });
 
+describe('a recast', () => {
+  it('replaces the old buff that is going away instead of updating it', async () => {
+    const old = {
+      id: 'old',
+      uuid: 'O',
+      update: vi.fn(),
+      flags: { dnd5e: { dependentOn: 'gone' } },
+    };
+    actors.gideon.list.push(old);
+    g.fromUuidSync = () => null;
+    let calls = 0;
+    g.customElements = {
+      get: () =>
+        class {
+          async _prepareEffectData() {
+            calls += 1;
+            return actors.gideon.effects.get('old')
+              ? { action: 'update', data: { _id: 'old' } }
+              : {
+                  action: 'create',
+                  data: { system: { origin: { message: card.uuid } } },
+                };
+          }
+        },
+    };
+    expect(await giveSpellEffect(card, actors.gideon)).toEqual({ ok: true });
+    expect(calls).toBe(2);
+    expect(old.update).not.toHaveBeenCalled();
+    expect(actors.gideon.list.map(e => e.id)).not.toContain('old');
+    expect(blessed()).toEqual(['Gideon']);
+    delete g.fromUuidSync;
+  });
+
+  it('goes on to the others when one write fails', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.mocked(actors.barnon.createEmbeddedDocuments).mockRejectedValueOnce(new Error('no'));
+    card.system!.targets = [actors.gideon, actors.barnon, actors.jorr].map(a => ({
+      actor: a.uuid,
+    }));
+    await onCardCreated(card);
+    expect(blessed()).toEqual(['Gideon', 'Jorr']);
+    expect(emitted).toEqual([
+      expect.objectContaining({ text: expect.stringContaining('Barnon did not get it') }),
+    ]);
+  });
+});
+
+describe('who counts and what a player sees', () => {
+  it('counts a holder outside the party and keeps their face', async () => {
+    const guest = actor('Guest');
+    actors.guest = guest;
+    tokens.push({ actor: guest, disposition: 0 });
+    await giveSpellEffect(card, guest);
+    activity.target!.affects!.count = 1;
+    expect(holders(card).map(a => a.name)).toEqual(['Guest']);
+    expect(await giveSpellEffect(card, actors.gideon)).toMatchObject({ ok: false });
+    tokens[2].hidden = true;
+    expect(viewOf(card)!.faces.find(f => f.name === 'Guest')!.given).toBe(true);
+  });
+
+  it('shows a player only known creatures, under the token name', () => {
+    (g.game as any).user = { id: 'player', isGM: false };
+    tokens[0] = { ...tokens[0], name: 'Old man', object: { visible: false } } as never;
+    expect(viewOf(card)!.faces.map(f => f.name)).not.toContain('Old man');
+    (tokens[0] as any).object.visible = true;
+    const names = viewOf(card)!.faces.map(f => f.name);
+    expect(names).toContain('Old man');
+    expect(names).not.toContain('Ismark');
+  });
+});
+
 describe('the auto-give', () => {
   const target = (a: ActorDoc) => ({ actor: a.uuid });
 

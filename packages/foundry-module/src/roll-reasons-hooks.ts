@@ -49,7 +49,7 @@ const isGM = (): boolean => globals().game?.user?.isGM === true;
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** Which d20 test this roll is, from the message data dnd5e prepared, or null for other rolls. */
-export function rollKindOf(data: unknown, abilityId?: unknown): RollKind | null {
+function rollKindOf(data: unknown, abilityId?: unknown): RollKind | null {
   const record = asRecord(data);
   const system = asRecord(record?.system);
   const type = record?.type;
@@ -202,7 +202,7 @@ function decorateWindow(app: Rec): void {
 }
 
 /** After the roll is configured (with or without the window): put the card lines on the message. */
-export function flagRollMessage(rolls: unknown, config: unknown, message: unknown): void {
+function flagRollMessage(rolls: unknown, config: unknown, message: unknown): void {
   const roll = asRecord(listOf(rolls)[0]);
   const process = asRecord(config);
   const actor = asRecord(process?.subject);
@@ -226,7 +226,7 @@ export function flagRollMessage(rolls: unknown, config: unknown, message: unknow
   target.data = data;
 }
 
-export function decorateRollCard(message: unknown, html: HTMLElement): void {
+function decorateRollCard(message: unknown, html: HTMLElement): void {
   const record = asRecord(message);
   const flag = asRecord(asRecord(record?.flags)?.[MODULE_ID])?.[FLAG] as CardFlag | undefined;
   if (!record || !flag?.lines?.length) return;

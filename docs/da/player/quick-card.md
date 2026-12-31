@@ -1,6 +1,6 @@
 ---
 source: player/quick-card.md
-sourceHash: 2abe6bb37212
+sourceHash: a746420d3561
 title: Hurtigkort til combat
 description: En printet side til spillet om target, Damage-knappen, saving throws, en almindelig d20, Shield og forkerte klik.
 ---
@@ -27,6 +27,10 @@ andet at vide. Dit tal står på det samme kort.
 
 **En almindelig d20.** I **Dice Tray** under chatfeltet klikker du på **d20** og derefter på
 roll-knappen yderst til højre. Eller skriv `/r 1d20` i chatten og tryk **Enter**.
+
+**Ready.** Vil du attacke, når noget sker: på din turn trykker du **Ready** i den lille bjælke
+nederst, vælger et våben eller cantrip og skriver hvornår. Når det sker, trykker du
+**Now! Attack** (din reaction).
 
 **Shield.** At caste den ændrer **ikke** din AC af sig selv. Du apply'er den selv:
 

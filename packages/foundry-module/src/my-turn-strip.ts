@@ -19,6 +19,15 @@ import {
   noteDamageMessage,
   pruneDamage,
 } from './my-turn-damage.js';
+import {
+  installReadyExpiry,
+  openReadyDialog,
+  readiedActors,
+  readiedOf,
+  readyOptions,
+  readyRows,
+  type ReadyActor,
+} from './my-turn-ready.js';
 import { trackUsage } from './usage-recorder.js';
 import {
   addUse,
@@ -191,7 +200,10 @@ function text(className: string, value: string): HTMLSpanElement {
   return el;
 }
 
-/** The strip; with no turn of your own it holds only the damage button (an opportunity attack). */
+/**
+ * The strip; with no turn of your own it holds only the damage button (an opportunity attack) and
+ * a readied attack's Now! button.
+ */
 function draw(turn: MyTurn | null, pulse: boolean): HTMLElement {
   const bar = document.createElement('div');
   bar.id = TURN_STRIP_ID;
@@ -199,6 +211,7 @@ function draw(turn: MyTurn | null, pulse: boolean): HTMLElement {
   bar.setAttribute('role', 'status');
   const damage = damageRow(() => refreshTurnStrip());
   if (damage) bar.append(damage);
+  bar.append(...readyRows(currentCombat(), id => spentOf(state, id).reaction));
   if (!turn) return bar;
   if (asking === turn.key) {
     if (pulse) bar.classList.add('mcp-turn-strip-pulse');
@@ -229,9 +242,19 @@ function draw(turn: MyTurn | null, pulse: boolean): HTMLElement {
     text('mcp-turn-strip-title', `Your turn: ${turn.name}`),
     marker('Action', spent.action),
     marker('Bonus action', spent.bonus),
-    marker('Reaction', spent.reaction),
-    button('End turn', '', () => void endTurn())
+    marker('Reaction', spent.reaction)
   );
+  const actor = turn.actor as ReadyActor;
+  if (!spent.action && canAct(actor) && !readiedOf(actor) && readyOptions(actor).length) {
+    bar.append(
+      button('Ready', '', () => {
+        openReadyDialog(actor, turn.combat).catch(error => {
+          console.warn(`[${MODULE_ID}] Turn strip could not open Ready:`, error);
+        });
+      })
+    );
+  }
+  bar.append(button('End turn', '', () => void endTurn()));
   return bar;
 }
 
@@ -245,7 +268,7 @@ function refreshTurnStrip({ pulse = false }: { pulse?: boolean } = {}): void {
     }
     pruneDamage(currentCombat());
     const old = document.getElementById(TURN_STRIP_ID);
-    if (!turn && !(enabled() && hasDamage())) {
+    if (!turn && !(enabled() && (hasDamage() || readiedActors(currentCombat()).length))) {
       old?.remove();
       return;
     }
@@ -290,8 +313,11 @@ async function noteDamage(message: { id?: string; type?: string }): Promise<void
 
 /** Every player client. A GM client registers nothing to show. */
 export function installTurnStrip(): void {
-  if (installed || game.user?.isGM) return;
+  if (installed) return;
   installed = true;
+  // Also on the GM's client: it cleans up after an owner who is not logged in.
+  installReadyExpiry();
+  if (game.user?.isGM) return;
   load();
   loadDamage();
   const redraw = (): void => refreshTurnStrip();

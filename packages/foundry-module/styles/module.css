@@ -949,6 +949,43 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
   font-size: 19px;
 }
 
+/* Ready (I-206): its own gold-edged row, the Now! button large like the damage one. */
+.mcp-turn-strip .mcp-turn-ready {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #f2d88a;
+  white-space: normal;
+}
+
+.mcp-turn-strip .mcp-turn-ready-now {
+  padding: 7px 22px;
+  font-size: 19px;
+}
+
+.mcp-turn-strip .mcp-turn-ready-now:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mcp-ready-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.mcp-ready-lines button {
+  width: auto;
+  min-height: 0;
+  height: auto;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
 @keyframes mcp-turn-strip-pulse {
   0% {
     box-shadow: 0 0 0 0 rgba(242, 216, 138, 0.9);

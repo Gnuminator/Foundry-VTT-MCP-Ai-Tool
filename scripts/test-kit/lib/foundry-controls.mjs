@@ -284,6 +284,9 @@ export const FOUNDRY_CONTROLS = [
     ['damage-shown', 'The damage button is shown after an attack or save spell'],
     ['damage-roll', 'Damage button: roll damage'],
     ['damage-cleared', 'Damage button: It missed or Clear'],
+    ['ready', 'Ready: an attack is readied'],
+    ['ready-now', 'Ready: Now! Attack'],
+    ['ready-let-go', 'Ready: Let it go'],
   ].map(([id, label]) => ({
     name: `module.turn-strip.${id}`,
     area: 'turn-strip',

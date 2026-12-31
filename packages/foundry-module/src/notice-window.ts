@@ -7,7 +7,7 @@
 import { MODULE_ID } from './constants.js';
 import { createPanelWindow } from './gm-windows.js';
 import { showNoticeCard } from './notice-card.js';
-import { dragBox, refreshNoticeBoxes, regionBox } from './notice-map.js';
+import { dragBox, refreshNoticeBoxes, regionBox, showPendingBox } from './notice-map.js';
 import {
   NOTICE_DEFAULT_DC,
   nextAreaName,
@@ -115,20 +115,81 @@ function spotFromDraft(d: NoticeDraft): Parameters<typeof saveSpot>[0] {
   };
 }
 
+/** The first save makes the Region. A server that does not take the spot takes the Region back. */
+async function saveNewSpot(d: NoticeDraft, scene: SceneLike): Promise<void> {
+  const name = nextAreaName(scene.regions.contents.map(r => r.name));
+  // The name says nothing and the Region shows only on the Region layer: players can read both.
+  const [region] = await scene.createEmbeddedDocuments('Region', [
+    {
+      name,
+      color: '#f2d88a',
+      visibility: (globalThis as unknown as { CONST?: { REGION_VISIBILITY?: { LAYER?: number } } })
+        .CONST?.REGION_VISIBILITY?.LAYER,
+      shapes: [{ type: 'rectangle', ...d.box, rotation: 0 }],
+    },
+  ]);
+  if (!region) throw new Error('Foundry did not make the box');
+  try {
+    await saveSpot(
+      spotFromDraft({ ...d, regionId: region.id }),
+      scene.regions.contents.map(r => r.id)
+    );
+  } catch (error) {
+    await scene.deleteEmbeddedDocuments('Region', [region.id]);
+    throw error;
+  }
+  d.regionId = region.id;
+  d.regionName = name;
+}
+
+/** Someone may have noticed it while the window was open: saving must not silently re-arm it. */
+async function usedMeanwhile(d: NoticeDraft): Promise<boolean> {
+  if (d.used) return false;
+  const spot = (await listSpots(d.sceneId)).find(s => s.regionId === d.regionId);
+  if (!spot?.used) return false;
+  d.used = spot.used;
+  ui.notifications.warn(
+    `${spot.used.actorName} noticed this while the window was open. Save again to make it ready.`
+  );
+  panel.redraw();
+  return true;
+}
+
+let saving = false;
+
 async function saveNotice(): Promise<void> {
-  if (!draft) return;
-  if (!draft.text.trim()) {
+  const d = draft;
+  if (!d || saving) return;
+  if (!d.text.trim()) {
     ui.notifications.warn('Write what they notice first.');
     return;
   }
   const scene = viewedScene();
-  await saveSpot(
-    spotFromDraft(draft),
-    scene?.id === draft.sceneId ? scene.regions.contents.map(r => r.id) : undefined
-  );
-  draft.saved = true;
-  delete draft.used;
-  const nobody = !partyCharacters().some(c => notices(c, draft!));
+  const here = scene?.id === d.sceneId ? scene : null;
+  saving = true;
+  try {
+    if (d.saved) {
+      if (await usedMeanwhile(d)) return;
+      await saveSpot(
+        spotFromDraft(d),
+        here?.regions.contents.map(r => r.id)
+      );
+    } else {
+      if (!here) {
+        ui.notifications.warn('Go to the scene of this spot first.');
+        return;
+      }
+      spotFromDraft(d); // Names what is missing before any Region is made.
+      await saveNewSpot(d, here);
+    }
+  } finally {
+    saving = false;
+  }
+  d.saved = true;
+  delete d.used;
+  delete d.box;
+  showPendingBox(null);
+  const nobody = !partyCharacters().some(c => notices(c, d));
   ui.notifications.info(
     nobody ? 'Spot saved. Nobody would notice it today.' : 'Spot saved. Undo in Changes removes it.'
   );
@@ -136,19 +197,24 @@ async function saveNotice(): Promise<void> {
   panel.redraw();
 }
 
+/** Delete the box. The server keeps the spot, so Undo brings the box and its text back. */
 async function removeNotice(): Promise<void> {
   if (!draft) return;
-  const scene = viewedScene();
-  if (scene?.id !== draft.sceneId) {
-    ui.notifications.warn('Go to the scene of this spot first.');
-    return;
-  }
   const { regionId, sceneId, saved } = draft;
-  if (saved) await removeSpot(sceneId, regionId);
-  if (scene.regions.contents.some(r => r.id === regionId)) {
-    await scene.deleteEmbeddedDocuments('Region', [regionId]);
+  if (saved) {
+    const scene = viewedScene();
+    if (scene?.id !== sceneId) {
+      ui.notifications.warn('Go to the scene of this spot first.');
+      return;
+    }
+    if (scene.regions.contents.some(r => r.id === regionId)) {
+      await scene.deleteEmbeddedDocuments('Region', [regionId]);
+    } else {
+      await removeSpot(sceneId, regionId);
+    }
   }
   draft = null;
+  showPendingBox(null);
   await refreshNoticeBoxes();
   await panel.close();
 }
@@ -172,8 +238,13 @@ const panel = createPanelWindow({
   left: 100,
   top: 80,
   hooks: ['updateActor', 'createActor', 'deleteActor', 'deleteRegion'],
+  onClose: () => {
+    // An unsaved spot leaves nothing behind: its box was only drawn, never made.
+    if (draft && !draft.saved) draft = null;
+    showPendingBox(null);
+  },
   render: () => {
-    if (draft && !viewedScene()?.regions.contents.some(r => r.id === draft!.regionId)) {
+    if (draft?.saved && !viewedScene()?.regions.contents.some(r => r.id === draft!.regionId)) {
       return renderNoticeHtml(null, [], 'This spot is gone, or it is on another scene.');
     }
     return renderNoticeHtml(draft, partyCharacters(), problem);
@@ -204,22 +275,11 @@ export async function startNotice(): Promise<void> {
   );
   const box = await dragBox();
   if (!box || viewedScene()?.id !== scene.id) return;
-  const name = nextAreaName(scene.regions.contents.map(r => r.name));
-  // The name says nothing and the Region shows only on the Region layer: players can read both.
-  const [region] = await scene.createEmbeddedDocuments('Region', [
-    {
-      name,
-      color: '#f2d88a',
-      visibility: (globalThis as unknown as { CONST?: { REGION_VISIBILITY?: { LAYER?: number } } })
-        .CONST?.REGION_VISIBILITY?.LAYER,
-      shapes: [{ type: 'rectangle', ...box, rotation: 0 }],
-    },
-  ]);
-  if (!region) return;
   draft = {
     sceneId: scene.id,
-    regionId: region.id,
-    regionName: name,
+    regionId: '',
+    box,
+    regionName: nextAreaName(scene.regions.contents.map(r => r.name)),
     sense: 'prc',
     dc: NOTICE_DEFAULT_DC,
     named: false,
@@ -228,7 +288,8 @@ export async function startNotice(): Promise<void> {
     saved: false,
   };
   problem = '';
-  await show();
+  showPendingBox({ sceneId: scene.id, box });
+  if (!(await show())) showPendingBox(null);
 }
 
 /** A click on a spot's tab: the same window, filled in from the server. */
@@ -239,6 +300,7 @@ export async function openSpotWindow(regionId: string): Promise<void> {
   try {
     const spot = (await listSpots(scene.id)).find(s => s.regionId === regionId);
     if (!spot) return;
+    showPendingBox(null);
     draft = {
       sceneId: scene.id,
       regionId,

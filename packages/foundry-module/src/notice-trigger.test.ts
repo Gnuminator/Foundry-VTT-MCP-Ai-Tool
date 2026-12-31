@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const server = vi.hoisted(() => ({
   listSpots: vi.fn(),
   claimSpot: vi.fn(),
+  knownReady: vi.fn(),
 }));
 vi.mock('./notice-server.js', () => server);
 
@@ -62,6 +63,25 @@ describe('the Notice trigger', () => {
     server.claimSpot.mockResolvedValue({ claimed: false });
     await handleMove(token(10), movement, player);
     expect(created).not.toHaveBeenCalled();
+  });
+
+  it('warns about a silent server only for a spot known to be waiting', async () => {
+    const warn = vi.fn();
+    vi.stubGlobal('ui', { notifications: { warn } });
+    server.listSpots.mockRejectedValue(new Error('down'));
+    await handleMove(token(14), movement, player);
+    expect(warn).not.toHaveBeenCalled();
+    server.knownReady.mockReturnValue(true);
+    await handleMove(token(14), movement, player);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('did not answer'));
+  });
+
+  it('gives the GM the line when the whisper cannot be posted', async () => {
+    const warn = vi.fn();
+    vi.stubGlobal('ui', { notifications: { warn } });
+    created.mockRejectedValueOnce(new Error('no'));
+    await handleMove(token(14), movement, player);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('A <draught>.'));
   });
 
   it('ignores a token the GM moves, and a player who does not own it', async () => {

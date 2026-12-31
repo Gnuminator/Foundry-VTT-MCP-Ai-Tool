@@ -24,7 +24,10 @@ export interface NoticeCharacter {
 /** The window's half-made spot. */
 export interface NoticeDraft {
   sceneId: string;
+  /** Empty until the first save makes the Region. */
   regionId: string;
+  /** The dragged box of a spot that is not saved yet. */
+  box?: Box;
   regionName: string;
   sense: NoticeSense;
   dc: number;

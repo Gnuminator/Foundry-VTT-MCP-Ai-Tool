@@ -41,7 +41,7 @@ Only a player's own move counts. A token you move yourself triggers nothing.
 
 - Click the **Notice** tab to open the window and change it.
 - Drag the tab to move the box.
-- **Remove spot** deletes it. Undo in the Changes window brings the box back.
+- **Remove spot** deletes the box. Undo in the Changes window brings the box and its line back.
 
 ## Where the card shows
 

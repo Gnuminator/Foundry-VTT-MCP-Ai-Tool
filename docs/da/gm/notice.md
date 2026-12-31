@@ -1,6 +1,6 @@
 ---
 source: gm/notice.md
-sourceHash: 327877041cee
+sourceHash: 2a6cf7b021d5
 title: Notice
 description: Markér et sted på kortet, så får den første karakter, der er skarp nok, én privat linje, når den går derind.
 ---
@@ -43,7 +43,7 @@ Kun en spillers eget træk tæller. Et token, du selv flytter, udløser ingentin
 
 - Klik på **Notice**-fanen for at åbne vinduet og rette det.
 - Træk i fanen for at flytte boksen.
-- **Remove spot** sletter det. Undo i Changes-vinduet bringer boksen tilbage.
+- **Remove spot** sletter boksen. Undo i Changes-vinduet bringer boksen og sætningen tilbage.
 
 ## Hvor kortet vises
 

@@ -133,15 +133,31 @@ function dropLayer(): void {
   layer = null;
 }
 
+/** The box of a spot that is not saved yet (it has no Region). */
+let pending: { sceneId: string; box: Box } | null = null;
+/** A tab is being dragged: a redraw now would destroy what the pointer holds. */
+let dragging = false;
+
+export function showPendingBox(next: { sceneId: string; box: Box } | null): void {
+  pending = next;
+  drawNoticeBoxes();
+}
+
 /** Draw the boxes of the viewed scene from the spots already read. */
 function drawNoticeBoxes(): void {
+  if (dragging) return;
   dropLayer();
   const canvas = canvasNow();
   const scene = canvas?.scene;
-  if (!game.user?.isGM || !canvas?.ready || !canvas.stage || scene?.id !== spotsScene) return;
+  if (!game.user?.isGM || !canvas?.ready || !canvas.stage || !scene) return;
   const { Container, Graphics, Text } = pixi();
   layer = new Container();
-  for (const spot of spots) {
+  if (pending?.sceneId === scene.id) {
+    const outline = new Graphics();
+    dashed(outline, pending.box);
+    layer.addChild(outline);
+  }
+  for (const spot of scene.id === spotsScene ? spots : []) {
     const region = scene.regions?.get(spot.regionId);
     const box = region ? regionBox(region) : null;
     if (!region || !box) continue;
@@ -193,7 +209,9 @@ function bindTab(tab: Display, group: Display, region: RegionDoc, box: Box): voi
       stage.off('globalpointermove', move);
       stage.off('pointerup', up);
       stage.off('pointerupoutside', up);
+      dragging = false;
       if (!dragged) {
+        drawNoticeBoxes();
         openSpot(region.id);
         return;
       }
@@ -207,6 +225,7 @@ function bindTab(tab: Display, group: Display, region: RegionDoc, box: Box): voi
           drawNoticeBoxes();
         });
     };
+    dragging = true;
     stage.on('globalpointermove', move);
     stage.on('pointerup', up);
     stage.on('pointerupoutside', up);
@@ -232,12 +251,19 @@ export async function refreshNoticeBoxes(): Promise<void> {
 export function installNoticeMap(open: (regionId: string) => void): void {
   openSpot = open;
   Hooks.on('canvasReady', () => void refreshNoticeBoxes());
-  Hooks.on('canvasTearDown', () => dropLayer());
+  Hooks.on('canvasTearDown', () => {
+    dragging = false;
+    dropLayer();
+  });
   Hooks.on('updateRegion', () => drawNoticeBoxes());
   Hooks.on('deleteRegion', () => drawNoticeBoxes());
   // An undone delete brings the Region back under the same id: its box returns.
   Hooks.on('createRegion', () => drawNoticeBoxes());
-  Hooks.on('createChatMessage', () => void refreshNoticeBoxes());
+  // Only a Notice whisper can change a spot ("used"), not every roll in the chat.
+  Hooks.on('createChatMessage', (message: unknown) => {
+    const flags = (message as { flags?: Record<string, { notice?: unknown } | undefined> }).flags;
+    if (flags?.[MODULE_ID]?.notice) void refreshNoticeBoxes();
+  });
   // The server link can come after the canvas is ready.
   setTimeout(() => void refreshNoticeBoxes(), 5000);
 }

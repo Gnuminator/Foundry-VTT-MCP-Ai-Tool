@@ -8,7 +8,7 @@ import type { NoticeSpot } from '@gnuminator/shared';
 
 import { escapeHtml } from './ai-changes-model.js';
 import { MODULE_ID } from './constants.js';
-import { claimSpot, listSpots } from './notice-server.js';
+import { claimSpot, knownReady, listSpots } from './notice-server.js';
 
 interface TriggerActor {
   id?: string | null;
@@ -114,33 +114,40 @@ export function handleMove(
   if (!sceneId || !regionIds.length) return Promise.resolve();
   const actor = token.actor!;
   queue = queue.then(async () => {
-    const spots: NoticeSpot[] = await listSpots(sceneId);
-    for (const spot of spots.filter(s => !s.used && regionIds.includes(s.regionId))) {
-      const reply = await claimSpot({
-        sceneId,
-        regionId: spot.regionId,
-        actorId: actor.id ?? '',
-        actorName: actor.name ?? '',
-        prc: passive(actor.system?.skills?.prc?.passive),
-        inv: passive(actor.system?.skills?.inv?.passive),
-      });
-      if (reply.claimed) await postNotice(reply.text, user.id, token.id);
-    }
-  });
-  const result = queue;
-  queue = queue.catch(() => undefined);
-  return result;
-}
-
-export function installNoticeTrigger(): void {
-  Hooks.on('moveToken', (token: unknown, movement: unknown, _operation: unknown, user: unknown) => {
-    handleMove(token as TriggerToken, movement as TriggerMovement, user as TriggerUser).catch(
-      (error: unknown) => {
-        console.warn(`[${MODULE_ID}] Could not check a move against the Notice spots:`, error);
+    try {
+      const spots: NoticeSpot[] = await listSpots(sceneId);
+      for (const spot of spots.filter(s => !s.used && regionIds.includes(s.regionId))) {
+        const reply = await claimSpot({
+          sceneId,
+          regionId: spot.regionId,
+          actorId: actor.id ?? '',
+          actorName: actor.name ?? '',
+          prc: passive(actor.system?.skills?.prc?.passive),
+          inv: passive(actor.system?.skills?.inv?.passive),
+        });
+        if (!reply.claimed) continue;
+        await postNotice(reply.text, user.id, token.id).catch((error: unknown) => {
+          console.warn(`[${MODULE_ID}] Could not post the Notice line:`, error);
+          ui.notifications.warn(
+            `Notice: ${actor.name ?? 'A character'} noticed something, but the line could not be sent. The spot is now used. The line: ${reply.text}`
+          );
+        });
+      }
+    } catch (error) {
+      console.warn(`[${MODULE_ID}] Could not check a move against the Notice spots:`, error);
+      // Most Regions are not Notice spots: warn only about one that is known to be waiting.
+      if (regionIds.some(regionId => knownReady(sceneId, regionId))) {
         ui.notifications.warn(
           'Notice: a character walked into a marked spot, but the AI Tool server did not answer.'
         );
       }
-    );
+    }
+  });
+  return queue;
+}
+
+export function installNoticeTrigger(): void {
+  Hooks.on('moveToken', (token: unknown, movement: unknown, _operation: unknown, user: unknown) => {
+    void handleMove(token as TriggerToken, movement as TriggerMovement, user as TriggerUser);
   });
 }

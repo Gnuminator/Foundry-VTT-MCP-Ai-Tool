@@ -141,6 +141,7 @@ const SIDEBAR = [
       'gm/dashboard-drawers',
       'gm/dashboard-player-pages',
       'gm/gm-windows',
+      'gm/notice',
       'gm/loot-with-item-piles',
       'gm/live-views',
       'gm/features',

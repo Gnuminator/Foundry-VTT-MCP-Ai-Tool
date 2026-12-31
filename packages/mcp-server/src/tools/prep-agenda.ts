@@ -1,7 +1,8 @@
 /**
- * The table agenda for `get-prep-digest`: open questions carried over from earlier sessions. The
- * voice pipeline (tools/session-notes agenda.py) keeps them in `table-agenda.json` in the sessions
- * folder. Only that one file is read, never a transcript. Settled and dropped items are counted.
+ * The table note for `get-prep-digest`: the open lines for the GM to decide, carried over from earlier
+ * sessions. The voice pipeline (tools/session-notes agenda.py) keeps them, sorted by `kind`, in
+ * `table-agenda.json` in the sessions folder. Only that one file is read, never a transcript. Rules
+ * questions, unsorted lines, and settled and dropped items are only counted.
  */
 import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -48,13 +49,19 @@ export async function readAgenda(sessionsDir: string): Promise<PrepAgenda> {
   const open: PrepAgendaItem[] = [];
   let settled = 0;
   let dropped = 0;
+  let rules = 0;
+  let unsorted = 0;
   for (const row of rows as Array<Record<string, unknown>>) {
     if (!row || typeof row !== 'object') continue;
     if (row.status === 'settled') settled++;
     else if (row.status === 'dropped') dropped++;
     else if (row.status === 'open') {
-      const text = str(row.en) || str(row.da);
+      const ask = row.ask as { en?: unknown } | undefined; // the GM line reworded as a question
+      const text = str(ask?.en) || str(row.en) || str(row.da);
       if (!text) continue;
+      if (row.kind === 'rules') rules++;
+      else if (row.kind !== 'gm' && row.kind !== 'unclear') unsorted++;
+      if (row.kind !== 'gm' && row.kind !== 'unclear') continue;
       const time = str((row.source as { time?: unknown } | undefined)?.time);
       open.push({
         id: str(row.id),
@@ -62,19 +69,30 @@ export async function readAgenda(sessionsDir: string): Promise<PrepAgenda> {
         topic: row.topic === 'open' ? 'open' : 'proposed',
         text,
         ...(time ? { time } : {}),
+        ...(row.kind === 'unclear' ? { unclear: true } : {}),
       });
     }
   }
   const items = open.slice(0, PREP_AGENDA_MAX_ITEMS);
+  const waiting = [
+    ...(rules ? [`${rules} rules question(s) wait for a lookup and your OK.`] : []),
+    ...(unsorted ? [`${unsorted} line(s) are not sorted yet (the session-notes skill).`] : []),
+  ].join(' ');
   return {
     status: 'found',
     items,
     omitted: open.length - items.length,
     settled,
     dropped,
-    note:
+    rules,
+    unsorted,
+    note: [
       open.length === 0
-        ? 'No open table questions.'
-        : `${open.length} open table question(s) from earlier sessions: the "Settle at the start" list (settle or drop one with "session-notes agenda --settle <id>" or "--drop <id>").`,
+        ? 'Nothing waits for the GM to decide.'
+        : `${open.length} line(s) for the GM to decide (settle or drop one with "session-notes agenda --settle <id>" or "--drop <id>").`,
+      waiting,
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }

@@ -376,10 +376,13 @@ def write_outputs(
         put(f"recap.player.{lang}.md", render_recap(lang, session, (extra or {}).get("moment"), lines))
         put(f"raw.{lang}.md", layers.render_raw(lines, notes, lang))
     if session is not None:
-        # the table agenda carries open questions over from session to session (backlog table-agenda)
+        # the short table note carries over from session to session (backlog five-minute-agenda)
         carried = agenda.update(notes_dir.parent.parent, notes_dir.parent.name, notes, lines)
-        for lang in LANGS:
-            put(f"agenda.{lang}.md", agenda.render(carried, lang))
+        for name, text in agenda.session_pages(carried, notes_dir.parent.name).items():
+            if text:
+                put(name, text)
+            else:
+                (notes_dir / name).unlink(missing_ok=True)
     if depth is not None:
         wanted = [n["index"] for n in notes if not n.get("fallback")]
         depth_complete = not incomplete and all(i in depth for i in wanted)

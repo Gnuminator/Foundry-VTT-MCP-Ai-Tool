@@ -21,11 +21,12 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from . import noise
 from .model import UNCERTAIN_BELOW, Line, apply_speakers, clock, is_gm, line_id, load_roster, load_timeline
 
 PAGE = "Names and facts to check"
@@ -46,17 +47,28 @@ _BUILTIN_ORDINARY = frozenset(
 )
 
 
+_DATA = Path(__file__).resolve().parents[3] / "session-pipeline" / "src" / "session_pipeline" / "data"
+
+
+def _word_file(name: str) -> set[str]:
+    path = _DATA / name
+    if not path.exists():
+        return set()
+    out = set()
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        raw = raw.strip().lower()
+        if raw and not raw.startswith("#"):
+            out.add(raw)
+    return out
+
+
 def _load_ordinary() -> frozenset[str]:
-    words: set[str] = set(_BUILTIN_ORDINARY)
-    data = Path(__file__).resolve().parents[3] / "session-pipeline" / "src" / "session_pipeline" / "data"
-    for lang in ("da", "en"):
-        path = data / f"words_{lang}.txt"
-        if path.exists():
-            for raw in path.read_text(encoding="utf-8").splitlines():
-                raw = raw.strip().lower()
-                if raw and not raw.startswith("#"):
-                    words.add(raw)
-    return frozenset(words)
+    return frozenset(set(_BUILTIN_ORDINARY) | _word_file("words_da.txt") | _word_file("words_en.txt"))
+
+
+def common_names() -> frozenset[str]:
+    """Common first names and brands, which may always be folded away."""
+    return frozenset(_word_file("first_names_brands.txt"))
 
 
 _ORDINARY: frozenset[str] | None = None
@@ -94,6 +106,7 @@ class Entry:
     note_en: str = ""
     note_da: str = ""
     wrongs: list[str] = field(default_factory=list)  # what an answer replaces in the transcript
+    folded: bool = False  # under "Probably nothing" (never stored with an answer)
 
 
 @dataclass(slots=True)
@@ -107,7 +120,9 @@ class Answer:
 @dataclass(slots=True)
 class CheckReport:
     flagged: int = 0  # distinct uncertain words before merging (name-like)
-    entries: int = 0  # name entries on the page
+    entries: int = 0  # name entries on the page, the folded ones included
+    folded: int = 0  # of those, under "Probably nothing"
+    left_out: int = 0  # ordinary words not asked about (distinct)
     facts: int = 0
     answered: int = 0
     new_answers: int = 0
@@ -133,13 +148,13 @@ def _name_tokens(names: list[str]) -> set[str]:
     return out
 
 
-def raw_heard(session: Path) -> list[Heard]:
-    """Name-like words under the probability limit, in timeline order (ids as ``load_timeline``)."""
+def _candidates(session: Path, names: set[str]) -> list[tuple[Heard, bool]]:
+    """Name-like words under the probability limit, in timeline order (ids as ``load_timeline``),
+    each with whether it is close to one of ``names``. A word spelled like a name is skipped."""
     path = session / "timeline" / "timeline.jsonl"
     if not path.exists():
         return []
-    names = _name_tokens(_known_names(session, []))
-    out: list[Heard] = []
+    out: list[tuple[Heard, bool]] = []
     n = 0
     with path.open(encoding="utf-8-sig") as fh:
         for raw in fh:
@@ -163,10 +178,44 @@ def raw_heard(session: Path) -> list[Heard]:
                 capital = core[0].isupper() and i > 0 and not re.search(r"[.!?]$", before)
                 if not (capital or near):
                     continue
-                if low in ordinary() and not near:
-                    continue
-                out.append(Heard(core, line_id(n), float(w.get("start", row["start"]))))
+                out.append((Heard(core, line_id(n), float(w.get("start", row["start"]))), near))
     return out
+
+
+@dataclass(slots=True)
+class Sorted:
+    """The session's uncertain words after the ordinary ones are taken out (``noise``)."""
+
+    heard: list[Heard]  # still to ask about
+    left_out: list[Heard]  # ordinary words
+    parts: dict[str, str]  # known name part -> the name
+    table: noise.Table
+    every: list[Entry]  # without that filter, to find an answered entry that it would drop
+
+
+def sort_heard(session: Path, lines: list[Line] | None = None) -> Sorted:
+    if lines is None:
+        path = session / "timeline" / "timeline.jsonl"
+        lines = apply_speakers(load_timeline(path), session) if path.exists() else []
+    table = noise.read_table(session, lines)
+    words = frozenset(ordinary() | table.lowercase)
+    names = _known_names(session, lines)
+    parts = noise.name_parts(names, words)
+    for member in table.party:
+        parts.setdefault(member, member)
+    found = _candidates(session, set(parts))
+    heard, left = [], []
+    for h, _ in found:
+        (left if noise.is_left_out(h.word, words, set(parts), table.party) else heard).append(h)
+    # The old filter (word lists only, against every word of every name), for answers already on a page.
+    old_names = _name_tokens(names)
+    before = [h for h, near in _candidates(session, old_names) if near or h.word.casefold() not in ordinary()]
+    return Sorted(heard, left, parts, table, merge_heard(before))
+
+
+def raw_heard(session: Path) -> list[Heard]:
+    """The uncertain words to ask about, in timeline order."""
+    return sort_heard(session).heard
 
 
 def _stem(key: str) -> str:
@@ -208,12 +257,16 @@ def merge_heard(heard: list[Heard]) -> list[Entry]:
     return entries
 
 
-def suggest(word: str, names: list[str]) -> str:
-    """The closest known name (or a word of one) when it is similar enough, else empty."""
+def suggest(word: str, names: list[str], skip: frozenset[str] = frozenset()) -> str:
+    """The closest known name (or a word of one) when it is similar enough, else empty. ``skip``
+    holds ordinary words that do not count inside a longer name."""
     best, top = "", SUGGEST_FROM
     low = word.casefold()
     for name in names:
-        for cand in {name, *re.findall(r"\w+", name)}:
+        words = re.findall(r"\w+", name)
+        if len(words) > 1:
+            words = [w for w in words if w.casefold() not in skip or w.casefold() in noise.KEEP_IN_NAMES]
+        for cand in {name, *words}:
             if len(cand) < 3:
                 continue
             score = SequenceMatcher(None, low, cand.casefold()).ratio()
@@ -308,7 +361,7 @@ def parse_page(text: str) -> dict[str, str]:
     out: dict[str, str] = {}
     key: str | None = None
     for raw in text.splitlines():
-        line = raw.rstrip()
+        line = re.sub(r"^[ \t]*(>[ \t]?)+", "", raw.rstrip())  # entries under "Probably nothing" are quoted
         if line.startswith("### "):
             key = line[4:].strip()
         elif line.startswith("## "):
@@ -317,6 +370,24 @@ def parse_page(text: str) -> dict[str, str]:
             m = re.match(r"^(Answer|Svar):[ \t]*(.*)$", line)
             if m and m.group(2).strip():
                 out.setdefault(key, m.group(2).strip())
+    return out
+
+
+def _page_variants(session: Path) -> dict[str, list[str]]:
+    """``{heading: [spellings]}`` as the pages listed them ("Heard n time(s), also as: a, b")."""
+    out: dict[str, list[str]] = {}
+    for lang in ("en", "da"):
+        path = page_path(session, lang)
+        if not path.exists():
+            continue
+        key = None
+        also = f"{_TEXT[lang]['also']}: "
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
+            line = re.sub(r"^[ \t]*(>[ \t]?)+", "", raw.rstrip())
+            if line.startswith("### "):
+                key = line[4:].strip()
+            elif key is not None and also in line:
+                out.setdefault(key, [key, *(v.strip() for v in line.split(also, 1)[1].split(","))])
     return out
 
 
@@ -498,6 +569,10 @@ _TEXT = {
         "note": "Note",
         "answer_note": "Note on the answer",
         "scored": "Heard under {p:.0%} certainty.",
+        "fold": "Probably nothing ({n}, click to open)",
+        "fold_intro": "Heard once and like no known name, or a common first name or brand. Answer one only if "
+        "it is a name in the story. Left empty, it counts as not a name for this night only.",
+        "left_out": "Left out as ordinary words",
     },
     "da": {
         "title": "Navne og fakta at tjekke",
@@ -523,11 +598,26 @@ _TEXT = {
         "note": "Note",
         "answer_note": "Note til svaret",
         "scored": "Hørt med under {p:.0%} sikkerhed.",
+        "fold": "Nok ikke noget ({n}, klik for at åbne)",
+        "fold_intro": "Hørt én gang og ligner intet kendt navn, eller et almindeligt fornavn eller mærke. Svar kun, "
+        "hvis det er et navn i historien. Står den tom, tæller den som ikke et navn, men kun for denne aften.",
+        "left_out": "Udeladt som almindelige ord",
     },
 }
 
 
-def render_page(lang: str, entries: list[Entry], answers: dict[str, dict[str, Any]]) -> str:
+def left_out_line(lang: str, left: list[Heard]) -> str:
+    """The page's last line: every word that was not asked about, with its count."""
+    spelled: dict[str, Counter[str]] = {}
+    for h in left:
+        spelled.setdefault(h.word.casefold(), Counter())[h.word] += 1
+    counts = sorted(((c.most_common(1)[0][0], sum(c.values())) for c in spelled.values()), key=lambda x: (-x[1], x[0]))
+    return f"**{_TEXT[lang]['left_out']}:** " + ", ".join(f"{w} {n}" for w, n in counts)
+
+
+def render_page(
+    lang: str, entries: list[Entry], answers: dict[str, dict[str, Any]], left: list[Heard] | None = None
+) -> str:
     t = _TEXT[lang]
     names = [e for e in entries if e.kind == "name"]
     facts = [e for e in entries if e.kind == "fact"]
@@ -561,10 +651,19 @@ def render_page(lang: str, entries: list[Entry], answers: dict[str, dict[str, An
     def ordered(group: list[Entry]) -> list[Entry]:
         return [*(e for e in group if e.key not in answers), *(e for e in group if e.key in answers)]
 
+    main = [e for e in names if not e.folded]
+    fold = [e for e in names if e.folded]
     body = [f"# {t['title']}", "", t["intro"], "", f"## {t['names']}", NAMES_MARK, ""]
-    body += [x for e in ordered(names) for x in block(e)] or [t["none"], ""]
+    body += [x for e in ordered(main) for x in block(e)] or [t["none"], ""]
+    if fold:  # a callout that starts closed; the entries inside are read like any other
+        inside = [t["fold_intro"], ""] + [x for e in fold for x in block(e)]
+        body += [f"> [!question]- {t['fold'].format(n=len(fold))}"]
+        body += [f"> {x}".rstrip() for x in inside]
+        body += [""]
     body += [f"## {t['facts']}", FACTS_MARK, ""]
     body += [x for e in ordered(facts) for x in block(e)] or [t["none"], ""]
+    if left:
+        body += [left_out_line(lang, left), ""]
     return "\n".join(body)
 
 
@@ -581,11 +680,21 @@ def sync(session: Path) -> CheckReport:
     raw = load_timeline(timeline)
     lines = apply_speakers(raw, session)
     names = _known_names(session, lines)
-    heard = raw_heard(session)
+    found = sort_heard(session, lines)
+    heard = found.heard
     report.flagged = len({h.word.casefold() for h in heard})
+    skip = frozenset(ordinary() | found.table.lowercase)
     entries = merge_heard(heard)
+
+    def suggest_for(e: Entry) -> str:
+        return suggest(e.key, names, skip) or next((s for v in e.variants[1:] if (s := suggest(v, names, skip))), "")
+
     for e in entries:
-        e.suggestion = suggest(e.key, names) or next((s for v in e.variants[1:] if (s := suggest(v, names))), "")
+        e.suggestion = suggest_for(e)
+    common = common_names()
+    parts = set(found.parts)
+    for e in entries:
+        e.folded = noise.is_folded(e.variants, e.count, common, parts, found.table.party, found.table.players)
     entries += fact_entries(session, raw, lines, names)
     # Held pages and disagreements from the campaign merge plan (campaign.py) join the same page.
     from . import campaign
@@ -594,11 +703,9 @@ def sync(session: Path) -> CheckReport:
     for extra in campaign.pending_entries(session):
         if extra.key.casefold() not in have:
             if extra.kind == "name":
-                extra.suggestion = suggest(extra.key, names)
+                extra.suggestion = suggest(extra.key, names, skip)
             entries.append(extra)
             have.add(extra.key.casefold())
-    report.entries = sum(1 for e in entries if e.kind == "name")
-    report.facts = len(entries) - report.entries
 
     stored = _load_answers(session)
     # An answered entry stays on the page even when its answer made it disappear from the lists
@@ -611,6 +718,36 @@ def sync(session: Path) -> CheckReport:
             entries.append(kept)
             by_key[key] = kept
     given, report.conflicts = _read_pages(session, stored)
+    # An answer always has its entry: one the filter would now leave out or regroup comes back as it
+    # was, is never folded, and takes its spellings out of the other entries.
+    old = {e.key: e for e in found.every}
+    for key in [*given, *stored]:
+        if key not in by_key:
+            # its own group, or (when more recordings regrouped it) the group that holds it
+            entry = old.get(key) or next((replace(e, key=key) for e in found.every if key in e.variants), None)
+            if entry is not None:
+                entry.suggestion = suggest_for(entry)
+                entries.append(entry)
+                by_key[key] = entry
+    # A new answer covers every spelling its page listed, even one the filter would leave out now.
+    shown = _page_variants(session)
+    for key in given:
+        entry = by_key.get(key)
+        if entry is None or key in stored or entry.kind != "name":
+            continue
+        more = [v for v in shown.get(key, []) if v not in entry.variants]
+        entry.variants = entry.variants + more
+        entry.wrongs = entry.wrongs + [v for v in more if v not in entry.wrongs]
+    answered_keys = {*given, *stored}
+    taken = {v.casefold() for k in answered_keys if k in by_key for v in by_key[k].variants}
+    entries = [
+        e for e in entries
+        if e.kind != "name" or e.key in answered_keys or not all(v.casefold() in taken for v in e.variants)
+    ]
+    for e in entries:
+        if e.key in answered_keys:
+            e.folded = False
+    left = [h for h in found.left_out if h.word.casefold() not in taken]
     for key, text in given.items():
         entry = by_key.get(key)
         if entry is None:
@@ -650,9 +787,11 @@ def sync(session: Path) -> CheckReport:
     report.names_added = _merge_names(session, stored)
     report.rules_added = _merge_rules(session, stored)
     report.entries = sum(1 for e in entries if e.kind == "name")
+    report.folded = sum(1 for e in entries if e.folded)
+    report.left_out = len({h.word.casefold() for h in left})
     report.facts = len(entries) - report.entries
     report.answered = sum(1 for e in entries if e.key in stored)
     (session / "notes").mkdir(parents=True, exist_ok=True)
     for lang in ("en", "da"):
-        _write(page_path(session, lang), render_page(lang, entries, stored))
+        _write(page_path(session, lang), render_page(lang, entries, stored, left))
     return report

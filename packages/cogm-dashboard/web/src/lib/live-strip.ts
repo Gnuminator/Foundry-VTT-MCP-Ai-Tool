@@ -46,6 +46,16 @@ export function pickText(names: readonly string[]): string {
   return `${names.length} creatures`;
 }
 
+/** The one line a map selection shows: "Mimic selected", or "3 selected". */
+export function quietText(names: readonly string[]): string {
+  return `${names.length === 1 ? names[0] : names.length} selected`;
+}
+
+/** The button that opens a map selection's controls: "Act on Mimic", or "Act on 3". */
+export function actLabel(names: readonly string[]): string {
+  return `Act on ${names.length === 1 ? names[0] : names.length}`;
+}
+
 /**
  * The combat strip's confirm question for a condition: "Set prone on Brannoc and Mira? Undo stays
  * in Recent Changes." The names are worded as the pick bar words them.

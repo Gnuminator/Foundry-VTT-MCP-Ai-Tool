@@ -11,9 +11,9 @@
  * `obsidian:` links, no Dataview inline queries, and no fenced block ever carries a language
  * (so no ```dataview or ```dataviewjs blocks).
  */
-import { parseDOM } from 'htmlparser2';
+import { parseDocument } from 'htmlparser2';
 
-type DomNode = ReturnType<typeof parseDOM>[number];
+type DomNode = ReturnType<typeof parseDocument>['children'][number];
 
 interface ElementNode {
   name: string;
@@ -31,6 +31,11 @@ const DROPPED_TAGS = new Set([
   'style',
   'template',
   'noscript',
+  // The parser reads what is inside these as plain text, so a secret block in there is not seen.
+  'noembed',
+  'noframes',
+  'plaintext',
+  'xmp',
   'head',
   'title',
   'iframe',
@@ -474,6 +479,9 @@ function renderBlocks(nodes: DomNode[], depth: number): string[] {
  * malformed input; an empty or tag-only input gives an empty string.
  */
 export function htmlToMarkdown(html: string): string {
-  const nodes = parseDOM(String(html ?? ''), { decodeEntities: true, lowerCaseTags: true });
+  const nodes = parseDocument(String(html ?? ''), {
+    decodeEntities: true,
+    lowerCaseTags: true,
+  }).children;
   return finalize(renderBlocks(nodes, 0).join('\n\n'));
 }

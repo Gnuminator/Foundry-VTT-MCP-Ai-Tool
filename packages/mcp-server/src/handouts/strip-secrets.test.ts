@@ -65,6 +65,19 @@ describe('stripSecretBlocks', () => {
     expect(strip(html)).toBe(html);
   });
 
+  it.each(['noembed', 'noframes', 'plaintext', 'xmp'])(
+    'drops <%s>, whose content the parser reads as plain text',
+    tag => {
+      const html = `<p>a</p><${tag}><section class="secret">x</section></${tag}>`;
+      expect(stripSecretBlocks(html)).toEqual({ html: '<p>a</p>', removed: 0 });
+    }
+  );
+
+  it('keeps an iframe but empties it', () => {
+    const html = '<iframe src="x"><section class="secret">x</section></iframe><p>a</p>';
+    expect(strip(html)).toBe('<iframe src="x"></iframe><p>a</p>');
+  });
+
   it('handles empty input', () => {
     expect(stripSecretBlocks('')).toEqual({ html: '', removed: 0 });
   });

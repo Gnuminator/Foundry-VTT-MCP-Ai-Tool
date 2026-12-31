@@ -71,7 +71,7 @@ export function LiveStripPage(): JSX.Element {
               </a>
             </p>
           ) : null}
-          <LiveStrip />
+          <LiveStrip pinned />
         </main>
       </GateTextContext.Provider>
     </GmActionsGateContext.Provider>

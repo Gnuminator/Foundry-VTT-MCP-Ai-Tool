@@ -15,7 +15,9 @@ import {
   clearRefusedUndos,
   lastUndoable,
   markUndoRefused,
+  actLabel,
   pickText,
+  quietText,
   undoLabel,
 } from './live-strip';
 
@@ -93,6 +95,16 @@ describe('pickText', () => {
     expect(pickText(['Wolf 1'])).toBe('Wolf 1');
     expect(pickText(['Wolf 1', 'Wolf 2'])).toBe('Wolf 1 and Wolf 2');
     expect(pickText(['a', 'b', 'c'])).toBe('3 creatures');
+  });
+});
+
+describe('a map selection', () => {
+  it('names one creature, and counts more', () => {
+    expect([quietText(['Mimic']), actLabel(['Mimic'])]).toEqual(['Mimic selected', 'Act on Mimic']);
+    expect([quietText(['a', 'b', 'c']), actLabel(['a', 'b', 'c'])]).toEqual([
+      '3 selected',
+      'Act on 3',
+    ]);
   });
 });
 

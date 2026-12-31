@@ -15,6 +15,7 @@ import {
   damageRow,
   forgetDamageMessage,
   hasDamage,
+  holdDamage,
   loadDamage,
   noteDamageMessage,
   pruneDamage,
@@ -276,14 +277,15 @@ function noteUse(message: unknown): void {
 }
 
 /**
- * The damage button. With Dice So Nice it waits for the dice, so the total does not spoil the
- * player's own roll.
+ * The damage button. With Dice So Nice it is held back while the dice roll, so the total does not
+ * spoil the player's own roll; it is noted at once, so a damage roll meanwhile still settles it.
  */
-async function noteDamage(message: { id?: string; type?: string }): Promise<void> {
-  if (message.type === 'attack' && message.id) {
-    const dice = (game as { dice3d?: { waitFor3DAnimationByMessageID(id: string): unknown } })
-      .dice3d;
-    await dice?.waitFor3DAnimationByMessageID(message.id);
+function noteDamage(message: { id?: string; type?: string }): void {
+  const dice = (game as { dice3d?: { waitFor3DAnimationByMessageID(id: string): unknown } }).dice3d;
+  if (dice && message.type === 'attack' && message.id) {
+    holdDamage(message.id, dice.waitFor3DAnimationByMessageID(message.id), () =>
+      refreshTurnStrip()
+    );
   }
   if (noteDamageMessage(message, currentCombat())) refreshTurnStrip();
 }
@@ -303,9 +305,11 @@ export function installTurnStrip(): void {
       console.warn(`[${MODULE_ID}] Turn strip could not read a use:`, error);
     }
     redraw();
-    noteDamage(message).catch(error => {
+    try {
+      noteDamage(message);
+    } catch (error) {
       console.warn(`[${MODULE_ID}] Turn strip could not read a roll:`, error);
-    });
+    }
   });
   Hooks.on('deleteChatMessage', (message: { id?: string }) => {
     if (message?.id) {

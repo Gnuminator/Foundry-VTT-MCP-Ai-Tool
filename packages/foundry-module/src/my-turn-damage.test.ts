@@ -112,9 +112,40 @@ describe('the damage button', () => {
     expect(labels()).toContain('If it hits: roll damage');
   });
 
-  it('offers the critical on a natural 20 and keeps a blind total to itself', () => {
+  it('offers the critical on a natural 20', () => {
+    attack('Flail', { isCritical: true });
+    expect(labels()).toEqual(['Flail: 17 to hit', 'Roll critical damage', 'It missed']);
+  });
+
+  it('gives nothing away about a blind roll', () => {
     attack('Flail', { isCritical: true, blind: true });
-    expect(labels()).toEqual(['Flail', 'Roll critical damage', 'It missed']);
+    expect(labels()).toEqual(['Flail', 'If it hits: roll damage', 'It missed']);
+  });
+
+  it('keeps the newest button when a closed window belonged to another card', () => {
+    attack('Flail');
+    attack('Axe');
+    click('Roll damage: Flail: 17 to hit');
+    damageRoll('Axe');
+    expect(labels()).toContain('Flail: 17 to hit');
+  });
+
+  it('holds the button while the dice roll, and a damage roll meanwhile settles it', async () => {
+    let land: () => void = () => {};
+    const redraw = vi.fn();
+    damage.holdDamage('roll-Flail', new Promise<void>(done => (land = done)), redraw);
+    attack('Flail');
+    expect(row()).toBeNull();
+    expect(damage.hasDamage()).toBe(false);
+    land();
+    await vi.waitFor(() => expect(redraw).toHaveBeenCalled());
+    expect(row()).not.toBeNull();
+    damage.holdDamage('roll-Axe', new Promise<void>(done => (land = done)), redraw);
+    attack('Axe');
+    damageRoll('Axe');
+    land();
+    expect(labels()).toContain('Flail: 17 to hit');
+    expect(labels()).not.toContain('Axe: 17 to hit');
   });
 
   it("ignores another player's attack and a character you do not own", () => {

@@ -995,3 +995,20 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
   font-size: 15px;
   font-weight: 700;
 }
+
+/* Why a roll has advantage or a bonus die (I-209): one quiet line per reason. */
+.mcp-roll-why {
+  border-left: 2px solid var(--dnd5e-color-gold, #9f9275);
+  padding-left: 8px;
+  margin: 4px 0;
+  font-weight: 500;
+}
+
+.mcp-roll-why p {
+  margin: 0;
+}
+
+.mcp-roll-why-card {
+  font-size: var(--font-size-12, 12px);
+  opacity: 0.75;
+}

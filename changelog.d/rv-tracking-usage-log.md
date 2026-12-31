@@ -1,7 +1,8 @@
 ### Bridge
 
 - **Call log says which PC asked:** a GM connector's calls carry its short install id, and "who uses
-  what" lists calls per PC. A page that refreshes itself (the same tool every 30 seconds) is counted
+  what" and `usage:calls` count calls per PC (in "who uses what" the number is in the report's data;
+  the board does not show it yet). A page that refreshes itself (the same tool every 30 seconds) is counted
   apart from what people asked, and no longer counts as "last seen".
 - **A much smaller call log:** the dashboard's successful reads are now one line per tool per hour
   with a count (about 34 KB a day instead of 10.7 MB, measured by replaying one day from the Pi).

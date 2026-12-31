@@ -114,7 +114,7 @@ export function readCallsPi(days = 7, now = new Date(), host = 'foundry-pi', exe
   // Digits and dashes only: the first file name of the window ('' keeps every file).
   const first = firstDayOf(days, now);
   // The leading echo ends a file that has no trailing newline before the next header.
-  const remote = `cd ${PI_USAGE_DIR} 2>/dev/null && for f in *.calls.jsonl; do [ -e "$f" ] && ! [ "$f" \\< "${first}" ] && echo && echo "#FILE $f" && grep -v '"via":"dashboard"' "$f"; done; true`;
+  const remote = `cd ${PI_USAGE_DIR} 2>/dev/null && for f in *.calls.jsonl; do [ -e "$f" ] && ! [ "$f" \\< "${first}" ] && echo && echo "#FILE $f" && grep -a -v '"via":"dashboard"' "$f"; done; true`;
   const text = exec('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', host, remote], {
     encoding: 'utf8',
     timeout: 30000,

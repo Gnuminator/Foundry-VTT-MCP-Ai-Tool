@@ -45,6 +45,13 @@ describe('findPageCalls', () => {
   });
 
   it('leaves calls at other steady rates alone', () => {
-    expect(findPageCalls(Array.from({ length: 30 }, (_, i) => call(i * 45))).size).toBe(0);
+    for (const gap of [5, 10, 45]) {
+      expect(findPageCalls(Array.from({ length: 60 }, (_, i) => call(i * gap))).size).toBe(0);
+    }
+  });
+
+  it('never counts the long wait as a page', () => {
+    const waits = every30(20).map(c => call(c.s, { tool: 'wait-for-game-event' }));
+    expect(findPageCalls(waits).size).toBe(0);
   });
 });

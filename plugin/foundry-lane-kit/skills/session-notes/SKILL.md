@@ -121,7 +121,8 @@ a public page.
 ### 1. Gather the night (within 7 days, while the change journal still exists)
 
 Copy the logs into `<session>/logs/`, read-only on the Pi (load `pi-work` first), or use what is
-already there (older nights: `g2-data/`). Under `/var/lib/foundry-ai-tool/vault/`:
+already there (older nights: `g2-data/`, whose `chat.txt`,
+`playlog.txt` and the like may be used beside the logs, not instead of them). Under `/var/lib/foundry-ai-tool/vault/`:
 `<world>/sessions/<date>.jsonl`, `.play.jsonl` and `.usage.jsonl`, `<world>/gm/changes-<date>.jsonl`
 (the undo journal, 7 days) and `_usage/<date>.calls.jsonl`. Module errors: `docker logs` of the
 `foundry` and `gm-browser` containers (they reach back only so far), or `get-module-errors` if asked
@@ -149,8 +150,9 @@ Three kinds slip through unless you hunt for them on purpose:
   thing made or a use spent for nothing is a row.
 - **A rule, effect or bonus** the table argued about, applied by hand, forgot or chose to skip
   (advantage, disadvantage, conditions, weapon effects): a row, even when play went straight on.
-- **Something the logs should hold and do not:** check each fight for a start record, turns and an
-  end, and each hit for its damage and who did it. A missing record is a row.
+- **Something the logs should hold and do not:** the play log should hold a `combat-start`,
+  `combat-turn` and `combat-end` record for every fight (count each kind), and each hit its damage
+  and who did it. A missing record is a row.
 
 Look for: something that fails or does nothing, "I can't", "how do I", "why", "where is", waiting,
 someone doing it by hand or by another route, sound and lag, spoilers shown by mistake, and jokes or
@@ -160,18 +162,18 @@ list comes from the night.
 
 ### 3. Write `Handoff/Trouble list <date>.md`
 
-One row per trouble: **time**; **what happened and who**, with a short quote; **about how long the
+One numbered row per trouble: **time**; **what happened and who**, with a short quote; **about how long the
 table waited**; **likely cause**, one of: our tool, Foundry, dnd5e, module, world data, sound,
 rules, how-to, not known; **where it stands now** (fixed, open, its Backlog item or PR, or nothing
 decided). A trouble seen before is marked as such, with its Backlog item.
 
 - **Minutes** are only the time when the whole table waited, from the first sign until play went on.
   Overlapping troubles count once. Always write "about". A trouble nobody waited for is 0.
-- **Order:** spoilers shown by mistake (players seeing rooms, names or numbers they should not) and
-  lost trust (someone says it does not work, or gives up on the tool or Foundry and does it another
-  way) first, whatever the minutes; the rest by minutes.
-- **Groups:** rules confusion and "how do I" moments go in their own group, so the minutes lost to
-  the tool stay honest. Trouble found only in the logs goes in a third group.
+- **Groups, in this order, each sorted by minutes:** (1) spoilers shown by mistake (players seeing
+  rooms, names or numbers they should not) and lost trust (someone says it does not work, or gives
+  up on the tool or Foundry and does it another way), on top whatever the minutes; (2) the other
+  troubles; (3) rules confusion and "how do I" moments, apart so the minutes lost to the tool stay
+  honest; (4) trouble found only in the logs.
 - Say what was not checked. Say when the cause is not known.
 
 ### 4. The section "What the dashboard was opened for"
@@ -181,7 +183,7 @@ One small table: time, what was opened, what was going on at the table, the matc
 a verdict: **answered** (the act the look was for followed, or the talk shows they got it), **gave
 up** (they then asked aloud or did it another way) or **can't tell**.
 
-- The log's time is when a look was **reported**: the look began `durationMs` earlier.
+- The log's time is when a look was **reported**. Show the time it began (`durationMs` earlier).
 - One row per look: the events of one visit (a minute or so) are one row; Party and Handouts at the
   same time are one look.
 - Leave out `dash.damage.amount` rows until the counting fix is live: the box is counted when the

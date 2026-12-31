@@ -955,6 +955,15 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
   }
 }
 
+/* "Is it me or the server" (I-208): the note beside a name in the Players list, seen by one user. */
+.mcp-health-note {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: #e0a030;
+  font-size: var(--font-size-11, 11px);
+  white-space: nowrap;
+}
+
 /* Why a roll has advantage or a bonus die (I-209): one quiet line per reason. */
 .mcp-roll-why {
   border-left: 2px solid var(--dnd5e-color-gold, #9f9275);

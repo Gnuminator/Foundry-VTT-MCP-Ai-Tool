@@ -103,6 +103,21 @@ describe('collecting reasons', () => {
     expect(reasons.adv).toEqual(['Rage', 'Aid']);
   });
 
+  it("leaves out AC5e's echoes of what dnd5e did", () => {
+    const reasons = collectReasons(
+      input(skill('ste', 'dex'), {
+        stealthArmor: 'Chain Mail',
+        ac5e: {
+          subject: {
+            disadvantage: ['System mode'],
+            disadvantageNames: ['Armor (Imposes Stealth Disadvantage)'],
+          },
+        },
+      })
+    );
+    expect(reasons.dis).toEqual(['Chain Mail']);
+  });
+
   it('reads advantage rules on effects', () => {
     const rule: EffectInput = {
       name: 'Blessing',

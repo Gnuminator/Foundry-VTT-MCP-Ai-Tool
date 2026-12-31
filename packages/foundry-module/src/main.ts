@@ -701,8 +701,8 @@ Hooks.once('ready', () => {
 });
 
 // The roll window and the chat card say why a roll has advantage or a bonus die (I-209). It only
-// explains; no roll changes. Own hook and try block.
-Hooks.once('ready', () => {
+// explains; no roll changes. At init, because the chat history is drawn before ready.
+Hooks.once('init', () => {
   try {
     installRollReasons();
   } catch (error) {

@@ -200,8 +200,12 @@ export function collectReasons(input: ReasonInput): Reasons {
   if (input.stealthArmor && roll.type === 'skill' && roll.skill === 'ste') {
     dis.push(input.stealthArmor);
   }
-  adv.push(...ac5eModes(input.ac5e, 'advantage'));
-  dis.push(...ac5eModes(input.ac5e, 'disadvantage'));
+  // AC5e also lists what dnd5e did itself: "System mode" says nothing, and its armor entry
+  // repeats the armor named above.
+  const echo = (name: string): boolean =>
+    name === 'System mode' || (!!input.stealthArmor && name.startsWith('Armor ('));
+  adv.push(...ac5eModes(input.ac5e, 'advantage').filter(n => !echo(n)));
+  dis.push(...ac5eModes(input.ac5e, 'disadvantage').filter(n => !echo(n)));
 
   return { adv: unique(adv), dis: unique(dis), bonus };
 }

@@ -213,6 +213,13 @@ describe('htmlToMarkdown: neutralization', () => {
   });
 });
 
+describe('htmlToMarkdown: raw-text tags', () => {
+  it.each(['noembed', 'noframes', 'plaintext', 'xmp'])('drops <%s> and its content', tag => {
+    const html = `<p>a</p><${tag}><section class="secret">hidden</section></${tag}>`;
+    expect(htmlToMarkdown(html)).not.toContain('hidden');
+  });
+});
+
 describe('neutralizeMarkdownText', () => {
   it('applies the same escaping to plain text, on one line', () => {
     const out = neutralizeMarkdownText('Hi [[x]] <% tp %> obsidian://a\nsecond `code`');

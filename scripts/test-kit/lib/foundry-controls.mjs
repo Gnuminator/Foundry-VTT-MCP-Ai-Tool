@@ -36,6 +36,7 @@ export const AREAS = [
   ['join-page', 'Join page look'],
   ['journal', 'Journal sheet'],
   ['chat', 'Chat cards'],
+  ['turn-strip', 'My turn strip'],
   ['player', 'What a player cannot do'],
   ['errors', 'Error counters'],
 ];
@@ -276,6 +277,32 @@ export const FOUNDRY_CONTROLS = [
     label: "Join page look: Back to Foundry's look",
     how: 'write',
     player: 'hidden',
+  },
+
+  // --- My turn strip -----------------------------------------------------------------------------
+  {
+    name: 'module.turn-strip.asked',
+    area: 'turn-strip',
+    label: 'The End your turn question is shown',
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a player on their own turn in a fight; unit tests and the live check cover it',
+  },
+  {
+    name: 'module.turn-strip.keep',
+    area: 'turn-strip',
+    label: 'Question: Keep my turn',
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a player on their own turn in a fight; unit tests and the live check cover it',
+  },
+  {
+    name: 'module.turn-strip.end-anyway',
+    area: 'turn-strip',
+    label: 'Question: End turn',
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a player on their own turn in a fight; unit tests and the live check cover it',
   },
 
   // --- Journal sheet -----------------------------------------------------------------------------

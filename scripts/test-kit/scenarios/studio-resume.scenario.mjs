@@ -215,6 +215,16 @@ export default {
     }
 
     /**
+     * Upstream's other way back: take "Open Sheet" on the dialog, then press its header button.
+     * @param {string} actorId
+     */
+    async function resumeFromSheetButton(actorId) {
+      await player().evaluate(id => game.actors.get(id).sheet.render(true), actorId);
+      await pressDialog(player(), /Unfinished Character/i, /^\s*Open Sheet\s*$/i);
+      await player().locator('#gas-resume-btn').first().click({ timeout: 20000 });
+    }
+
+    /**
      * Build up to the interruption: Create Character without the answer pump, wait until the actor
      * exists with its saved picks and the first advancement window has opened. Returns the actor id.
      * @param {string} name
@@ -373,9 +383,11 @@ export default {
       return `${sheet.hp.max} HP, ${sheet.items.length} items, no longer unfinished`;
     }
 
-    // --- A: a reload in the middle, the dialog on the next login ------------------------------------
+    // --- A: a reload in the middle, the offer to resume ---------------------------------------------
     await t.step(
-      `A: the page reloads mid-build, the login dialog offers Resume, the Fighter is finished`,
+      `A: the page reloads mid-build, ${
+        ctx.upstream ? "the sheet's dialog offers to continue" : 'the login dialog offers Resume'
+      }, the Fighter is finished`,
       async () => {
         const name = 'Resume Reload Fighter';
         const actorId = await startAndInterrupt(name, 0);
@@ -394,9 +406,11 @@ export default {
       { continueOnFail: true }
     );
 
-    // --- B: the X button, the bar on the sheet ------------------------------------------------------
+    // --- B: the X button, then the sheet's own way back ---------------------------------------------
     await t.step(
-      `B: the X button closes the window mid-build, the sheet bar offers Resume, the Fighter is finished`,
+      `B: the X button closes the window mid-build, ${
+        ctx.upstream ? "the sheet's header button" : 'the sheet bar offers Resume and'
+      } resumes, the Fighter is finished`,
       async () => {
         const name = 'Resume Close Fighter';
         const actorId = await startAndInterrupt(name, 1);
@@ -414,9 +428,9 @@ export default {
         });
         const state = await interrupted(actorId);
         t.check(state.picks.length >= 3, `only ${state.picks.join(', ')} were saved`, state);
-        // Upstream: no reload, the dialog on the sheet opens Actor Studio again.
+        // Upstream: no reload. Decline the dialog, then use the button it puts on the sheet header.
         if (ctx.upstream) {
-          await continueFromSheet(actorId);
+          await resumeFromSheetButton(actorId);
           return finishAndJudge(actorId, name, 1);
         }
         // Closing the window opens the character's sheet by itself; the bar must show on it.

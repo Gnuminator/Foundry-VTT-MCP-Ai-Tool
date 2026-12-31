@@ -15,6 +15,8 @@ export interface RollKind {
   ability: string;
   skill?: string;
   tool?: string;
+  /** A concentration save also reads its own mode keys (War Caster). */
+  concentration?: boolean;
 }
 
 export interface EffectChange {
@@ -40,13 +42,19 @@ export interface ReasonInput {
   stealthArmor?: string | undefined;
   /** Automated Conditions 5e's config for this roll, as stored on the roll. */
   ac5e?: unknown;
+  /** AC5e's own "System mode" label and dnd5e's armor property name, in the client's language. */
+  labels?: { systemMode: string; stealthArmor: string };
 }
 
 export interface Reasons {
   adv: string[];
   dis: string[];
   bonus: { die: string; name: string }[];
+  /** A reason came from the other side of the roll, so it may not be shown to players. */
+  fromOpponent: boolean;
 }
+
+const ENGLISH_LABELS = { systemMode: 'System mode', stealthArmor: 'Imposes Stealth Disadvantage' };
 
 export interface RollWhy {
   reasons: Reasons;
@@ -57,8 +65,12 @@ export interface RollWhy {
 const PHYSICAL = new Set(['str', 'dex', 'con']);
 
 /** The roll paths whose `mode` and `bonus` keys apply to this roll. */
-export function rollPaths({ type, ability, skill, tool }: RollKind): string[] {
-  if (type === 'save') return [`abilities.${ability}.save.roll`, 'rolls.ability.save'];
+export function rollPaths({ type, ability, skill, tool, concentration }: RollKind): string[] {
+  if (type === 'save') {
+    const save = [`abilities.${ability}.save.roll`, 'rolls.ability.save'];
+    if (concentration) save.push('attributes.concentration.roll');
+    return save;
+  }
   const paths = [`abilities.${ability}.check.roll`, 'rolls.ability.check'];
   if (type === 'skill' && skill) paths.push('rolls.ability.skill', `skills.${skill}.roll`);
   if (type === 'tool' && tool) paths.push('rolls.ability.tool', `tools.${tool}.roll`);
@@ -122,8 +134,8 @@ function asObject(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
 
-/** AC5e's labels for one list: plain strings or entries; opt-in entries are not in force. */
-function ac5eLabels(list: unknown): string[] {
+/** AC5e's labels for one list: plain strings or entries; an opt-in counts only when ticked. */
+function ac5eLabels(list: unknown, selected: Record<string, unknown> | null): string[] {
   if (!list) return [];
   const entries =
     typeof list === 'object' && Symbol.iterator in Object(list)
@@ -136,21 +148,23 @@ function ac5eLabels(list: unknown): string[] {
       continue;
     }
     const object = asObject(entry);
-    if (!object || object.optin) continue;
+    if (!object) continue;
+    if (object.optin && !selected?.[String(object.optinId ?? object.id)]) continue;
     const label = object.tooltipLabel ?? object.label ?? object.name;
     if (typeof label === 'string') names.push(label);
   }
   return names.map(n => n.trim()).filter(Boolean);
 }
 
-function ac5eModes(ac5e: unknown, kind: 'advantage' | 'disadvantage'): string[] {
+function ac5eModes(
+  ac5e: unknown,
+  side: 'subject' | 'opponent',
+  kind: 'advantage' | 'disadvantage'
+): string[] {
   const config = asObject(ac5e);
-  if (!config) return [];
-  const sides = [asObject(config.subject), asObject(config.opponent)];
-  return sides.flatMap(side => [
-    ...ac5eLabels(side?.[kind]),
-    ...ac5eLabels(side?.[`${kind}Names`]),
-  ]);
+  const lists = asObject(config?.[side]);
+  const selected = asObject(config?.optinSelected);
+  return [...ac5eLabels(lists?.[kind], selected), ...ac5eLabels(lists?.[`${kind}Names`], selected)];
 }
 
 /** One entry per name, ignoring case. */
@@ -200,14 +214,24 @@ export function collectReasons(input: ReasonInput): Reasons {
   if (input.stealthArmor && roll.type === 'skill' && roll.skill === 'ste') {
     dis.push(input.stealthArmor);
   }
-  // AC5e also lists what dnd5e did itself: "System mode" says nothing, and its armor entry
-  // repeats the armor named above.
+  // AC5e also lists what dnd5e did itself: "System mode" (with or without a detail) says nothing,
+  // and its stealth armor entry repeats the armor named above. "Not Proficient" armor stays.
+  const { systemMode, stealthArmor } = input.labels ?? ENGLISH_LABELS;
+  const stealth = roll.type === 'skill' && roll.skill === 'ste' && !!input.stealthArmor;
   const echo = (name: string): boolean =>
-    name === 'System mode' || (!!input.stealthArmor && name.startsWith('Armor ('));
-  adv.push(...ac5eModes(input.ac5e, 'advantage').filter(n => !echo(n)));
-  dis.push(...ac5eModes(input.ac5e, 'disadvantage').filter(n => !echo(n)));
+    name === systemMode ||
+    name.startsWith(`${systemMode} (`) ||
+    (stealth && name.endsWith(`(${stealthArmor})`));
+  let fromOpponent = false;
+  for (const side of ['subject', 'opponent'] as const) {
+    const advantage = ac5eModes(input.ac5e, side, 'advantage').filter(n => !echo(n));
+    const disadvantage = ac5eModes(input.ac5e, side, 'disadvantage').filter(n => !echo(n));
+    if (side === 'opponent' && advantage.length + disadvantage.length) fromOpponent = true;
+    adv.push(...advantage);
+    dis.push(...disadvantage);
+  }
 
-  return { adv: unique(adv), dis: unique(dis), bonus };
+  return { adv: unique(adv), dis: unique(dis), bonus, fromOpponent };
 }
 
 export function expectedMode({ adv, dis }: Reasons): Mode {

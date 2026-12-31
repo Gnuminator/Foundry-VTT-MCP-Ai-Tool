@@ -116,6 +116,48 @@ describe('collecting reasons', () => {
       })
     );
     expect(reasons.dis).toEqual(['Chain Mail']);
+    expect(reasons.fromOpponent).toBe(false);
+  });
+
+  it('keeps "Not Proficient" armor, on Stealth and elsewhere', () => {
+    const ac5e = { subject: { disadvantageNames: ['Armor (Not Proficient)'] } };
+    for (const roll of [skill('ste', 'dex'), skill('ath', 'str')]) {
+      const reasons = collectReasons(input(roll, { stealthArmor: 'Chain Mail', ac5e }));
+      expect(reasons.dis).toContain('Armor (Not Proficient)');
+    }
+  });
+
+  it('drops localised "System mode" with a detail, and names a ticked opt-in', () => {
+    const reasons = collectReasons(
+      input(save('con'), {
+        labels: { systemMode: 'Systemtilstand', stealthArmor: 'x' },
+        ac5e: {
+          subject: {
+            advantage: [
+              'Systemtilstand (Concentration)',
+              { label: 'Help', optin: true, id: 'h' },
+              { label: 'Aid', optin: true, id: 'a' },
+            ],
+          },
+          optinSelected: { h: true },
+        },
+      })
+    );
+    expect(reasons.adv).toEqual(['Help']);
+  });
+
+  it('marks reasons from the other side, and reads concentration modes', () => {
+    const fromOther = collectReasons(
+      input(save('dex'), { ac5e: { opponent: { advantage: ['Bless'] } } })
+    );
+    expect(fromOther.fromOpponent).toBe(true);
+    const warCaster = collectReasons(
+      input(
+        { type: 'save', ability: 'con', concentration: true },
+        { effects: [effect('War Caster', ['system.attributes.concentration.roll.mode', '1'])] }
+      )
+    );
+    expect(warCaster.adv).toEqual(['War Caster']);
   });
 
   it('reads advantage rules on effects', () => {

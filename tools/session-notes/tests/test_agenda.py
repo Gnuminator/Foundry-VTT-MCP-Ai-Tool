@@ -153,6 +153,68 @@ def test_rules_answer_goes_out_only_after_approval(tmp_path: Path) -> None:
     assert by_en(again)["How long is a short rest"]["approved"] is True
 
 
+def approved_rule(root: Path, question: str = "How long is a short rest") -> str:
+    result = agenda.update(root, S0, [sorted_scene(("rules", question))], ONE)
+    iid = result["items"][0]["id"]
+    agenda.apply_sorting(root, [{"id": iid, "kind": "rules", "en": "An hour.", "book": "Player's Handbook"}])
+    agenda.approve(root, [iid])
+    return iid
+
+
+def test_a_retracted_answer_leaves_the_part_everyone_sees(tmp_path: Path) -> None:
+    iid = approved_rule(tmp_path)
+    for kind in ("unclear", "gm", "trouble"):
+        agenda.apply_sorting(tmp_path, [{"id": iid, "kind": kind}])
+        assert agenda.render_rules(agenda.load(tmp_path), "en", S0) == ""
+    assert "answer" not in agenda.load(tmp_path)["items"][0]
+
+
+def test_cli_drop_clears_the_page_of_an_older_session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FVTT_SESSIONS_DIR", str(tmp_path))
+    (tmp_path / S0 / "notes").mkdir(parents=True)
+    iid = approved_rule(tmp_path)
+    agenda.write_session_pages(tmp_path, S0)
+    (tmp_path / S1 / "notes").mkdir(parents=True)
+    agenda.update(tmp_path, S1, [], ONE)
+    assert cli.main(["agenda", "--drop", iid]) == 0
+    assert not (tmp_path / S0 / "notes" / "rules.en.md").exists()
+    assert cli.main(["agenda", "--approve", iid, "--session", "2027-09-09_0000-discord"]) == 1
+
+
+def test_rerun_of_an_old_session_keeps_the_raise_mark(tmp_path: Path) -> None:
+    first = [sorted_scene(("gm", "Damage reduction said aloud"))]
+    agenda.update(tmp_path, S0, first, ONE)
+    agenda.update(tmp_path, S1, [], ONE)
+    agenda.update(tmp_path, S2, [sorted_scene(("gm", "Damage reduction said aloud again"))], ONE)
+    again = agenda.update(tmp_path, S0, first, ONE)
+    assert by_en(again)["Damage reduction said aloud"]["status"] == "open"
+
+
+def test_two_house_rules_on_one_question_keep_the_ok(tmp_path: Path) -> None:
+    result = agenda.update(tmp_path, S0, [sorted_scene(("rules", "Potion drinking action cost"))], ONE)
+    iid = result["items"][0]["id"]
+    house = [
+        scene(
+            ("house_rules", "Potion drinking costs a bonus action", "x"),
+            ("house_rules", "Potion drinking costs no action for allies", "y"),
+        )
+    ]
+    agenda.update(tmp_path, S1, house, ONE)
+    agenda.approve(tmp_path, [iid])
+    again = agenda.update(tmp_path, S1, house, ONE)
+    assert again["items"][0]["approved"] is True
+    with pytest.raises(ValueError):  # a book answer never replaces the house rule
+        agenda.apply_sorting(tmp_path, [{"id": iid, "kind": "rules", "en": "An action.", "book": "PHB"}])
+    older = agenda.update(tmp_path, S0, [sorted_scene(("rules", "Potion drinking action cost"))], ONE)
+    assert older["items"][0]["answer"]["house"] == S1
+
+
+def test_approved_answer_survives_notes_that_no_longer_hold_the_line(tmp_path: Path) -> None:
+    approved_rule(tmp_path)
+    after = agenda.update(tmp_path, S0, [sorted_scene(("gm", "Something else entirely"))], ONE)
+    assert "An hour." in agenda.render_rules(after, "en", S0)
+
+
 def test_apply_sorting_changes_nothing_when_one_entry_is_bad(tmp_path: Path) -> None:
     result = agenda.update(tmp_path, S0, [scene(("open", "Who brings snacks", "x"))], ONE)
     iid = result["items"][0]["id"]

@@ -340,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
 
         root = sessions_root()
         changed = False
+        sent = {i.get("approvedWith") for i in agenda.load(root)["items"]}  # pages a change may empty
         try:
             if args.gm:
                 agenda.set_gm(root, args.gm)
@@ -360,8 +361,10 @@ def main(argv: list[str] | None = None) -> int:
         current = agenda.load(root)
         session = args.session or agenda.latest_session(current)
         if changed:
-            for path in agenda.write_session_pages(root, session):
-                print(f"wrote {path}")
+            sent |= {i.get("approvedWith") for i in current["items"]} | {session}
+            for name in sorted(s for s in sent if s):
+                for path in agenda.write_session_pages(root, name):
+                    print(f"wrote {path}")
         print(agenda.render(current, "en"))
         return 0
     if args.cmd == "inbox":

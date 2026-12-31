@@ -216,7 +216,9 @@ def _table_items(notes: list[dict[str, Any]], topics: tuple[str, ...]) -> list[d
     return out
 
 
-_KEPT = ("source", "settledBy", "hand", "kind", "ask", "answer", "approved", "approvedWith")
+_KEPT = (
+    "source", "settledBy", "hand", "kind", "ask", "answer", "approved", "approvedWith", "raised", "expired",
+)
 
 
 def update(
@@ -283,6 +285,8 @@ def update(
                 earlier["raised"] = session
                 continue
         items.append(new)
+    # a line the notes no longer hold stays when the user OK'd it (it may be sent) or set it by hand
+    items += [o for o in old.values() if o.get("approved") or o.get("hand")]
     # A re-run recomputes what this session settled: an automatic settle that no longer matches reopens
     for item in items:
         by = item.get("settledBy")
@@ -290,31 +294,24 @@ def update(
             item["status"] = "open"
             item.pop("settledBy", None)
     # House rules of this session settle open items of earlier sessions (folder names start with the date)
-    housed: set[str] = set()  # rules items a house rule of this session answers
+    housed: dict[str, dict[str, str]] = {}  # rules item id -> this session's house rule (last one wins)
     for raw in _table_items(notes, ("house_rules",)):
         link = _link(session, "en", list(raw.get("cites", [])), starts)
         for item in items:
-            if item.get("hand") or item.get("kind") in DROP_KINDS:
+            if item.get("kind") in DROP_KINDS:
                 continue
-            rules = item.get("kind") == "rules"
-            if rules:  # a table house rule wins over the book, even from the same session
-                if item["session"] > session or not _same(item, raw):
-                    continue
-                housed.add(item["id"])
-                answer = {
-                    "en": str(raw.get("en", "")).strip(),
-                    "da": str(raw.get("da", "")).strip(),
-                    "book": "house rule",
-                    "house": session,
-                }
-                if item.get("answer") == answer:  # a re-run: what the user OK'd stays OK'd
-                    continue
-                item["answer"] = answer
-                item["status"] = "open"  # the user OKs it before it goes out
-                item.pop("approved", None)
-                item.pop("approvedWith", None)
+            if item.get("kind") == "rules":  # a table house rule wins over the book, same session too
+                if item["session"] <= session and _same(item, raw):
+                    housed[item["id"]] = {
+                        "en": str(raw.get("en", "")).strip(),
+                        "da": str(raw.get("da", "")).strip(),
+                        "book": "house rule",
+                        "house": session,
+                    }
                 continue
-            if item["status"] != "open" or item["session"] >= session or not _same(item, raw):
+            if item.get("hand") or item["status"] != "open" or item["session"] >= session:
+                continue
+            if not _same(item, raw):
                 continue
             item["status"] = "settled"
             item["settledBy"] = {
@@ -323,8 +320,19 @@ def update(
                 "da": str(raw.get("da", "")).strip(),
                 **({"ref": link["ref"], "time": link["time"]} if link else {}),
             }
-    for item in items:  # the house rule left this session's notes: its answer goes with it
-        if (item.get("answer") or {}).get("house") == session and item["id"] not in housed:
+    for item in items:
+        answer = housed.get(item["id"])
+        current = item.get("answer") or {}
+        if answer:
+            # a newer session's house rule stays, and a re-run keeps what the user OK'd
+            if current.get("house", "") > session or current == answer:
+                continue
+            item["answer"] = answer
+            item.pop("approved", None)
+            item.pop("approvedWith", None)
+            if not item.get("hand"):
+                item["status"] = "open"  # the user OKs it before it goes out
+        elif current.get("house") == session:  # the house rule left these notes, so does its answer
             for key in ("answer", "approved", "approvedWith"):
                 item.pop(key, None)
             if not item.get("hand"):
@@ -381,10 +389,17 @@ def apply_sorting(sessions_root: Path, ops: list[dict[str, Any]]) -> list[dict[s
                 text = {k: str(op.get(k, "")).strip() for k in ("en", "da")}
             else:
                 raise ValueError(f"only a rules or GM line takes a text: {op.get('id')}")
-        todo.append((_find(agenda, str(op.get("id") or "")), op["kind"], text))
+        hit = _find(agenda, str(op.get("id") or ""))
+        house = (hit.get("answer") or {}).get("book") == "house rule"
+        if house and text and op["kind"] == "rules" and text["book"] != "house rule":
+            raise ValueError(f"{hit['id']} has a table house rule, which wins over the book")
+        todo.append((hit, op["kind"], text))
     for item, kind, text in todo:
         item["kind"] = kind
         item.pop("expired", None)
+        if kind != "rules":  # a retracted answer must not stay in the part everyone sees
+            for key in ("answer", "approved", "approvedWith"):
+                item.pop(key, None)
         answer = text if kind == "rules" else None
         if text and kind in GM_KINDS:
             item["ask"] = text
@@ -406,6 +421,8 @@ def approve(sessions_root: Path, ids: list[str], session: str = "") -> list[dict
     """The user OKs rules answers: they go out with ``session`` (default the newest one)."""
     agenda = load(sessions_root)
     session = session or latest_session(agenda)
+    if session not in _sessions(agenda) and not (sessions_root / session / "notes").is_dir():
+        raise ValueError(f"no session {session!r} to send the answers with")
     hits = [_find(agenda, i) for i in ids]
     for item in hits:
         if item.get("kind") != "rules" or not item.get("answer"):
@@ -450,7 +467,7 @@ def _rules_part(agenda: dict[str, Any], lang: str, session: str) -> list[str]:
     rows = [
         _answer_line(i, lang, h)
         for i in agenda.get("items", [])
-        if i.get("approved") and i.get("answer") and i.get("approvedWith") == session
+        if i.get("kind") == "rules" and i.get("approved") and i.get("answer") and i.get("approvedWith") == session
     ]
     return [f"**{h['rules']}**", "", *rows, ""] if rows else []
 

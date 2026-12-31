@@ -15,9 +15,9 @@ import { trackUsage } from './usage-recorder.js';
 /** Query name, registered in `gm-helper-queries.ts` next to the other helpers. */
 export const WHO_SEES_QUERY = `${MODULE_ID}.gm.whoSees`;
 
-export type SightAnswer = 'now' | 'earlier' | 'never' | 'unknown';
+type SightAnswer = 'now' | 'earlier' | 'never' | 'unknown';
 
-export const SIGHT_TEXT: Record<SightAnswer, string> = {
+const SIGHT_TEXT: Record<SightAnswer, string> = {
   now: 'Sees it now',
   earlier: 'Saw it earlier',
   never: 'Has not seen it',
@@ -25,7 +25,7 @@ export const SIGHT_TEXT: Record<SightAnswer, string> = {
 };
 
 /** How long the GM waits for one player's browser. */
-export const ANSWER_TIMEOUT_MS = 2000;
+const ANSWER_TIMEOUT_MS = 2000;
 
 const ID_PATTERN = /^[A-Za-z0-9]{16}$/;
 
@@ -93,7 +93,7 @@ function seenIds(): Set<string> {
 }
 
 /** Note that this browser has shown the token. */
-export function rememberSeen(sceneId: string, tokenId: string): void {
+function rememberSeen(sceneId: string, tokenId: string): void {
   const ids = seenIds();
   const entry = `${sceneId}.${tokenId}`;
   if (ids.has(entry)) return;
@@ -163,7 +163,7 @@ export async function answerWhoSees(data: unknown): Promise<SightAnswer> {
 /*  On the GM's client: the faces under the token menu                       */
 /* ------------------------------------------------------------------------- */
 
-export interface Face {
+interface Face {
   userId: string;
   name: string;
   img: string;
@@ -274,7 +274,7 @@ function placeBelow(menu: HTMLElement, strip: HTMLElement): void {
 }
 
 /** Draw the faces on the token menu (`renderTokenHUD`) and fill them as the answers come in. */
-export async function showWhoSees(hud: unknown, element: HTMLElement): Promise<void> {
+async function showWhoSees(hud: unknown, element: HTMLElement): Promise<void> {
   if (g().game?.user?.isGM !== true || !coreSupportsQuerySender()) return;
   const app = hud as { object?: SightToken; document?: SightToken['document'] } | null;
   const doc = app?.object?.document ?? app?.document;

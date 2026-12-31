@@ -223,11 +223,13 @@ if [ "$(stat -c '%U %a' "$login")" = 'root 600' ] && [ "$(kept TEST_GM_PASSWORD)
 else fail "test-gm.env: $(ls -la "$TOOL_ETC")"; fi
 
 # 4b. the kept login is for another world: said before anything is written
+cp -p "$login" "$login.kept"
 printf 'TEST_GM_WORLD=strahd-kit\nTEST_GM_USER="TestGM"\nTEST_GM_PASSWORD="x"\n' >"$login"
 run DRY_RUN=1
 if [ "$rc" = 0 ] && grep -q 'holds the TestGM login for strahd-kit' <<<"$out" && [ "$(kept TEST_GM_WORLD)" = strahd-kit ]; then
   pass "another world's kept login: warned"
 else fail "other world login (rc $rc): $out"; fi
+mv "$login.kept" "$login" # the undo below removes the login of its own world only
 
 # 5. undo puts back only that user's old password
 node -e 'const fs=require("fs");const f=process.argv[1];const a=JSON.parse(fs.readFileSync(f));const i=a.findIndex(e=>JSON.parse(e[1]).name==="Player");const u=JSON.parse(a[i][1]);u.color="#000000";a[i][1]=JSON.stringify(u);fs.writeFileSync(f,JSON.stringify(a))' "$users/fake-docs.json"

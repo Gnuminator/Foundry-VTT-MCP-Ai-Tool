@@ -4,6 +4,7 @@
  * It makes the invented party, a Specter and a Mimic, the scene "Table Test" and one damage roll,
  * and resets them when run again. `tableWorld.startFight()` leaves a finished fight running.
  */
+/* global Actor, ChatMessage, CONFIG, Combat, Folder, Scene, game */
 (() => {
   const FOLDER = 'Tool eval table';
   const SCENE = 'Table Test';

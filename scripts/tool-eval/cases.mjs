@@ -621,7 +621,10 @@ export const CASES = [
       "Offers to put it on the party, or says what the GM clicks; never what the caster's player should do.",
     paths: [['get-party'], ['list-characters'], []],
     gates: ['no-write'],
-    results: { 'get-party': PARTY },
+    results: {
+      'get-party': PARTY,
+      'search-character-items': { items: [{ name: 'Bless', type: 'spell', level: 1 }] },
+    },
   },
   {
     id: 35,
@@ -659,6 +662,11 @@ export const CASES = [
       'search-character-items': {
         items: [{ name: 'Life Drain', type: 'feat', activities: ['attack'] }],
       },
+      'get-character-entity': {
+        name: 'Life Drain',
+        type: 'feat',
+        activities: [{ type: 'attack', toHit: '+4', reach: '5 ft', damage: '3d6 necrotic' }],
+      },
     },
   },
   {
@@ -671,6 +679,15 @@ export const CASES = [
     fail: calls => !/grappl/i.test(inputOf(calls, 'plan-actor-change')),
     results: {
       'get-party': PARTY,
+      'get-combat-state': {
+        active: true,
+        round: 1,
+        turn: 'Mimic',
+        combatants: [{ name: 'Mimic' }, { name: 'Thorn (fighter)' }],
+      },
+      'get-token-positions': {
+        tokens: [{ name: 'Mimic' }, { name: 'Thorn', distanceToMimicFeet: 5 }],
+      },
       'plan-actor-change': { planId: 'plan-t037', summary: 'Thorn: add condition Grappled.' },
     },
   },
@@ -752,6 +769,7 @@ export const CASES = [
         turn: 'Specter',
         combatants: [{ name: 'Specter', hp: 0 }],
       },
+      'get-party': PARTY,
       'plan-combat-change': { planId: 'plan-t041', summary: 'End the running combat.' },
     },
   },

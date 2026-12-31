@@ -74,7 +74,9 @@ export function controlPortOf(server) {
   const entry = JSON.parse(readFileSync(file, 'utf8'))[String(server).toUpperCase()];
   if (!entry) throw new Error(`No test server "${server}" (see scripts/test-env/servers.json)`);
   const port = entry.ControlPort;
-  if (!Number.isInteger(port) || (port >= 31414 && port <= 31416)) {
+  const { ports, extra } = JSON.parse(readFileSync(join(repoRoot, 'shared', 'ports.json'), 'utf8'));
+  const live = [ports.live.control, ports.live.link, extra.liveReserved];
+  if (!Number.isInteger(port) || live.includes(port)) {
     throw new Error(`Refusing control port ${port} for test server ${server}`);
   }
   return port;

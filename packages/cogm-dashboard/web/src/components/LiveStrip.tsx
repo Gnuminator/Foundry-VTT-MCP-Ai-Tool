@@ -29,6 +29,7 @@ import { HANDOUT_NEEDS, ROLL_NEEDS, offReason } from '../lib/live-switches';
 import {
   CONDITIONS,
   StripUndoContext,
+  actLabel,
   chipText,
   chipTitle,
   conditionArgs,
@@ -36,6 +37,7 @@ import {
   downWords,
   lastUndoable,
   pickText,
+  quietText,
   removeConditionArgs,
   turnText,
   undoLabel,
@@ -219,7 +221,12 @@ function Card({
   );
 }
 
-export function LiveStrip(): JSX.Element {
+export function LiveStrip({
+  pinned = false,
+}: {
+  /** The strip fills its window (Foundry's live window): the roll bar sits at the bottom, still. */
+  pinned?: boolean;
+}): JSX.Element {
   const combat = useCombat();
   const away = useBridgeAway();
   const bridgeStatus = useBridgeStatus();
@@ -254,9 +261,12 @@ export function LiveStrip(): JSX.Element {
       if (action === 'help') {
         setKeysOpen(open => !open);
       } else if (action === 'damage') {
-        const field =
-          document.getElementById('damage-amount') ?? document.getElementById('live-pick');
-        field?.focus();
+        const field = document.getElementById('damage-amount');
+        const act = document.getElementById('live-act');
+        // A quiet map pick opens first, and the form takes the keyboard as it does.
+        if (field) field.focus();
+        else if (act) act.click();
+        else document.getElementById('live-pick')?.focus();
       } else {
         document.getElementById(LIVE_KEY_TARGET[action])?.click();
       }
@@ -294,20 +304,45 @@ export function LiveStrip(): JSX.Element {
   if (kept.size !== picked.size) setPicked(kept);
   // 1 round belongs to a pick: with nobody picked (deselected, left the fight) it goes off.
   if (kept.size === 0 && oneRound) setOneRound(false);
-  // Whether the latest pick was made on a card here (else it followed the map): only then may the
-  // damage form take the keyboard.
+  // Whether the latest pick was made here (a card, or Act) rather than on the map: only then do the
+  // controls open and the damage form take the keyboard. A map pick is quiet (quiet for the map,
+  // direct for the cards): the name and an Act button.
   const [pickedHere, setPickedHere] = useState(false);
+  // An amount is being typed: a map selection waits until the form closes, so it is never lost.
+  const typedRef = useRef(false);
+  const waitingRef = useRef(false);
+  const [released, setReleased] = useState(0);
   // Live screen B: the tokens the GM controls on the map (sent by the Foundry window) are the pick.
   const mapPick = useMapPick();
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (!selectable || mapPick === null) return;
+    const ids = rows.filter(c => c.tokenId && mapPick.includes(c.tokenId)).map(c => c.id);
+    // The same creatures again: what is open stays open.
+    const same = ids.length === kept.size && ids.every(id => kept.has(id));
+    waitingRef.current = !same && typedRef.current;
+    if (same || typedRef.current) return;
     setOneRound(false);
     setPickedHere(false);
-    setPicked(new Set(rows.filter(c => c.tokenId && mapPick.includes(c.tokenId)).map(c => c.id)));
-    // Only a new map pick (or the fight appearing) replaces the pick; a card click stays until then.
+    setPicked(new Set(ids));
+    // Only a new map pick (or the fight appearing, or a held one let go) replaces the pick; a card
+    // click stays until then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapPick, hasRows, selectable]);
+  }, [mapPick, hasRows, selectable, released]);
+  const quiet = !pickedHere && kept.size > 0;
+  const formOpen = !quiet && kept.size > 0 && liveOff.length === 0;
+  // Apply or Cancel (or the creature leaving): the map's selection shows now.
+  useEffect(() => {
+    if (formOpen) return;
+    typedRef.current = false;
+    if (waitingRef.current) {
+      waitingRef.current = false;
+      setReleased(n => n + 1);
+    }
+  }, [formOpen]);
+  const onTyped = useCallback((typed: boolean): void => {
+    typedRef.current = typed;
+  }, []);
   const pickedRows = rows.filter(c => kept.has(c.id));
   const pickedNames = pickedRows.map(c => names.get(c.id) ?? c.name);
   const targets = pickedRows.map(c => c.tokenId ?? c.name);
@@ -470,8 +505,55 @@ export function LiveStrip(): JSX.Element {
     void roll.ask(list);
   };
 
+  // In the pinned window it sits in the pick bar: in the roll bar it would push the others along.
+  const askPicked = !quiet && pickedPcs.length > 0 && (
+    <Button
+      type="button"
+      variant="primary"
+      size="sm"
+      id="live-roll-picked"
+      data-track="dash.quickroll.picked"
+      aria-disabled={rollOff ? 'true' : undefined}
+      onClick={() => ask(pickedPcs)}
+    >
+      {pickedPcs.length === 1 ? `Ask ${pickedPcs[0]?.name}` : `Ask ${pickedPcs.length} picked`}
+    </Button>
+  );
+
+  const footer = (
+    <>
+      <div className={styles['handout']} id="live-handout">
+        <Button
+          type="button"
+          size="sm"
+          id="live-show-handout"
+          data-track="dash.live.show-handout"
+          aria-disabled={nextHandout && !handoutOff ? undefined : 'true'}
+          title={
+            live.off(HANDOUT_NEEDS).length > 0 ? offReason(live.off(HANDOUT_NEEDS)) : undefined
+          }
+          onClick={() => {
+            if (nextHandout && !handoutOff) void showHandout();
+          }}
+        >
+          Show next handout
+        </Button>
+        <span className={styles['hint']}>
+          {nextHandout ? (nextHandout.title ?? 'Untitled') : 'Nothing queued.'}
+        </span>
+      </div>
+      <Suspense fallback={null}>
+        <WhisperDesk />
+      </Suspense>
+    </>
+  );
+
   return (
-    <section className={styles['strip']} id="live-strip" aria-label="Live strip">
+    <section
+      className={`${styles['strip']} ${pinned ? styles['pinned'] : ''}`}
+      id="live-strip"
+      aria-label="Live strip"
+    >
       <div className={styles['header']}>
         <h2 className={styles['title']}>Live</h2>
         <span className={styles['meta']} id="live-meta" role="status">
@@ -623,8 +705,11 @@ export function LiveStrip(): JSX.Element {
               onRemove={cond => void removeCondition(c, cond)}
               onPick={() => {
                 setPickedHere(true);
+                waitingRef.current = false;
                 setPicked(old => {
                   const next = new Set(old);
+                  // A quiet (map) pick's own card opens it rather than letting it go.
+                  if (quiet && next.has(c.id)) return next;
                   if (!next.delete(c.id)) next.add(c.id);
                   return next;
                 });
@@ -633,6 +718,8 @@ export function LiveStrip(): JSX.Element {
           ))}
         </ol>
       )}
+
+      {pinned && footer}
 
       {combat !== null && (
         <div className={styles['actions']}>
@@ -644,11 +731,28 @@ export function LiveStrip(): JSX.Element {
             ref={barRef}
             tabIndex={-1}
           >
-            <div className={styles['barRow']}>
+            <div className={`${styles['barRow']} ${styles['pickRow']}`}>
               <span className={styles['who']} data-empty={kept.size === 0 ? 'true' : undefined}>
-                {pickText(pickedNames)}
+                {quiet ? quietText(pickedNames) : pickText(pickedNames)}
               </span>
-              {kept.size > 0 && (
+              {quiet && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  id="live-act"
+                  data-track="dash.live.act"
+                  onClick={() => {
+                    setPickedHere(true);
+                    // With a switch off no form opens to take the keyboard: the pick bar does.
+                    if (liveOff.length > 0) requestAnimationFrame(() => barRef.current?.focus());
+                  }}
+                >
+                  {actLabel(pickedNames)}
+                </Button>
+              )}
+              {pinned && askPicked}
+              {!quiet && kept.size > 0 && (
                 <Button
                   type="button"
                   variant="quiet"
@@ -659,27 +763,29 @@ export function LiveStrip(): JSX.Element {
                   Clear
                 </Button>
               )}
-              <button
-                type="button"
-                className={`${styles['cond']} ${styles['condFold']}`}
-                data-track="dash.live.conditions-fold"
-                id="live-cond-fold"
-                aria-expanded={condsOpen}
-                aria-controls="live-conditions"
-                onClick={() => {
-                  setCondsOpen(open => !open);
-                  // Opening: bring the chips into the bar's own scroll.
-                  if (!condsOpen) {
-                    requestAnimationFrame(() =>
-                      condsRef.current?.scrollIntoView({ block: 'nearest' })
-                    );
-                  }
-                }}
-              >
-                Conditions
-              </button>
+              {!quiet && (
+                <button
+                  type="button"
+                  className={`${styles['cond']} ${styles['condFold']}`}
+                  data-track="dash.live.conditions-fold"
+                  id="live-cond-fold"
+                  aria-expanded={condsOpen}
+                  aria-controls="live-conditions"
+                  onClick={() => {
+                    setCondsOpen(open => !open);
+                    // Opening: bring the chips into the bar's own scroll.
+                    if (!condsOpen) {
+                      requestAnimationFrame(() =>
+                        condsRef.current?.scrollIntoView({ block: 'nearest' })
+                      );
+                    }
+                  }}
+                >
+                  Conditions
+                </button>
+              )}
             </div>
-            {kept.size > 0 && liveOff.length === 0 && (
+            {formOpen && (
               <Suspense fallback={null}>
                 <DamageForm
                   targets={targets}
@@ -689,10 +795,11 @@ export function LiveStrip(): JSX.Element {
                   once={once}
                   autoFocus={pickedHere}
                   onClose={clearPick}
+                  onTyped={onTyped}
                 />
               </Suspense>
             )}
-            {monster?.tokenId && (
+            {!quiet && monster?.tokenId && (
               <Suspense fallback={null}>
                 <MonsterActions
                   token={monster.tokenId}
@@ -711,6 +818,7 @@ export function LiveStrip(): JSX.Element {
               aria-label="Condition"
               id="live-conditions"
               data-open={condsOpen}
+              hidden={quiet}
               ref={condsRef}
             >
               <button
@@ -752,21 +860,7 @@ export function LiveStrip(): JSX.Element {
 
           {party.length > 0 && (
             <QuickRollBar roll={roll} idPrefix="live-roll">
-              {pickedPcs.length > 0 && (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  id="live-roll-picked"
-                  data-track="dash.quickroll.picked"
-                  aria-disabled={rollOff ? 'true' : undefined}
-                  onClick={() => ask(pickedPcs)}
-                >
-                  {pickedPcs.length === 1
-                    ? `Ask ${pickedPcs[0]?.name}`
-                    : `Ask ${pickedPcs.length} picked`}
-                </Button>
-              )}
+              {!pinned && askPicked}
               <Button
                 type="button"
                 size="sm"
@@ -797,29 +891,7 @@ export function LiveStrip(): JSX.Element {
         </div>
       )}
 
-      <div className={styles['handout']} id="live-handout">
-        <Button
-          type="button"
-          size="sm"
-          id="live-show-handout"
-          data-track="dash.live.show-handout"
-          aria-disabled={nextHandout && !handoutOff ? undefined : 'true'}
-          title={
-            live.off(HANDOUT_NEEDS).length > 0 ? offReason(live.off(HANDOUT_NEEDS)) : undefined
-          }
-          onClick={() => {
-            if (nextHandout && !handoutOff) void showHandout();
-          }}
-        >
-          Show next handout
-        </Button>
-        <span className={styles['hint']}>
-          {nextHandout ? (nextHandout.title ?? 'Untitled') : 'Nothing queued.'}
-        </span>
-      </div>
-      <Suspense fallback={null}>
-        <WhisperDesk />
-      </Suspense>
+      {!pinned && footer}
     </section>
   );
 }

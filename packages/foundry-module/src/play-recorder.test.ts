@@ -878,6 +878,19 @@ describe('scene token snapshots', () => {
     ]);
   });
 
+  it('takes no snapshot when the active scene is a practice scene', () => {
+    setupScene();
+    world.addScene({
+      id: 'sceneP',
+      flags: { 'foundry-mcp-bridge': { practice: true } },
+      tokens: [makeToken({ id: 'd1', name: 'Practice Dummy', actorId: 'dummy' })],
+    });
+    world.setActiveScene('sceneP');
+    Hooks.callAll('userConnected', { id: 'p1', name: 'Alice', isGM: false }, true);
+    const join = recorder.getPlayRecords({}).records.find(r => r.kind === 'user-join');
+    expect(join?.data).toEqual({ name: 'Alice', isGM: false });
+  });
+
   it('snapshots the active scene for a joining player, and marks who is a GM', () => {
     setupScene();
     world.addScene({

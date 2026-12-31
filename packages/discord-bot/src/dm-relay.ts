@@ -16,9 +16,13 @@ type DmRoute = 'ignore' | 'memo' | 'relay';
 export function routeDirectMessage(
   dm: DmFacts,
   memoUserIds: readonly string[],
-  ownerId: string | undefined
+  ownerId: string | undefined,
+  /** True while this sender has pressed "Noget er forkert" and writes the correction (recap-buttons.ts). */
+  correcting = false
 ): DmRoute {
   if (dm.authorIsBot || dm.inGuild) return 'ignore';
+  // His text answers the recap, even when he may also send memos.
+  if (correcting && ownerId !== undefined) return 'relay';
   if (dm.authorId === ownerId || memoSenderAllowed(dm.authorId, memoUserIds, ownerId)) {
     return 'memo';
   }
@@ -53,6 +57,8 @@ interface RelayMessage {
   at: Date;
   text: string;
   attachmentNames: readonly string[];
+  /** A first line above the message, for example which recap a correction answers. */
+  about?: string;
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -72,7 +78,11 @@ export function forwardText(msg: RelayMessage): string {
       ? msg.senderName
       : `${msg.senderName} (${msg.senderUsername})`;
   const head = `DM til Søren fra ${who}, ${relayTime(msg.at)}:`;
-  const parts = [head, msg.text.trim() === '' ? '(ingen tekst)' : msg.text.trim()];
+  const parts = [
+    ...(msg.about ? [msg.about] : []),
+    head,
+    msg.text.trim() === '' ? '(ingen tekst)' : msg.text.trim(),
+  ];
   if (msg.attachmentNames.length > 0) {
     parts.push(`Vedhæftet: ${msg.attachmentNames.join(', ')}`);
   }

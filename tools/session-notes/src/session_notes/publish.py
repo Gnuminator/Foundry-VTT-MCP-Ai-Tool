@@ -387,7 +387,11 @@ def publish(
     staged = build(session)
     marker = session / "notes" / PUBLISHED
     item: dict[str, Any] | None = None
+    # The GM's yes on the Discord buttons (I-224), read first so it counts even with the bridge away.
+    from .gm_recap import sync as sync_gm_recap
+
     warning = ""
+    gm_note = sync_gm_recap(session)
     try:
         if not restage:
             try:
@@ -421,14 +425,14 @@ def publish(
             )
     except BridgeError as exc:
         if exc.code in (None, "no-world", "not-connected"):
-            return Outcome(EXIT_LATER, f"Not published yet: {exc}")
-        return Outcome(1, f"The bridge refused: {exc} ({exc.code})")
+            return Outcome(EXIT_LATER, f"Not published yet: {exc}{gm_note}")
+        return Outcome(1, f"The bridge refused: {exc} ({exc.code}){gm_note}")
 
     approved = item.get("approvedAt")
     if approved and not (session / "notes" / APPROVED).exists():
         when = datetime.fromisoformat(approved.replace("Z", "+00:00"))
         approve(session, by=f"{item.get('approvedBy') or 'GM'} (Foundry)", now=when)
-    return Outcome(0, describe(item) + warning, item)
+    return Outcome(0, describe(item) + warning + gm_note, item)
 
 
 def describe(item: dict[str, Any]) -> str:

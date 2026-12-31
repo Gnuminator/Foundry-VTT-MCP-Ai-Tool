@@ -47,6 +47,12 @@ people is still to come. Works through Discord's end-to-end voice encryption (DA
 - `/record stop`: the bot leaves, converts the recording and replies with a summary.
 - `/record status`: what is being recorded.
 
+**Recap buttons (I-224):** when the PC has sent the GM a recap with `session-notes gm-recap send`, the
+bot handles the two buttons under it (`src/recap-buttons.ts`). Only the account the message was sent to can
+press. The answer is saved in `<sessions>/.recap-answers/`, the owner is told, and after "Noget er forkert"
+the GM's next text is forwarded to the owner (even when he may also send memos). Buttons on a replaced recap
+do nothing.
+
 Players also get `/recap`, `/npc <name>` and `/handouts`. They answer from what the GM has
 revealed only (`src/lookup.ts`), and only in the configured server.
 

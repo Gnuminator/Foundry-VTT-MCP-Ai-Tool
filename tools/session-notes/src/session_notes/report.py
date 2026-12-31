@@ -19,6 +19,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .gm_recap import APPROVED_BY
+from .outbox import load
 from .publish import BridgeError, call, control_port
 from .retention import APPROVED
 from .status import STATUS_FILE
@@ -60,13 +62,44 @@ def read_status(session: Path) -> dict[str, Any] | None:
     return status
 
 
+def _approved_by(notes: Path) -> str:
+    try:
+        return str(json.loads((notes / APPROVED).read_text(encoding="utf-8-sig")).get("by", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def _approved_texts(session: Path) -> dict[str, str]:
+    """The player recap as the user approved it in the outbox, per language (may be edited)."""
+    try:
+        data = load(session)
+        items = {i["id"]: i for i in (data or {}).get("items", [])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    out: dict[str, str] = {}
+    for lang in LANGS:
+        item = items.get(f"recap-{lang}")
+        if item and item.get("status") == "approved" and str(item.get("text", "")).strip():
+            out[lang] = str(item["text"])
+    return out
+
+
 def read_recap(session: Path) -> dict[str, Any] | None:
     """The player recap of an approved session, or None."""
     notes = session / "notes"
     if not (notes / APPROVED).is_file():
         return None
     text: dict[str, str] = {}
+    ok = _approved_texts(session)
+    # A yes on the Discord buttons covers the exact text the user approved and he was sent, so only
+    # that goes out, never the unchecked file.
+    only_approved = _approved_by(notes) == APPROVED_BY
     for lang in LANGS:
+        if lang in ok:
+            text[lang] = ok[lang]
+            continue
+        if only_approved:
+            continue
         try:
             body = (notes / f"recap.player.{lang}.md").read_text(encoding="utf-8")
         except OSError:

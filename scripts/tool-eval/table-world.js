@@ -1,17 +1,15 @@
 /**
  * The test world of the table cases for `npm run tool-eval -- --live` (see docs/dev/DEV-SETUP.md).
  * Paste this whole file into the browser console of a GM on a test server (never a real world);
- * it refuses anything but the world ai-tool-test on localhost ports 30001 to 30003.
+ * it refuses anything but the world ai-tool-test on this PC (localhost).
  * It makes the invented party, a Specter and a Mimic, the scene "Table Test" and one damage roll,
  * and resets them when run again. `tableWorld.startFight()` leaves a finished fight running.
  */
 /* global Actor, ChatMessage, CONFIG, CONST, Combat, Folder, Scene, game, location */
 (() => {
   // It deletes chat and scenes: refuse anything but the test world on a local test server.
-  const testServer =
-    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
-    ['30001', '30002', '30003'].includes(location.port);
-  if (!game.user.isGM || !testServer || game.world.id !== 'ai-tool-test') {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  if (!game.user.isGM || !local || game.world.id !== 'ai-tool-test') {
     throw new Error('table-world.js runs only for a GM in ai-tool-test on a local test server');
   }
 

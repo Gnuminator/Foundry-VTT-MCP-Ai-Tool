@@ -12,13 +12,13 @@
  * rewritten, the rest escaped), and every output line's start is escaped before we add our
  * own block markers.
  */
-import { parseDOM } from 'htmlparser2';
+import { parseDocument } from 'htmlparser2';
 
 import { rewriteText } from './links.js';
 import { escapeInlineText, escapeLineStart, safeUrl } from './md-escape.js';
 import type { LinkContext } from './mirror-common.js';
 
-type DomNode = ReturnType<typeof parseDOM>[number];
+type DomNode = ReturnType<typeof parseDocument>['children'][number];
 
 interface ElementNode {
   type: string;
@@ -485,7 +485,7 @@ function joinBlocks(blocks: string[]): string {
 /** A page's HTML (`text.content`) as Markdown, links rewritten (section 5). */
 export function htmlToMarkdown(html: string, ctx: LinkContext): string {
   const converter = new Converter(ctx);
-  return joinBlocks(converter.blocks(parseDOM(html, { decodeEntities: true }), 0));
+  return joinBlocks(converter.blocks(parseDocument(html, { decodeEntities: true }).children, 0));
 }
 
 /**

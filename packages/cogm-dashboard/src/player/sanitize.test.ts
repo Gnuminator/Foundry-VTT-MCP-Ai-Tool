@@ -26,6 +26,14 @@ describe('sanitizeHandoutHtml', () => {
     expect(sanitizeHandoutHtml(html, [])).toBe('<p>a</p>');
   });
 
+  it.each(['noembed', 'noframes', 'plaintext', 'xmp'])(
+    'drops <%s>, whose content the parser reads as plain text',
+    tag => {
+      const html = `<p>a</p><${tag}><section class="secret">${SECRET}</section></${tag}>`;
+      expect(sanitizeHandoutHtml(html, [])).toBe('<p>a</p>');
+    }
+  );
+
   it('unwraps links and unknown tags to their text, never keeping an href', () => {
     const html = '<p><a href="javascript:alert(1)">click</a> <span data-x="1">here</span></p>';
     expect(sanitizeHandoutHtml(html, [])).toBe('<p>click here</p>');

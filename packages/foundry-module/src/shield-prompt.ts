@@ -183,31 +183,43 @@ interface Hit {
   attackId: string | null;
   attackerId: string | null;
   attackerTokenId: string | null;
+  attacker: string;
+  /** True when Shield would turn this hit into a miss. */
+  stops: boolean;
 }
 
 export interface Open {
-  /** The hits still waiting for their damage; the bar stays while any is left. */
+  /** The hits still waiting for their damage. */
   hits: Hit[];
-  attacker: string;
   actorId: string;
-  verdict: Verdict;
+  slot: SlotChoice;
 }
 
 /**
- * A second hit on the same character before the first one's damage (Multiattack): a hit Shield
- * cannot stop never takes the Cast Shield button from one it can, and both stay counted.
+ * A second hit on the same character before the first one's damage (Multiattack): every hit is
+ * counted, so each damage roll takes out its own, and Cast Shield stays while one can be stopped.
  */
 export function addHit(current: Open | null, next: Open): Open {
-  if (current?.actorId !== next.actorId || !current.verdict.stops) return next;
-  return next.verdict.stops ? { ...next, hits: [...current.hits, ...next.hits] } : current;
+  if (current?.actorId !== next.actorId) return next;
+  return { ...next, hits: [...current.hits, ...next.hits] };
 }
 
-/** Take out the first hit that `is` matches; null when none is left, the same bar when none matched. */
+/** The hit the bar speaks about: the newest one Shield can stop, else the newest. */
+export function shownHit(open: Open): Hit {
+  return [...open.hits].reverse().find(hit => hit.stops) ?? open.hits[open.hits.length - 1];
+}
+
+/**
+ * Take out the oldest hit that `is` matches (the same bar when none does). Null closes the bar:
+ * no hit is left, or the last one Shield could stop is gone.
+ */
 export function removeHit(current: Open, is: (hit: Hit) => boolean): Open | null {
   const index = current.hits.findIndex(is);
   if (index < 0) return current;
   const hits = current.hits.filter((_, i) => i !== index);
-  return hits.length ? { ...current, hits } : null;
+  if (hits.length === 0) return null;
+  if (current.hits.some(hit => hit.stops) && !hits.some(hit => hit.stops)) return null;
+  return { ...current, hits };
 }
 
 let open: Open | null = null;
@@ -270,12 +282,14 @@ function close(): void {
   document.getElementById(SHIELD_PROMPT_ID)?.remove();
 }
 
-/** A hit is over (its damage was rolled, or its card deleted); close once none is left. */
+/** A hit is over (its damage was rolled, or its card deleted): redraw what is left, or close. */
 function drop(is: (hit: Hit) => boolean): void {
   if (!open) return;
   const left = removeHit(open, is);
-  if (left) open = left;
-  else close();
+  if (left === open) return;
+  if (!left) return close();
+  open = left;
+  draw(open);
 }
 
 function inFight(actorId: string): boolean {
@@ -338,11 +352,12 @@ function onAttack(message: AttackMessageLike): void {
           attackId: message.id ?? null,
           attackerId,
           attackerTokenId: message.speaker?.token ?? null,
+          attacker: attackerName(message, attackerToken(message.speaker)),
+          stops: verdict.stops,
         },
       ],
-      attacker: attackerName(message, attackerToken(message.speaker)),
       actorId: actor.id,
-      verdict,
+      slot: verdict.slot,
     });
     draw(open);
     trackUsage('action', 'module.shield-prompt.shown');
@@ -374,7 +389,7 @@ async function castShield(prompt: Open): Promise<void> {
   try {
     // No dialog: the lowest free slot, and part A puts the +5 AC on.
     await activity.use(
-      { consume: { spellSlot: true }, spell: { slot: prompt.verdict.slot.key } },
+      { consume: { spellSlot: true }, spell: { slot: prompt.slot.key } },
       { configure: false },
       {}
     );
@@ -410,11 +425,12 @@ function draw(prompt: Open): void {
   icon.className = 'fa-solid fa-shield-halved';
   icon.setAttribute('aria-hidden', 'true');
   bar.append(icon);
-  if (prompt.verdict.stops) {
+  const hit = shownHit(prompt);
+  if (hit.stops) {
     bar.append(
       text(
         'mcp-shield-prompt-text',
-        `${prompt.attacker} hits you. Shield would make it miss. ${prompt.verdict.slot.label}.`
+        `${hit.attacker} hits you. Shield would make it miss. ${prompt.slot.label}.`
       ),
       button('Cast Shield', 'mcp-shield-prompt-primary', () => void castShield(prompt)),
       button('Take the hit', '', () => {
@@ -424,10 +440,7 @@ function draw(prompt: Open): void {
     );
   } else {
     bar.append(
-      text(
-        'mcp-shield-prompt-text',
-        `${prompt.attacker} hits you. Shield would not stop this one.`
-      ),
+      text('mcp-shield-prompt-text', `${hit.attacker} hits you. Shield would not stop this one.`),
       button('OK', '', () => close())
     );
   }

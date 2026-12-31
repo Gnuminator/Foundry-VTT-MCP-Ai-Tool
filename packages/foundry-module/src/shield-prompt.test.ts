@@ -4,6 +4,7 @@ import {
   addHit,
   attackerName,
   removeHit,
+  shownHit,
   type Open,
   findShield,
   fromAttacker,
@@ -140,20 +141,32 @@ describe('who gets it', () => {
   });
 
   it('keeps Cast Shield through a second attack before the damage', () => {
-    const hit = (id: string, stops: boolean): Open => ({
-      hits: [{ attackId: id, attackerId: 'goblin', attackerTokenId: 'a' }],
-      attacker: 'Goblin',
+    const hit = (id: string, stops: boolean, attackerId = 'goblin'): Open => ({
+      hits: [{ attackId: id, attackerId, attackerTokenId: 'a', attacker: attackerId, stops }],
       actorId: 'ebbe',
-      verdict: { stops, slot: { key: 'spell1', left: 2, label: '2 level 1 slots left' } },
+      slot: { key: 'spell1', left: 2, label: '2 level 1 slots left' },
     });
-    expect(addHit(hit('1', true), hit('2', false))).toEqual(hit('1', true));
-    expect(addHit(hit('1', false), hit('2', true))).toEqual(hit('2', true));
-    const both = addHit(hit('1', true), hit('2', true));
-    expect(both.hits.map(h => h.attackId)).toEqual(['1', '2']);
-    const one = removeHit(both, h => h.attackerId === 'goblin');
-    expect(one?.hits.map(h => h.attackId)).toEqual(['2']);
-    expect(removeHit(one as Open, h => h.attackerId === 'goblin')).toBeNull();
-    expect(removeHit(both, h => h.attackerId === 'wolf')).toBe(both);
+    const goblin = (h: { attackerId: string | null }): boolean => h.attackerId === 'goblin';
+
+    // 25 then 17, then the first damage roll: Shield can still stop the second.
+    const unstoppableFirst = addHit(hit('1', false), hit('2', true));
+    expect(shownHit(unstoppableFirst).attackId).toBe('2');
+    expect(removeHit(unstoppableFirst, goblin)?.hits.map(h => h.attackId)).toEqual(['2']);
+
+    // 17 then 25: the button stays; rolling the 17's damage ends the chance.
+    const stoppableFirst = addHit(hit('1', true), hit('2', false));
+    expect(shownHit(stoppableFirst).attackId).toBe('1');
+    expect(removeHit(stoppableFirst, goblin)).toBeNull();
+
+    // A wolf and a goblin, the goblin's damage rolled: the bar names the wolf.
+    const two = addHit(hit('1', true, 'wolf'), hit('2', true));
+    const left = removeHit(two, goblin) as Open;
+    expect(shownHit(left).attacker).toBe('wolf');
+    expect(removeHit(left, goblin)).toBe(left);
+
+    // Only unstoppable hits: the OK bar waits for each damage roll.
+    const none = addHit(hit('1', false), hit('2', false));
+    expect(removeHit(removeHit(none, goblin) as Open, goblin)).toBeNull();
   });
 
   it('finds Shield on the identifier only', () => {

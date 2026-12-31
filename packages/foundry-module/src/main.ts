@@ -44,6 +44,7 @@ import { registerLiveWindowSettings, restoreLiveWindow } from './live-window.js'
 import { registerPartyAuto, registerPartyAutoSettings } from './party-auto.js';
 import { registerSessionSwitchSettings } from './session-switches.js';
 import { registerDiceThemes } from './dice-themes.js';
+import { installTurnStrip, registerTurnStripSetting } from './my-turn-strip.js';
 import { TAROKKA_FEATURE_ID } from './tarokka.js';
 import {
   onTableSettingChanged,
@@ -165,6 +166,8 @@ class FoundryMCPBridge {
       registerNpcOnStageSettings();
       // Themed dice (I-085): every client, players included; silent without Dice So Nice.
       registerDiceThemes();
+      // My turn strip (I-201): the per-player switch.
+      registerTurnStripSetting();
 
       // Guarded-write feature switches (world settings; off unless defaultEnabled).
       registerGuardedFeature({
@@ -614,6 +617,16 @@ Hooks.once('ready', () => {
     installShareMediaHistoryFix();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the Share Media history fix:`, error);
+  }
+});
+
+// A player's strip above the hotbar on their own turn, with the End your turn question (I-201).
+// Player clients only. Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installTurnStrip();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the my turn strip:`, error);
   }
 });
 

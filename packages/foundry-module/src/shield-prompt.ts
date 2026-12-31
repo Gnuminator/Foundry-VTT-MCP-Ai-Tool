@@ -281,7 +281,7 @@ export function attackerName(
 
 function attackerToken(speaker: AttackMessageLike['speaker']): TokenLike | null {
   if (!speaker?.scene || !speaker.token) return null;
-  return (game.scenes?.get(speaker.scene)?.tokens?.get(speaker.token) ?? null) as TokenLike | null;
+  return game.scenes?.get(speaker.scene)?.tokens?.get(speaker.token) ?? null;
 }
 
 /** An attack roll arrived: show the bar if it hits one of the named characters this player plays. */

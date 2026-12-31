@@ -83,6 +83,12 @@ describe('readActivity and resultLine', () => {
     expect(landed(nat20)).toBe(true);
     expect(resultLine('G', 'Bow', nat20)).toContain(': hit, critical');
   });
+  it('says a waiting roll dialog, not "rolled"', () => {
+    const waiting = readActivity({ waitingOnDialog: 'x', attackTotal: null, hit: null });
+    const line = resultLine('G', 'Bow', waiting);
+    expect(line).toContain('waiting on a roll dialog');
+    expect(line).not.toContain('rolled');
+  });
 });
 
 describe('damageParts', () => {

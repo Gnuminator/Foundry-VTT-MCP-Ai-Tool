@@ -172,8 +172,13 @@ export interface RoomWhisperRequest extends RoomPlace {
  */
 export interface RoomPracticeRequest {
   action: 'practice';
-  /** The scene name (default "Practice Room"). */
+  /** The scene name (default "Practice Room", or "Practice fight"). */
   name?: string;
+  /**
+   * The GM's own practice for "Fight here": four practice heroes, a visible dummy and a hidden
+   * creature behind a closed door, with no combat and no journal (default false).
+   */
+  fight?: boolean;
 }
 
 export type RoomSetupRequest =

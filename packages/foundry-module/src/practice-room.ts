@@ -223,15 +223,154 @@ function journalHtml(language: 'en' | 'da'): string {
   return `<h2>${t.heading}</h2><p>${t.intro}</p><ol>${list}</ol><p>${t.outro}</p>`;
 }
 
-/** Build the practice room plan. Throws when the name is taken. */
-export function planPracticeRoom(request: RoomPracticeRequest): RoomSetupPlan {
-  const name = (request.name ?? '').trim() || 'Practice Room';
+const actorExists = (name: string): boolean => {
+  const actors = (globals().game as { actors?: { contents?: Array<{ name?: string }> } }).actors;
+  return (actors?.contents ?? []).some(a => a.name === name);
+};
+
+function assertSceneFree(name: string): void {
   const scenes = globals().game.scenes?.contents ?? [];
   if (scenes.some(s => String(s.name ?? '').toLowerCase() === name.toLowerCase())) {
     throw new Error(`A scene named "${name}" already exists: pick another name or remove it`);
   }
-  const actors = (globals().game as { actors?: { contents?: Array<{ name?: string }> } }).actors;
-  if ((actors?.contents ?? []).some(a => a.name === 'Training Dummy')) {
+}
+
+/** A wall or a closed door (`door: 1`, `ds: 0`) that blocks walking, sight, light and sound. */
+function wallData(c: [number, number, number, number], door: boolean): Rec {
+  return {
+    _id: newId(),
+    c,
+    move: 20,
+    sight: 20,
+    light: 20,
+    sound: 20,
+    door: door ? 1 : 0,
+    ds: 0,
+    flags: PRACTICE_FLAGS,
+  };
+}
+
+/**
+ * The GM's practice for "Fight here": four heroes and a visible dummy in one room, a hidden
+ * creature behind a closed door, and no combat yet. No players own anything: the GM does it all.
+ */
+function planPracticeFight(request: RoomPracticeRequest): RoomSetupPlan {
+  const name = (request.name ?? '').trim() || 'Practice fight';
+  assertSceneFree(name);
+  for (const taken of ['Practice Dummy', 'Practice Lurker']) {
+    if (actorExists(taken)) {
+      throw new Error(`A ${taken} already exists: remove the old practice fight first`);
+    }
+  }
+  const sceneId = newId();
+  const ops: GuardedOp[] = [];
+  const sceneTokens: Rec[] = [];
+  const tokens: NonNullable<RoomSetupPlan['tokens']> = [];
+
+  const place = (
+    actor: Rec,
+    token: { name: string; img: string; col: number; row: number; extra: Rec }
+  ): void => {
+    const actorId = newId();
+    ops.push({
+      kind: 'create',
+      documentName: 'Actor',
+      keepId: true,
+      data: { ...actor, _id: actorId, name: token.name, img: token.img, flags: PRACTICE_FLAGS },
+    });
+    sceneTokens.push(
+      tokenData(newId(), actorId, token.name, token.img, token.col, token.row, token.extra)
+    );
+    tokens.push({ name: token.name, actorId, x: token.col, y: token.row });
+  };
+
+  for (let i = 0; i < 4; i++) {
+    const heroName = `Practice Hero ${i + 1}`;
+    place(
+      {
+        type: 'character',
+        ownership: { default: 0 },
+        system: {
+          abilities: { str: { value: 14 }, dex: { value: 12 }, int: { value: 14 } },
+          attributes: { hp: { value: 24, max: 24 }, ac: { calc: 'flat', flat: 12 } },
+        },
+        prototypeToken: { actorLink: true, disposition: 1, name: heroName },
+        items: practiceItems(),
+      },
+      {
+        name: heroName,
+        img: 'icons/svg/mystery-man.svg',
+        col: 2 + (i % 2),
+        row: 3 + Math.floor(i / 2) * 2,
+        extra: { actorLink: true, disposition: 1 },
+      }
+    );
+  }
+  const monster = (monsterName: string, hp: number, ac: number): Rec => ({
+    type: 'npc',
+    ownership: { default: 0 },
+    system: { attributes: { hp: { value: hp, max: hp }, ac: { calc: 'flat', flat: ac } } },
+    prototypeToken: { name: monsterName, actorLink: false, disposition: -1 },
+  });
+  place(monster('Practice Dummy', 40, 8), {
+    name: 'Practice Dummy',
+    img: 'icons/svg/target.svg',
+    col: 7,
+    row: 4,
+    extra: { disposition: -1 },
+  });
+  place(monster('Practice Lurker', 10, 11), {
+    name: 'Practice Lurker',
+    img: 'icons/svg/terror.svg',
+    col: 12,
+    row: 4,
+    extra: { disposition: -1, hidden: true },
+  });
+
+  const x = 10 * GRID;
+  ops.push({
+    kind: 'create',
+    documentName: 'Scene',
+    keepId: true,
+    data: {
+      _id: sceneId,
+      name,
+      active: false,
+      navigation: false,
+      flags: PRACTICE_FLAGS,
+      width: COLS * GRID,
+      height: ROWS * GRID,
+      padding: 0,
+      backgroundColor: '#2f3a33',
+      grid: { type: 1, size: GRID, distance: 5, units: 'ft' },
+      tokenVision: false,
+      fog: { exploration: false },
+      tokens: sceneTokens,
+      walls: [
+        wallData([x, 0, x, 4 * GRID], false),
+        wallData([x, 4 * GRID, x, 6 * GRID], true),
+        wallData([x, 6 * GRID, x, ROWS * GRID], false),
+      ],
+    },
+  });
+
+  return {
+    summary: `Set up the practice fight "${name}": four practice heroes, a dummy and a hidden lurker behind a closed door`,
+    ops,
+    regions: [],
+    tokens,
+    warnings: [
+      'The scene is not activated: open it with switch-scene (or right-click it in Scenes, View). Press "Fight here" to try it; Undo removes the scene and the practice actors. An encounter you made stays until you delete it.',
+    ],
+  };
+}
+
+/** Build the practice room plan. Throws when the name is taken. */
+export function planPracticeRoom(request: RoomPracticeRequest): RoomSetupPlan {
+  if (request.fight === true) return planPracticeFight(request);
+  const name = (request.name ?? '').trim() || 'Practice Room';
+  assertSceneFree(name);
+  if (actorExists('Training Dummy')) {
     throw new Error('A Training Dummy already exists: remove the old practice room first');
   }
   const users = (globals().game.users?.contents ?? []).filter(u => u.isGM !== true);

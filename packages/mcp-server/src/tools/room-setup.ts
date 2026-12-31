@@ -99,6 +99,7 @@ const planParams = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('practice'),
     name: z.string().min(1).max(120).optional(),
+    fight: z.boolean().optional(),
   }),
   z.object({
     action: z.literal('whisper'),
@@ -205,6 +206,7 @@ export class RoomSetupTools {
               items: {},
             },
             movementActions: { type: 'array', items: { type: 'string' } },
+            fight: { type: 'boolean', description: 'practice: a scene for Fight here.' },
             kind: { type: 'string', enum: [...ROOM_HAZARD_KINDS] },
             magical: { type: 'boolean', description: 'difficult: magical terrain.' },
             darknessMode: { type: 'string', enum: [...ROOM_DARKNESS_MODES] },

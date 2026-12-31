@@ -236,6 +236,7 @@ Parameters:
 - `level` (string): squares: Scene Level.
 - `levels` (array of any): levels: [{name, bottom, top?, background?}]. stairs: names.
 - `movementActions` (array of string)
+- `fight` (boolean): practice: a scene for Fight here.
 - `kind` (string): One of: `difficult`, `darkness`, `effect`, `antimagic`.
 - `magical` (boolean): difficult: magical terrain.
 - `darknessMode` (string): One of: `override`, `brighten`, `darken`.

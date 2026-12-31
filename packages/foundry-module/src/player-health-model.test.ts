@@ -65,10 +65,21 @@ describe('HealthWindow', () => {
     expect(window.status().slowMapFps).toBeNull();
   });
 
-  it('flags a slow connection over 1000 ms for a minute', () => {
+  it('flags a slow connection over 1000 ms for three minutes', () => {
     const window = new HealthWindow();
-    run(window, 0, 60, 60, 1400);
+    const end = run(window, 0, 120, 60, 1400);
+    expect(window.status().slowDelayMs).toBeNull();
+    run(window, end + SAMPLE_MS, 60, 60, 1400);
     expect(window.status()).toEqual({ slowMapFps: null, slowDelayMs: 1400 });
+  });
+
+  it('says nothing for one slow round trip that Foundry averages for two minutes', () => {
+    const window = new HealthWindow();
+    let end = run(window, 0, 180, 60, 100);
+    end = run(window, end + SAMPLE_MS, 120, 60, 1075);
+    expect(window.status().slowDelayMs).toBeNull();
+    run(window, end + SAMPLE_MS, 60, 60, 100);
+    expect(window.status().slowDelayMs).toBeNull();
   });
 
   it('ignores samples without a map', () => {

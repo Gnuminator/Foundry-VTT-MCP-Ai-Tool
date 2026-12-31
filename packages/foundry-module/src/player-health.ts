@@ -30,7 +30,7 @@ const SLEPT_MS = 30_000;
 export function registerPlayerHealthSettings(): void {
   game.settings.register(MODULE_ID, PLAYER_HEALTH_SETTING, {
     name: 'AI Tool: Who sees slow browsers',
-    hint: "This one user sees a small note beside a player's name in the Players list when that player's map or connection has been slow for a minute. Nobody else sees anything.",
+    hint: "This one user sees a small note beside a player's name in the Players list when that player's map has been slow for a minute, or their connection for a few minutes. Nobody else sees anything.",
     scope: 'world',
     config: true,
     type: String,
@@ -59,6 +59,14 @@ function viewerId(): string {
 
 function isViewer(): boolean {
   return !!game.user?.id && viewerId() === game.user.id;
+}
+
+/**
+ * The assistant GM on the Pi is a browser with no map that stays logged in all day; saving its
+ * own minutes would fill the night's file with rows nobody sat at.
+ */
+function isHeadlessGm(): boolean {
+  return !!game.user?.isGM && game.settings.get('core', 'noCanvas') === true;
 }
 
 /** Foundry's own numbers. A map that is not drawing (no canvas) has no fps. */
@@ -95,7 +103,7 @@ function recipients(): string[] {
 
 function send(now: number, hidden: boolean, status: HealthStatus, summary?: HealthSummary): void {
   const report: HealthReport = { type: 'playerHealth', t: now, hidden, status };
-  if (summary) report.summary = summary;
+  if (summary && !isHeadlessGm()) report.summary = summary;
   sent = status;
   const own = game.user?.id;
   if (!own) return;
@@ -156,9 +164,11 @@ export function tick(now = Date.now()): void {
   paint();
 }
 
-function onVisibility(): void {
+export function onVisibility(): void {
   const now = Date.now();
   const hidden = document.hidden;
+  // A hidden tab's timers are throttled; its late first tick must not read as a sleeping machine.
+  lastTickAt = now;
   sampleWindow.clear();
   collector.setHidden(hidden, now);
   justShown = !hidden;

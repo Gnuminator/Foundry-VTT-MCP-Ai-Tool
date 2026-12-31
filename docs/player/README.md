@@ -109,8 +109,8 @@ and how it goes away:
   You can delete your own entries yourself.
 - **How fast your browser is.** While you are in Foundry, your browser notes its map frame rate,
   its delay to the server and how long the tab was hidden, one line a minute, on the GM's side. One
-  person named in a setting can also see a small note beside your name when your map or connection
-  has been slow for a minute; nobody else sees it and you get no message. To have the lines
+  person named in a setting can also see a small note beside your name when your map has been slow
+  for a minute or your connection for a few minutes; nobody else sees it and you get no message. To have the lines
   removed, ask the GM.
 - **Your diary.** What you save in My diary on My character. Only you can read it, not the GM and
   not the other players. You can edit or delete your own entries. If the page says diaries are kept

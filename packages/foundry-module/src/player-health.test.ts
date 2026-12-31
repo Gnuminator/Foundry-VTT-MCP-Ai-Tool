@@ -13,6 +13,7 @@ interface TestUser {
 
 const emit = vi.fn();
 let viewer = '';
+let noCanvas = false;
 let me = 'p1';
 const users = new Map<string, TestUser>();
 
@@ -58,7 +59,7 @@ function install(): void {
       },
       users: list,
       socket: { emit },
-      settings: { get: () => viewer },
+      settings: { get: (scope: string) => (scope === 'core' ? noCanvas : viewer) },
       time: { averageLatency: 40 },
     },
     canvas: { ready: false },
@@ -93,6 +94,7 @@ beforeEach(() => {
   addUser('p1');
   addUser('p2');
   viewer = 'watcher';
+  noCanvas = false;
   me = 'p1';
   install();
 });
@@ -148,6 +150,36 @@ describe('player health wiring', () => {
     users.get('p2')!.active = false;
     health.paint();
     expect(notes()).toEqual([]);
+  });
+
+  it('saves no rows for a GM browser with no map, but still saves the players', async () => {
+    me = 'gm';
+    noCanvas = true;
+    const health = await load();
+    for (let now = 1000; now <= 121_000; now += 5000) health.tick(now);
+    expect(recordClientHealth).not.toHaveBeenCalled();
+    health.receivePlayerHealth(slowReport, 'p2');
+    expect(recordClientHealth).toHaveBeenCalledTimes(1);
+  });
+
+  it('still says no answer after this tab was hidden and its timers throttled', async () => {
+    me = 'watcher';
+    vi.useFakeTimers({ now: 1000 });
+    try {
+      const health = await load();
+      health.receivePlayerHealth(slowReport, 'p2');
+      health.tick(1000);
+      (document as { hidden: boolean }).hidden = true;
+      health.onVisibility();
+      vi.setSystemTime(201_000);
+      (document as { hidden: boolean }).hidden = false;
+      health.onVisibility();
+      health.tick(206_000);
+      health.paint();
+      expect(rows[1].note?.textContent).toBe('no answer');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ignores an unknown sender', async () => {

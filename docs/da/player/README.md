@@ -1,6 +1,6 @@
 ---
 source: player/README.md
-sourceHash: 2a94542f6247
+sourceHash: 1c465e74b4b7
 title: Spillerguide
 description: Hvad spillere kan se, hvad værktøjet optager under spillet, hvilke dele der når en AI, og hvordan du får dine data slettet.
 ---
@@ -114,8 +114,8 @@ det, og hvordan det forsvinder:
   kan selv slette dine egne indlæg.
 - **Hvor hurtig din browser er.** Mens du er i Foundry, noterer din browser kortets frame rate,
   forsinkelsen til serveren, og hvor længe fanen var skjult, én linje i minuttet, hos GM'en. Én
-  person, der er valgt i en indstilling, kan også se en lille note ved dit navn, når dit kort eller
-  din forbindelse har været langsom i et minut; ingen andre ser den, og du får ingen besked. Vil du
+  person, der er valgt i en indstilling, kan også se en lille note ved dit navn, når dit kort har
+  været langsomt i et minut eller din forbindelse i et par minutter; ingen andre ser den, og du får ingen besked. Vil du
   have linjerne fjernet, så spørg GM'en.
 - **Din dagbog.** Det, du gemmer i My diary på My character. Kun du kan læse den, ikke GM'en og ikke
   de andre spillere. Du kan selv rette eller slette dine egne indlæg. Siger siden, at dagbøger kun

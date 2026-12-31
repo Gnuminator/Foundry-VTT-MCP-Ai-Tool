@@ -8,10 +8,16 @@
 
 /** How often a browser looks at its own numbers. */
 export const SAMPLE_MS = 5_000;
-/** Trouble has to last this long before anything is shown. */
+/** A slow map has to last this long before anything is shown. */
 const WINDOW_MS = 60_000;
-/** A window counts as full when its samples span this much (timers drift on a slow machine). */
-const MIN_SPAN_MS = 55_000;
+/**
+ * A slow connection needs longer: Foundry's delay is the mean of the last four pings, 30 s apart,
+ * so one very slow round trip stays in it for two minutes. Three minutes keeps that under the
+ * bad share.
+ */
+const DELAY_WINDOW_MS = 180_000;
+/** A window counts as full when its samples span this much less (timers drift on a slow machine). */
+const SPAN_SLACK_MS = 5_000;
 const MIN_SAMPLES = 6;
 /** Share of the window's samples that must be bad. Also gives a quick, steady recovery. */
 const BAD_SHARE = 0.8;
@@ -37,7 +43,7 @@ export interface HealthSample {
 export interface HealthStatus {
   /** Set (the mean fps of the window) only when the map has been slow for a full minute. */
   slowMapFps: number | null;
-  /** Set (the mean delay) only when the connection has been slow for a full minute. */
+  /** Set (the mean delay) only when the connection has been slow for three minutes. */
   slowDelayMs: number | null;
 }
 
@@ -48,16 +54,16 @@ function mean(values: readonly number[]): number | null {
   return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
 }
 
-/** The last minute of samples; `hidden` time is simply never added, and clears the window. */
+/** The last few minutes of samples; `hidden` time is never added, and clears the window. */
 export class HealthWindow {
   private samples: HealthSample[] = [];
 
   add(sample: HealthSample): void {
     this.samples.push(sample);
-    this.samples = this.samples.filter(s => s.t > sample.t - WINDOW_MS - 1000);
+    this.samples = this.samples.filter(s => s.t > sample.t - DELAY_WINDOW_MS - 1000);
   }
 
-  /** The page went hidden (or came back): old numbers must not count for the new minute. */
+  /** The page went hidden (or came back): old numbers must not count afterwards. */
   clear(): void {
     this.samples = [];
   }
@@ -65,10 +71,12 @@ export class HealthWindow {
   status(): HealthStatus {
     return {
       slowMapFps: this.trouble(
+        WINDOW_MS,
         s => s.fps,
         (v, s) => v < s.cap * SLOW_FPS_SHARE
       ),
       slowDelayMs: this.trouble(
+        DELAY_WINDOW_MS,
         s => s.delayMs,
         v => v > SLOW_DELAY_MS
       ),
@@ -76,12 +84,14 @@ export class HealthWindow {
   }
 
   private trouble(
+    windowMs: number,
     value: (s: HealthSample) => number | null,
     bad: (v: number, s: HealthSample) => boolean
   ): number | null {
-    const rows = this.samples.filter(s => value(s) !== null);
+    const newest = this.samples.at(-1)?.t ?? 0;
+    const rows = this.samples.filter(s => value(s) !== null && s.t > newest - windowMs - 1000);
     if (rows.length < MIN_SAMPLES) return null;
-    if (rows[rows.length - 1].t - rows[0].t < MIN_SPAN_MS) return null;
+    if (rows[rows.length - 1].t - rows[0].t < windowMs - SPAN_SLACK_MS) return null;
     const badRows = rows.filter(s => bad(value(s) as number, s));
     if (badRows.length < rows.length * BAD_SHARE) return null;
     // The number shown is the bad stretch's, so one good second does not read as "slow map, 40 fps".

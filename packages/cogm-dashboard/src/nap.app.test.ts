@@ -100,20 +100,34 @@ describe('the dashboard nap', () => {
     expect(h.wake).not.toHaveBeenCalled();
   });
 
-  it('wakes on a page request and keeps the old fight off until the fresh read is in', async () => {
+  it('does not wake on the Discord bot polls', async () => {
+    const h = await start();
+    await h.asleep();
+    await h.get('/api/player/state');
+    await h.get('/api/omens/outbox').catch(() => undefined);
+    expect(h.wake).not.toHaveBeenCalled();
+  });
+
+  it('answers a waking state read once the fresh combat is in', async () => {
     const h = await start();
     h.dashboard.handlers.onCombat(FIGHT);
     await h.asleep();
-    const first = await h.get('/api/state');
-    expect(h.wake).toHaveBeenCalledTimes(1);
-    expect(first.combat).toBeNull();
-    expect(first.status).toMatchObject({ foundry: 'unknown', waking: true });
-
+    const state = h.get('/api/state');
+    await vi.waitFor(() => expect(h.wake).toHaveBeenCalledTimes(1));
+    h.dashboard.handlers.onCombat({ ...FIGHT, round: 3 });
     h.finishWake();
-    await vi.waitFor(async () => {
-      const later = await h.get('/api/state');
-      expect(later.combat).toMatchObject({ round: 2 });
-      expect(later.status).not.toHaveProperty('waking');
-    });
+    const first = await state;
+    expect(first.combat).toMatchObject({ round: 3 });
+    expect(first.status).not.toHaveProperty('waking');
+  });
+
+  it('drops the old fight when the wake never gets a combat answer', async () => {
+    const h = await start();
+    h.dashboard.handlers.onCombat(FIGHT);
+    await h.asleep();
+    const state = h.get('/api/state');
+    await vi.waitFor(() => expect(h.wake).toHaveBeenCalledTimes(1));
+    h.finishWake();
+    expect((await state).combat).toBeNull();
   });
 });

@@ -103,6 +103,8 @@ interface LiveState {
   /** The status and combat as the pages see them: while waking, not yet the old ones. */
   shownStatus: () => BridgeStatus;
   shownCombat: () => CombatState | null;
+  /** Resolves once the reads of a wake are in (at once when not waking). */
+  woken: () => Promise<void>;
   /** The nap: asked by every timer, told of every page request. */
   nap: Nap;
   /** `server.ts` hands in the feed once it exists; `feed` calls it (nothing happens before then). */
@@ -170,6 +172,9 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
   // --- The nap (item dashboard-sleeps) -----------------------------------------
   /** Just woken and the first fresh reads have not answered: old combat must not look live. */
   let waking = false;
+  /** Whether the wake has had a combat answer; without one the old fight is dropped. */
+  let combatAnswered = false;
+  let wakeDone: Promise<void> = Promise.resolve();
   const shownStatus = (): BridgeStatus =>
     waking ? { ...currentStatus, foundry: 'unknown', waking: true } : currentStatus;
   const shownCombat = (): CombatState | null => (waking ? null : state.combat);
@@ -261,6 +266,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
   function wakeUp(): void {
     logger.info('Nap over: reading everything again');
     waking = true;
+    combatAnswered = false;
     // The next combat answer is sent even when it matches the one from before the nap.
     lastCombatJson = '';
     sse.broadcast('status', stamped(shownStatus()), gmOnly);
@@ -273,11 +279,13 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
       timeout = setTimeout(resolve, WAKE_TIMEOUT_MS);
       timeout.unref();
     });
-    void Promise.race([fresh, gaveUp])
+    wakeDone = Promise.race([fresh, gaveUp])
       .catch(() => undefined)
       .then(() => {
         if (timeout) clearTimeout(timeout);
         waking = false;
+        // A slow or failed read: better no fight than the one from before the nap.
+        if (!combatAnswered) state.setCombat(null);
         sse.broadcast('status', stamped(shownStatus()), gmOnly);
         lastCombatJson = JSON.stringify(state.combat);
         sse.broadcast('combat', { combat: state.combat }, gmOnly);
@@ -479,6 +487,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     onCombat(rawCombat: CombatState | null) {
       const combat = withPortraitUrls(rawCombat, normalizeFoundryUrl(config.foundryUrl ?? ''));
       state.setCombat(combat);
+      combatAnswered = true;
 
       const json = JSON.stringify(combat);
       if (json !== lastCombatJson) {
@@ -496,6 +505,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     status: () => currentStatus,
     shownStatus,
     shownCombat,
+    woken: () => wakeDone,
     nap,
     feed,
     onFeed(next: FeedControls): void {

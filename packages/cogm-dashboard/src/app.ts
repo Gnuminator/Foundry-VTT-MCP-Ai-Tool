@@ -120,6 +120,7 @@ export function createDashboard(deps: DashboardDeps): Dashboard {
     status: live.status,
     shownStatus: live.shownStatus,
     shownCombat: live.shownCombat,
+    woken: live.woken,
     recordingHealth: live.recordingHealth,
     requireGm: createRequireGm(config.auth),
     stamped: live.stamped,

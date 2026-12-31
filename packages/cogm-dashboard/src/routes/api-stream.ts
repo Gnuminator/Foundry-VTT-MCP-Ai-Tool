@@ -40,12 +40,14 @@ export function mountApiStreamRoutes(app: Express, ctx: RouteContext): void {
     ctx.attachPlayerStream(res);
   });
 
-  app.get('/api/state', (req: Request, res: Response) => {
+  app.get('/api/state', async (req: Request, res: Response) => {
     const role = resolveRole(req, config.auth);
     if (!role) {
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
+    // A one-off read (Plan B check, test kit) that wakes the nap gets the fresh state.
+    await ctx.woken();
     if (role === 'player') {
       // The player role gets exactly what /api/player/state serves, plus whether the token it
       // sent is unknown: then it is a GM's stale link, and the GM page stays (web/src/lib/role.ts).

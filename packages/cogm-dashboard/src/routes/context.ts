@@ -48,6 +48,8 @@ export interface RouteContext {
   /** As the pages see it: "unknown" and no old combat while waking from the nap. */
   shownStatus(): BridgeStatus;
   shownCombat(): CombatState | null;
+  /** Resolves once the reads of a wake are in (at once when not waking). */
+  woken(): Promise<void>;
   recordingHealth(): RecordingHealth;
   /** Express middleware: 401/403 unless the caller resolves to the GM role. */
   requireGm: (req: Request, res: Response, next: () => void) => void;

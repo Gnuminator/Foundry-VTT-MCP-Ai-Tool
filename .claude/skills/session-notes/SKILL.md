@@ -219,6 +219,14 @@ has to try it** (at most five for one night) and **the logs can tell**.
   Worked: the line leaves the note. Failed: a new Backlog item that names the old one. Three games
   without coming up: ask whether to test it on the test server or let it go.
 
+### 7. Suggest tool test cases
+
+After the trouble list, suggest at most three new table cases for `scripts/tool-eval/cases.mjs`,
+from questions said aloud, failed tool calls and the trouble list: each a question reworded with the
+test's invented characters (never a name, quote or campaign text) and a line saying what would have
+helped. The user picks; the real quote stays in the vault. At most 20 table cases, so say which old
+one a new one would replace.
+
 ## Rules
 
 - Never use `python3` on Windows (it is the Store stub and hangs); use `python`.

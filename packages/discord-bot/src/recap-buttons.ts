@@ -17,11 +17,10 @@ import { join } from 'node:path';
 export const PREFIX = 'rc:';
 export const ANSWERS_DIR = '.recap-answers';
 /** How long after "Noget er forkert" his text is still taken as the correction. */
-export const CORRECTION_WINDOW_MS = 24 * 60 * 60 * 1000;
+const CORRECTION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const WRONG_QUESTION = 'Hvad er forkert? Skriv det her.';
-export const REPLACED_NOTE =
-  'Den her recap er erstattet af en nyere. Brug knapperne under den nye.';
+const REPLACED_NOTE = 'Den her recap er erstattet af en nyere. Brug knapperne under den nye.';
 export const NOT_YOURS = 'Kun GM kan svare på den her.';
 export const CORRECTION_REPLY = 'Tak. Jeg har sendt det videre.';
 const SAVE_FAILED = 'Jeg kunne ikke gemme dit svar. Prøv igen om lidt.';
@@ -42,7 +41,7 @@ const MONTHS = [
 ];
 
 /** `4. januar kl. 20:05`, in the bot's local time. */
-export function danishTime(at: Date): string {
+function danishTime(at: Date): string {
   const pad = (n: number): string => String(n).padStart(2, '0');
   return `${at.getDate()}. ${MONTHS[at.getMonth()] ?? ''} kl. ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }

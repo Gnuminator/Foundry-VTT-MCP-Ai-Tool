@@ -45,6 +45,11 @@ the picture (reload the page if it isn't there).
 It lights this token on this map only. On a new map, do it again. Faster for several tokens: with the
 play set on, ask Claude "Give these three tokens a torch" and say yes to its plan.
 
+## Can they see it?
+
+Right-click the creature and look at the faces under the menu: green **Sees it now**, grey **Has not
+seen it**. More: [Who can see this creature?](who-sees-this.md).
+
 ## Hide a name
 
 - **A creature's name:** right-click its token, gear (**Open Configuration**), tab **Identity**. Give

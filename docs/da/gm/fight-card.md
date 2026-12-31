@@ -1,6 +1,6 @@
 ---
 source: gm/fight-card.md
-sourceHash: 2bc1c2282a0b
+sourceHash: 22d275f535f6
 title: Under en kamp
 description: Én side, du har åben under en kamp. Start den med de rigtige tokens, se hvis tur det er, fortryd et forkert klik, ready en action, og hvornår Guidance og Gnomish Cunning tæller.
 ---
@@ -48,6 +48,11 @@ Kommer et væsen til senere: vælg kun det token, højreklik på det, krydsede s
 Den fremhævede række har turen, og en orange ring markerer tokenet. Væsner af samme slags deler en
 række: klik på den for at se hver enkelt. Pilene nederst er **Next Turn** og **Previous Turn**. Er
 kampen slut: **End Combat**, **Yes**.
+
+## Kan en spiller se det?
+
+Højreklik på væsnet: et ansigt for hver spiller under menuen viser, hvem der ser det lige nu. Se
+[Hvem kan se væsnet?](who-sees-this.md).
 
 ## Fortryd et forkert klik
 

@@ -10,6 +10,7 @@
  */
 
 const SIGHT_FEET = 60;
+const SIGHT_METRES = 18;
 
 export interface FightToken {
   id: string;
@@ -32,8 +33,10 @@ export interface FightToken {
 export interface FightGrid {
   /** Pixels per square. */
   size: number;
-  /** Feet per square. */
+  /** Feet (or metres) per square. */
   distance: number;
+  /** The scene's unit; "m" makes the sight limit 18 instead of 60. */
+  units?: string | undefined;
 }
 
 export interface Point {
@@ -48,6 +51,7 @@ export type FightReason =
   | 'far'
   | 'floor'
   | 'noParty'
+  | 'down'
   | 'notSelected';
 
 export interface FightRow {
@@ -68,9 +72,10 @@ export const REASON_WORDS: Record<FightReason, string> = {
   hidden: 'hidden',
   invisible: 'invisible',
   wall: 'behind a wall or closed door',
-  far: `more than ${SIGHT_FEET} ft away`,
+  far: 'too far away',
   floor: 'on another floor',
   noParty: 'no hero on this scene',
+  down: '0 hit points',
   notSelected: 'not selected',
 };
 
@@ -123,11 +128,14 @@ function judge(token: FightToken, party: FightToken[], input: FightInput): Judge
     : Infinity;
   if (token.hidden) return { reason: 'hidden', feet };
   if (token.isParty) return { reason: null, feet };
+  // A dead monster from an earlier fight is not rolled for.
+  if (token.down) return { reason: 'down', feet };
   if (token.invisible) return { reason: 'invisible', feet };
   if (!party.length) return { reason: 'noParty', feet };
   const sameFloor = party.filter(p => p.level === token.level);
   if (!sameFloor.length) return { reason: 'floor', feet };
-  const near = sameFloor.filter(p => feetBetween(p, token, input.grid) <= SIGHT_FEET);
+  const limit = /^m(et|$)/i.test(input.grid.units ?? '') ? SIGHT_METRES : SIGHT_FEET;
+  const near = sameFloor.filter(p => feetBetween(p, token, input.grid) <= limit);
   if (!near.length) return { reason: 'far', feet };
   const squares = squareCentres(token, input.grid.size);
   const seen = near.some(p => squares.some(square => input.sees(p, square)));

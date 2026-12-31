@@ -409,6 +409,20 @@ describe('practice scenes and actors (I-193)', () => {
     expect(recorder.getPlayRecords({}).records).toHaveLength(0);
   });
 
+  it('leaves out a fight with no scene whose combatants are practice (crossed swords)', () => {
+    const combat = {
+      id: 'c2',
+      scene: null,
+      started: true,
+      round: 1,
+      turn: 0,
+      combatants: { contents: [{ token: { flags: PRACTICE }, actor: null }] },
+    };
+    Hooks.callAll('updateCombat', combat, { round: 1 }, {}, 'u1');
+    Hooks.callAll('deleteCombat', combat);
+    expect(recorder.getPlayRecords({}).records).toHaveLength(0);
+  });
+
   it('records no scene while the GM looks at a practice scene', () => {
     (globalThis as any).canvas = { scene: { id: 'sceneP', flags: PRACTICE } };
     Hooks.callAll('canvasReady');

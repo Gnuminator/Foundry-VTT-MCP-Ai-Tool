@@ -55,7 +55,7 @@ interface TokenDocLike {
 interface SceneLike {
   id: string;
   name?: string | null;
-  grid?: { size?: number; distance?: number };
+  grid?: { size?: number; distance?: number; units?: string };
   tokens?: { contents?: TokenDocLike[] };
 }
 
@@ -133,6 +133,7 @@ export function sceneRows(scene: SceneLike, selected: readonly string[]): FightR
   const grid: FightGrid = {
     size: scene.grid?.size ?? 100,
     distance: scene.grid?.distance ?? 5,
+    units: scene.grid?.units,
   };
   return fightRows({
     tokens,
@@ -188,7 +189,7 @@ export function renderFightHtml(view: FightView): string {
     const notes = [
       row.isParty ? 'hero' : '',
       row.hidden && row.checked ? 'joins hidden' : '',
-      row.down ? '0 hit points' : '',
+      row.down && row.reason !== 'down' ? '0 hit points' : '',
       row.inFight ? 'already in the fight' : '',
       !row.ticked ? WHY(row.reason) : '',
     ].filter(Boolean);
@@ -225,6 +226,11 @@ export function renderFightHtml(view: FightView): string {
 /** What the GM selected when opening the window, and what they ticked or unticked since. */
 let selection: string[] = [];
 let overrides = new Map<string, boolean>();
+/** The scene the selection and the ticks were made on. */
+let openedScene: string | null = null;
+/** What the window shows now; the button acts on exactly this. */
+let drawn: FightView | null = null;
+let settingUp = false;
 let rings: { clear(): unknown; destroy(): void; [key: string]: unknown } | null = null;
 let pointed: string | null = null;
 
@@ -232,6 +238,12 @@ function currentView(): FightView {
   const scene = canvasNow()?.scene;
   if (!scene) return { sceneName: '', rows: [], blocked: null };
   const inFight = tokensIn(encounterToFill());
+  if (scene.id !== openedScene) {
+    // Another scene than the one the window was opened on: its selection and ticks do not apply.
+    openedScene = scene.id;
+    selection = [];
+    overrides = new Map();
+  }
   return {
     sceneName: scene.name ?? '',
     blocked: runningFight() ? RUNNING_MESSAGE : null,
@@ -241,6 +253,29 @@ function currentView(): FightView {
       checked: inFight.has(row.id) || (overrides.get(row.id) ?? row.ticked),
     })),
   };
+}
+
+/** The rows last drawn, with the ticks made since; what the GM sees is what gets added. */
+async function setUpFromWindow(): Promise<void> {
+  if (settingUp || !canOpenGmWindow() || !drawn) return;
+  if (canvasNow()?.scene?.id !== openedScene) {
+    panel.redraw();
+    return;
+  }
+  settingUp = true;
+  try {
+    const view: FightView = {
+      ...drawn,
+      blocked: runningFight() ? RUNNING_MESSAGE : null,
+      rows: drawn.rows.map(r => ({
+        ...r,
+        checked: r.inFight || (overrides.get(r.id) ?? r.ticked),
+      })),
+    };
+    if (await setUpFight(view)) await panel.close();
+  } finally {
+    settingUp = false;
+  }
 }
 
 interface GraphicsLike {
@@ -295,7 +330,7 @@ function bindPointing(content: HTMLElement): void {
   const point = (id: string | null): void => {
     if (id === pointed) return;
     pointed = id;
-    drawRings(currentView());
+    drawRings(drawn ?? currentView());
   };
   content.addEventListener('mouseover', event => {
     const row = (event.target as HTMLElement).closest<HTMLElement>('li[data-token]');
@@ -377,11 +412,17 @@ const panel = createPanelWindow({
     'createCombatant',
     'deleteCombatant',
     'canvasReady',
+    'createWall',
+    'updateWall',
+    'deleteWall',
+    'createActiveEffect',
+    'deleteActiveEffect',
+    'updateActor',
   ],
   render: () => {
-    const view = currentView();
-    drawRings(view);
-    return renderFightHtml(view);
+    drawn = currentView();
+    drawRings(drawn);
+    return renderFightHtml(drawn);
   },
   bindContent: bindPointing,
   onClose: () => {
@@ -395,10 +436,7 @@ const panel = createPanelWindow({
       overrides.set(id, (target as HTMLInputElement).checked);
       panel.redraw();
     },
-    fightSetUp: async () => {
-      if (!canOpenGmWindow()) return;
-      if (await setUpFight(currentView())) await panel.close();
-    },
+    fightSetUp: () => setUpFromWindow(),
   },
 });
 
@@ -406,6 +444,7 @@ const panel = createPanelWindow({
 export async function openFightHereWindow(): Promise<boolean> {
   selection = (canvasNow()?.tokens?.controlled ?? []).map(t => t.id);
   overrides = new Map();
+  openedScene = canvasNow()?.scene?.id ?? null;
   pointed = null;
   const opened = await panel.open();
   // An already open window is redrawn for the new selection.
@@ -418,6 +457,9 @@ export const resetFightHereForTests = (): void => {
   panel.reset();
   selection = [];
   overrides = new Map();
+  openedScene = null;
+  drawn = null;
+  settingUp = false;
   rings = null;
 };
 

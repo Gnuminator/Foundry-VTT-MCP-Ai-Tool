@@ -360,7 +360,7 @@ function planPracticeFight(request: RoomPracticeRequest): RoomSetupPlan {
     regions: [],
     tokens,
     warnings: [
-      'The scene is not activated: open it with switch-scene (or right-click it in Scenes, View). Press "Fight here" to try it; Undo removes the scene and the practice actors. An encounter you made stays until you delete it.',
+      'The scene is not activated: open it with switch-scene (or right-click it in Scenes, View). Press "Fight here" to try it; Undo removes the scene and the practice actors. An encounter you made stays until you delete it. Once the scene has been activated or anyone has moved, Undo refuses because the documents changed: then delete the scene, the Practice Dummy, the Practice Lurker and the Practice Hero actors by hand (all carry the practice flag).',
     ],
   };
 }

@@ -90,6 +90,32 @@ describe('fightRows', () => {
   });
 });
 
+describe('dead monsters and metric scenes', () => {
+  it('does not tick a dead monster, and keeps a downed hero', () => {
+    const rows = fightRows({
+      tokens: [
+        token('hero', 0, 0, { isParty: true, down: true }),
+        token('corpse', 2, 0, { down: true }),
+      ],
+      selected: [],
+      grid,
+      sees,
+    });
+    expect(ticked(rows)).toEqual(['hero']);
+    expect(rows.find(r => r.id === 'corpse')?.reason).toBe('down');
+  });
+
+  it('uses 18 on a scene measured in metres', () => {
+    const rows = fightRows({
+      tokens: [hero, token('near', 0, 10), token('far', 0, 16)],
+      selected: [],
+      grid: { size: 100, distance: 1.5, units: 'm' },
+      sees,
+    });
+    expect(ticked(rows)).toEqual(['hero', 'near']);
+  });
+});
+
 describe('distances', () => {
   it('measures nearest square to nearest square, diagonals as one', () => {
     const big = token('big', 3, 3, { width: 2, height: 2 });

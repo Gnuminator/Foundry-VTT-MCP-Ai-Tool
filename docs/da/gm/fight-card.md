@@ -1,6 +1,6 @@
 ---
 source: gm/fight-card.md
-sourceHash: 694e89d25774
+sourceHash: 2bc1c2282a0b
 title: Under en kamp
 description: Én side, du har åben under en kamp. Start den med de rigtige tokens, se hvis tur det er, fortryd et forkert klik, ready en action, og hvornår Guidance og Gnomish Cunning tæller.
 ---
@@ -17,7 +17,7 @@ Den hurtigste vej ([GM-vinduerne](gm-windows.md) skal være slået til, som de e
 2. Højreklik på et token, og klik på **Fight here**, knappen ved siden af de krydsede sværd. Den
    ligger også i **AI Tool**-gruppen til venstre.
 3. Vinduet sætter flueben ved heltene og de væsner, de kan se inden for 60 ft (vægge og lukkede
-   døre spærrer). Hidden og invisible væsner er ikke med. Orange ringe viser de valgte tokens, kun
+   døre spærrer). Hidden, invisible og døde væsner er ikke med. Orange ringe viser de valgte tokens, kun
    på din skærm. Sæt og fjern flueben, som du vil, eller vælg to eller flere tokens først for at tage
    præcis dem.
 4. Klik på **Set up the fight**. Monstrene slår initiative, og hver spiller klikker på d20 på sin
@@ -26,7 +26,8 @@ Den hurtigste vej ([GM-vinduerne](gm-windows.md) skal være slået til, som de e
 
 Vil du prøve det først, så bed Claude om at sætte en **practice fight** op (knappen **AI Tool: Room
 setup (writes)** skal være slået til). Den laver en scene med fire practice-helte, en dummy og en
-lurker, der er hidden bag en lukket dør. Øvelsen kommer ikke i play-loggen.
+lurker, der er hidden bag en lukket dør. Åbn den ved at gå til fanen **Scenes**, højreklikke på
+**Practice fight** og vælge **View**. Øvelsen kommer ikke i play-loggen.
 
 ## Start kampen
 

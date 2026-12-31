@@ -15,7 +15,7 @@ The quickest way (the [GM windows](gm-windows.md) must be on, as they are in a n
 2. Right-click a token and click **Fight here**, the button beside the crossed swords. It is also in
    the **AI Tool** group on the left.
 3. The window ticks the heroes and the creatures they can see within 60 ft (walls and closed doors
-   block). Hidden and invisible ones are left out. Orange rings show the ticked tokens, on your
+   block). Hidden, invisible and dead ones are left out. Orange rings show the ticked tokens, on your
    screen only. Tick and untick as you like, or select two or more tokens first to take exactly
    those.
 4. Click **Set up the fight**. The monsters roll initiative and each player clicks the d20 on their
@@ -24,7 +24,8 @@ The quickest way (the [GM windows](gm-windows.md) must be on, as they are in a n
 
 To try it first, ask Claude to set up a **practice fight** (the switch **AI Tool: Room setup
 (writes)** must be on). It makes a scene with four practice heroes, a dummy and a lurker hidden
-behind a closed door. Practice stays out of the play log.
+behind a closed door. To open it, go to the **Scenes** tab, right-click **Practice fight** and
+choose **View**. Practice stays out of the play log.
 
 ## Start the fight
 

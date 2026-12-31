@@ -931,6 +931,24 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
   animation: mcp-turn-strip-pulse 0.9s ease-out 1;
 }
 
+/* The damage button (I-204): its own row above the slots, the big one larger than all else. */
+.mcp-turn-strip {
+  flex-wrap: wrap;
+}
+
+.mcp-turn-strip .mcp-turn-damage {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mcp-turn-strip .mcp-turn-damage-big {
+  padding: 7px 22px;
+  font-size: 19px;
+}
+
 /* Bring the party here: the list of who comes (I-197). */
 .mcp-bring-party .bring-party-row {
   display: flex;

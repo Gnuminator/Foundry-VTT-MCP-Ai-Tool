@@ -87,6 +87,31 @@ recorded yes (`python -m session_notes consent check <session>`; `consent set <i
     Foundry from this skill; the GM approves the player recap first. The personal recaps and the
     `#session-notes` post are written and approved as below.
 
+## Ripple note (after the session notes)
+
+Whenever you finish session notes for a real game, also check Danni's prepared pages against what
+happened, and put a short note in the GM vault. The user plays in the campaign: a subagent
+(`model: "sonnet"`) does all the reading and writing and returns **only the number of points**. Never
+show the note's text, a page name or a finding in chat, a commit or a PR.
+
+The subagent's brief:
+
+- **What happened:** the "GM summary" page of the newest session journal in Foundry (before publish:
+  `<session>/notes/summary.en.md`), with times from the transcript.
+- **What is prepared:** the journal pages for where the party is and goes next, and the GM vault's
+  `Campaigns/<world>/Prep/Open threads.md`. Foundry can lag behind Danni's master guide, so say a
+  point may already be fixed there.
+- **A point** is a page line the table has made untrue, or a repeat or gap it created. Not a page
+  that is merely unplayed, a book text that a later script replaces, or a matter of taste. At most
+  seven, most urgent first: page and line (quoted), what happened, time. "Nothing found" is normal.
+- After the points: the "Open threads" lines that can be ticked off, and how many pages were read.
+- **Write** `Campaigns/<world>/Prep/Sessions/<next session date> Passer det stadig.md`, in Danish,
+  headed "Passer det stadig?", marked GM only, with `type: speaking-note` and `ai_context: false`.
+  Change nothing else in the vault or in Foundry.
+
+A message to Danni about it goes only on the user's OK of the exact text. The first one said it was a
+trial; keep saying so until Danni has answered the note's two questions.
+
 ## Personal recaps and the #session-notes post
 
 These are the Discord DMs to each player and the one post in `#session-notes`. Write them this way

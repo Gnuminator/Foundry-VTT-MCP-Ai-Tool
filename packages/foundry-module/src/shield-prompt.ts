@@ -74,6 +74,8 @@ export interface AttackMessageLike {
   id?: string;
   type?: string;
   speaker?: { actor?: string | null; token?: string | null; scene?: string | null; alias?: string };
+  whisper?: unknown[];
+  blind?: boolean;
   rolls?: AttackRollLike[];
   system?: { targets?: TargetLike[] };
 }
@@ -180,6 +182,7 @@ export function isItsPlayer(
 interface Open {
   attackId: string | null;
   attackerId: string | null;
+  attackerTokenId: string | null;
   attacker: string;
   actorId: string;
   verdict: Verdict;
@@ -252,13 +255,33 @@ function inFight(actorId: string): boolean {
   );
 }
 
-/** "Something" for a hidden token: the bar must not name what the player cannot see. */
-function attackerName(speaker: AttackMessageLike['speaker']): string {
-  const token = speaker?.scene
-    ? game.scenes?.get(speaker.scene)?.tokens?.get(speaker.token ?? '')
-    : null;
-  if (token?.hidden) return 'Something';
-  return speaker?.alias || token?.name || 'Something';
+interface TokenLike {
+  name?: string;
+  hidden?: boolean;
+  /** Foundry's token name display mode; 30 (hover) and 50 (always) show it to everyone. */
+  displayName?: number;
+  actor?: { statuses?: { has(id: string): boolean } } | null;
+}
+
+/**
+ * The name the bar may use: never one the player could not already read. A public attack card shows
+ * the speaker's name; a private roll shows nothing, so then only a token name the map shows to
+ * everyone. A hidden or invisible attacker is "Something".
+ */
+export function attackerName(
+  message: AttackMessageLike,
+  token: TokenLike | null | undefined
+): string {
+  if (token?.hidden || token?.actor?.statuses?.has('invisible')) return 'Something';
+  const secret = Boolean(message.whisper?.length) || Boolean(message.blind);
+  if (!secret) return message.speaker?.alias || token?.name || 'Something';
+  const shown = token?.displayName === 30 || token?.displayName === 50;
+  return (shown && token?.name) || 'Something';
+}
+
+function attackerToken(speaker: AttackMessageLike['speaker']): TokenLike | null {
+  if (!speaker?.scene || !speaker.token) return null;
+  return (game.scenes?.get(speaker.scene)?.tokens?.get(speaker.token) ?? null) as TokenLike | null;
 }
 
 /** An attack roll arrived: show the bar if it hits one of the named characters this player plays. */
@@ -282,7 +305,8 @@ function onAttack(message: AttackMessageLike): void {
     open = {
       attackId: message.id ?? null,
       attackerId,
-      attacker: attackerName(message.speaker),
+      attackerTokenId: message.speaker?.token ?? null,
+      attacker: attackerName(message, attackerToken(message.speaker)),
       actorId: actor.id,
       verdict,
     };
@@ -378,6 +402,15 @@ function draw(prompt: Open): void {
   else document.body.append(bar);
 }
 
+/** Two unlinked goblins share an actor id, so the token must match too when both have one. */
+export function fromAttacker(
+  speaker: AttackMessageLike['speaker'],
+  attack: { attackerId: string | null; attackerTokenId: string | null }
+): boolean {
+  if (speaker?.actor !== attack.attackerId) return false;
+  return !speaker?.token || !attack.attackerTokenId || speaker.token === attack.attackerTokenId;
+}
+
 /** Every player client. A GM client shows nothing. */
 export function installShieldPrompt(): void {
   if (installed || game.user?.isGM) return;
@@ -388,7 +421,7 @@ export function installShieldPrompt(): void {
       const chat = message as AttackMessageLike;
       noteUse(message);
       // The hit landed: the moment for Shield is gone.
-      if (chat.type === 'damage' && open && chat.speaker?.actor === open.attackerId) close();
+      if (chat.type === 'damage' && open && fromAttacker(chat.speaker, open)) close();
       if (chat.type === 'attack') onAttack(chat);
     } catch (error) {
       console.warn(`[${MODULE_ID}] Shield prompt could not read a message:`, error);

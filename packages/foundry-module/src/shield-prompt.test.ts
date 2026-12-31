@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  attackerName,
   findShield,
+  fromAttacker,
   isItsPlayer,
   isNamed,
   judgeAttack,
@@ -110,6 +112,28 @@ describe('who gets it', () => {
     expect(isItsPlayer(ebbe(), other, [other])).toBe(true);
     expect(isItsPlayer(ebbe(), { id: 'gm', isGM: true }, [])).toBe(false);
     expect(isItsPlayer({ ...ebbe(), isOwner: false }, player, [player])).toBe(false);
+  });
+
+  it('never names a monster the player could not already read', () => {
+    const message = { speaker: { alias: 'Strahd von Zarovich' } };
+    const stranger = { name: 'Hooded stranger', displayName: 50 };
+    expect(attackerName(message, stranger)).toBe('Strahd von Zarovich');
+    expect(attackerName({ ...message, whisper: ['gm'] }, stranger)).toBe('Hooded stranger');
+    expect(attackerName({ ...message, blind: true }, { ...stranger, displayName: 0 })).toBe(
+      'Something'
+    );
+    expect(attackerName(message, { ...stranger, hidden: true })).toBe('Something');
+    expect(
+      attackerName(message, { ...stranger, actor: { statuses: new Set(['invisible']) } })
+    ).toBe('Something');
+  });
+
+  it('closes only for the damage of the same token', () => {
+    const attack = { attackerId: 'goblin', attackerTokenId: 'a' };
+    expect(fromAttacker({ actor: 'goblin', token: 'a' }, attack)).toBe(true);
+    expect(fromAttacker({ actor: 'goblin', token: 'b' }, attack)).toBe(false);
+    expect(fromAttacker({ actor: 'goblin' }, attack)).toBe(true);
+    expect(fromAttacker({ actor: 'wolf', token: 'a' }, attack)).toBe(false);
   });
 
   it('finds Shield on the identifier only', () => {

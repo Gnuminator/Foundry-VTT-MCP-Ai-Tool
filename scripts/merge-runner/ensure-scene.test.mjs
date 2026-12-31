@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ensureTestScene } from './ensure-scene.mjs';
+import { clearFights, ensureTestScene } from './ensure-scene.mjs';
 
 /** A fake GM page: evaluate runs the real in-page function against a fake `game`. */
 function fakePage(scenes) {
@@ -65,5 +65,45 @@ test('fails with one clear line when activation does not take', async () => {
   await assert.rejects(
     ensureTestScene(fakePage([{ name: 'Test Arena', active: false, activeAfter: false }])),
     /would not become the active scene/
+  );
+});
+
+/** A fake GM page whose world holds these fights (combatant names); a stuck one survives delete. */
+function fightPage(fights) {
+  const combats = new Set();
+  for (const f of fights) {
+    const combat = {
+      combatants: new Set(f.names.map(name => ({ name }))),
+      delete: async () => f.stuck || combats.delete(combat),
+    };
+    combats.add(combat);
+  }
+  return {
+    combats,
+    evaluate: async fn => {
+      globalThis.game = { combats };
+      try {
+        return await fn();
+      } finally {
+        delete globalThis.game;
+      }
+    },
+  };
+}
+
+test('deletes every leftover fight and names who was in it', async () => {
+  const page = fightPage([{ names: ['Test Hero', 'Wolf 1'] }, { names: [] }]);
+  assert.equal(await clearFights(page), 'deleted 2 leftover fight(s): Test Hero, Wolf 1; empty');
+  assert.equal(page.combats.size, 0);
+});
+
+test('says so when there is no leftover fight', async () => {
+  assert.equal(await clearFights(fightPage([])), 'no leftover fights');
+});
+
+test('fails with one clear line when a fight will not go', async () => {
+  await assert.rejects(
+    clearFights(fightPage([{ names: ['Wolf 1'], stuck: true }])),
+    /1 leftover fight\(s\) could not be deleted/
   );
 });

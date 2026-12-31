@@ -33,3 +33,28 @@ export async function ensureTestScene(page, name = TEST_SCENE) {
   if (!state.viewed) throw new Error(`the scene "${name}" would not become the viewed scene`);
   return state.wasActive ? `${name} is already active` : `activated ${name}`;
 }
+
+/**
+ * Deletes every fight in the test world. A lane that leaves its fight running on Test Arena makes
+ * the sweep's combat tools act on that fight instead of the sweep's own (red train 2026-12-31).
+ * Only for the train's world, with server A's lock held.
+ *
+ * @param {{ evaluate: (fn: () => Promise<any>) => Promise<any> }} page a GM page that has joined
+ * @returns {Promise<string>} one line saying what was done
+ * @throws {Error} one clear line when a fight is still there afterwards
+ */
+export async function clearFights(page) {
+  const { removed, left } = await page.evaluate(async () => {
+    const game = /** @type {any} */ (globalThis).game;
+    const names = [];
+    for (const combat of [...game.combats]) {
+      names.push([...combat.combatants].map(c => c.name).join(', ') || 'empty');
+      await combat.delete();
+    }
+    return { removed: names, left: [...game.combats].length };
+  });
+  if (left > 0) throw new Error(`${left} leftover fight(s) could not be deleted`);
+  return removed.length > 0
+    ? `deleted ${removed.length} leftover fight(s): ${removed.join('; ')}`
+    : 'no leftover fights';
+}

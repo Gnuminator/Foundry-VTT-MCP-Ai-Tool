@@ -82,6 +82,11 @@ const DROPPED_TAGS = new Set([
   'applet',
   'template',
   'noscript',
+  // The parser reads what is inside these as plain text, so a secret block in there is not seen.
+  'noembed',
+  'noframes',
+  'plaintext',
+  'xmp',
   'svg',
   'math',
   'form',

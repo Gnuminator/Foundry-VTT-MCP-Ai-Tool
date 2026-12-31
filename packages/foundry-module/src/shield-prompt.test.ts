@@ -13,6 +13,7 @@ import {
   judgeAttack,
   lowestSlot,
   parseNames,
+  quieten,
   type AttackMessageLike,
   type PromptActor,
 } from './shield-prompt.js';
@@ -150,23 +151,44 @@ describe('who gets it', () => {
 
     // 25 then 17, then the first damage roll: Shield can still stop the second.
     const unstoppableFirst = addHit(hit('1', false), hit('2', true));
-    expect(shownHit(unstoppableFirst).attackId).toBe('2');
+    expect(shownHit(unstoppableFirst)?.attackId).toBe('2');
     expect(removeHit(unstoppableFirst, goblin)?.hits.map(h => h.attackId)).toEqual(['2']);
 
     // 17 then 25: the button stays; rolling the 17's damage ends the chance.
     const stoppableFirst = addHit(hit('1', true), hit('2', false));
-    expect(shownHit(stoppableFirst).attackId).toBe('1');
-    expect(removeHit(stoppableFirst, goblin)).toBeNull();
+    expect(shownHit(stoppableFirst)?.attackId).toBe('1');
+    const ended = removeHit(stoppableFirst, goblin) as Open;
+    expect(shownHit(ended)).toBeUndefined();
+
+    // ... and the 25 still takes its own damage roll, not the next hit's.
+    const afterwards = removeHit(addHit(ended, hit('3', true)), goblin) as Open;
+    expect(shownHit(afterwards)?.attackId).toBe('3');
 
     // A wolf and a goblin, the goblin's damage rolled: the bar names the wolf.
     const two = addHit(hit('1', true, 'wolf'), hit('2', true));
     const left = removeHit(two, goblin) as Open;
-    expect(shownHit(left).attacker).toBe('wolf');
+    expect(shownHit(left)?.attacker).toBe('wolf');
     expect(removeHit(left, goblin)).toBe(left);
 
     // Only unstoppable hits: the OK bar waits for each damage roll.
     const none = addHit(hit('1', false), hit('2', false));
     expect(removeHit(removeHit(none, goblin) as Open, goblin)).toBeNull();
+  });
+
+  it('keeps a dismissed hit counted, so its damage roll leaves the next bar', () => {
+    const hit = (id: string, stops: boolean): Open => ({
+      hits: [
+        { attackId: id, attackerId: 'goblin', attackerTokenId: 'a', attacker: 'goblin', stops },
+      ],
+      actorId: 'ebbe',
+      slot: { key: 'spell1', left: 2, label: '2 level 1 slots left' },
+    });
+    // 25, OK, 17, one damage roll: the bar stays.
+    const dismissed = quieten(hit('1', false));
+    expect(shownHit(dismissed)).toBeUndefined();
+    const next = addHit(dismissed, hit('2', true));
+    const left = removeHit(next, () => true) as Open;
+    expect(shownHit(left)?.attackId).toBe('2');
   });
 
   it('finds Shield on the identifier only', () => {

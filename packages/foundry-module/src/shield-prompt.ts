@@ -186,6 +186,8 @@ interface Hit {
   attacker: string;
   /** True when Shield would turn this hit into a miss. */
   stops: boolean;
+  /** Dismissed: it never draws the bar again, but still waits for its own damage roll. */
+  quiet?: boolean;
 }
 
 export interface Open {
@@ -204,22 +206,32 @@ export function addHit(current: Open | null, next: Open): Open {
   return { ...next, hits: [...current.hits, ...next.hits] };
 }
 
-/** The hit the bar speaks about: the newest one Shield can stop, else the newest. */
-export function shownHit(open: Open): Hit {
-  return [...open.hits].reverse().find(hit => hit.stops) ?? open.hits[open.hits.length - 1];
+/** OK and Take the hit: the bar goes, the hits stay counted. */
+export function quieten(current: Open): Open {
+  return { ...current, hits: current.hits.map(hit => ({ ...hit, quiet: true })) };
 }
 
 /**
- * Take out the oldest hit that `is` matches (the same bar when none does). Null closes the bar:
- * no hit is left, or the last one Shield could stop is gone.
+ * The hit the bar speaks about: of those not dismissed, the newest one Shield can stop, else the
+ * newest. Undefined means no bar.
+ */
+export function shownHit(open: Open): Hit | undefined {
+  const loud = open.hits.filter(hit => !hit.quiet);
+  return [...loud].reverse().find(hit => hit.stops) ?? loud[loud.length - 1];
+}
+
+/**
+ * Take out the oldest hit that `is` matches (the same object when none does). Null when no hit is
+ * left. When the last one Shield could stop is gone, the rest go quiet.
  */
 export function removeHit(current: Open, is: (hit: Hit) => boolean): Open | null {
   const index = current.hits.findIndex(is);
   if (index < 0) return current;
   const hits = current.hits.filter((_, i) => i !== index);
   if (hits.length === 0) return null;
-  if (current.hits.some(hit => hit.stops) && !hits.some(hit => hit.stops)) return null;
-  return { ...current, hits };
+  const left = { ...current, hits };
+  const stoppable = (hit: Hit): boolean => hit.stops && !hit.quiet;
+  return current.hits.some(stoppable) && !hits.some(stoppable) ? quieten(left) : left;
 }
 
 let open: Open | null = null;
@@ -280,6 +292,12 @@ function syncCombat(): void {
 function close(): void {
   open = null;
   document.getElementById(SHIELD_PROMPT_ID)?.remove();
+}
+
+function dismiss(): void {
+  if (!open) return;
+  open = quieten(open);
+  draw(open);
 }
 
 /** A hit is over (its damage was rolled, or its card deleted): redraw what is left, or close. */
@@ -417,6 +435,8 @@ function text(className: string, value: string): HTMLSpanElement {
 
 function draw(prompt: Open): void {
   document.getElementById(SHIELD_PROMPT_ID)?.remove();
+  const hit = shownHit(prompt);
+  if (!hit) return;
   const bar = document.createElement('div');
   bar.id = SHIELD_PROMPT_ID;
   bar.className = 'mcp-shield-prompt';
@@ -425,7 +445,6 @@ function draw(prompt: Open): void {
   icon.className = 'fa-solid fa-shield-halved';
   icon.setAttribute('aria-hidden', 'true');
   bar.append(icon);
-  const hit = shownHit(prompt);
   if (hit.stops) {
     bar.append(
       text(
@@ -435,13 +454,13 @@ function draw(prompt: Open): void {
       button('Cast Shield', 'mcp-shield-prompt-primary', () => void castShield(prompt)),
       button('Take the hit', '', () => {
         trackUsage('action', 'module.shield-prompt.take-hit');
-        close();
+        dismiss();
       })
     );
   } else {
     bar.append(
       text('mcp-shield-prompt-text', `${hit.attacker} hits you. Shield would not stop this one.`),
-      button('OK', '', () => close())
+      button('OK', '', () => dismiss())
     );
   }
   const bottom = document.getElementById('ui-bottom');

@@ -1,0 +1,90 @@
+
+/* The faces on a cast card: who has the buff (I-196). */
+.mcp-spell-give {
+  margin-top: 6px;
+  padding: 6px;
+  border-top: 1px solid var(--color-border-light-tertiary, #c9c7b8);
+}
+
+.mcp-spell-give p {
+  margin: 2px 0;
+}
+
+.mcp-spell-give-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.mcp-spell-give-count {
+  font-weight: 400;
+}
+
+.mcp-spell-give-hint {
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.mcp-spell-give-faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.mcp-spell-give button.mcp-spell-give-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 58px;
+  height: auto;
+  padding: 2px;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.mcp-spell-give button.mcp-spell-give-face:disabled {
+  cursor: default;
+}
+
+.mcp-spell-give-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-light-tertiary, #c9c7b8);
+  object-fit: cover;
+}
+
+.mcp-spell-give-face.given .mcp-spell-give-img {
+  border-color: #c9a227;
+  box-shadow: 0 0 6px #c9a227;
+  animation: mcp-spell-give-close 0.6s ease-out 1;
+}
+
+.mcp-spell-give-face.given .mcp-spell-give-name {
+  color: #8a6d0b;
+  font-weight: 700;
+}
+
+.theme-dark .mcp-spell-give-face.given .mcp-spell-give-name {
+  color: #f2d88a;
+}
+
+.mcp-spell-give-name {
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+@keyframes mcp-spell-give-close {
+  from {
+    box-shadow: 0 0 0 8px rgba(201, 162, 39, 0);
+  }
+  to {
+    box-shadow: 0 0 6px #c9a227;
+  }
+}

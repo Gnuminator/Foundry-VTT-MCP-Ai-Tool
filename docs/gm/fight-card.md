@@ -70,6 +70,14 @@ happens, they click the spell once. If it never happens, they mark one slot of t
 on their sheet. While they hold it they need Concentration. Only spells with a casting time of an
 action can be readied.
 
+## Bless and other buffs
+
+A player who targets friends and casts gives them the effect at once; you do nothing. With nobody
+targeted their card shows the party's faces, and you can click the same faces. A gold face has the
+buff: click it to take it off. When the caster's Concentration ends, it goes from everyone. To take
+a whole cast back, use the wand (Changes). Turn it off in the module settings: **Spell buffs: give
+them from the cast card**.
+
 ## Guidance and Gnomish Cunning
 
 | What            | Counts on                                                 | Not on                             |

@@ -289,7 +289,7 @@ export type PrepPreviously =
 /** Most open agenda items listed in the digest; the rest is counted in `omitted`. */
 export const PREP_AGENDA_MAX_ITEMS = 30;
 
-/** One open table question carried over from a session (tools/session-notes `table-agenda.json`). */
+/** One open line for the GM to decide, from a session (tools/session-notes `table-agenda.json`). */
 export interface PrepAgendaItem {
   id: string;
   /** The recorded session folder it came from. */
@@ -299,12 +299,15 @@ export interface PrepAgendaItem {
   text: string;
   /** Transcript time of the line, when known. */
   time?: string;
+  /** A rules question the books did not settle: the GM decides. */
+  unclear?: boolean;
 }
 
 /**
- * The table agenda that carries over: open questions from earlier sessions, for "Settle at the
- * start". Read from `table-agenda.json` in the sessions folder; settled and dropped items are only
- * counted. `none`: no agenda written yet; `unreachable`: this bridge cannot read the file.
+ * The table note that carries over: only the open lines for the GM to decide, from earlier sessions.
+ * Read from `table-agenda.json` in the sessions folder. Rules questions not yet answered and approved
+ * (`rules`) and lines nobody has sorted (`unsorted`) are only counted, like settled and dropped ones.
+ * `none`: no agenda written yet; `unreachable`: this bridge cannot read the file.
  */
 export type PrepAgenda =
   | {
@@ -313,6 +316,8 @@ export type PrepAgenda =
       omitted: number;
       settled: number;
       dropped: number;
+      rules: number;
+      unsorted: number;
       note: string;
     }
   | { status: 'none' | 'unreachable'; note: string };

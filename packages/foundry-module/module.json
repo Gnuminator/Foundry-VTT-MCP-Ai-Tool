@@ -35,6 +35,7 @@
   ],
   "styles": [
     "styles/module.css",
+    "styles/turn-strip-actions.css",
     "styles/enhanced-creature-index.css",
     "styles/tarokka-table.css",
     "styles/notice.css",

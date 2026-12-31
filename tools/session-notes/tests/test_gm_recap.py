@@ -154,3 +154,29 @@ def test_preview_sends_nothing(session: Path, discord: Discord, capsys: pytest.C
     assert main(["gm-recap", "preview", str(session)]) == 0
     assert "Godkendt tekst." in capsys.readouterr().out
     assert not discord.calls
+
+
+def edit_recap(session: Path, text: str) -> None:
+    data = outbox.load(session)
+    data["items"][0].update(text=text, discord=[text])  # type: ignore[index]
+    outbox.write(session, data)  # type: ignore[arg-type]
+
+
+def test_a_recap_changed_after_it_was_sent_is_not_approved(session: Path, discord: Discord) -> None:
+    gm_recap.send(session, to=GM, now=NOW)
+    edit_recap(session, "Ny tekst.")
+    answer(session, gm_recap.read_sent(session)["rev"], "yes")  # type: ignore[index]
+    assert "send it again" in gm_recap.sync(session)
+    assert not (session / "notes" / "approved.json").exists()
+
+
+def test_an_edit_after_the_yes_is_not_reported_and_a_resend_reopens_the_approval(
+    session: Path, discord: Discord
+) -> None:
+    gm_recap.send(session, to=GM, now=NOW)
+    answer(session, gm_recap.read_sent(session)["rev"], "yes")  # type: ignore[index]
+    gm_recap.sync(session)
+    edit_recap(session, "Ny tekst.")
+    assert build_report(session.parent)["recap"] is None
+    gm_recap.send(session, to=GM, now=datetime(2027, 1, 5, tzinfo=timezone.utc))
+    assert not (session / "notes" / "approved.json").exists()

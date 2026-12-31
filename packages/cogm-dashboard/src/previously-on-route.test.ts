@@ -1,4 +1,5 @@
 /** "Previously on" (item previously-on): off by default, GM only, text to chat, voice on request. */
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { Server } from 'http';
 import type { AddressInfo } from 'net';
@@ -99,6 +100,24 @@ describe('/api/previously-on', () => {
     });
     expect((await post('/api/previously-on', { lang: 'da' })).status).toBe(403);
     expect(posts).toEqual([]);
+  });
+
+  it('posts only the outbox text the GM was sent after a Discord yes', async () => {
+    const { post, posts } = await start();
+    const name = '2026-11-01_1900-discord';
+    session(name, false, 'Ukontrolleret.');
+    const notes = join(dir, name, 'notes');
+    writeFileSync(join(notes, 'approved.json'), JSON.stringify({ by: 'GM (Discord)' }));
+    const item = { id: 'recap-da', status: 'approved', text: 'Godkendt.', discord: ['Godkendt.'] };
+    const hash = createHash('sha256').update(['Godkendt.', 'Godkendt.'].join('\0')).digest('hex');
+    mkdirSync(join(notes, 'outbox'));
+    writeFileSync(join(notes, 'outbox', 'outbox.json'), JSON.stringify({ items: [item] }));
+    writeFileSync(join(notes, 'gm-recap.json'), JSON.stringify({ textHash: hash }));
+    expect((await post('/api/previously-on', { lang: 'da' })).status).toBe(200);
+    expect(posts).toEqual([{ message: '<p>Godkendt.</p>', messageType: 'ooc' }]);
+    expect((await post('/api/previously-on', { lang: 'en' })).status).toBe(404);
+    writeFileSync(join(notes, 'gm-recap.json'), JSON.stringify({ textHash: 'changed' }));
+    expect((await post('/api/previously-on', { lang: 'da' })).status).toBe(404);
   });
 
   it('offers the newest approved session and posts the chosen language to chat', async () => {

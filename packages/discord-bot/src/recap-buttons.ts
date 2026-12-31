@@ -71,18 +71,28 @@ function writeJson(dir: string, name: string, data: unknown): void {
   renameSync(`${path}.tmp`, path);
 }
 
-/** The session the GM is writing a correction for, or null. */
-export function correctionFor(sessionsDir: string, userId: string, now: number): string | null {
+/** The session and message revision the GM is writing a correction for, or null. */
+function waiting(
+  sessionsDir: string,
+  userId: string,
+  now: number
+): { session: string; rev: string } | null {
   try {
     const raw = JSON.parse(
       readFileSync(join(sessionsDir, ANSWERS_DIR, `waiting-${userId}.json`), 'utf8')
-    ) as { session?: unknown; at?: unknown };
+    ) as { session?: unknown; rev?: unknown; at?: unknown };
     if (typeof raw.session !== 'string' || typeof raw.at !== 'string') return null;
     const age = now - Date.parse(raw.at);
-    return age >= 0 && age < CORRECTION_WINDOW_MS ? raw.session : null;
+    if (age < 0 || age >= CORRECTION_WINDOW_MS) return null;
+    return { session: raw.session, rev: typeof raw.rev === 'string' ? raw.rev : '' };
   } catch {
     return null;
   }
+}
+
+/** The session the GM is writing a correction for, or null. */
+export function correctionFor(sessionsDir: string, userId: string, now: number): string | null {
+  return waiting(sessionsDir, userId, now)?.session ?? null;
 }
 
 /** The line the owner reads above a forwarded correction. */
@@ -164,11 +174,9 @@ export async function onRecapButton(press: ButtonPress, deps: ButtonDeps): Promi
     await press.update({ content: `${press.message.content}\n\n${REPLACED_NOTE}`, components: [] });
     return true;
   }
-  // A second press while he is writing stays silent.
-  if (
-    id.answer === 'wrong' &&
-    correctionFor(deps.sessionsDir, press.user.id, at.getTime()) === id.session
-  ) {
+  // A second press on the same message while he is writing stays silent; a resent recap asks again.
+  const open = waiting(deps.sessionsDir, press.user.id, at.getTime());
+  if (id.answer === 'wrong' && open?.session === id.session && open.rev === id.rev) {
     await press.deferUpdate();
     return true;
   }
@@ -183,6 +191,7 @@ export async function onRecapButton(press: ButtonPress, deps: ButtonDeps): Promi
     if (id.answer === 'wrong') {
       writeJson(dir, `waiting-${press.user.id}.json`, {
         session: id.session,
+        rev: id.rev,
         at: at.toISOString(),
       });
     } else {

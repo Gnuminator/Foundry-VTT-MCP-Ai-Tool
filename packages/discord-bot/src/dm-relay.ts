@@ -5,13 +5,16 @@ interface DmFacts {
   authorId: string;
   authorIsBot: boolean;
   inGuild: boolean;
+  /** False when the message has no audio, so it is not a memo. */
+  hasAudio?: boolean;
 }
 
 type DmRoute = 'ignore' | 'memo' | 'relay';
 
 /**
  * Where a direct message goes: bots and server messages are ignored; the voice-memo senders keep
- * the memo path as before; everyone else is relayed to the owner (only when an owner is known).
+ * the memo path for audio (and the owner for everything); everyone else, and a memo sender's text,
+ * is relayed to the owner (only when an owner is known).
  */
 export function routeDirectMessage(
   dm: DmFacts,
@@ -23,6 +26,8 @@ export function routeDirectMessage(
   if (dm.authorIsBot || dm.inGuild) return 'ignore';
   // His text answers the recap, even when he may also send memos.
   if (correcting && ownerId !== undefined) return 'relay';
+  // A typed answer from a memo sender (the GM's "ok" to a recap) must reach the owner.
+  if (dm.hasAudio === false && ownerId !== undefined && dm.authorId !== ownerId) return 'relay';
   if (dm.authorId === ownerId || memoSenderAllowed(dm.authorId, memoUserIds, ownerId)) {
     return 'memo';
   }
@@ -71,6 +76,21 @@ export function relayTime(at: Date): string {
 /** Discord allows 2000 characters; stay under it. */
 const MAX_FORWARD = 1900;
 
+/** `text` in pieces Discord accepts, cut at a line break or space where there is one. */
+export function splitForward(text: string): string[] {
+  const out: string[] = [];
+  let rest = text;
+  while (rest.length > MAX_FORWARD) {
+    const head = rest.slice(0, MAX_FORWARD + 1);
+    let cut = Math.max(head.lastIndexOf('\n'), head.lastIndexOf(' '));
+    if (cut < MAX_FORWARD / 2) cut = MAX_FORWARD;
+    out.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^[ \n]/, '');
+  }
+  out.push(rest);
+  return out;
+}
+
 /** The DM to the owner: who, when, the text and attachment names. */
 export function forwardText(msg: RelayMessage): string {
   const who =
@@ -82,8 +102,7 @@ export function forwardText(msg: RelayMessage): string {
   if (msg.attachmentNames.length > 0) {
     parts.push(`Vedhæftet: ${msg.attachmentNames.join(', ')}`);
   }
-  const out = parts.join('\n');
-  return out.length <= MAX_FORWARD ? out : `${out.slice(0, MAX_FORWARD - 1)}…`;
+  return parts.join('\n');
 }
 
 interface RelayDeps {
@@ -104,7 +123,7 @@ interface RelayDeps {
  */
 export async function relayToOwner(d: RelayDeps): Promise<void> {
   try {
-    await d.forward(forwardText(d.message()));
+    for (const part of splitForward(forwardText(d.message()))) await d.forward(part);
   } catch (err) {
     d.log('DM relay: the forward to the owner failed', err);
     return;

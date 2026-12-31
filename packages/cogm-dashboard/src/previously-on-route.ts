@@ -71,6 +71,49 @@ export function recapPlainText(markdown: string): string {
     .trim();
 }
 
+/** `approved.json`'s `by` when the GM said yes on the Discord buttons (gm_recap.py). */
+const APPROVED_BY_DISCORD = 'GM (Discord)';
+
+interface OutboxItem {
+  id?: string;
+  status?: string;
+  text?: string;
+  discord?: string[];
+}
+
+async function readJson(path: string): Promise<Record<string, unknown>> {
+  try {
+    const raw = await readFile(path, 'utf-8');
+    const data: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''));
+    return data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * The recap after a Discord yes: only the outbox text the user approved, never the unchecked file,
+ * and the Danish one only while it is still what the GM was sent (same hash as `text_hash`).
+ */
+async function discordApproved(notes: string): Promise<ApprovedRecap['text']> {
+  const items = (await readJson(join(notes, 'outbox', 'outbox.json')))['items'];
+  const sent = (await readJson(join(notes, 'gm-recap.json')))['textHash'];
+  const text: ApprovedRecap['text'] = {};
+  for (const lang of PREVIOUSLY_ON_LANGS) {
+    const item = (Array.isArray(items) ? (items as OutboxItem[]) : []).find(
+      i => i.id === `recap-${lang}`
+    );
+    if (item?.status !== 'approved' || !item.text) continue;
+    const hash = createHash('sha256')
+      .update([item.text, ...(item.discord ?? [])].join('\0'))
+      .digest('hex');
+    if (lang === 'da' && hash !== sent) continue;
+    const plain = recapPlainText(item.text);
+    if (plain) text[lang] = plain;
+  }
+  return text;
+}
+
 /** The newest session folder that is approved and has at least one recap file; null otherwise. */
 async function readApprovedRecap(dir: string): Promise<ApprovedRecap | null> {
   let names: string[];
@@ -89,8 +132,10 @@ async function readApprovedRecap(dir: string): Promise<ApprovedRecap | null> {
     } catch {
       continue;
     }
-    const text: ApprovedRecap['text'] = {};
-    for (const lang of PREVIOUSLY_ON_LANGS) {
+    const fromDiscord =
+      (await readJson(join(notes, 'approved.json')))['by'] === APPROVED_BY_DISCORD;
+    const text: ApprovedRecap['text'] = fromDiscord ? await discordApproved(notes) : {};
+    for (const lang of fromDiscord ? [] : PREVIOUSLY_ON_LANGS) {
       try {
         const plain = recapPlainText(
           await readFile(join(notes, `recap.player.${lang}.md`), 'utf-8')

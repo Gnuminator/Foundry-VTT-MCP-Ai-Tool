@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { routeDirectMessage, forwardText } from './dm-relay.js';
+import { routeDirectMessage, forwardText, splitForward } from './dm-relay.js';
 import {
   ANSWERS_DIR,
   correctionFor,
@@ -93,6 +93,13 @@ describe('recap buttons', () => {
     expect(correctionFor(dir, GM, NOW.getTime() + 1000)).toBeNull();
   });
 
+  it('asks again when a resent recap is wrong too', async () => {
+    await onRecapButton(press(id('w')), deps());
+    const p = press(id('w', 'def'));
+    await onRecapButton(p, deps());
+    expect(p.reply).toHaveBeenCalledWith({ content: WRONG_QUESTION });
+  });
+
   it('refuses another account and a press in a server', async () => {
     for (const over of [{ user: { id: '222222222222222222' } }, { inGuild: (): boolean => true }]) {
       const p = press(id('y'), over);
@@ -121,6 +128,22 @@ describe('recap buttons', () => {
   it('leaves other buttons alone and rejects path tricks', async () => {
     expect(await onRecapButton(press('other:thing'), deps())).toBe(false);
     expect(parseButtonId(`rc:y:../x:abc:${GM}`)).toBeNull();
+  });
+
+  it("relays a memo sender's text but keeps their audio as a memo", () => {
+    const dm = { authorId: GM, authorIsBot: false, inGuild: false };
+    expect(routeDirectMessage({ ...dm, hasAudio: false }, [GM], 'owner')).toBe('relay');
+    expect(routeDirectMessage({ ...dm, hasAudio: true }, [GM], 'owner')).toBe('memo');
+    expect(routeDirectMessage({ ...dm, authorId: 'owner', hasAudio: false }, [], 'owner')).toBe(
+      'memo'
+    );
+  });
+
+  it('splits a long correction and loses nothing', () => {
+    const words = 'ord '.repeat(1200).trim();
+    const parts = splitForward(words);
+    expect(parts.every(p => p.length <= 1900)).toBe(true);
+    expect(parts.join(' ')).toBe(words);
   });
 
   it('routes a correction to the owner even from a memo sender', () => {

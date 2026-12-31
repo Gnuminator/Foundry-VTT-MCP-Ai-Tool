@@ -51,13 +51,13 @@ people is still to come. Works through Discord's end-to-end voice encryption (DA
 bot handles the two buttons under it (`src/recap-buttons.ts`). Only the account the message was sent to can
 press. The answer is saved in `<sessions>/.recap-answers/`, the owner is told, and after "Noget er forkert"
 the GM's next text is forwarded to the owner (even when he may also send memos). Buttons on a replaced recap
-do nothing.
+do nothing. A yes covers the exact text that was sent: if the recap changes, send it again.
 
 Players also get `/recap`, `/npc <name>` and `/handouts`. They answer from what the GM has
 revealed only (`src/lookup.ts`), and only in the configured server.
 
 **Voice memos:** the GM (the owner, or the ids in `DISCORD_MEMO_USER_IDS`) sends the bot a voice message or
-audio file in a direct message. The bot saves it in `<FVTT_MEMOS_DIR>/inbox` and answers with one line (`src/memo.ts`).
+audio file in a direct message (a text from someone in the list is forwarded to the owner). The bot saves it in `<FVTT_MEMOS_DIR>/inbox` and answers with one line (`src/memo.ts`).
 On the PC, `node scripts/voice-memos.mjs` transcribes the inbox locally and writes a tagged note per memo
 under `Prep/Voice memos` in the GM vault. The inbox has to reach the PC (the bot on the Pi: sync the folder
 or copy it).

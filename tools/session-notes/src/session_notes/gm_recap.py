@@ -4,7 +4,8 @@
 (``outbox approve ... recap-da``; run the secrets check before that OK) to the GM's Discord account:
 an intro, the recap, then "Må den deles med spillerne?" with the buttons. The bot on the Pi handles
 the press and writes ``<recordings>/.recap-answers/<session>.<rev>.json``. ``publish`` reads it (over
-SSH when ``FVTT_PI_HOST`` is set) and marks the session approved on a yes.
+SSH when ``FVTT_PI_HOST`` is set) and marks the session approved on a yes. The yes covers the exact
+text he was sent: a recap changed afterwards has to be sent again.
 
 ``--plain`` sends the same without buttons and asks him to write "ok": for while the Pi's bot has
 no button handling. The bot token comes from ``discord-bot.env`` and is never printed.
@@ -12,6 +13,7 @@ no button handling. The bot token comes from ``discord-bot.env`` and is never pr
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -121,6 +123,21 @@ def read_sent(session: Path) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+def text_hash(item: dict[str, Any]) -> str:
+    """What the GM is shown; the dashboard computes the same (previously-on-route.ts)."""
+    parts = [str(item.get("text", "")), *(str(p) for p in item.get("discord", []))]
+    return hashlib.sha256("\0".join(parts).encode("utf-8")).hexdigest()
+
+
+def sent_matches(session: Path) -> bool:
+    """True when the outbox's approved recap-da is still the text in the newest message."""
+    try:
+        item = recap_item(session)
+    except (GmRecapError, OSError, ValueError, KeyError, TypeError):
+        return False
+    return (read_sent(session) or {}).get("textHash") == text_hash(item)
+
+
 def messages(session: Path, item: dict[str, Any], plain: bool) -> list[str]:
     return [intro(session), *item["discord"], PLAIN_QUESTION if plain else QUESTION]
 
@@ -154,9 +171,14 @@ def send(session: Path, to: str | None = None, plain: bool = False, now: datetim
         "buttons": not plain,
         "channel": channel,
         "message": last_id,
+        "textHash": text_hash(item),
         "sentAt": at.isoformat(timespec="seconds"),
     }
     (session / "notes" / SENT).write_text(json.dumps(record) + "\n", encoding="utf-8")
+    # An earlier yes was for the earlier message: this one needs its own.
+    approved = session / "notes" / APPROVED
+    if approved_by(session) == APPROVED_BY:
+        approved.unlink()
     note = ""
     if old and old.get("buttons") and old.get("message") and not old_answered:
         try:
@@ -170,6 +192,11 @@ def send(session: Path, to: str | None = None, plain: bool = False, now: datetim
             # The bot also refuses a press on a message with newer buttons below it.
             note = f" The old message's buttons could not be removed: {exc}"
     outbox.mark_sent(session, item["id"], "gm-recap", rev)
+    if plain:
+        note += (
+            " The bot running on the Pi today drops a typed answer from an account listed in"
+            " DISCORD_MEMO_USER_IDS; check that the GM is not listed there."
+        )
     return f"Sent {len(parts)} message(s) to the GM{' without buttons' if plain else ''}.{note}"
 
 
@@ -225,6 +252,14 @@ def read_answer(session: Path) -> dict[str, Any] | None:
     return answer
 
 
+def approved_by(session: Path) -> str:
+    try:
+        data = json.loads((session / "notes" / APPROVED).read_text(encoding="utf-8-sig"))
+        return str(data.get("by", ""))
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
 def sync(session: Path) -> str:
     """Mark the session approved when the GM said yes; returns a note (empty when nothing)."""
     if (session / "notes" / APPROVED).exists():
@@ -234,6 +269,8 @@ def sync(session: Path) -> str:
         return ""
     if answer["answer"] == "wrong":
         return " The GM says something is wrong in the recap; fix it and send it again."
+    if not sent_matches(session):
+        return " The recap was changed after it was sent to the GM; send it again."
     try:
         when = datetime.fromisoformat(str(answer.get("at", "")).replace("Z", "+00:00"))
     except ValueError:

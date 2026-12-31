@@ -8,6 +8,7 @@ import {
   relayTime,
   relayToOwner,
   routeDirectMessage,
+  splitForward,
 } from './dm-relay.js';
 
 const dm = { authorId: 'u1', authorIsBot: false, inGuild: false };
@@ -69,7 +70,7 @@ describe('forward text', () => {
     expect(t).toContain('fra x, ');
     expect(t).toContain('(ingen tekst)');
   });
-  it('cuts very long text under the Discord limit', () => {
+  it('splits very long text under the Discord limit', () => {
     const t = forwardText({
       senderName: 'x',
       senderUsername: 'x',
@@ -77,7 +78,10 @@ describe('forward text', () => {
       text: 'a'.repeat(5000),
       attachmentNames: [],
     });
-    expect(t.length).toBeLessThanOrEqual(1900);
+    const parts = splitForward(t);
+    expect(parts.length).toBe(3);
+    expect(parts.every(p => p.length <= 1900)).toBe(true);
+    expect(parts.join('').replace(/\n/g, '')).toBe(t.replace(/\n/g, ''));
   });
 });
 

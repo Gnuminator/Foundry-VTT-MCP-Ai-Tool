@@ -471,12 +471,13 @@ export class RecorderBot {
 
   /** A direct message with audio from the GM: save it in the memos inbox (memo.ts). */
   private async onDirectMessage(m: Message): Promise<void> {
+    const hasAudio = audioAttachments(m.attachments.values()).length > 0;
     const correcting =
-      m.guildId === null && audioAttachments(m.attachments.values()).length === 0
+      m.guildId === null && !hasAudio
         ? correctionFor(this.config.sessionsDir, m.author.id, Date.now())
         : null;
     const route = routeDirectMessage(
-      { authorId: m.author.id, authorIsBot: m.author.bot, inGuild: m.guildId !== null },
+      { authorId: m.author.id, authorIsBot: m.author.bot, inGuild: m.guildId !== null, hasAudio },
       this.config.memoUserIds ?? [],
       this.ownerId,
       correcting !== null
@@ -486,7 +487,7 @@ export class RecorderBot {
       await this.relayDirectMessage(m, correcting);
       return;
     }
-    if (audioAttachments(m.attachments.values()).length === 0) {
+    if (!hasAudio) {
       await m.reply(MEMO_NO_AUDIO);
       return;
     }

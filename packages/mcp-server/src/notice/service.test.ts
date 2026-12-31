@@ -84,6 +84,21 @@ describe('notice spots', () => {
     expect(await claim(HERO, 20)).toEqual({ claimed: false });
   });
 
+  it('a full scene drops only the spots whose box is gone', async () => {
+    const ids = Array.from({ length: 100 }, (_, i) => `r${String(i).padStart(15, '0')}`);
+    for (const regionId of ids) {
+      await notice.handle({ action: 'save', spot: { ...spot, regionId } });
+    }
+    await expect(notice.handle({ action: 'save', spot })).rejects.toThrow(/100/);
+    await expect(notice.handle({ action: 'save', spot, live: ids })).rejects.toThrow(/100/);
+    await notice.handle({ action: 'save', spot, live: [...ids.slice(1), REGION] });
+    const { spots } = (await notice.handle({ action: 'list', sceneId: SCENE })) as {
+      spots: Array<{ regionId: string }>;
+    };
+    expect(spots).toHaveLength(100);
+    expect(spots.some(s => s.regionId === ids[0])).toBe(false);
+  });
+
   it('refuses a bad spot and an unknown action', async () => {
     expect(() => parseSpot({ ...spot, text: '  ' })).toThrow(/notice/i);
     expect(() => parseSpot({ ...spot, dc: 0 })).toThrow(/difficulty/);

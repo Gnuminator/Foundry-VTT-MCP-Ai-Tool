@@ -121,7 +121,11 @@ async function saveNotice(): Promise<void> {
     ui.notifications.warn('Write what they notice first.');
     return;
   }
-  await saveSpot(spotFromDraft(draft));
+  const scene = viewedScene();
+  await saveSpot(
+    spotFromDraft(draft),
+    scene?.id === draft.sceneId ? scene.regions.contents.map(r => r.id) : undefined
+  );
   draft.saved = true;
   delete draft.used;
   const nobody = !partyCharacters().some(c => notices(c, draft!));

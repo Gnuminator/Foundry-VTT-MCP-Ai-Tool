@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  chipRows,
   linePosition,
   nextAreaName,
   renderNoticeHtml,
@@ -49,6 +50,17 @@ describe('the window', () => {
     expect(html).toMatch(/fmb-notice-lit" data-actor="a"/);
     expect(html).not.toMatch(/fmb-notice-lit" data-actor="c"/);
     expect(html).toContain('&lt;Cy&gt;');
+  });
+
+  it('stacks chips that would overlap, however large the party', () => {
+    const rows = chipRows(Array.from({ length: 6 }, () => ({ at: 40, label: 'Anna 13' })));
+    expect(new Set(rows).size).toBe(6);
+    expect(
+      chipRows([
+        { at: 90, label: 'Anna 13' },
+        { at: 10, label: 'Bo 7' },
+      ])
+    ).toEqual([0, 0]);
   });
 
   it('hides the difficulty line for a named character', () => {

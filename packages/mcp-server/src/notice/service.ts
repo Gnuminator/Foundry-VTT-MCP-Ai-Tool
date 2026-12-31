@@ -87,7 +87,7 @@ export class NoticeService {
       case 'list':
         return { spots: await this.list(id(request.sceneId, 'sceneId')) };
       case 'save':
-        return { spot: await this.save(parseSpot(request.spot)) };
+        return { spot: await this.save(parseSpot(request.spot), request.live) };
       case 'remove':
         return this.remove(id(request.sceneId, 'sceneId'), id(request.regionId, 'regionId'));
       case 'claim':
@@ -103,10 +103,20 @@ export class NoticeService {
     return Object.values(file?.spots?.[sceneId] ?? {});
   }
 
-  /** Keep a spot (a new one, or a changed one). Saving makes a used spot ready again. */
-  async save(spot: Omit<NoticeSpot, 'used'>): Promise<NoticeSpot> {
+  /**
+   * Keep a spot (a new one, or a changed one). Saving makes a used spot ready again. A deleted box
+   * keeps its spot, so Undo brings both back; only a full scene drops those not in `live`.
+   */
+  async save(spot: Omit<NoticeSpot, 'used'>, live?: unknown): Promise<NoticeSpot> {
     await this.change(spot.sceneId, scene => {
-      if (!scene[spot.regionId] && Object.keys(scene).length >= MAX_SPOTS_PER_SCENE) {
+      const full = (): boolean =>
+        !scene[spot.regionId] && Object.keys(scene).length >= MAX_SPOTS_PER_SCENE;
+      if (full() && Array.isArray(live)) {
+        for (const regionId of Object.keys(scene)) {
+          if (!live.includes(regionId)) delete scene[regionId];
+        }
+      }
+      if (full()) {
         throw new Error(`A scene holds ${MAX_SPOTS_PER_SCENE} spots at most`);
       }
       scene[spot.regionId] = spot;

@@ -12,8 +12,8 @@ export async function listSpots(sceneId: string): Promise<NoticeSpot[]> {
   return reply?.spots ?? [];
 }
 
-export async function saveSpot(spot: Omit<NoticeSpot, 'used'>): Promise<void> {
-  await call({ action: 'save', spot });
+export async function saveSpot(spot: Omit<NoticeSpot, 'used'>, live?: string[]): Promise<void> {
+  await call({ action: 'save', spot, ...(live ? { live } : {}) });
 }
 
 export async function removeSpot(sceneId: string, regionId: string): Promise<void> {

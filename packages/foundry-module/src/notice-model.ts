@@ -111,17 +111,44 @@ function option(value: string, label: string, selected: boolean): string {
   return `<option value="${escapeHtml(value)}"${selected ? ' selected' : ''}>${escapeHtml(label)}</option>`;
 }
 
+/** Rough widths in percent of the line, for a 12px chip in the window's default width. */
+const CHIP_CHAR = 2.1;
+const CHIP_PAD = 5;
+
+/**
+ * The row of each chip, so that no two overlap: taken in order of score, a chip goes in the first
+ * row whose last chip ends left of where it starts.
+ */
+export function chipRows(chips: ReadonlyArray<{ at: number; label: string }>): number[] {
+  const rows = new Array<number>(chips.length).fill(0);
+  const ends: number[] = [];
+  const order = chips.map((_, i) => i).sort((a, b) => chips[a].at - chips[b].at);
+  for (const i of order) {
+    const { at, label } = chips[i];
+    const half = (label.length * CHIP_CHAR + CHIP_PAD) / 2;
+    let row = ends.findIndex(end => end <= at - half);
+    if (row < 0) row = ends.length;
+    ends[row] = at + half;
+    rows[i] = row;
+  }
+  return rows;
+}
+
 /** The names on the difficulty line: each at its score, lit when they would notice. */
 export function renderLine(characters: readonly NoticeCharacter[], draft: NoticeDraft): string {
+  const placed = characters.map(c => ({
+    at: linePosition(scoreOf(c, draft.sense)),
+    label: `${c.name} ${scoreOf(c, draft.sense)}`,
+  }));
+  const rows = chipRows(placed);
   const chips = characters
     .map((c, i) => {
       const lit = notices(c, draft) ? ' fmb-notice-lit' : '';
-      return `<span class="fmb-notice-chip${lit}" data-actor="${escapeHtml(c.id)}" style="left:${linePosition(
-        scoreOf(c, draft.sense)
-      )}%;top:${(i % 4) * 20}px">${escapeHtml(c.name)} ${scoreOf(c, draft.sense)}</span>`;
+      return `<span class="fmb-notice-chip${lit}" data-actor="${escapeHtml(c.id)}" style="left:${placed[i].at}%;top:${rows[i] * 20}px">${escapeHtml(placed[i].label)}</span>`;
     })
     .join('');
-  return `<div class="fmb-notice-line">${chips}</div>`;
+  const height = Math.max(4, ...rows.map(r => r + 1)) * 20 + 6;
+  return `<div class="fmb-notice-line" style="height:${height}px">${chips}</div>`;
 }
 
 export function renderNoticeHtml(

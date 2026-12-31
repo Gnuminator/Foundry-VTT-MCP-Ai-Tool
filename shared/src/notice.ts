@@ -33,7 +33,8 @@ export interface NoticeSpot {
 /** The arguments of `notice-spots`. */
 export type NoticeRequest =
   | { action: 'list'; sceneId: string }
-  | { action: 'save'; spot: Omit<NoticeSpot, 'used'> }
+  /** `live`: the Region ids on the spot's scene, so a full scene can drop spots whose box is gone. */
+  | { action: 'save'; spot: Omit<NoticeSpot, 'used'>; live?: string[] }
   | { action: 'remove'; sceneId: string; regionId: string }
   | {
       action: 'claim';

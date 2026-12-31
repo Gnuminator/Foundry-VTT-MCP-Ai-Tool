@@ -630,6 +630,27 @@ function parseRollInfo(
   return info;
 }
 
+/** A document that carries `flags.<module>.practice`, or sits under one that does. */
+function hasPracticeFlag(value: unknown, depth = 0): boolean {
+  const doc = asRecord(value);
+  if (!doc || depth > 3) return false;
+  const flags = asRecord(asRecord(doc.flags)?.[MODULE_ID]);
+  if (flags?.practice === true) return true;
+  return [doc.parent, doc.actor, doc.scene].some(next => hasPracticeFlag(next, depth + 1));
+}
+
+/** A hook argument from practice (idea 2.14, I-193): a practice scene, actor or token, or a chat
+ *  message spoken by one. Practice never reaches the play log, so it never reaches fight stats. */
+function isPractice(value: unknown): boolean {
+  if (hasPracticeFlag(value)) return true;
+  const speaker = asRecord(asRecord(value)?.speaker);
+  if (!speaker) return false;
+  const sceneId = str(speaker.scene);
+  if (sceneId && hasPracticeFlag(game.scenes.get(sceneId))) return true;
+  const actorId = str(speaker.actor);
+  return actorId ? hasPracticeFlag(game.actors.get(actorId)) : false;
+}
+
 /**
  * The actor behind a chat message's speaker: the unlinked token's synthetic
  * actor when the speaker names a token, else the world actor.
@@ -798,6 +819,8 @@ export class PlayRecorder {
     const on = (hook: string, fn: (...args: unknown[]) => void): void => {
       Hooks.on(hook, (...args: unknown[]) => {
         try {
+          // Practice stays out of the log, whatever the hook.
+          if (args.some(isPractice)) return;
           fn(...args);
         } catch (error) {
           console.warn(`[${MODULE_ID}] PlayRecorder ${hook} handler failed:`, error);
@@ -977,14 +1000,16 @@ export class PlayRecorder {
   private activeCombatRef(): { id: string; round: number; turn: number } | undefined {
     const combat = game.combat;
     const id = combat ? str(combat.id) : undefined;
-    if (combat?.started && id) {
+    if (combat?.started && id && !hasPracticeFlag(combat)) {
       return { id, round: num(combat.round) ?? 0, turn: num(combat.turn) ?? 0 };
     }
     return undefined;
   }
 
   private currentSceneId(): string | null {
-    return currentCanvas()?.scene?.id ?? this.viewedSceneId;
+    // A GM looking at a practice scene leaves the log on the scene seen before.
+    const shown = currentCanvas()?.scene;
+    return shown && !hasPracticeFlag(shown) ? (shown.id ?? this.viewedSceneId) : this.viewedSceneId;
   }
 
   private uid(userId: unknown): string | null {
@@ -1838,7 +1863,7 @@ export class PlayRecorder {
   // -------------------------------------------------------------------------
 
   private onCanvasReady(): void {
-    if (!this.isGM()) return;
+    if (!this.isGM() || hasPracticeFlag(currentCanvas()?.scene)) return;
     const sceneId = currentCanvas()?.scene?.id ?? null;
     this.maybeRecordScene(sceneId, sceneId !== null && activeSceneId() === sceneId);
   }

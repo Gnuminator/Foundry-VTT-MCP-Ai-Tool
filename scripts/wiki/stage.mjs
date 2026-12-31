@@ -125,6 +125,7 @@ const SIDEBAR = [
     pages: [
       'gm/right-now',
       'gm/fight-card',
+      'gm/who-sees-this',
       'gm/before-session',
       'gm/before-session-quest',
       'gm/game-night-runbook',

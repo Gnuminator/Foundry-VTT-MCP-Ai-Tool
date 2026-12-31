@@ -403,6 +403,20 @@ describe('PlayerDirectory and playerWho (pure helpers)', () => {
     expect(dir.list()).toEqual([]);
   });
 
+  it('forgets a user that playerUsers no longer names', () => {
+    const dir = new PlayerDirectory(client, silent);
+    const bob = { id: 'BobUserId0000001', name: 'Bob' };
+    dir.harvest({ id: 'w', playerUsers: [ANNA, bob] });
+    dir.harvest({ id: 'w', playerUsers: [ANNA] });
+    expect(dir.list()).toEqual([{ userId: ANNA.id, name: 'Anna' }]);
+    // A half-loaded answer (no world id, empty list) and one without playerUsers keep the list.
+    dir.harvest({ playerUsers: [] });
+    dir.harvest({ activeUsers: [] });
+    expect(dir.list()).toEqual([{ userId: ANNA.id, name: 'Anna' }]);
+    dir.harvest({ id: 'w', playerUsers: [] });
+    expect(dir.list()).toEqual([]);
+  });
+
   it('lists offline players from playerUsers', () => {
     const dir = new PlayerDirectory(client, silent);
     dir.harvest({ activeUsers: [GM], playerUsers: [{ ...ANNA, active: false }] });

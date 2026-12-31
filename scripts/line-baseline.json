@@ -27,8 +27,8 @@
     "scripts/green.mjs": 1187,
     "scripts/live-write-sweep.mjs": 1863,
     "scripts/merge-runner.mjs": 1069,
-    "scripts/pi/remote/24-compose.sh": 1352,
-    "scripts/pi/remote/assistant-gm.mjs": 1012,
+    "scripts/pi/remote/24-compose.sh": 1353,
+    "scripts/pi/remote/assistant-gm.mjs": 1023,
     "scripts/pi/remote/kit-session.mjs": 1039,
     "scripts/test-kit/lib/dashboard-controls.mjs": 1319,
     "scripts/test-kit/lib/fake/origins.mjs": 1051,
@@ -422,6 +422,18 @@
       "lines": 1034,
       "reason": "Notice (I-231) adds one service and its wiring line to the backend's existing composition root",
       "pr": ""
+    },
+    {
+      "file": "scripts/pi/remote/assistant-gm.mjs",
+      "lines": 1023,
+      "reason": "Pi lows: name the page and error when the game is not ready after a reload, clear the deadline timer",
+      "pr": "1579"
+    },
+    {
+      "file": "scripts/pi/remote/24-compose.sh",
+      "lines": 1353,
+      "reason": "Pi lows: one header line, the tunnel token file must be root only",
+      "pr": "1579"
     }
   ]
 }

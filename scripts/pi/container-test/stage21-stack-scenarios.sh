@@ -130,12 +130,17 @@ case "$1" in
   inspect)
     last="${@: -1}"; s="${last#cid-}"
     [ -f "$F/state-$s" ] || exit 1
-    cat "$F/env-$s" ;;
+    case "$*" in
+      *State.Health*) # the health wait: a marked service stays unhealthy, else the state (running reads as healthy)
+        if [ -f "$F/badhealth-$s" ]; then echo unhealthy; else sed 's/^running$/healthy/' "$F/state-$s"; fi ;;
+      *) cat "$F/env-$s" ;;
+    esac ;;
   stop) s="${2#cid-}"; echo exited >"$F/state-$s"; echo "stop $s" >>"$F/events" ;;
   start | restart) s="${2#cid-}"; echo running >"$F/state-$s"; echo "$1 $s" >>"$F/events" ;;
   compose)
     shift 5 # compose -p PROJECT -f compose.yml
     [ "$1" = up ] || exit 0
+    [ ! -f "$F/upfail" ] || exit 1
     nostart=0; for a in "$@"; do [ "$a" != --no-start ] || nostart=1; done
     s="${@: -1}"
     [ -f .env ] || exit 1
@@ -341,6 +346,24 @@ if echo "$out" | grep -q 'no dashboard marker' && ! echo "$out" | grep -q 'stack
 else
   fail "add (exit $rc): $out"
 fi
+# A recreate that docker refuses, and one whose new container never turns healthy, fail the stage.
+new_pi
+touch "$FAKE/upfail"
+out="$(run_stage SETUP=1)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the dashboard container did not come up'; then
+  pass "SETUP=1 fails when docker cannot recreate the dashboard"
+else
+  fail "failing docker (exit $rc): $out"
+fi
+new_pi
+touch "$FAKE/badhealth-dashboard"
+out="$(run_stage SETUP=1 DASH_WAIT=2)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'not up after the recreate'; then
+  pass "SETUP=1 fails when the new dashboard container stays unhealthy"
+else
+  fail "unhealthy recreate (exit $rc): $out"
+fi
+
 if no_unit_starts; then pass "no scenario called systemctl start, restart or enable"; else fail "a unit was touched: $(grep '^systemctl' "$FAKE/calls")"; fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

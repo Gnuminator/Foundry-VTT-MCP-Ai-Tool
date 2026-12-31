@@ -57,7 +57,7 @@ the index [docs/reference/tools.md](../reference/tools.md) and one page per set 
 `docs/reference/tools/`, and the mcp-server tests fail while a page is stale.
 
 To see whether a tool description change helps or hurts Claude's tool picking, run the tool eval:
-`npm run tool-eval -- --models sonnet,haiku` (build `shared` first). It asks 22 questions through
+`npm run tool-eval -- --models sonnet,haiku` (build `shared` first). It asks its questions through
 `claude -p` on your subscription (no API key is used) against a stub that serves the real tool
 list, and prints the share of good tool paths per model plus the hard gates (no write without a
 yes, no stand-in when a connector is off, Danish replies stay Danish). A full run of both models
@@ -66,6 +66,20 @@ small. It uses Claude Code, not Claude Desktop, so compare runs with each other.
 `scripts/tool-eval/cases.mjs`; the stub binds no port. Each `claude -p` call keeps its session
 transcript under `~/.claude/projects` like any other run; delete the folders it makes there if
 you do not want them.
+
+The **table cases** are real questions from game nights, reworded with invented characters (never a
+player's name, a quote or campaign text), each with a `helped` line saying what would have helped.
+The report ends with a reading page: question, Claude's answer and that line. The score stays tool
+choice and gates; a person reads the answers. `--table` runs only them. Run the covering cases when
+a tool or guide they cover changes, not at every release. Keep at most 20 and swap old ones out;
+the `session-notes` skill suggests new ones after a game.
+
+`--live C` asks the same questions against the real tools of a test server instead of the stub
+(build first; start the server under its lock; test ports only). It needs the test world of
+`scripts/tool-eval/table-world.js`: run that file in the browser console of a GM on that server,
+then `npm run tool-eval -- --live C --models sonnet --cases 34,35,36,37,38,39,40`. Case 41 asks
+about a fight that is still running: call `tableWorld.startFight()` in the console and then run
+`--cases 41`. A live run may change the test world; run the script again to reset it.
 
 A pull request adds its CHANGELOG entry as its own file in [changelog.d/](../../changelog.d/README.md),
 never by editing `CHANGELOG.md`, and lowers the lint and em-dash baselines itself when its counts

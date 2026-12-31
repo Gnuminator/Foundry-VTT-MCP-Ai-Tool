@@ -57,7 +57,7 @@ interface RelayMessage {
   at: Date;
   text: string;
   attachmentNames: readonly string[];
-  /** A first line above the message, for example which recap a correction answers. */
+  /** Replaces the usual head line, for example which recap a correction answers. */
   about?: string;
 }
 
@@ -78,11 +78,7 @@ export function forwardText(msg: RelayMessage): string {
       ? msg.senderName
       : `${msg.senderName} (${msg.senderUsername})`;
   const head = `DM til Søren fra ${who}, ${relayTime(msg.at)}:`;
-  const parts = [
-    ...(msg.about ? [msg.about] : []),
-    head,
-    msg.text.trim() === '' ? '(ingen tekst)' : msg.text.trim(),
-  ];
+  const parts = [msg.about ?? head, msg.text.trim() === '' ? '(ingen tekst)' : msg.text.trim()];
   if (msg.attachmentNames.length > 0) {
     parts.push(`Vedhæftet: ${msg.attachmentNames.join(', ')}`);
   }
@@ -98,6 +94,8 @@ interface RelayDeps {
   forward: (text: string) => Promise<void>;
   reply: (text: string) => Promise<void>;
   log: (line: string, err?: unknown) => void;
+  /** Said to the sender instead of RELAY_REPLY. */
+  replyText?: string;
 }
 
 /**
@@ -113,7 +111,7 @@ export async function relayToOwner(d: RelayDeps): Promise<void> {
   }
   if (!d.limiter.take(d.senderId, d.now)) return;
   try {
-    await d.reply(RELAY_REPLY);
+    await d.reply(d.replyText ?? RELAY_REPLY);
   } catch (err) {
     d.log('DM relay: the reply failed', err);
   }

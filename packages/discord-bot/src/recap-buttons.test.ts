@@ -26,24 +26,33 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function press(customId: string, over: Partial<ButtonPress> & { later?: unknown[] } = {}) {
+function press(
+  customId: string,
+  over: Partial<ButtonPress> & { later?: unknown[] } = {}
+): ButtonPress {
   const { later = [], ...rest } = over;
   return {
     customId,
     user: { id: GM },
-    inGuild: () => false,
+    inGuild: (): boolean => false,
     message: { id: '900', content: 'Må den deles med spillerne?' },
-    channel: { messages: { fetch: async () => new Map(later.map((m, n) => [String(n), m])) } },
-    reply: vi.fn(async () => undefined),
-    update: vi.fn(async () => undefined),
+    channel: {
+      messages: {
+        fetch: (): Promise<Map<string, unknown>> =>
+          Promise.resolve(new Map(later.map((m, n) => [String(n), m]))),
+      },
+    },
+    reply: vi.fn(() => Promise.resolve()),
+    update: vi.fn(() => Promise.resolve()),
+    deferUpdate: vi.fn(() => Promise.resolve()),
     ...rest,
   };
 }
 
-const deps = () => ({
+const deps = (): Parameters<typeof onRecapButton>[1] => ({
   sessionsDir: dir,
-  now: () => NOW,
-  tellOwner: vi.fn(async () => undefined),
+  now: (): Date => NOW,
+  tellOwner: vi.fn(() => Promise.resolve()),
   log: vi.fn(),
 });
 
@@ -73,13 +82,19 @@ describe('recap buttons', () => {
     expect(p.reply).toHaveBeenCalledWith({ content: WRONG_QUESTION });
     expect(correctionFor(dir, GM, NOW.getTime() + 1000)).toBe(SESSION);
     expect(correctionFor(dir, GM, NOW.getTime() + 25 * 3600 * 1000)).toBeNull();
+    const d = deps();
+    const second = press(id('w'));
+    await onRecapButton(second, d);
+    expect(second.deferUpdate).toHaveBeenCalled();
+    expect(second.reply).not.toHaveBeenCalled();
+    expect(d.tellOwner).not.toHaveBeenCalled();
     // A later yes ends the waiting.
     await onRecapButton(press(id('y')), deps());
     expect(correctionFor(dir, GM, NOW.getTime() + 1000)).toBeNull();
   });
 
   it('refuses another account and a press in a server', async () => {
-    for (const over of [{ user: { id: '222222222222222222' } }, { inGuild: () => true }]) {
+    for (const over of [{ user: { id: '222222222222222222' } }, { inGuild: (): boolean => true }]) {
       const p = press(id('y'), over);
       await onRecapButton(p, deps());
       expect(p.reply).toHaveBeenCalledWith({ content: NOT_YOURS, ephemeral: true });
@@ -120,6 +135,6 @@ describe('recap buttons', () => {
       attachmentNames: [],
       about: 'Svar på recap x:',
     });
-    expect(text.startsWith('Svar på recap x:\n')).toBe(true);
+    expect(text).toBe('Svar på recap x:\nEbbe fandt ikke nøglen');
   });
 });

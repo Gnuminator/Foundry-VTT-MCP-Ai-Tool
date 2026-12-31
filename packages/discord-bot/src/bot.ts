@@ -41,7 +41,13 @@ import {
   saveMemos,
 } from './memo.js';
 import { ReplyLimiter, relayToOwner, routeDirectMessage } from './dm-relay.js';
-import { correctionFor, correctionHeader, onRecapButton, PREFIX } from './recap-buttons.js';
+import {
+  CORRECTION_REPLY,
+  PREFIX,
+  correctionFor,
+  correctionHeader,
+  onRecapButton,
+} from './recap-buttons.js';
 import { dataFolder } from './sessions-dir.js';
 import { alertTarget, isMuted, loginStatus, voiceAction } from './bot-health.js';
 import {
@@ -513,7 +519,9 @@ export class RecorderBot {
     await relayToOwner({
       limiter: this.dmReplyLimit,
       now: Date.now(),
-      senderId: m.author.id,
+      // A correction has its own reply limit, so an earlier relay reply does not swallow the thanks.
+      senderId: correcting ? `recap:${correcting}:${m.author.id}` : m.author.id,
+      ...(correcting ? { replyText: CORRECTION_REPLY } : {}),
       message: () => ({
         senderName: m.author.globalName ?? m.author.username,
         senderUsername: m.author.username,

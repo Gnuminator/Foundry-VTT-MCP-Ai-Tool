@@ -23,6 +23,7 @@ export const WRONG_QUESTION = 'Hvad er forkert? Skriv det her.';
 export const REPLACED_NOTE =
   'Den her recap er erstattet af en nyere. Brug knapperne under den nye.';
 export const NOT_YOURS = 'Kun GM kan svare på den her.';
+export const CORRECTION_REPLY = 'Tak. Jeg har sendt det videre.';
 export const SAVE_FAILED = 'Jeg kunne ikke gemme dit svar. Prøv igen om lidt.';
 
 const MONTHS = [
@@ -58,9 +59,9 @@ export function parseButtonId(customId: string): ButtonId | null {
   if (!m) return null;
   return {
     answer: m[1] === 'y' ? 'yes' : 'wrong',
-    session: m[2] as string,
-    rev: m[3] as string,
-    userId: m[4] as string,
+    session: m[2] ?? '',
+    rev: m[3] ?? '',
+    userId: m[4] ?? '',
   };
 }
 
@@ -87,7 +88,7 @@ export function correctionFor(sessionsDir: string, userId: string, now: number):
 
 /** The line the owner reads above a forwarded correction. */
 export function correctionHeader(session: string): string {
-  return `Svar på recap ${session} (noget er forkert):`;
+  return `Danni om recap ${session} (noget er forkert):`;
 }
 
 /** What a button press needs from discord.js (a `ButtonInteraction` fits). */
@@ -99,6 +100,8 @@ export interface ButtonPress {
   channel: unknown;
   reply(options: { content: string; ephemeral?: boolean }): Promise<unknown>;
   update(options: { content: string; components: [] }): Promise<unknown>;
+  /** Acknowledge without saying or changing anything. */
+  deferUpdate(): Promise<unknown>;
 }
 
 export interface ButtonDeps {
@@ -162,6 +165,14 @@ export async function onRecapButton(press: ButtonPress, deps: ButtonDeps): Promi
     await press.update({ content: `${press.message.content}\n\n${REPLACED_NOTE}`, components: [] });
     return true;
   }
+  // A second press while he is writing stays silent.
+  if (
+    id.answer === 'wrong' &&
+    correctionFor(deps.sessionsDir, press.user.id, at.getTime()) === id.session
+  ) {
+    await press.deferUpdate();
+    return true;
+  }
   try {
     writeJson(dir, `${id.session}.${id.rev}.json`, {
       session: id.session,
@@ -191,11 +202,10 @@ export async function onRecapButton(press: ButtonPress, deps: ButtonDeps): Promi
   } else {
     await press.reply({ content: WRONG_QUESTION });
   }
+  if (id.answer === 'wrong') return true; // the owner gets his text when he writes it
   try {
     await deps.tellOwner(
-      id.answer === 'yes'
-        ? `Danni sagde ja til recap ${id.session}. PC'en markerer sessionen godkendt ved næste kørsel.`
-        : `Danni trykkede "Noget er forkert" på recap ${id.session}. Teksten kommer her, når den er skrevet.`
+      `Danni sagde ja til recap ${id.session}. PC'en markerer sessionen godkendt ved næste kørsel.`
     );
   } catch (err) {
     deps.log('Recap buttons: the DM to the owner failed', err);

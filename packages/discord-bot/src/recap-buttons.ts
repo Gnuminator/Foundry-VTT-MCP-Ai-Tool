@@ -24,7 +24,7 @@ export const REPLACED_NOTE =
   'Den her recap er erstattet af en nyere. Brug knapperne under den nye.';
 export const NOT_YOURS = 'Kun GM kan svare på den her.';
 export const CORRECTION_REPLY = 'Tak. Jeg har sendt det videre.';
-export const SAVE_FAILED = 'Jeg kunne ikke gemme dit svar. Prøv igen om lidt.';
+const SAVE_FAILED = 'Jeg kunne ikke gemme dit svar. Prøv igen om lidt.';
 
 const MONTHS = [
   'januar',
@@ -47,7 +47,7 @@ export function danishTime(at: Date): string {
   return `${at.getDate()}. ${MONTHS[at.getMonth()] ?? ''} kl. ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
-export interface ButtonId {
+interface ButtonId {
   answer: 'yes' | 'wrong';
   session: string;
   rev: string;
@@ -104,7 +104,7 @@ export interface ButtonPress {
   deferUpdate(): Promise<unknown>;
 }
 
-export interface ButtonDeps {
+interface ButtonDeps {
   sessionsDir: string;
   now: () => Date;
   /** DM to the owner; a failed one is only logged (the answer file is what counts). */

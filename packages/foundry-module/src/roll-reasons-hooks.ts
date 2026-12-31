@@ -40,7 +40,10 @@ interface Globals {
       conditionTypes?: Record<string, { label?: string }>;
     };
   };
-  game?: { user?: { isGM?: boolean }; i18n?: { localize?: (key: string) => string } };
+  game?: {
+    user?: { isGM?: boolean };
+    i18n?: { localize?: (key: string) => string; translations?: unknown };
+  };
   Hooks?: { on: (name: string, fn: (...args: unknown[]) => void) => void };
 }
 
@@ -170,7 +173,12 @@ function inputFor(actor: Rec, roll: RollKind, ac5e: unknown): ReasonInput {
   const ac = asRecord(asRecord(asRecord(actor.system)?.attributes)?.ac);
   const armor = asRecord(ac?.equippedArmor);
   const properties = asRecord(armor?.system)?.properties as Set<string> | undefined;
-  const localize = (key: string): string => globals().game?.i18n?.localize?.(key) ?? key;
+  // The lookup AC5e makes its labels with: dnd5e's translations first.
+  const localize = (key: string): string => {
+    const i18n = globals().game?.i18n;
+    const dnd5e = asRecord(asRecord(i18n?.translations)?.DND5E)?.[key];
+    return text(dnd5e) || (i18n?.localize?.(key) ?? key);
+  };
   return {
     roll,
     effects: effectsOf(actor, roll),

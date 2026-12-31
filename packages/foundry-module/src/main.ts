@@ -51,6 +51,7 @@ import { registerSessionSwitchSettings } from './session-switches.js';
 import { registerDiceThemes } from './dice-themes.js';
 import { installTurnStrip, registerTurnStripSetting } from './my-turn-strip.js';
 import { installShieldPrompt, registerShieldPromptSetting } from './shield-prompt.js';
+import { registerPlayerHealthSettings, startPlayerHealth } from './player-health.js';
 import { TAROKKA_FEATURE_ID } from './tarokka.js';
 import {
   onTableSettingChanged,
@@ -658,6 +659,22 @@ Hooks.once('ready', () => {
     installShieldPrompt();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the Shield prompt:`, error);
+  }
+});
+
+// "Is it me or the server" (I-208), on every client. Own hooks and try blocks.
+Hooks.once('init', () => {
+  try {
+    registerPlayerHealthSettings();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not register the player health setting:`, error);
+  }
+});
+Hooks.once('ready', () => {
+  try {
+    startPlayerHealth();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the player health report:`, error);
   }
 });
 

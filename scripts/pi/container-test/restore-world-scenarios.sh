@@ -358,6 +358,20 @@ if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && echo "$out" | gr
   pass "another GM password: restored, and said which login no longer matches, no password printed"
 else fail "login differs (rc $rc): $out"; fi
 
+# 14a. a stale TestGM login (set-user-password.sh's test-gm.env) is tried for its world only
+fresh_pi
+printf 'TEST_GM_WORLD=curse-of-strahd\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
+run MODE=restore WORLD=curse-of-strahd CHECK=1
+if [ "$rc" = 0 ] && echo "$out" | grep -q 'DIFFERS: "Gamemaster" in test-gm.env' && ! secrets_shown; then
+  pass "a stale TestGM login is named"
+else fail "test-gm login (rc $rc): $out"; fi
+fresh_pi
+printf 'TEST_GM_WORLD=another-world\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
+run MODE=restore WORLD=curse-of-strahd CHECK=1
+if [ "$rc" = 0 ] && ! echo "$out" | grep -q 'test-gm.env'; then
+  pass "another world's TestGM login is not tried"
+else fail "test-gm other world (rc $rc): $out"; fi
+
 # 14b. an unquoted value with a space in a login file (compose reads it whole; a shell would run its second word)
 fresh_pi
 printf 'ASSISTANT_GM_USER=Assistant GM\nASSISTANT_GM_PASSWORD=%s\n' "$AGM_PASS" >"$TOOL_ETC/assistant-gm.env"

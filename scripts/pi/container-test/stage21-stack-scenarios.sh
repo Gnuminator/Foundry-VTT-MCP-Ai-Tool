@@ -341,6 +341,24 @@ if echo "$out" | grep -q 'no dashboard marker' && ! echo "$out" | grep -q 'stack
 else
   fail "add (exit $rc): $out"
 fi
+# A recreate that docker refuses, and one whose new container never turns healthy, fail the stage.
+new_pi
+touch "$FAKE/upfail"
+out="$(run_stage SETUP=1)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the dashboard container did not come up'; then
+  pass "SETUP=1 fails when docker cannot recreate the dashboard"
+else
+  fail "failing docker (exit $rc): $out"
+fi
+new_pi
+touch "$FAKE/badhealth-dashboard"
+out="$(run_stage SETUP=1 DASH_WAIT=2)"; rc=$?
+if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'not up after the recreate'; then
+  pass "SETUP=1 fails when the new dashboard container stays unhealthy"
+else
+  fail "unhealthy recreate (exit $rc): $out"
+fi
+
 if no_unit_starts; then pass "no scenario called systemctl start, restart or enable"; else fail "a unit was touched: $(grep '^systemctl' "$FAKE/calls")"; fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

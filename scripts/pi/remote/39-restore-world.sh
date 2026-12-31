@@ -225,7 +225,7 @@ say "checking the restored $WORLD"
 verify_rc=0
 (
   # The logins reach Node through the environment, never a command line, and are never printed.
-  unset GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD
+  unset GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD TEST_GM_USER TEST_GM_PASSWORD
   # Read the way compose reads them, never sourced: in an unquoted "Assistant GM" the second word would run as a command.
   load_login() { # FILE NAME...: exports each NAME the FILE gives a value
     local file="$1" name value
@@ -237,6 +237,8 @@ verify_rc=0
   }
   load_login "$TOOL_ETC/assistant-gm.env" ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD
   load_login "$TOOL_ETC/world-$WORLD.env" GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD
+  # The TestGM login set-user-password.sh keeps, when it is for this world.
+  [ "$(env_file_value "$TOOL_ETC/test-gm.env" TEST_GM_WORLD)" != "$WORLD" ] || load_login "$TOOL_ETC/test-gm.env" TEST_GM_USER TEST_GM_PASSWORD
   "$NODE_DIR/bin/node" --input-type=module - "$level" "$staged" "$work/verify" "$WORLD" <<'NODE'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { pbkdf2Sync, timingSafeEqual } from 'node:crypto';
@@ -305,6 +307,7 @@ const logins = [
   [env.GM_USER, env.GM_PASSWORD, `world-${id}.env`],
   [env.EXTRA_GM_USER, env.EXTRA_GM_PASSWORD, `world-${id}.env`],
   [env.ASSISTANT_GM_USER || 'Assistant GM', env.ASSISTANT_GM_PASSWORD, 'assistant-gm.env'],
+  [env.TEST_GM_USER, env.TEST_GM_PASSWORD, 'test-gm.env'],
 ];
 let differs = 0;
 for (const [name, password, file] of logins) {

@@ -556,6 +556,20 @@ describe('13-player-creation.sh in an ARM64 container', { skip: containerReason 
     assert.ok(r.prev.includes('modules/foundryvtt-actor-studio/module.json'), r.prev.join('\n'));
   });
 
+  test('an installed aitool.14 on the older base is upgraded to the pinned build', () => {
+    const r = run('upgrade-from-14');
+    assert.equal(r.exit, 0, r.output);
+    assert.doesNotMatch(r.output, /ALLOW_DOWNGRADE/);
+    assert.equal(r.version, PINNED);
+  });
+
+  test('aitool.14 counts as newer than aitool.1 (two-digit version sort), so it is not replaced', () => {
+    const r = run('downgrade-refused-two-digit');
+    assert.notEqual(r.exit, 0, r.output);
+    assert.match(r.output, /is newer than/);
+    assert.equal(r.version, '2.15.1-aitool.14');
+  });
+
   test('Foundry off before the run: no /api/status check, Foundry left stopped', () => {
     const r = run('foundry-off');
     assert.equal(r.exit, 0, r.output);

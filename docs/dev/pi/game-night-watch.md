@@ -93,13 +93,13 @@ watch's state machine and posting (`scripts/gamenight-watch.mjs`) through `scrip
 **When it runs:** the service is always on but idle. It asks the bridge every minute whether a play session is
 marked (`get-play-session`, the same marker `mark-play-session` writes). While one is open it checks, every minute:
 
-| Check          | How                                                                                                |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| Foundry        | `/api/status` on the Pi answers 200 with a running world, slow over 3 s                            |
-| Dashboard      | `/api/health` answers `ok`, `controlChannel: connected` and not `splitEnabled: false`              |
-| Bridge link    | the bridge's `link_status` says the Foundry module socket is connected                             |
-| Recorder       | the Discord bot's systemd unit is active, and (with stage 27) its status endpoint lists no problem |
-| Public address | `/api/status` on the public address, with a Cloudflare Access service token; off until configured  |
+| Check          | How                                                                                                                                             |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Foundry        | `/api/status` on the Pi answers 200 with a running world, slow over 3 s                                                                         |
+| Dashboard      | `/api/health` answers `ok`, `controlChannel: connected` and not `splitEnabled: false`                                                           |
+| Bridge link    | the bridge's `link_status` says the Foundry module socket is connected                                                                          |
+| Recorder       | the Discord bot's systemd unit is active, and (with stage 27) its status endpoint lists no fault (a quiet speaker or a record nudge is not one) |
+| Public address | `/api/status` on the public address, with a Cloudflare Access service token; off until configured                                               |
 
 It posts to `#gm-bot` when it starts ("Game-night watch started", with each check's first result), when a check
 is down for 2 probes in a row, slow for 3 in a row, or back after 2 good ones, and when the session is marked

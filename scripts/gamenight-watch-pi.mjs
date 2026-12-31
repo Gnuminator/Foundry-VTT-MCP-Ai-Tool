@@ -7,7 +7,7 @@
  *   foundry    Foundry's /api/status on the Pi (a world is running)
  *   dashboard  the co-GM dashboard's /api/health (the GM/player split is on, and it still reaches the bridge)
  *   bridge     the bridge reports the Foundry module's socket connected (link_status)
- *   recorder   the Discord recorder service is running (and its status endpoint, when set, lists no problem)
+ *   recorder   the Discord recorder service is running (and its status endpoint, when set, lists no fault: a quiet speaker or a record nudge is not one)
  *   public     the public address through Cloudflare Access, with a service token (off without the token)
  *
  * and posts to #gm-bot when the watch starts, when a check goes down, slow or comes back, and when
@@ -228,8 +228,14 @@ export function unitActive(unit, exec = execFile) {
 }
 
 /**
+ * Status problem kinds that are not the recorder failing (the bot posts them itself): a quiet speaker, and the
+ * record nudges (`norecord`, `overrun`). Any other kind, or none, is a fault.
+ */
+const NOTICE_KINDS = new Set(['silent', 'norecord', 'overrun']);
+
+/**
  * The recorder runs: its unit is active (or, with a status address, that answers: the bot may run as a container since
- * stage 24 MODE=bot) and the status lists no problem.
+ * stage 24 MODE=bot) and the status lists no fault (see NOTICE_KINDS).
  * @param {{unit:string, statusUrl?:string, timeoutMs:number, isActive?:(u:string)=>Promise<boolean>, fetchImpl?:typeof fetch}} o
  */
 export async function probeRecorder({
@@ -247,7 +253,7 @@ export async function probeRecorder({
     return { ok: false, ms: Date.now() - started, error: 'the recorder service is not running' };
   }
   // "Cannot tell" is no alarm: the status address (when set) still decides, and the log says what happened.
-  const note = state === 'unknown' ? 'cannot tell if the recorder service runs' : undefined;
+  let note = state === 'unknown' ? 'cannot tell if the recorder service runs' : undefined;
   if (statusUrl) {
     try {
       const res = await fetchImpl(statusUrl, {
@@ -257,7 +263,13 @@ export async function probeRecorder({
       if (!res.ok)
         return { ok: false, ms: Date.now() - started, error: `status HTTP ${res.status}` };
       const body = await res.json().catch(() => null);
-      const problems = Array.isArray(body?.problems) ? body.problems.length : 0;
+      const listed = Array.isArray(body?.problems) ? body.problems : [];
+      const problems = listed.filter(p => !NOTICE_KINDS.has(p?.kind)).length;
+      const notices = listed.length - problems;
+      if (notices > 0) {
+        const said = `${notices} recorder notice${notices === 1 ? '' : 's'}, not a fault`;
+        note = note ? `${note}; ${said}` : said;
+      }
       if (problems > 0) {
         return {
           ok: false,

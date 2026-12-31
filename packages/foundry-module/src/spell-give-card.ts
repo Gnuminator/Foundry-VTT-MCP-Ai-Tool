@@ -255,9 +255,14 @@ export function installSpellGive(): void {
   // NPC faces need to know what the player sees, which settles after the canvas draws and changes
   // as tokens move. Debounced: vision refreshes often, and an unchanged card is not redrawn.
   let pending: ReturnType<typeof setTimeout> | undefined;
-  Hooks.on('sightRefresh', () => {
+  const schedule = (): void => {
     clearTimeout(pending);
     pending = setTimeout(() => redraw(), 100);
+  };
+  Hooks.on('sightRefresh', schedule);
+  // A creature without sight or light moving into view refreshes only its own visibility.
+  Hooks.on('refreshToken', (_token: unknown, flags: unknown) => {
+    if ((flags as { refreshVisibility?: boolean } | undefined)?.refreshVisibility) schedule();
   });
   Hooks.on('createChatMessage', (message: unknown) => {
     void onCardCreated(message as CardDoc).catch(error => warn('Could not give a buff', error));

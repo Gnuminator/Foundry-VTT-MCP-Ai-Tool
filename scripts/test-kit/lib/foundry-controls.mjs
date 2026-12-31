@@ -317,6 +317,32 @@ export const FOUNDRY_CONTROLS = [
     why: 'Shows only to a player on their own turn in a fight; unit tests and the live check cover it',
   },
 
+  // --- Shield prompt -----------------------------------------------------------------------------
+  {
+    name: 'module.shield-prompt.shown',
+    area: 'turn-strip',
+    label: 'The Shield prompt is shown',
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a named player hit by a monster in a fight; unit tests and the live check cover it',
+  },
+  {
+    name: 'module.shield-prompt.cast',
+    area: 'turn-strip',
+    label: 'Shield prompt: Cast Shield',
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a named player hit by a monster in a fight; unit tests and the live check cover it',
+  },
+  {
+    name: 'module.shield-prompt.take-hit',
+    area: 'turn-strip',
+    label: 'Shield prompt: Take the hit',
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a named player hit by a monster in a fight; unit tests and the live check cover it',
+  },
+
   // --- Token menu --------------------------------------------------------------------------------
   {
     name: 'module.who-sees-this',

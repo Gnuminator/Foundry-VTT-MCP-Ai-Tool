@@ -149,12 +149,38 @@ export function useFromMessage(
       item?: { name?: unknown; type?: unknown; uuid?: unknown };
       level?: unknown;
     };
+    flags?: Record<
+      string,
+      | {
+          readyUse?: { actorId?: unknown; item?: unknown; activation?: unknown };
+          readyReaction?: unknown;
+        }
+      | undefined
+    >;
   };
+  // The My turn strip's Ready (I-206): its chat line spends the action, the Now! card the reaction.
+  const flags = msg?.flags?.[MODULE_ID];
+  const ready = flags?.readyUse;
+  if (ready) {
+    const readyActor = str(ready.actorId);
+    const readyActivation = str(ready.activation);
+    if (!readyActor || !readyActivation) return null;
+    return {
+      actorId: readyActor,
+      item: str(ready.item) ?? 'Ready',
+      itemType: 'item',
+      activation: readyActivation,
+      itemLevel: null,
+      messageId: str(msg.id),
+      combatId,
+      timestampMs: now,
+    };
+  }
   if (msg?.type !== 'usage') return null;
   const item = msg.system?.item;
   // The speaker is the world actor (also for an unlinked token); the item uuid is the fallback.
   const actorId = str(msg.speaker?.actor) ?? /^Actor\.([^.]+)\./.exec(str(item?.uuid) ?? '')?.[1];
-  const activation = str(msg.system?.activation?.type);
+  const activation = flags?.readyReaction ? 'reaction' : str(msg.system?.activation?.type);
   if (!actorId || !activation) return null;
   // The card carries the spell level (also for a scroll cast, whose item is a consumable); the
   // item lookup is the fallback for a card without it.

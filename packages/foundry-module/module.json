@@ -37,6 +37,7 @@
     "styles/module.css",
     "styles/enhanced-creature-index.css",
     "styles/tarokka-table.css",
+    "styles/spell-give.css",
     "styles/who-sees-this.css"
   ],
   "socket": true,

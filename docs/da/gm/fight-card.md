@@ -1,6 +1,6 @@
 ---
 source: gm/fight-card.md
-sourceHash: 22d275f535f6
+sourceHash: b82a0be2ab9e
 title: Under en kamp
 description: Én side, du har åben under en kamp. Start den med de rigtige tokens, se hvis tur det er, fortryd et forkert klik, ready en action, og hvornår Guidance og Gnomish Cunning tæller.
 ---
@@ -76,6 +76,15 @@ En spell: slotten bruges, når den readies, men arket kender ikke til Ready. Nå
 de på spell'en én gang. Sker det aldrig, markerer de en slot på det niveau som brugt på deres ark.
 Mens de holder den, kræver den Concentration. Kun spells med en casting time på en action kan
 readies.
+
+## Bless og andre buffs
+
+En spiller, der targeter venner og caster, giver dem effekten med det samme; du gør ingenting. Har
+de ikke targetet nogen, viser deres kort gruppens ansigter, og du kan klikke på de samme ansigter.
+Et guldansigt har buffen: klik på det for at tage den af. Når casterens Concentration slutter,
+forsvinder den fra alle. I tryllestaven (Changes) er en cast med targets én ændring, og hvert
+klikket ansigt er sin egen; spell slotten og Concentration er separate ændringer. Slå det fra i
+modulets indstillinger: **Spell buffs: give them from the cast card**.
 
 ## Guidance og Gnomish Cunning
 

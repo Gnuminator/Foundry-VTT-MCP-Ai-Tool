@@ -21,6 +21,7 @@ import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
 import { installFightGuards } from './fight-guards.js';
 import { registerFightHereButton } from './fight-here-window.js';
+import { registerWhoSeesThis } from './who-sees-this.js';
 import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
@@ -49,6 +50,7 @@ import { registerPartyAuto, registerPartyAutoSettings } from './party-auto.js';
 import { registerSessionSwitchSettings } from './session-switches.js';
 import { registerDiceThemes } from './dice-themes.js';
 import { installTurnStrip, registerTurnStripSetting } from './my-turn-strip.js';
+import { registerPlayerHealthSettings, startPlayerHealth } from './player-health.js';
 import { TAROKKA_FEATURE_ID } from './tarokka.js';
 import {
   onTableSettingChanged,
@@ -333,6 +335,8 @@ class FoundryMCPBridge {
       registerAiToolControls();
       registerFightHereButton();
       registerLatestRecapButton();
+      // The faces under a creature's menu (I-194); players' clients note what they are shown.
+      registerWhoSeesThis();
 
       // Register campaign hooks for interactive dashboards
       this.campaignHooks.register();
@@ -642,6 +646,22 @@ Hooks.once('ready', () => {
     installTurnStrip();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the my turn strip:`, error);
+  }
+});
+
+// "Is it me or the server" (I-208), on every client. Own hooks and try blocks.
+Hooks.once('init', () => {
+  try {
+    registerPlayerHealthSettings();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not register the player health setting:`, error);
+  }
+});
+Hooks.once('ready', () => {
+  try {
+    startPlayerHealth();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the player health report:`, error);
   }
 });
 

@@ -3,9 +3,10 @@
  *
  * On a map with several floors side by side, a token dropped in the wrong place shows its player the
  * rooms around it, and fog of war remembers them. Foundry gives no warning, so the GM client holds
- * a long drag of a player's token and asks first; Cancel leaves the token where it was, and the
- * player sees nothing. Only mouse drags are held (`movement.method === 'dragging'`): moves from the
- * AI Tool, macros, teleport regions, the keyboard and undo go through as before.
+ * a long drag of a player's token and asks first. Jump there teleports to the drop spot, so nothing
+ * on the way is shown; Walk there replays the drag; Cancel (the default) leaves the token where it
+ * was. Only mouse drags are held (`movement.method === 'dragging'`): moves from the AI Tool,
+ * macros, teleport regions, the keyboard and undo go through as before.
  */
 import { MODULE_ID } from './constants.js';
 
@@ -101,36 +102,65 @@ export function confirmContent(names: string[]): string {
   );
 }
 
+/** The whole drag again, as Foundry's own continuation would do it: every leg, on foot. */
+function walk({ token, movement }: Held): Promise<unknown> {
+  // Foundry's own continuation drops the filled-in (intermediate) steps too.
+  const waypoints = [
+    ...(movement.passed?.waypoints ?? []),
+    ...(movement.pending?.waypoints ?? []),
+  ].filter(waypoint => !waypoint.intermediate);
+  return token.move(waypoints, {
+    method: 'api',
+    constrainOptions: movement.constrainOptions,
+    autoRotate: movement.autoRotate,
+    showRuler: movement.showRuler,
+  });
+}
+
+/** The fields of a drop spot a jump keeps; the points clicked along the way are left out. */
+const SPOT_FIELDS = ['x', 'y', 'elevation', 'level', 'width', 'height', 'depth', 'shape'] as const;
+
+/**
+ * Teleport straight to the drop spot. A `displace` move has no way there, so the player's vision
+ * does not sweep the rooms between, and Foundry's Teleport Token and Change Level regions ignore it.
+ */
+function jump({ token, movement }: Held): Promise<unknown> {
+  const legs = [...(movement.passed?.waypoints ?? []), ...(movement.pending?.waypoints ?? [])];
+  const end = legs.filter(point => !point.intermediate).pop() ?? movement.destination;
+  if (!end) return Promise.resolve();
+  const spot: Record<string, unknown> = { action: 'displace' };
+  for (const field of SPOT_FIELDS) {
+    const value = (end as unknown as Record<string, unknown>)[field];
+    if (value !== undefined) spot[field] = value;
+  }
+  return token.move([spot], {
+    method: 'api',
+    constrainOptions: { ignoreWalls: true, ignoreCost: true, ignoreTokens: true },
+    autoRotate: movement.autoRotate,
+    showRuler: false,
+  });
+}
+
 async function askAndMove(batch: Held[]): Promise<void> {
   const api = (
     foundry.applications as {
-      api?: { DialogV2?: { confirm(options: Record<string, unknown>): Promise<unknown> } };
+      api?: { DialogV2?: { wait(options: Record<string, unknown>): Promise<unknown> } };
     }
   ).api;
-  const answer = await api?.DialogV2?.confirm({
+  const answer = await api?.DialogV2?.wait({
     window: { title: 'Move player token' },
     content: confirmContent(batch.map(h => h.token.name ?? 'the token')),
-    yes: { label: 'Move', default: false },
-    no: { label: 'Cancel', default: true },
+    buttons: [
+      { action: 'jump', label: 'Jump there', icon: 'fa-solid fa-bolt' },
+      { action: 'walk', label: 'Walk there', icon: 'fa-solid fa-person-walking' },
+      // Default, so a quick Enter moves nobody.
+      { action: 'cancel', label: 'Cancel', default: true },
+    ],
     rejectClose: false,
   });
-  if (answer !== true) return;
-  // All at once, so a slow or failed move does not hold back the others. Foundry's own
-  // continuation drops the filled-in (intermediate) steps too.
-  const results = await Promise.allSettled(
-    batch.map(async ({ token, movement }) => {
-      const waypoints = [
-        ...(movement.passed?.waypoints ?? []),
-        ...(movement.pending?.waypoints ?? []),
-      ].filter(waypoint => !waypoint.intermediate);
-      await token.move(waypoints, {
-        method: 'api',
-        constrainOptions: movement.constrainOptions,
-        autoRotate: movement.autoRotate,
-        showRuler: movement.showRuler,
-      });
-    })
-  );
+  if (answer !== 'jump' && answer !== 'walk') return;
+  // All at once, so a slow or failed move does not hold back the others.
+  const results = await Promise.allSettled(batch.map(answer === 'jump' ? jump : walk));
   for (const result of results) {
     if (result.status === 'rejected') {
       console.warn(`[${MODULE_ID}] Could not move a token after asking:`, result.reason);

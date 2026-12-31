@@ -245,7 +245,11 @@ else
   trap 'rm -rf "${build:?}"' EXIT
   git init -q "$build"
   git -C "$build" remote add origin "$repo"
-  git -C "$build" fetch -q --depth 1 origin "$ref" || die "cannot fetch $ref from $repo"
+  if ! git -C "$build" fetch -q --depth 1 origin "$ref"; then
+    [[ ! "$ref" =~ ^[0-9a-fA-F]{4,39}$ ]] ||
+      die "cannot fetch $ref from $repo: a short commit id cannot be fetched, set TOOL_REF to the full 40 characters (git rev-parse $ref) or to a tag or branch"
+    die "cannot fetch $ref from $repo"
+  fi
   git -C "$build" checkout -q FETCH_HEAD
   commit="$(git -C "$build" rev-parse --short HEAD)"
   ok "fetched $ref ($commit); building, a few minutes"

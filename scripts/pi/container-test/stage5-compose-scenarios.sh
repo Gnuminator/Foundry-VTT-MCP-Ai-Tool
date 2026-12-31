@@ -251,6 +251,16 @@ if ! out_has 'restart the container cid-foundry-[0-9]+ when no one plays'; then 
 if [ -f "$SB/tool/gm-browser/assistant-gm.mjs" ]; then pass "new ref: a copied driver is still installed"; else fail "driver not installed"; fi
 if out_has 'the stack runs as containers \(project foundry-ai-tool-pi\)'; then pass "new ref: names the container stack"; else fail "services line: $OUT"; fi
 
+# 1b. a short commit id cannot be fetched: the message says to give the full one
+new_pi
+touch "$FAKE/fetch-fail"
+TOOL_REF=abc1234
+run_stage
+if [ "$RC" -eq 1 ] && out_has 'a short commit id cannot be fetched' && unchanged_checkout && ! calls_have 'build in '; then
+  pass "a short commit id: refused with the reason"
+else fail "short commit (rc $RC): $OUT"; fi
+unset TOOL_REF
+
 # 2. only the app image changed: the bridge and the dashboard are recreated, Foundry and the Assistant GM are not
 new_pi
 echo "app" >"$FAKE/build-changes"

@@ -8,7 +8,9 @@
  * record's `t`), so the raw facts survive a browser reload and later
  * features (stats, session notes) have the full history even when no
  * dashboard was open. The day's ordinary session-log file
- * (`<date>.jsonl`, `event-pump.ts`) is untouched.
+ * (`<date>.jsonl`, `event-pump.ts`) is untouched. `client-health` records
+ * (a browser's fps and delay, I-208) go to `<date>.health.jsonl` instead, and
+ * reach no listener: nothing about them is play.
  *
  * Cursor: the module hands out a random `clientId` per page load and
  * restarts its `seq` numbering at 1 each time. The pump keeps
@@ -32,6 +34,7 @@
  * `FOUNDRY_AI_EVENT_POLL_MS`, shared with the event pump.
  */
 import {
+  healthLogFileName,
   isBridgeRefusal,
   playLogFileName,
   type PlayRecord,
@@ -233,7 +236,9 @@ export class PlayLogPump {
       this.health.gap(gap, now);
     }
 
-    const newestT = valid.length > 0 ? Math.max(...valid.map(r => r.t)) : null;
+    // Health rows do not count: they arrive while nobody plays and would make every reload a gap.
+    const played = valid.filter(r => r.kind !== 'client-health');
+    const newestT = played.length > 0 ? Math.max(...played.map(r => r.t)) : null;
     const lastRecordMs =
       newestT === null ? state.lastRecordMs : Math.max(state.lastRecordMs ?? 0, newestT);
     const changed =
@@ -270,15 +275,17 @@ export class PlayLogPump {
     records: PlayRecord[],
     appended: PlayRecord[]
   ): Promise<number> {
-    const byDate = new Map<string, PlayRecord[]>();
+    const byFile = new Map<string, PlayRecord[]>();
     for (const record of records) {
       const date = localDateKey(record.t);
-      byDate.set(date, [...(byDate.get(date) ?? []), record]);
+      const file =
+        record.kind === 'client-health' ? healthLogFileName(date) : playLogFileName(date);
+      byFile.set(file, [...(byFile.get(file) ?? []), record]);
     }
 
     let written = 0;
-    for (const [date, batch] of byDate) {
-      const keys = await this.loadWrittenKeys(worldId, date);
+    for (const [file, batch] of byFile) {
+      const keys = await this.loadWrittenKeys(worldId, file);
       const seen = new Set<string>();
       const toAppend: PlayRecord[] = [];
       for (const record of batch) {
@@ -287,20 +294,22 @@ export class PlayLogPump {
         toAppend.push(record);
       }
       if (toAppend.length === 0) continue;
-      await this.store.appendLines(worldId, 'sessions', playLogFileName(date), toAppend);
+      await this.store.appendLines(worldId, 'sessions', file, toAppend);
       // Only mark these as written once the append has actually landed.
       for (const key of seen) keys.add(key);
-      written += toAppend.length;
-      appended.push(...toAppend);
+      // Health rows are written but never announced or counted: they are not play.
+      const play = toAppend.filter(r => r.kind !== 'client-health');
+      written += play.length;
+      appended.push(...play);
     }
     return written;
   }
 
-  private async loadWrittenKeys(worldId: string, date: string): Promise<Set<string>> {
-    const cacheKey = `${worldId}::${date}`;
+  private async loadWrittenKeys(worldId: string, file: string): Promise<Set<string>> {
+    const cacheKey = `${worldId}::${file}`;
     const cached = this.writtenKeys.get(cacheKey);
     if (cached) return cached;
-    const lines = await this.store.readLines(worldId, 'sessions', playLogFileName(date));
+    const lines = await this.store.readLines(worldId, 'sessions', file);
     const keys = new Set<string>();
     for (const line of lines) {
       const key = (line as { key?: unknown } | null)?.key;

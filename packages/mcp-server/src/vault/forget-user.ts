@@ -3,7 +3,8 @@
  * ("Having your data removed", docs/player/README.md).
  *
  * The records that carry a user are the play log (`sessions/<date>.play.jsonl`: rolls, changes,
- * chat with its text, each with `userId` and `userName`) and the usage log
+ * chat with its text, each with `userId` and `userName`), the browser speed rows
+ * (`sessions/<date>.health.jsonl`, the same shape) and the usage log
  * (`sessions/<date>.usage.jsonl`: `who.userId` and `who.name`). The session event log and the
  * change history name actors, not users, and are left alone.
  *
@@ -39,6 +40,8 @@ export interface ForgetUserResult {
 
 const PLAY_LOG = /\.play\.jsonl$/;
 const USAGE_LOG = /\.usage\.jsonl$/;
+/** A browser's fps and delay rows (I-208): same record shape as the play log, no typed text. */
+const HEALTH_LOG = /\.health\.jsonl$/;
 
 function sameName(value: unknown, wanted: string): boolean {
   return typeof value === 'string' && value.trim().toLowerCase() === wanted.toLowerCase();
@@ -74,7 +77,8 @@ export async function forgetUser(
 
   const files: ForgetUserFileResult[] = [];
   for (const file of await store.list(worldId, 'sessions')) {
-    const isPlay = PLAY_LOG.test(file);
+    // Health rows are filtered like play records (`chatOnly` keeps them, as they hold no text).
+    const isPlay = PLAY_LOG.test(file) || (HEALTH_LOG.test(file) && !chatOnly);
     const isUsage = USAGE_LOG.test(file);
     if (!isPlay && !(isUsage && !chatOnly)) continue;
 

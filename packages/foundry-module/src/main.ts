@@ -13,6 +13,7 @@ import { changeJournal } from './change-journal.js';
 import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
+import { installSelfSpells } from './self-spells.js';
 import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
@@ -685,6 +686,16 @@ Hooks.once('ready', () => {
     installSelfTargets();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the Self targets:`, error);
+  }
+});
+
+// Casting Shield puts its +5 AC on the caster at once, with no Apply button (I-203). On every
+// client: the one that casts it makes the effect. Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installSelfSpells();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the self-applied spells:`, error);
   }
 });
 

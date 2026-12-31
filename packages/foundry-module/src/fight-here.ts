@@ -9,7 +9,7 @@
  * - Everything else is listed below, unticked, with its reason.
  */
 
-export const SIGHT_FEET = 60;
+const SIGHT_FEET = 60;
 
 export interface FightToken {
   id: string;
@@ -106,7 +106,7 @@ export function feetBetween(a: FightToken, b: FightToken, grid: FightGrid): numb
   return Math.max(nearest * grid.distance, Math.abs(a.elevation - b.elevation));
 }
 
-export interface FightInput {
+interface FightInput {
   tokens: readonly FightToken[];
   /** The ids of the selected tokens (two or more decides the ticks alone). */
   selected: readonly string[];

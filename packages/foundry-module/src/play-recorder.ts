@@ -4,6 +4,7 @@ import { damageOriginOf } from './damage-origin.js';
 import { MODULE_ID } from './constants.js';
 import { EffectEventDeduper } from './effect-dedupe.js';
 import { fightPlanOf } from './fight-plan.js';
+import { hasPracticeFlag, isPractice } from './practice-flag.js';
 import { hpChangeFitsRoll, originatingMessageId } from './hp-credit.js';
 import { isTablePlayer, isTableViewerUser } from './table-viewer-user.js';
 import {
@@ -628,27 +629,6 @@ function parseRollInfo(
   if (outcome) info.outcome = outcome;
   if (damageTypes.length > 0) info.damageTypes = damageTypes;
   return info;
-}
-
-/** A document that carries `flags.<module>.practice`, or sits under one that does. */
-function hasPracticeFlag(value: unknown, depth = 0): boolean {
-  const doc = asRecord(value);
-  if (!doc || depth > 3) return false;
-  const flags = asRecord(asRecord(doc.flags)?.[MODULE_ID]);
-  if (flags?.practice === true) return true;
-  return [doc.parent, doc.actor, doc.scene].some(next => hasPracticeFlag(next, depth + 1));
-}
-
-/** A hook argument from practice (idea 2.14, I-193): a practice scene, actor or token, or a chat
- *  message spoken by one. Practice never reaches the play log, so it never reaches fight stats. */
-function isPractice(value: unknown): boolean {
-  if (hasPracticeFlag(value)) return true;
-  const speaker = asRecord(asRecord(value)?.speaker);
-  if (!speaker) return false;
-  const sceneId = str(speaker.scene);
-  if (sceneId && hasPracticeFlag(game.scenes.get(sceneId))) return true;
-  const actorId = str(speaker.actor);
-  return actorId ? hasPracticeFlag(game.actors.get(actorId)) : false;
 }
 
 /**

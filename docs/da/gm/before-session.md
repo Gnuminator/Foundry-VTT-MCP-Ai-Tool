@@ -1,6 +1,6 @@
 ---
 source: gm/before-session.md
-sourceHash: 3c4947d309d7
+sourceHash: a6193c8c59ab
 title: Før hver session
 description: En kort tjekliste til GM'en, før en spilsession starter.
 ---
@@ -45,7 +45,7 @@ som fire trin med tider.
 
 - [ ] Tjek, at [GM-vinduerne](gm-windows.md) er slået til: åbn fanen **Settings** i Foundry, **Game
       Settings**, kategorien **Foundry AI Tool**, og sæt flueben ved **AI Tool: GM windows**, hvis
-      det ikke er sat, og klik så på **Save Changes**. Knapperne Combat, Party, Session, Scene og Loot
+      det ikke er sat, og klik så på **Save Changes**. Knapperne Combat, Fight here, Party, Session, Scene og Loot
       vises så i AI Tool-gruppen i scene controls. En world, der blev gemt tidligere, kan have den
       slået fra.
 

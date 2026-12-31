@@ -43,7 +43,7 @@ four stages with times.
 
 - [ ] Check the [GM windows](gm-windows.md) are on: in Foundry, open the **Settings** tab, **Game
       Settings**, category **Foundry AI Tool**, and tick **AI Tool: GM windows** if it is not
-      ticked, then **Save Changes**. The Combat, Party, Session, Scene and Loot buttons then show in the AI Tool group
+      ticked, then **Save Changes**. The Combat, Fight here, Party, Session, Scene and Loot buttons then show in the AI Tool group
       of the scene controls. A world that was saved earlier may have it off.
 
 - [ ] Once, before session 1 (only with the module Dice So Nice): pick your own dice, **AI

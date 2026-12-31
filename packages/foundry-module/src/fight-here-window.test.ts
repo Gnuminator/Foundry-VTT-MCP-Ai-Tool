@@ -33,7 +33,10 @@ const token = (id: string, over: Record<string, any> = {}): any => ({
 const hero = (id: string, over: Record<string, any> = {}): any =>
   token(id, { actor: { type: 'character', hasPlayerOwner: true }, ...over });
 
-const row = (id: string, over: Partial<FightView['rows'][number]> = {}) => ({
+const row = (
+  id: string,
+  over: Partial<FightView['rows'][number]> = {}
+): FightView['rows'][number] => ({
   id,
   name: id,
   ticked: true,
@@ -228,7 +231,11 @@ describe('the token HUD button', () => {
   /** Just enough of an element for the button: the module's tests run without a DOM. */
   const hud = (): any => {
     const added: any[] = [];
-    const swords = { after: (el: any) => added.push(el) };
+    const swords = {
+      after: (el: any): void => {
+        added.push(el);
+      },
+    };
     return {
       added,
       ownerDocument: {

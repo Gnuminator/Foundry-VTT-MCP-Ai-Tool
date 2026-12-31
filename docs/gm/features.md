@@ -185,8 +185,8 @@ GM Actions. **End session** turns off again what it turned on. See
 
 ## GM windows
 
-- **What it does:** adds Combat, Party, Session, Scene and Loot buttons to the AI Tool group in the scene
-  controls (GM only). Each opens a small window next to the map, so you can run a scene from one
+- **What it does:** adds Combat, Fight here, Party, Session, Scene and Loot buttons to the AI Tool group
+  in the scene controls (GM only), and a Fight here button to every token. Each opens a small window next to the map, so you can run a scene from one
   screen without the dashboard tab. The Combat turn buttons and the Session start and end change
   the game, and the Party window has roll request buttons that ask your players to roll. Nothing
   here asks Claude.

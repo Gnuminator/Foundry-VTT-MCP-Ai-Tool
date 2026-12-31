@@ -8,7 +8,7 @@
     "packages/foundry-module/src/export-index.ts": 1428,
     "packages/foundry-module/src/live-plan.ts": 1005,
     "packages/foundry-module/src/npc-turn.ts": 1158,
-    "packages/foundry-module/src/play-recorder.ts": 2137,
+    "packages/foundry-module/src/play-recorder.ts": 2142,
     "packages/foundry-module/src/session-events.ts": 1322,
     "packages/mcp-server/src/backend.ts": 1031,
     "packages/mcp-server/src/change-history.ts": 1446,
@@ -397,6 +397,12 @@
       "file": "packages/mcp-server/src/backend.ts",
       "lines": 1031,
       "reason": "call log wiring (install id per connection, flush on shutdown, pending rollups for who uses what); the logic lives in tool-call-log.ts and page-calls.ts",
+      "pr": ""
+    },
+    {
+      "file": "packages/foundry-module/src/play-recorder.ts",
+      "lines": 2142,
+      "reason": "Practice filter (I-193) sits at the hook wrapper and the scene id, in the recorder itself",
       "pr": ""
     }
   ]

@@ -1,6 +1,6 @@
 ---
 title: The GM windows
-description: Five small windows inside Foundry (Combat, Party, Session, Scene, Loot) that keep what you look at most during play next to the map, where they live and what each one is for.
+description: Small windows inside Foundry (Fight here, Combat, Party, Session, Scene, Loot) that keep what you look at most during play next to the map, where they live and what each one is for.
 ---
 
 # The GM windows
@@ -12,7 +12,7 @@ windows inside Foundry, right next to the map, so you can run a whole scene from
 
 They are **only for you**. Players never see them, and nothing is sent to players when you open one.
 
-![The five GM windows open next to the map](../images/guides/gm-windows-overview.png)
+![GM windows open next to the map](../images/guides/gm-windows-overview.png)
 
 ## Turn them on or off
 
@@ -38,13 +38,22 @@ updating there. Your browser may ask to allow pop-ups the first time.
 
 On the left edge of the map, the scene controls have a group called **AI Tool** (the wand icon at the
 bottom). Click it and a second column opens with one button for each window, in this order: Changes,
-Handouts, Tarokka and Tarokka table (these four are always there), then **Combat**, **Party**, **Session**, **Scene** and **Loot**. A **Live** button comes last when "AI Tool: Live window" is on (see [The live views](live-views.md)). Hold the mouse over a button to see its name.
+Handouts, Tarokka and Tarokka table (these four are always there), then **Combat**, **Fight here**, **Party**, **Session**, **Scene** and **Loot**. A **Live** button comes last when "AI Tool: Live window" is on (see [The live views](live-views.md)). Hold the mouse over a button to see its name.
 
 ![The AI Tool group in the scene controls](../images/guides/gm-windows-buttons.png)
 
 Click a button to open the window (clicking it again brings an open window to the front); the cross
 in the window closes it. Each window opens in its own spot so they do not cover each other. You can
 drag and resize them like any Foundry window.
+
+## Fight here
+
+Every creature on the scene, each with a tick box. The window ticks the heroes and what they can see
+within 60 ft (walls and closed doors block), or exactly the tokens you selected if you selected two
+or more. Orange rings show the ticked tokens on your screen only; hold the mouse over a name to
+find its token. **Set up the fight** puts the ticked ones in one encounter and rolls initiative for
+the monsters. You then click **Start Combat** as usual. The same button is also on every token, next
+to the crossed swords. See [During a fight](fight-card.md#fight-here).
 
 ## Combat
 

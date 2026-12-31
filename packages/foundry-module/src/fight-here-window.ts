@@ -25,9 +25,9 @@ import { wallsOf } from './scene-walls.js';
 export const FIGHT_HERE_TITLE = 'Fight here';
 export const FIGHT_HERE_ICON = 'fa-solid fa-list-check';
 
-export const RUNNING_MESSAGE =
+const RUNNING_MESSAGE =
   'A fight is already running. End it first, or add creatures with the crossed swords.';
-export const NOTHING_TICKED_MESSAGE = 'Tick at least one creature.';
+const NOTHING_TICKED_MESSAGE = 'Tick at least one creature.';
 
 type Rec = Record<string, unknown>;
 

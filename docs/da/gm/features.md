@@ -1,6 +1,6 @@
 ---
 source: gm/features.md
-sourceHash: 536a038b2254
+sourceHash: ae4a7dc58fdb
 title: Funktioner og hvornår du slår dem til
 description: De funktionsknapper i Foundry AI Tool, du bruger ved bordet, hvad hver af dem gør, og hvornår du skal slå dem til.
 ---
@@ -193,8 +193,8 @@ GM Actions. **End session** slår det fra igen, som den slog til. Se
 
 ## GM windows
 
-- **Hvad den gør:** tilføjer knapperne Combat, Party, Session, Scene og Loot til AI Tool-gruppen i
-  scene controls (kun GM). Hver åbner et lille vindue ved siden af kortet, så du kan køre en scene
+- **Hvad den gør:** tilføjer knapperne Combat, Fight here, Party, Session, Scene og Loot til AI
+  Tool-gruppen i scene controls (kun GM) og en Fight here-knap på hvert token. Hver åbner et lille vindue ved siden af kortet, så du kan køre en scene
   fra én skærm uden dashboard-fanen. Combat-knapperne til turn og Session-knapperne start og slut
   ændrer spillet, og Party-vinduet har roll-knapper, der beder dine spillere om et roll. Intet her
   spørger Claude.

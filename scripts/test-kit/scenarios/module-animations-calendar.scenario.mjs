@@ -35,22 +35,53 @@ const ANIMATION_SCRIPT = async ({ sceneId, heroTokenId, targetTokenId }) => {
   const names = ['aa.preAnimationStart', 'aa.animationStart', 'createSequencerEffect'];
   const tried = [];
   let messages = 0;
-  for (const weapon of weapons) {
-    const activity = weapon.system.activities.find(a => a.type === 'attack');
-    const fired = [];
-    const handles = names.map(name => [name, Hooks.on(name, () => fired.push(name))]);
-    const before = game.messages.size;
-    try {
-      targetToken.object.setTarget(true, { releaseOthers: true });
-      await activity.rollAttack({}, { configure: false }, { create: true });
-      await new Promise(resolve => setTimeout(resolve, 3500));
-    } finally {
-      game.user.targets.forEach(token => token.setTarget(false, { releaseOthers: false }));
-      for (const [name, id] of handles) Hooks.off(name, id);
+  // Automated Conditions 5e opens the roll dialog despite configure:false when it has an optional
+  // choice to offer; on the kit's unlit scene that is "Cannot See Target". Keep those rolls
+  // fast-forwarded while this scenario rolls.
+  const ac5e = 'automated-conditions-5e';
+  const keep = game.modules.get(ac5e)?.active
+    ? Array.from(game.settings.get(ac5e, 'keepFastForward'))
+    : null;
+  if (keep) {
+    await game.settings.set(ac5e, 'keepFastForward', [
+      'cover',
+      'visibility',
+      'dodge',
+      'outOfRange',
+    ]);
+  }
+  try {
+    for (const weapon of weapons) {
+      const activity = weapon.system.activities.find(a => a.type === 'attack');
+      const fired = [];
+      const handles = names.map(name => [name, Hooks.on(name, () => fired.push(name))]);
+      const before = game.messages.size;
+      try {
+        targetToken.object.setTarget(true, { releaseOthers: true });
+        const roll = activity.rollAttack({}, { configure: false }, { create: true });
+        const waited = await Promise.race([
+          roll.then(() => true),
+          new Promise(resolve => setTimeout(() => resolve(false), 20000)),
+        ]);
+        if (!waited) {
+          const open = Array.from(foundry.applications.instances.values()).filter(a =>
+            a.constructor.name.includes('RollConfigurationDialog')
+          );
+          const titles = open.map(a => a.title);
+          for (const app of open) await app.close();
+          return { error: `the attack with ${weapon.name} waits on a dialog: ${titles}`, tried };
+        }
+        await new Promise(resolve => setTimeout(resolve, 3500));
+      } finally {
+        game.user.targets.forEach(token => token.setTarget(false, { releaseOthers: false }));
+        for (const [name, id] of handles) Hooks.off(name, id);
+      }
+      messages += game.messages.size - before;
+      tried.push({ weapon: weapon.name, fired });
+      if (fired.includes('aa.animationStart') && fired.includes('createSequencerEffect')) break;
     }
-    messages += game.messages.size - before;
-    tried.push({ weapon: weapon.name, fired });
-    if (fired.includes('aa.animationStart') && fired.includes('createSequencerEffect')) break;
+  } finally {
+    if (keep) await game.settings.set(ac5e, 'keepFastForward', keep);
   }
   return { tried, messages };
 };

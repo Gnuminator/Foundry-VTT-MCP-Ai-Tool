@@ -158,6 +158,8 @@ scenario downgrade-refused "$U0" 0 2.15.1-aitool.2 ""
 scenario downgrade-allowed "$U0" 0 2.15.1-aitool.2 "" ALLOW_DOWNGRADE=1 localzip
 scenario upgrade "$U0" 0 2.10.5 "" localzip
 scenario upgrade-from-9 "$U0" 0 2.10.5-aitool.9 "" localzip
+scenario upgrade-from-14 "$U0" 0 2.10.5-aitool.14 "" localzip
+scenario downgrade-refused-two-digit "$U0" 0 2.15.1-aitool.14 ""
 scenario foundry-off "$U0" 0 "" "foundry"
 scenario services-off "$U0" 0 "" "foundry gm"
 scenario gm-browser-fails "$U0" 0 "" "" gmbroken

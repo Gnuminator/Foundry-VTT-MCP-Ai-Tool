@@ -195,7 +195,8 @@ existed warns and puts no modules back: run stage 25 `UNDO=1` first then.
   curse-of-strahd from the copy, `options.json`) and starts Foundry and the Assistant GM browser as
   they were, but launches a world again only when the dnd5e folder holds the version that world runs
   on. If it does not, `options.json` launches no world, Foundry stays stopped and the stage says what
-  to put back by hand. Nothing is deleted: replaced folders go to
+  to put back by hand. A world last verified on an older Foundry is not started by itself after a new Foundry
+  version either: launch it once by hand. Nothing is deleted: replaced folders go to
   `/var/lib/foundry-import/prev-<time>-*`, and removing those or the trial folder needs your OK.
 - **Every run is logged** in `/var/lib/foundry-import/system-trial.log`, and a dropped SSH connection
   does not stop it halfway (the stage ignores hang-up and broken-pipe signals). If a run still ends

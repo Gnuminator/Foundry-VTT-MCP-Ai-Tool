@@ -1,0 +1,107 @@
+/*
+ * "Who sees this" (I-194): the faces under the token menu. Veil colours, as on the dashboard;
+ * every state also has its words, so it never depends on colour alone.
+ */
+.fmb-who {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  padding: 6px 8px;
+  border: 1px solid #3a423f;
+  border-radius: 8px;
+  background: rgba(26, 29, 28, 0.94);
+  color: #e6ece9;
+  pointer-events: all;
+  text-align: center;
+}
+
+.fmb-who-hidden {
+  padding: 1px 8px;
+  border: 1px solid #8fa39a;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.fmb-who-list {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fmb-who-face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 58px;
+  margin: 0;
+}
+
+.fmb-who-ring {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 40px;
+  border: 3px solid #6b7385;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.fmb-who-ring img {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+
+.fmb-who-label {
+  font-size: 11px;
+  line-height: 1.15;
+}
+
+.fmb-who-now .fmb-who-ring {
+  border-color: #46c46a;
+}
+
+.fmb-who-now .fmb-who-label {
+  color: #46c46a;
+}
+
+.fmb-who-earlier .fmb-who-ring {
+  border-style: dashed;
+  border-color: #e0a106;
+}
+
+.fmb-who-earlier .fmb-who-label {
+  color: #e0a106;
+}
+
+.fmb-who-never .fmb-who-ring img,
+.fmb-who-unknown .fmb-who-ring img,
+.fmb-who-asking .fmb-who-ring img {
+  filter: grayscale(1) brightness(0.65);
+}
+
+.fmb-who-never .fmb-who-label {
+  color: #a4adbd;
+}
+
+.fmb-who-question {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 22px;
+  font-weight: bold;
+}

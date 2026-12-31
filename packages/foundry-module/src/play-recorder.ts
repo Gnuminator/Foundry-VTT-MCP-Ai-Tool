@@ -1929,7 +1929,8 @@ export class PlayRecorder {
     const isTv = isTableViewerUser(rawUser);
     const data: Record<string, unknown> = { name: name ?? null, isGM };
     if (isTv) data.tableViewer = true;
-    if (kind === 'user-join' && !isGM && !isTv) {
+    const onPractice = hasPracticeFlag(game.scenes?.active);
+    if (kind === 'user-join' && !isGM && !isTv && !onPractice) {
       const sceneId = activeSceneId();
       data.activeSceneId = sceneId;
       data.tokens = sceneTokensOf(sceneId);

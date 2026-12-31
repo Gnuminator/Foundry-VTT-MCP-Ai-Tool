@@ -940,3 +940,58 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
     box-shadow: 0 0 0 10px rgba(242, 216, 138, 0);
   }
 }
+
+/* Shield prompt (I-203): the bar when a monster hits a named character. Blue edge: a reaction. */
+.mcp-shield-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: center;
+  margin-bottom: 6px;
+  padding: 8px 12px;
+  background: #1a1d1c;
+  border: 1px solid #3f4743;
+  border-top: 3px solid #85b7eb;
+  border-radius: 6px;
+  color: #e8e6df;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: all;
+}
+
+.mcp-shield-prompt i {
+  color: #85b7eb;
+}
+
+.mcp-shield-prompt-text {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.mcp-shield-prompt .mcp-shield-prompt-button {
+  width: auto;
+  min-height: 0;
+  height: auto;
+  line-height: 1.4;
+  padding: 3px 10px;
+  background: transparent;
+  border: 1px solid #3f4743;
+  border-radius: 4px;
+  color: #e8e6df;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.mcp-shield-prompt .mcp-shield-prompt-button:hover {
+  border-color: #85b7eb;
+}
+
+.mcp-shield-prompt .mcp-shield-prompt-primary {
+  padding: 6px 18px;
+  background: #85b7eb;
+  border-color: #85b7eb;
+  color: #1a1d1c;
+  font-size: 15px;
+  font-weight: 700;
+}

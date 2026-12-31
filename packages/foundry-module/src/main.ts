@@ -48,6 +48,7 @@ import { registerPartyAuto, registerPartyAutoSettings } from './party-auto.js';
 import { registerSessionSwitchSettings } from './session-switches.js';
 import { registerDiceThemes } from './dice-themes.js';
 import { installTurnStrip, registerTurnStripSetting } from './my-turn-strip.js';
+import { installShieldPrompt, registerShieldPromptSetting } from './shield-prompt.js';
 import { TAROKKA_FEATURE_ID } from './tarokka.js';
 import {
   onTableSettingChanged,
@@ -171,6 +172,8 @@ class FoundryMCPBridge {
       registerDiceThemes();
       // My turn strip (I-201): the per-player switch.
       registerTurnStripSetting();
+      // "Cast Shield?" when you are hit (I-203): the world setting that names who gets it.
+      registerShieldPromptSetting();
 
       // Guarded-write feature switches (world settings; off unless defaultEnabled).
       registerGuardedFeature({
@@ -641,6 +644,16 @@ Hooks.once('ready', () => {
     installTurnStrip();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the my turn strip:`, error);
+  }
+});
+
+// The bar that offers Shield when a monster hits a named character (I-203). Player clients only.
+// Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installShieldPrompt();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the Shield prompt:`, error);
   }
 });
 

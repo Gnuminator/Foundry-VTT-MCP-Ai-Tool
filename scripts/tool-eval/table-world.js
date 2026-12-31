@@ -4,7 +4,7 @@
  * It makes the invented party, a Specter and a Mimic, the scene "Table Test" and one damage roll,
  * and resets them when run again. `tableWorld.startFight()` leaves a finished fight running.
  */
-/* global Actor, ChatMessage, CONFIG, Combat, Folder, Scene, game */
+/* global Actor, ChatMessage, CONFIG, CONST, Combat, Folder, Scene, game */
 (() => {
   const FOLDER = 'Tool eval table';
   const SCENE = 'Table Test';
@@ -23,7 +23,7 @@
     return pack.getDocument(entry._id);
   }
 
-  async function character(folderId, name, level, hp, extra = {}) {
+  async function character(folderId, name, className, hp, extra = {}) {
     const [actor] = await Actor.createDocuments([
       {
         name,
@@ -44,7 +44,11 @@
       },
     ]);
     await actor.createEmbeddedDocuments('Item', [
-      { name: `Level ${level}`, type: 'class', system: { identifier: 'level', levels: level } },
+      {
+        name: className,
+        type: 'class',
+        system: { identifier: className.toLowerCase(), levels: 5 },
+      },
     ]);
     return actor;
   }
@@ -66,15 +70,24 @@
     await ChatMessage.deleteDocuments(game.messages.map(m => m.id));
     const f = (await folder()).id;
 
-    const aldric = await character(f, 'Aldric', 5, 38);
+    const aldric = await character(f, 'Aldric', 'Cleric', 38);
     await aldric.createEmbeddedDocuments('Item', [
       (await fromPack('dnd5e.spells24', 'Bless')).toObject(),
     ]);
-    const vex = await character(f, 'Vex', 5, 27);
-    const thorn = await character(f, 'Thorn', 5, 44);
-    const brakka = await character(f, 'Brakka', 5, 52, {
-      traits: { dr: { value: ['bludgeoning', 'piercing', 'slashing'] } },
-    });
+    const vex = await character(f, 'Vex', 'Rogue', 27);
+    const thorn = await character(f, 'Thorn', 'Fighter', 44);
+    const brakka = await character(f, 'Brakka', 'Barbarian', 52);
+    await brakka.createEmbeddedDocuments('ActiveEffect', [
+      {
+        name: 'Raging',
+        img: 'icons/svg/aura.svg',
+        changes: ['bludgeoning', 'piercing', 'slashing'].map(value => ({
+          key: 'system.traits.dr.value',
+          mode: CONST.ACTIVE_EFFECT_MODES.ADD,
+          value,
+        })),
+      },
+    ]);
     await brakka.createEmbeddedDocuments('Item', [
       {
         name: 'Rage',
@@ -92,10 +105,18 @@
       grid: { size: 100 },
       tokenVision: false,
     });
-    const actors = [aldric, vex, thorn, brakka, specter, mimic];
+    // The Mimic stands next to Thorn, so a grab is possible without moving.
+    const places = [
+      [aldric, 3, 6],
+      [vex, 5, 6],
+      [thorn, 9, 6],
+      [mimic, 10, 6],
+      [brakka, 9, 8],
+      [specter, 13, 4],
+    ];
     const tokens = [];
-    for (const [i, actor] of actors.entries()) {
-      tokens.push((await actor.getTokenDocument({ x: 300 + i * 200, y: 600 })).toObject());
+    for (const [actor, gx, gy] of places) {
+      tokens.push((await actor.getTokenDocument({ x: gx * 100, y: gy * 100 })).toObject());
     }
     await scene.createEmbeddedDocuments('Token', tokens);
     await scene.activate();

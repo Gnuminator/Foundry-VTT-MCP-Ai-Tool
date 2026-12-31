@@ -21,6 +21,7 @@ import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
 import { installFightGuards } from './fight-guards.js';
 import { registerFightHereButton } from './fight-here-window.js';
+import { registerWhoSeesThis } from './who-sees-this.js';
 import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
@@ -333,6 +334,8 @@ class FoundryMCPBridge {
       registerAiToolControls();
       registerFightHereButton();
       registerLatestRecapButton();
+      // The faces under a creature's menu (I-194); players' clients note what they are shown.
+      registerWhoSeesThis();
 
       // Register campaign hooks for interactive dashboards
       this.campaignHooks.register();

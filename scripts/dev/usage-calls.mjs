@@ -7,18 +7,17 @@
 // (packages/mcp-server/src/tool-call-log.ts): time, tool, set, ms, size, ok. No arguments.
 // Prints calls per tool set, calls per tool (errors, median and p95 ms, largest result) and the
 // slowest calls, then the tools in the tool sets that were never called in the window.
+// Only calls through a connector are counted: the dashboard's own polling is left out, and a
+// self-refreshing page (the same tool every 30 s, packages/mcp-server/src/page-calls.ts, read from
+// the built server) is counted apart. "Per PC" lists the connector install ids.
 // --line prints the one weekly line (tools used, never used, error rate) that `usage:week` also
-// shows. --pi reads the Pi's _usage folder over ssh (read-only: one fixed `cat` loop, nothing is
-// changed). Since D-146 the bridge writes the log (the connectors no longer do), so it sits on the
-// machine that runs the bridge: the Pi when the connectors point at the Pi, else the PC. An empty
-// PC log may therefore mean the calls went to the Pi: try --pi.
+// shows. --pi reads the Pi's _usage folder over ssh (read-only: one fixed loop over the day files
+// of the window, dashboard lines dropped on the Pi, nothing is changed). Since D-146 the bridge
+// writes the log (the connectors no longer do), so it sits on the machine that runs the bridge:
+// the Pi when the connectors point at the Pi, else the PC. An empty PC log may therefore mean the
+// calls went to the Pi: try --pi.
 // Overrides: FOUNDRY_AI_DATA_DIR (as the server), --dir (the _usage folder itself; refused with
 // --pi, which always reads the Pi folder).
-// An empty log is not always quiet days: connectorLogging() reads the Claude Desktop config and
-// says when a connector runs a build that predates call logging (the PC log was empty from
-// 2026-10-29 because the config ran an older build). The hint is printed on stderr for the default
-// folder only (not with --dir, --pi or USAGE_WEEK_CALLS_DIR), whenever any connector is stale,
-// also when others do log and the log is not empty.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -107,12 +106,15 @@ export function parsePiOutput(text, days = 7, now = new Date()) {
 }
 
 /**
- * The same from the Pi, read-only: a fixed `cat` loop over ssh, no input from outside. [] when
+ * The same from the Pi, read-only: a fixed loop over ssh, no input from outside. Files before the
+ * window and the dashboard's lines are dropped on the Pi (all day files are hundreds of MB). [] when
  * the folder is missing; throws when ssh fails.
  */
 export function readCallsPi(days = 7, now = new Date(), host = 'foundry-pi', exec = execFileSync) {
+  // Digits and dashes only: the first file name of the window ('' keeps every file).
+  const first = firstDayOf(days, now);
   // The leading echo ends a file that has no trailing newline before the next header.
-  const remote = `cd ${PI_USAGE_DIR} 2>/dev/null && for f in *.calls.jsonl; do [ -e "$f" ] && echo && echo "#FILE $f" && cat "$f"; done; true`;
+  const remote = `cd ${PI_USAGE_DIR} 2>/dev/null && for f in *.calls.jsonl; do [ -e "$f" ] && ! [ "$f" \\< "${first}" ] && echo && echo "#FILE $f" && grep -v '"via":"dashboard"' "$f"; done; true`;
   const text = exec('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', host, remote], {
     encoding: 'utf8',
     timeout: 30000,
@@ -121,62 +123,28 @@ export function readCallsPi(days = 7, now = new Date(), host = 'foundry-pi', exe
   return parsePiOutput(text, days, now);
 }
 
+/** Said with every empty PC log (the bridge writes the log, so it may be on the Pi). */
+export const BRIDGE_LOG_HINT =
+  'Note: the bridge writes the call log (D-146), so with the connectors pointed at the Pi the calls are in the Pi folder: run "npm run usage:calls -- --pi".';
+
 /**
- * Claude Desktop connectors that run a server build without call logging: reads the Desktop
- * config (Store build: %LOCALAPPDATA%\Claude-Data\claude_*\, else %APPDATA%\Claude\), takes every
- * entry whose first arg is a `.cjs` file under a `foundry-mcp-*` folder and looks for the log file
- * suffix in it. Returns { config, stale: [entry names] }, or null when no config can be read.
+ * `findPageCalls` from the built server (packages/mcp-server/dist/page-calls.js): which calls a
+ * self-refreshing page made. Null when the server is not built; then nothing is counted apart.
  */
-export function connectorLogging(env = process.env) {
-  const candidates = [];
-  const local = env.LOCALAPPDATA?.trim();
-  if (local) {
-    try {
-      const base = path.join(local, 'Claude-Data');
-      for (const d of readdirSync(base).sort())
-        if (d.startsWith('claude_'))
-          candidates.push(path.join(base, d, 'claude_desktop_config.json'));
-    } catch {
-      // no Store build data folder
-    }
-  }
-  if (env.APPDATA?.trim())
-    candidates.push(path.join(env.APPDATA, 'Claude', 'claude_desktop_config.json'));
-  const config = candidates.find(f => existsSync(f));
-  if (!config) return null;
+export async function loadPageFinder(root = path.resolve(import.meta.dirname, '..', '..')) {
   try {
-    const servers = JSON.parse(readFileSync(config, 'utf8')).mcpServers ?? {};
-    const stale = [];
-    for (const [name, entry] of Object.entries(servers)) {
-      // One unreadable entry must not hide the others.
-      try {
-        const script = Array.isArray(entry?.args) ? String(entry.args[0] ?? '') : '';
-        if (!/foundry-mcp.*\.cjs$/.test(script) || !existsSync(script)) continue;
-        if (!readFileSync(script, 'utf8').includes('.calls.jsonl')) stale.push(name);
-      } catch {
-        // skip this entry
-      }
-    }
-    return { config, stale };
+    const file = path.join(root, 'packages', 'mcp-server', 'dist', 'page-calls.js');
+    return (await import(pathToFileURL(file).href)).findPageCalls;
   } catch {
     return null;
   }
 }
 
-/** Said with every empty PC log (the bridge writes the log, so it may be on the Pi). */
-export const BRIDGE_LOG_HINT =
-  'Note: the bridge writes the call log (D-146), so with the connectors pointed at the Pi the calls are in the Pi folder: run "npm run usage:calls -- --pi".';
-
-/** The hints for a PC log: the stale connector note whenever it applies, the bridge note only when the log is empty. */
-export function emptyPcLogHints(total, info) {
-  return [emptyLogHint(info), total ? null : BRIDGE_LOG_HINT].filter(Boolean);
-}
-
-/** One line for an empty log when a connector build is the likely reason; null otherwise. */
-export function emptyLogHint(info) {
-  if (!info || !info.stale.length) return null;
-  const n = info.stale.length;
-  return `Note: ${n} Claude Desktop connector${n === 1 ? '' : 's'} (${info.stale.join(', ')}) ${n === 1 ? 'runs' : 'run'} a server build that predates call logging, so that connector writes nothing. Build a newer one (scripts/desktop/build-connector.ps1) and repoint with scripts/desktop/repoint-connectors.ps1 (config: ${info.config}).`;
+/** [[name, count], ...] of `key(call)` over the calls, most first. */
+function countBy(calls, key) {
+  const counts = new Map();
+  for (const c of calls) counts.set(key(c), (counts.get(key(c)) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 function quantile(sorted, q) {
@@ -193,7 +161,14 @@ export function neverCalled(calls, catalog) {
   );
 }
 
-export function summarize(calls, catalog = null) {
+/**
+ * What people did: the dashboard's own lines are left out, and a self-refreshing page's calls are
+ * only counted (`pageRefreshes`). A tool a page calls still counts as used.
+ */
+export function summarize(all, catalog = null, findPages = null) {
+  const connector = all.filter(c => c.via !== 'dashboard');
+  const pages = findPages ? findPages(connector) : new Set();
+  const calls = connector.filter(c => !pages.has(c));
   const perTool = new Map();
   const perSet = new Map();
   for (const c of calls) {
@@ -255,8 +230,24 @@ export function summarize(calls, catalog = null) {
     sets,
     tools,
     slowest,
-    never: neverCalled(calls, catalog),
+    pageRefreshes: {
+      total: pages.size,
+      tools: countBy([...pages], c => c.tool).map(([tool, n]) => ({ tool, calls: n })),
+    },
+    pcs: countBy(
+      calls.filter(c => typeof c.install === 'string'),
+      c => c.install
+    ).map(([install, n]) => ({ install, calls: n })),
+    never: neverCalled(connector, catalog),
   };
+}
+
+/** "565 page refreshes counted apart (get-party 131, ...)", or null without any. */
+function pageNote(summary) {
+  const pages = summary.pageRefreshes;
+  if (!pages?.total) return null;
+  const top = pages.tools.slice(0, 3).map(t => `${t.tool} ${t.calls}`);
+  return `${pages.total} page refreshes counted apart (${top.join(', ')})`;
 }
 
 /**
@@ -267,7 +258,8 @@ export function weekLine(summary, days = 7) {
   const label = days
     ? `Tool calls, last ${days} ${days === 1 ? 'day' : 'days'}`
     : 'Tool calls, all days';
-  if (!summary.total) return `${label}: none logged.`;
+  const pages = pageNote(summary);
+  if (!summary.total) return `${label}: none logged${pages ? `; ${pages}` : ''}.`;
   const used = summary.tools.length;
   const rate = ((100 * summary.errors) / summary.total).toFixed(1);
   const parts = [
@@ -287,19 +279,29 @@ export function weekLine(summary, days = 7) {
   const classes = Object.entries(summary.errorClasses ?? {}).sort(
     (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
   );
-  if (classes.length) parts.push(`errors by class: ${classes.map(([k, n]) => `${k} ${n}`).join(', ')}`);
+  if (classes.length)
+    parts.push(`errors by class: ${classes.map(([k, n]) => `${k} ${n}`).join(', ')}`);
   if (summary.largest?.length) {
     parts.push(
       `largest results: ${summary.largest.map(c => `${c.tool} ${c.size} chars`).join(', ')}`
     );
   }
+  if (pages) parts.push(pages);
   return `${parts.join('; ')}.`;
 }
 
 export function render(summary, days) {
-  if (!summary.total) return `No tool calls logged in the last ${days || 'all'} days.\n`;
+  const pages = pageNote(summary);
+  if (!summary.total) {
+    return `No tool calls logged in the last ${days || 'all'} days.\n${pages ? `${pages}.\n` : ''}`;
+  }
   const out = [
     `Tool calls, last ${days || 'all'} days: ${summary.total} (${summary.errors} errors)`,
+    'Through a connector only; the dashboard polling is left out.',
+    ...(pages ? [`${pages}.`] : []),
+    ...(summary.pcs.length
+      ? [`Per PC (install id): ${summary.pcs.map(p => `${p.install} ${p.calls}`).join(', ')}`]
+      : []),
     '',
     'Per set:',
   ];
@@ -361,12 +363,16 @@ async function main(argv) {
       process.exit(1);
     }
   } else calls = readCalls(dir, days);
-  const summary = summarize(calls, await loadCatalog());
+  const findPages = await loadPageFinder();
+  const summary = summarize(calls, await loadCatalog(), findPages);
   const customDir = argv.includes('--dir') || process.env.USAGE_WEEK_CALLS_DIR;
-  if (!argv.includes('--pi') && !customDir) {
-    for (const hint of emptyPcLogHints(summary.total, connectorLogging())) {
-      process.stderr.write(`${hint}\n`);
-    }
+  if (!argv.includes('--pi') && !customDir && !summary.total) {
+    process.stderr.write(`${BRIDGE_LOG_HINT}\n`);
+  }
+  if (!findPages) {
+    process.stderr.write(
+      'Note: page refreshes are not counted apart until the server is built (npm run build).\n'
+    );
   }
   if (argv.includes('--line')) process.stdout.write(`${weekLine(summary, days)}\n`);
   else

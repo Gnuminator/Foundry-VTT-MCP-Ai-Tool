@@ -8,13 +8,19 @@
  * result text. Since D-146 a line also says who made the call (the GM, or a player's Foundry user
  * id from the verified login) and, for a skill guide, the skill name and stub revision. A write failure is swallowed: logging never breaks a tool call.
  * `FOUNDRY_AI_USAGE_LOG=off` turns it off, like the other usage logs.
+ *
+ * A GM's connector call also carries the connector's short install id, so calls can be told apart
+ * per PC. The dashboard polls every few seconds (some 80,000 calls a day), so its successful reads
+ * are not written one by one: they are held in memory and written as one line per tool per hour
+ * with a `count`. A backend that dies without a signal loses at most that hour's poll counts.
  */
-import { promises as fsp } from 'fs';
+import { appendFileSync, mkdirSync, promises as fsp } from 'fs';
 import * as path from 'path';
 
 import { localDateKey } from './event-pump.js';
 import { GM_SKILLS, PLAYER_SKILL } from './skill-guide.js';
 import { RENAMED_TOOLS } from './param-aliases.js';
+import { toolAnnotations } from './tool-hints.js';
 import { toolSetOf } from './tool-sets.js';
 import type { ToolResultLike } from './tool-router.js';
 import { usageLogEnabled } from './usage-log.js';
@@ -35,6 +41,8 @@ export interface CallCaller {
   /** A skill-guide call's skill name and stub revision (fixed values only, see `skillFields`). */
   skill?: string;
   stub?: number;
+  /** The GM connector's install id (8 hex characters, from its `hello`): which PC asked. */
+  install?: string;
 }
 
 /** Why a call failed: a fixed list, never the message text (the backend logs that once). */
@@ -82,7 +90,19 @@ export interface ToolCallLine {
   via?: 'connector' | 'dashboard';
   skill?: string;
   stub?: number;
+  install?: string;
+  /** Only on a rolled-up line: how many calls it stands for (`ms` is their mean, `size` the largest). */
+  count?: number;
 }
+
+/** How many calls a line stands for. */
+export function lineCount(line: { count?: unknown }): number {
+  return typeof line.count === 'number' && Number.isInteger(line.count) && line.count > 1
+    ? line.count
+    : 1;
+}
+
+const INSTALL_RE = /^[0-9a-f]{8}$/;
 
 const SKILL_GUIDE_TOOLS = new Set(['get-skill-guide', 'get-player-skill-guide']);
 const USER_ID_RE = /^[A-Za-z0-9]{1,32}$/;
@@ -112,11 +132,16 @@ export function gmCaller(
   dashboardConnection: boolean,
   requestedBy: unknown,
   tool: string,
-  args: unknown
+  args: unknown,
+  install?: unknown
 ): CallCaller {
+  const via = dashboardConnection || typeof requestedBy === 'string' ? 'dashboard' : 'connector';
   return {
     who: 'gm',
-    via: dashboardConnection || typeof requestedBy === 'string' ? 'dashboard' : 'connector',
+    via,
+    ...(via === 'connector' && typeof install === 'string' && INSTALL_RE.test(install)
+      ? { install }
+      : {}),
     ...skillFields(tool, args),
   };
 }
@@ -175,6 +200,7 @@ export function buildCallLine(
     if (caller.via) who.via = caller.via;
     if (caller.skill) who.skill = caller.skill;
     if (caller.stub !== undefined) who.stub = caller.stub;
+    if (caller.install && INSTALL_RE.test(caller.install)) who.install = caller.install;
   }
   const ok = !!result && result.isError !== true;
   return {
@@ -236,19 +262,110 @@ export async function pruneCallLogs(
   return removed;
 }
 
+/**
+ * Only the dashboard's successful reads are rolled up. Failures, writes, plans, skill guides and
+ * everything a person asked through Claude stay one line each.
+ */
+function isRolledUp(line: ToolCallLine): boolean {
+  if (!line.ok || line.via !== 'dashboard' || line.skill || line.tool.startsWith('plan-')) {
+    return false;
+  }
+  const tool = RENAMED_TOOLS[line.tool]?.to ?? line.tool;
+  return toolAnnotations(tool)?.readOnlyHint === true;
+}
+
+/** The local hour of a line, so a rolled-up line never spans two day files. */
+function hourKey(ms: number): string {
+  return `${localDateKey(ms)} ${String(new Date(ms).getHours()).padStart(2, '0')}`;
+}
+
+interface Rollup {
+  hour: string;
+  line: ToolCallLine;
+  count: number;
+  msSum: number;
+}
+
+/** How often a finished hour is written when no further call arrives. */
+const ROLLUP_CHECK_MS = 60_000;
+
 export class ToolCallLog {
   readonly enabled: boolean;
   private readonly dir: string;
   private dirReady = false;
+  private readonly rollups = new Map<string, Rollup>();
+  private rollupTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: { dataDir?: string; enabled?: boolean } = {}) {
     this.enabled = options.enabled ?? usageLogEnabled();
     this.dir = path.join(options.dataDir ?? resolveDataDir(), TOOL_CALL_LOG_DIR);
   }
 
-  /** Fire and forget; resolves to whether the line was written. Never rejects. */
+  /** Fire and forget; resolves to whether the line was written or held. Never rejects. */
   record(line: ToolCallLine): Promise<boolean> {
     if (!this.enabled) return Promise.resolve(false);
+    const hour = hourKey(Date.parse(line.t));
+    const finished = this.flush(hour);
+    if (!isRolledUp(line)) return finished.then(() => this.append(line));
+    const key = [hour, line.tool, line.who, line.userId].join('\u0000');
+    const held = this.rollups.get(key);
+    if (held) {
+      held.count += 1;
+      held.msSum += line.ms;
+      held.line = { ...line, size: Math.max(held.line.size, line.size) };
+    } else {
+      this.rollups.set(key, { hour, line, count: 1, msSum: line.ms });
+    }
+    if (!this.rollupTimer) {
+      this.rollupTimer = setInterval(() => void this.flush(hourKey(Date.now())), ROLLUP_CHECK_MS);
+      this.rollupTimer.unref();
+    }
+    return finished.then(() => true);
+  }
+
+  /** The held rollups as lines, for a reader in this process (they are not on disk yet). */
+  pending(): ToolCallLine[] {
+    return [...this.rollups.values()].map(r => this.rolledLine(r));
+  }
+
+  /** Write the rollups of hours before `hour`; all of them when `hour` is left out. */
+  async flush(hour?: string): Promise<void> {
+    for (const line of this.take(hour)) await this.append(line);
+  }
+
+  /** The same for a process that is about to exit (signal handlers cannot wait). */
+  flushSync(): void {
+    const lines = this.take();
+    if (lines.length === 0) return;
+    try {
+      mkdirSync(this.dir, { recursive: true });
+      for (const line of lines) appendFileSync(this.fileOf(line), `${JSON.stringify(line)}\n`);
+    } catch {
+      // logging never breaks the shutdown
+    }
+  }
+
+  private take(before?: string): ToolCallLine[] {
+    const lines: ToolCallLine[] = [];
+    for (const [key, r] of this.rollups) {
+      if (before !== undefined && r.hour >= before) continue;
+      this.rollups.delete(key);
+      lines.push(this.rolledLine(r));
+    }
+    return lines;
+  }
+
+  private rolledLine(r: Rollup): ToolCallLine {
+    return r.count === 1
+      ? r.line
+      : { ...r.line, ms: Math.round(r.msSum / r.count), count: r.count };
+  }
+
+  private fileOf(line: ToolCallLine): string {
+    return path.join(this.dir, `${localDateKey(Date.parse(line.t))}.calls.jsonl`);
+  }
+
+  private append(line: ToolCallLine): Promise<boolean> {
     return (async (): Promise<boolean> => {
       try {
         if (!this.dirReady) {
@@ -257,8 +374,7 @@ export class ToolCallLog {
           // Once per process: old day files go (the Pi has no other cleanup).
           void pruneCallLogs(this.dir).catch(() => undefined);
         }
-        const file = path.join(this.dir, `${localDateKey(Date.parse(line.t))}.calls.jsonl`);
-        await fsp.appendFile(file, `${JSON.stringify(line)}\n`, 'utf8');
+        await fsp.appendFile(this.fileOf(line), `${JSON.stringify(line)}\n`, 'utf8');
         return true;
       } catch {
         this.dirReady = false;

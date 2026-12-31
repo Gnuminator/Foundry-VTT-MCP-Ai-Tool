@@ -29,7 +29,7 @@ export const PANEL_REFRESH_DEBOUNCE_MS = 200;
 export function registerGmWindowsSetting(): void {
   game.settings.register(MODULE_ID, GM_WINDOWS_SETTING, {
     name: 'AI Tool: GM windows',
-    hint: 'Adds Combat, Fight here, Party, Session, Scene and Loot buttons to the AI Tool group in the scene controls (GM only), each opening a window next to the map, and the Fight here button on a token.',
+    hint: 'Adds Notice, Combat, Fight here, Party, Session, Scene and Loot buttons to the AI Tool group in the scene controls (GM only), each opening a window next to the map, and the Fight here button on a token.',
     scope: 'world',
     config: true,
     type: Boolean,

@@ -18,6 +18,8 @@ import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
+import { installNotice } from './notice.js';
+import { registerNoticeCardSetting } from './notice-card.js';
 import { installFightGuards } from './fight-guards.js';
 import { registerFightHereButton } from './fight-here-window.js';
 import { installSummons } from './summons.js';
@@ -155,6 +157,7 @@ class FoundryMCPBridge {
       registerSettingsUsageHooks();
       registerSessionSwitchSettings();
       registerGmWindowsSetting();
+      registerNoticeCardSetting();
       registerRunModeSetting();
       registerRunModeHooks();
       registerLiveWindowSettings();
@@ -583,6 +586,15 @@ Hooks.once('ready', () => {
     installFarMoveGuard();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the long-drag question:`, error);
+  }
+});
+
+// Notice (I-231): the private card on every client, the spots and their trigger on the GM's. Own try block.
+Hooks.once('ready', () => {
+  try {
+    installNotice();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up Notice:`, error);
   }
 });
 

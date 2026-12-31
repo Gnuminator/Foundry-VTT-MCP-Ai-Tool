@@ -17,6 +17,7 @@ import { RepeatGuard } from './repeat-guard.js';
 import { ToolPermissions, handleToolPermissions } from './tool-permissions.js';
 import { RENAMED_TOOLS } from './param-aliases.js';
 import { createAiChangesAnnouncer, createModuleRequestHandler } from './module-requests.js';
+import { NoticeService } from './notice/service.js';
 
 import { config } from './config.js';
 
@@ -266,6 +267,7 @@ async function startBackend(): Promise<void> {
     worldIds,
     foundryClient,
   });
+  const notice = new NoticeService({ store: vaultStore, worldIds });
   const secretTerms = new SecretTermsService({ store: vaultStore });
   const handouts = new HandoutsService({
     guardedWrites,
@@ -367,6 +369,7 @@ async function startBackend(): Promise<void> {
   foundryClient.setModuleRequestHandler(
     createModuleRequestHandler({
       toolRouter,
+      notice,
       repeatGuard,
       guardedChangeTools,
       guardedWrites,

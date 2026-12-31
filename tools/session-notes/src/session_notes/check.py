@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -373,6 +373,24 @@ def parse_page(text: str) -> dict[str, str]:
     return out
 
 
+def _page_variants(session: Path) -> dict[str, list[str]]:
+    """``{heading: [spellings]}`` as the pages listed them ("Heard n time(s), also as: a, b")."""
+    out: dict[str, list[str]] = {}
+    for lang in ("en", "da"):
+        path = page_path(session, lang)
+        if not path.exists():
+            continue
+        key = None
+        also = f"{_TEXT[lang]['also']}: "
+        for raw in path.read_text(encoding="utf-8-sig").splitlines():
+            line = re.sub(r"^[ \t]*(>[ \t]?)+", "", raw.rstrip())
+            if line.startswith("### "):
+                key = line[4:].strip()
+            elif key is not None and also in line:
+                out.setdefault(key, [key, *(v.strip() for v in line.split(also, 1)[1].split(","))])
+    return out
+
+
 def _load_answers(session: Path) -> dict[str, dict[str, Any]]:
     path = session / ANSWERS_FILE
     if not path.exists():
@@ -704,11 +722,22 @@ def sync(session: Path) -> CheckReport:
     # was, is never folded, and takes its spellings out of the other entries.
     old = {e.key: e for e in found.every}
     for key in [*given, *stored]:
-        if key not in by_key and key in old:
-            entry = old[key]
-            entry.suggestion = suggest_for(entry)
-            entries.append(entry)
-            by_key[key] = entry
+        if key not in by_key:
+            # its own group, or (when more recordings regrouped it) the group that holds it
+            entry = old.get(key) or next((replace(e, key=key) for e in found.every if key in e.variants), None)
+            if entry is not None:
+                entry.suggestion = suggest_for(entry)
+                entries.append(entry)
+                by_key[key] = entry
+    # A new answer covers every spelling its page listed, even one the filter would leave out now.
+    shown = _page_variants(session)
+    for key in given:
+        entry = by_key.get(key)
+        if entry is None or key in stored or entry.kind != "name":
+            continue
+        more = [v for v in shown.get(key, []) if v not in entry.variants]
+        entry.variants = entry.variants + more
+        entry.wrongs = entry.wrongs + [v for v in more if v not in entry.wrongs]
     answered_keys = {*given, *stored}
     taken = {v.casefold() for k in answered_keys if k in by_key for v in by_key[k].variants}
     entries = [

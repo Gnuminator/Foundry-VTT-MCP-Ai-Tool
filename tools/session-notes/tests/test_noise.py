@@ -138,6 +138,34 @@ def test_party_comes_from_the_session_itself_before_any_other_recording(tmp_path
     assert table.party == {"brindle"} and table.players == {"ole"}
 
 
+def test_party_is_read_from_separate_player_and_character_fields(tmp_path: Path) -> None:
+    session = _session(tmp_path)
+    (session / "speakers.json").write_text(
+        json.dumps({"a": {"player": "Pernille", "character": "Qorvax"}, "b": {"player": "Mette", "character": "GM"}}),
+        encoding="utf-8",
+    )
+    table = noise.read_table(session, [])
+    assert table.party == {"qorvax"} and table.players == {"pernille", "mette"}
+
+
+def test_a_damaged_neighbouring_recording_does_not_stop_the_check(tmp_path: Path) -> None:
+    session = _session(tmp_path)
+    broken = tmp_path / "2027-05-02_1900-discord" / "timeline"
+    broken.mkdir(parents=True)
+    (broken / "timeline.jsonl").write_text('{"words": [{"word": "x", "probability": null}]}\n{"wor', encoding="utf-8")
+    assert check.sync(session).entries > 0
+
+
+def test_a_new_answer_covers_the_spellings_the_page_listed(tmp_path: Path) -> None:
+    session = _session(tmp_path)
+    page = session / "notes" / f"{check.PAGE}.en.md"
+    page.parent.mkdir(parents=True)
+    page.write_text("## Names\n### Plombeth\nHeard 2 time(s), also as: Plombet\nAnswer: Plombert\n", encoding="utf-8")
+    check.sync(session)
+    rules = json.loads((session / "rules.json").read_text(encoding="utf-8"))
+    assert set(rules["Plombert"]) == {"Plombeth", "Plombet"}
+
+
 def test_test_runs_do_not_count_as_recordings(tmp_path: Path) -> None:
     session = _session(tmp_path)
     _recording(tmp_path / "2027-05-03_1900-discord-test", [[("vrrm", 0.9), ("vrrm", 0.9)]])

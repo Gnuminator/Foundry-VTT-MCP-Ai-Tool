@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
 
-from .model import UNCERTAIN_BELOW, Line, is_gm
+from .model import UNCERTAIN_BELOW, Line, apply_speakers, is_gm, load_timeline
 
 # Ordinary words that are also part of a campaign name, so they still count inside one.
 KEEP_IN_NAMES = frozenset({"rose", "thorn", "mad", "death", "rage"})
@@ -77,61 +77,87 @@ class Table:
     players: set[str] = field(default_factory=set)
 
 
-def _add_label(label: str, table: Table) -> None:
-    """``"Jorr (Ask)"``: the character before the brackets, the player inside them."""
-    m = _LABEL.match(label)
-    if not m:
+def _words(text: str) -> set[str]:
+    return {w.casefold() for w in _WORD.findall(text) if len(w) >= 3}
+
+
+def _add_speaker(player: str, character: str, table: Table) -> None:
+    """One speaker: ``"Jorr (Ask)"`` in either field, or the character and the player apart. A
+    table microphone (``table``/``table``) says nothing."""
+    labelled = False
+    for label in (character, player):
+        m = _LABEL.match(label)
+        if m:
+            labelled = True
+            if not is_gm(m.group(1)):
+                table.party.update(_words(m.group(1)))
+            table.players.update(_words(m.group(2)))
+    if labelled or not character or character == player:
         return
-    character, player = m.group(1), m.group(2)
     if not is_gm(character):
-        table.party.update(w.casefold() for w in _WORD.findall(character) if len(w) >= 3)
-    table.players.update(w.casefold() for w in _WORD.findall(player) if len(w) >= 3)
+        table.party.update(_words(character))
+    table.players.update(_words(player))
 
 
-def _speaker_labels(folder: Path) -> list[str]:
+def _speakers(folder: Path, lines: list[Line]) -> Table:
+    """The party and players one recording names (its lines, and ``speakers.json``)."""
+    table = Table()
+    for line in lines:
+        _add_speaker(line.player, line.character, table)
     path = folder / "speakers.json"
-    if not path.exists():
-        return []
-    try:
-        entries = json.loads(path.read_text(encoding="utf-8-sig"))
-    except ValueError:
-        return []
-    out = []
-    for entry in entries.values() if isinstance(entries, dict) else []:
-        if isinstance(entry, dict):
-            out += [str(entry.get("player") or ""), str(entry.get("character") or "")]
-    return out
+    if path.exists():
+        try:
+            entries = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            entries = {}
+        for entry in entries.values() if isinstance(entries, dict) else []:
+            if isinstance(entry, dict):
+                _add_speaker(str(entry.get("player") or ""), str(entry.get("character") or ""), table)
+    return table
 
 
-def _borrowed_labels(session: Path) -> list[str]:
-    """A table recording has one speaker for everyone: take the labels of the latest earlier
-    recording that has them, or else of the first later one."""
+def _borrowed(session: Path) -> Table:
+    """A table recording has one speaker for everyone: take the speakers of the latest earlier
+    recording that names a party, or else of the first later one."""
     others = recordings(session)[1:]
     earlier = [p for p in others if p.name < session.name]
     for folder in [*reversed(earlier), *(p for p in others if p.name > session.name)]:
-        labels = _speaker_labels(folder)
-        if any(_LABEL.match(x) for x in labels):
-            return labels
-    return []
+        try:
+            lines = apply_speakers(load_timeline(folder / "timeline" / "timeline.jsonl"), folder)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue  # another night's damaged file does not stop this one
+        table = _speakers(folder, lines)
+        if table.party:
+            return table
+    return Table()
+
+
+def _lowercase_words(folder: Path) -> list[str]:
+    """Words heard clearly in lowercase; an unreadable file or line adds nothing."""
+    out = []
+    try:
+        rows = (folder / "timeline" / "timeline.jsonl").read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, ValueError):
+        return out
+    for raw in rows:
+        try:
+            words = json.loads(raw).get("words") or []
+            for w in words:
+                core = _EDGE.sub("", str(w.get("word", "")).strip())
+                if len(core) >= 3 and core.islower() and w.get("probability", 1.0) >= UNCERTAIN_BELOW:
+                    out.append(core.casefold())
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return out
 
 
 def read_table(session: Path, lines: list[Line]) -> Table:
-    table = Table()
-    labels = [x for line in lines for x in (line.character, line.player)] + _speaker_labels(session)
-    if not any(_LABEL.match(x) for x in labels):
-        labels = _borrowed_labels(session)
-    for label in labels:
-        _add_label(label, table)
+    table = _speakers(session, lines)
+    if not table.party:
+        table = _borrowed(session)
     lower: Counter[str] = Counter()
     for folder in recordings(session):
-        with (folder / "timeline" / "timeline.jsonl").open(encoding="utf-8-sig") as fh:
-            for raw in fh:
-                if not raw.strip():
-                    continue
-                for w in json.loads(raw).get("words") or []:
-                    core = _EDGE.sub("", str(w.get("word", "")).strip())
-                    if len(core) >= 3 and core.islower() and w.get("probability", 1.0) >= UNCERTAIN_BELOW:
-                        lower[core.casefold()] += 1
+        lower.update(_lowercase_words(folder))
     table.lowercase = frozenset(w for w, n in lower.items() if n >= LOWERCASE_HEARD)
     return table
 

@@ -608,14 +608,8 @@ Hooks.once('ready', () => {
   }
 });
 
-// Notice (I-231): the private card on every client, the spots and their trigger on the GM's. Own try block.
-Hooks.once('ready', () => {
-  try {
-    installNotice();
-  } catch (error) {
-    console.warn(`[${MODULE_ID}] Could not set up Notice:`, error);
-  }
-});
+// Notice (I-231): the private card on every client, the spots and their trigger on the GM's.
+Hooks.once('ready', () => installNotice());
 
 // A damage card applied here is named in the HP update, for the recorder in another browser.
 Hooks.once('ready', () => {

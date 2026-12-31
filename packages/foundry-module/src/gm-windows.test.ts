@@ -266,13 +266,14 @@ describe('the switch, the buttons and the windows', () => {
       'tarokka',
       'tarokkaTable',
       'combat',
+      'fightHere',
       'party',
       'session',
       'scene',
       'loot',
       'runMode',
     ]);
-    expect(controls[AI_TOOL_CONTROL].tools.party).toMatchObject({ order: 6, button: true });
+    expect(controls[AI_TOOL_CONTROL].tools.party).toMatchObject({ order: 7, button: true });
     restore();
     install(false, true);
     const none: Record<string, any> = {};

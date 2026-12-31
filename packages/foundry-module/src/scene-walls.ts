@@ -80,8 +80,9 @@ export function onLevel(doc: Rec, level: string | null): boolean {
  * The walls and closed doors that stop `token` (its level and elevation decide which walls count).
  * @param scene the scene document
  * @param token the token that walks; omit for a scene-wide check on the viewed level
+ * @param sense which wall restriction counts: `move` (default) for walking, `sight` for seeing
  */
-export function wallsOf(scene: Rec, token?: Rec | null): Walls {
+export function wallsOf(scene: Rec, token?: Rec | null, sense: 'move' | 'sight' = 'move'): Walls {
   const level = str(token?.level);
   const elevation = num(token?.elevation);
   const walls = contentsOf(scene.walls)
@@ -92,8 +93,8 @@ export function wallsOf(scene: Rec, token?: Rec | null): Walls {
   for (const w of walls) {
     const c = Array.isArray(w.c) ? (w.c as unknown[]).map(num) : [];
     if (c.length < 4 || c.some(v => v === null)) continue;
-    if (w.move === 0) continue;
-    // An open door lets movement through.
+    if (w[sense] === 0) continue;
+    // An open door lets movement and sight through.
     if ((num(w.door) ?? 0) > 0 && num(w.ds) === 1) continue;
     segments.push([
       { x: c[0] as number, y: c[1] as number },
@@ -101,7 +102,7 @@ export function wallsOf(scene: Rec, token?: Rec | null): Walls {
     ]);
   }
   const fromData = (a: Point, b: Point): boolean => segments.some(([c, d]) => crosses(a, b, c, d));
-  const backend = rec(rec(rec((globalThis as Rec).CONFIG)?.Canvas)?.polygonBackends)?.move as
+  const backend = rec(rec(rec((globalThis as Rec).CONFIG)?.Canvas)?.polygonBackends)?.[sense] as
     | { testCollision?: (a: Point, b: Point, o: Rec) => unknown }
     | undefined;
   if (canvasShows(str(scene.id) ?? '') && typeof backend?.testCollision === 'function') {
@@ -113,7 +114,7 @@ export function wallsOf(scene: Rec, token?: Rec | null): Walls {
     } catch {
       own = undefined;
     }
-    const options: Rec = { type: 'move', mode: 'any', ...(own ? { level: own } : {}) };
+    const options: Rec = { type: sense, mode: 'any', ...(own ? { level: own } : {}) };
     const at = (p: Point): Point & { elevation?: number } =>
       elevation === null ? p : { ...p, elevation };
     return {

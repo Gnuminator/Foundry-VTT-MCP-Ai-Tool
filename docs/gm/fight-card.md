@@ -7,6 +7,26 @@ description: One page to keep open during a fight. Start it with the right token
 
 Keep this open while you fight. Words in **bold** are on the screen.
 
+## Fight here
+
+The quickest way (the [GM windows](gm-windows.md) must be on, as they are in a new world).
+
+1. Click an empty spot on the map, so nothing is selected.
+2. Right-click a token and click **Fight here**, the button beside the crossed swords. It is also in
+   the **AI Tool** group on the left.
+3. The window ticks the heroes and the creatures they can see within 60 ft (walls and closed doors
+   block). Hidden, invisible and dead ones are left out. Orange rings show the ticked tokens, on your
+   screen only. Tick and untick as you like, or select two or more tokens first to take exactly
+   those.
+4. Click **Set up the fight**. The monsters roll initiative and each player clicks the d20 on their
+   own row.
+5. Click **Start Combat**.
+
+To try it first, ask Claude to set up a **practice fight** (the switch **AI Tool: Room setup
+(writes)** must be on). It makes a scene with four practice heroes, a dummy and a lurker hidden
+behind a closed door. To open it, go to the **Scenes** tab, right-click **Practice fight** and
+choose **View**. Practice stays out of the play log.
+
 ## Start the fight
 
 1. Click an empty spot on the map, so nothing is selected.

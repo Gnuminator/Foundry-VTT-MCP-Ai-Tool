@@ -12,6 +12,7 @@ import { toGmMessage } from './gm-message.js';
 import { openAiChangesWindow } from './ai-changes-window.js';
 import { openCombatWindow } from './combat-window.js';
 import { MODULE_ID } from './constants.js';
+import { FIGHT_HERE_ICON, FIGHT_HERE_TITLE, openFightHereWindow } from './fight-here-window.js';
 import { gmWindowsEnabled } from './gm-windows.js';
 import { openHandoutsWindow } from './handouts-window.js';
 import { liveWindowEnabled, toggleLiveWindow } from './live-window.js';
@@ -66,6 +67,13 @@ export const AI_TOOL_BUTTONS: readonly AiToolButton[] = [
     title: 'Combat',
     icon: 'fa-solid fa-swords',
     open: () => openCombatWindow(),
+    gmWindow: true,
+  },
+  {
+    name: 'fightHere',
+    title: FIGHT_HERE_TITLE,
+    icon: FIGHT_HERE_ICON,
+    open: () => openFightHereWindow(),
     gmWindow: true,
   },
   {

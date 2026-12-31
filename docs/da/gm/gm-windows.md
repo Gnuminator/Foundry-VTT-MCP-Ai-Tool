@@ -1,8 +1,8 @@
 ---
 source: gm/gm-windows.md
-sourceHash: 5ddeaf626809
+sourceHash: 29ccfb350468
 title: GM-vinduerne
-description: Fem små vinduer i Foundry (Combat, Party, Session, Scene, Loot), der holder det, du ser mest på under spillet, ved siden af kortet, hvor de bor, og hvad hvert af dem er til.
+description: Små vinduer i Foundry (Fight here, Combat, Party, Session, Scene, Loot), der holder det, du ser mest på under spillet, ved siden af kortet, hvor de bor, og hvad hvert af dem er til.
 ---
 
 # GM-vinduerne
@@ -14,7 +14,7 @@ vinduer inde i Foundry, lige ved siden af kortet, så du kan køre en hel scene 
 
 De er **kun til dig**. Spillerne ser dem aldrig, og der sendes intet til spillerne, når du åbner et.
 
-![De fem GM-vinduer åbne ved siden af kortet](../../images/guides/gm-windows-overview.png)
+![GM-vinduer åbne ved siden af kortet](../../images/guides/gm-windows-overview.png)
 
 ## Slå dem til eller fra
 
@@ -40,13 +40,22 @@ og det bliver ved med at opdatere dér. Din browser kan spørge om lov til pop-u
 
 Yderst til venstre på kortet har scene controls en gruppe, der hedder **AI Tool** (tryllestavsikonet nederst).
 Klik på den, så åbner en anden kolonne med en knap til hvert vindue, i denne rækkefølge: Changes,
-Handouts, Tarokka og Tarokka table (de fire er der altid), derefter **Combat**, **Party**, **Session**, **Scene** og **Loot**. En **Live**-knap kommer til sidst, når "AI Tool: Live window" er slået til (se [Live-visningerne](live-views.md)). Hold musen over en knap for at se dens navn.
+Handouts, Tarokka og Tarokka table (de fire er der altid), derefter **Combat**, **Fight here**, **Party**, **Session**, **Scene** og **Loot**. En **Live**-knap kommer til sidst, når "AI Tool: Live window" er slået til (se [Live-visningerne](live-views.md)). Hold musen over en knap for at se dens navn.
 
 ![Gruppen AI Tool i scene controls](../../images/guides/gm-windows-buttons.png)
 
 Klik på en knap for at åbne vinduet (klikker du igen, kommer et åbent vindue forrest); krydset
 i vinduet lukker det. Hvert vindue åbner på sit eget sted, så de ikke dækker hinanden. Du kan
 trække i dem og ændre deres størrelse som alle andre Foundry-vinduer.
+
+## Fight here
+
+Alle væsner på scenen, hver med et flueben. Vinduet sætter flueben ved heltene og det, de kan se
+inden for 60 ft (vægge og lukkede døre spærrer), eller præcis de tokens, du har valgt, hvis du har
+valgt to eller flere. Orange ringe viser de valgte tokens, kun på din skærm; hold musen over et navn
+for at finde tokenet. **Set up the fight** samler de valgte i én encounter og slår initiative for
+monstrene. Derefter klikker du på **Start Combat** som sædvanlig. Den samme knap sidder også på hvert
+token ved siden af de krydsede sværd. Se [Under en kamp](fight-card.md#fight-here).
 
 ## Combat
 

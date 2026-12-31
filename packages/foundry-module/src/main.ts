@@ -17,6 +17,8 @@ import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
+import { installFightGuards } from './fight-guards.js';
+import { registerFightHereButton } from './fight-here-window.js';
 import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
@@ -327,6 +329,7 @@ class FoundryMCPBridge {
 
       // The GM-only "AI Tool" group in the scene controls (the Changes window, I-108).
       registerAiToolControls();
+      registerFightHereButton();
       registerLatestRecapButton();
 
       // Register campaign hooks for interactive dashboards
@@ -597,6 +600,16 @@ Hooks.once('ready', () => {
     installFirstTurnHooks();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the first turn of planned fights:`, error);
+  }
+});
+
+// Foundry's own way of starting a fight: no second empty encounter, no start with nobody in it,
+// and a question before a hidden creature joins (I-193). Own try block.
+Hooks.once('ready', () => {
+  try {
+    installFightGuards();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the fight guards:`, error);
   }
 });
 

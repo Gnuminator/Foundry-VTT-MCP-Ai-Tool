@@ -42,9 +42,16 @@ export function canFight(token: SceneToken): boolean {
   return token.actorId !== null && token.actorId !== '';
 }
 
-/** The ids ticked at the start: player characters and Hostile tokens that can fight. */
+/**
+ * The ids ticked at the start: player characters and Hostile tokens that can fight. A hidden
+ * Hostile one is left unticked, so a creature the players have not met is never pulled in.
+ */
 export function defaultTicks(rows: readonly SceneToken[]): Set<string> {
-  return new Set(rows.filter(t => canFight(t) && t.category !== 'npc').map(t => t.tokenId));
+  return new Set(
+    rows
+      .filter(t => canFight(t) && (t.category === 'pc' || (t.category === 'enemy' && !t.hidden)))
+      .map(t => t.tokenId)
+  );
 }
 
 /** What a row says about its side: Hostile is the Foundry word for the enemies. */

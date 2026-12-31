@@ -4,6 +4,7 @@ import { damageOriginOf } from './damage-origin.js';
 import { MODULE_ID } from './constants.js';
 import { EffectEventDeduper } from './effect-dedupe.js';
 import { fightPlanOf } from './fight-plan.js';
+import { hasPracticeFlag, isPractice } from './practice-flag.js';
 import { hpChangeFitsRoll, originatingMessageId } from './hp-credit.js';
 import { isTablePlayer, isTableViewerUser } from './table-viewer-user.js';
 import {
@@ -798,6 +799,8 @@ export class PlayRecorder {
     const on = (hook: string, fn: (...args: unknown[]) => void): void => {
       Hooks.on(hook, (...args: unknown[]) => {
         try {
+          // Practice stays out of the log, whatever the hook.
+          if (args.some(isPractice)) return;
           fn(...args);
         } catch (error) {
           console.warn(`[${MODULE_ID}] PlayRecorder ${hook} handler failed:`, error);
@@ -977,14 +980,16 @@ export class PlayRecorder {
   private activeCombatRef(): { id: string; round: number; turn: number } | undefined {
     const combat = game.combat;
     const id = combat ? str(combat.id) : undefined;
-    if (combat?.started && id) {
+    if (combat?.started && id && !hasPracticeFlag(combat)) {
       return { id, round: num(combat.round) ?? 0, turn: num(combat.turn) ?? 0 };
     }
     return undefined;
   }
 
   private currentSceneId(): string | null {
-    return currentCanvas()?.scene?.id ?? this.viewedSceneId;
+    // A GM looking at a practice scene leaves the log on the scene seen before.
+    const shown = currentCanvas()?.scene;
+    return shown && !hasPracticeFlag(shown) ? (shown.id ?? this.viewedSceneId) : this.viewedSceneId;
   }
 
   private uid(userId: unknown): string | null {
@@ -1838,7 +1843,7 @@ export class PlayRecorder {
   // -------------------------------------------------------------------------
 
   private onCanvasReady(): void {
-    if (!this.isGM()) return;
+    if (!this.isGM() || hasPracticeFlag(currentCanvas()?.scene)) return;
     const sceneId = currentCanvas()?.scene?.id ?? null;
     this.maybeRecordScene(sceneId, sceneId !== null && activeSceneId() === sceneId);
   }
@@ -1924,7 +1929,8 @@ export class PlayRecorder {
     const isTv = isTableViewerUser(rawUser);
     const data: Record<string, unknown> = { name: name ?? null, isGM };
     if (isTv) data.tableViewer = true;
-    if (kind === 'user-join' && !isGM && !isTv) {
+    const onPractice = hasPracticeFlag(game.scenes?.active);
+    if (kind === 'user-join' && !isGM && !isTv && !onPractice) {
       const sceneId = activeSceneId();
       data.activeSceneId = sceneId;
       data.tokens = sceneTokensOf(sceneId);

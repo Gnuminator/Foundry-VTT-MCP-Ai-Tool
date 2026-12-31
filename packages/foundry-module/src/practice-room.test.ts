@@ -92,4 +92,37 @@ describe('practice room', () => {
     world.addScene({ id: 's', name: 'Practice Room', uuid: 'Scene.s' });
     await expect(planRoomSetup({ action: 'practice' })).rejects.toThrow(/already exists/);
   });
+
+  it('makes a practice fight: heroes, a dummy, a hidden lurker behind a closed door, no combat', async () => {
+    const plan = await planRoomSetup({ action: 'practice', fight: true });
+    expect(ops(plan, 'Combat')).toHaveLength(0);
+    expect(ops(plan, 'JournalEntry')).toHaveLength(0);
+    expect(ops(plan, 'Actor').map(a => a.data.name)).toEqual([
+      'Practice Hero 1',
+      'Practice Hero 2',
+      'Practice Hero 3',
+      'Practice Hero 4',
+      'Practice Dummy',
+      'Practice Lurker',
+    ]);
+    const scene = ops(plan, 'Scene')[0].data;
+    expect(scene.name).toBe('Practice fight');
+    expect(scene.active).toBe(false);
+    expect(scene.navigation).toBe(false);
+    const lurker = scene.tokens.find((t: any) => t.name === 'Practice Lurker');
+    expect(lurker.hidden).toBe(true);
+    const door = scene.walls.find((w: any) => w.door === 1);
+    expect(door.ds).toBe(0);
+    expect(door.sight).toBe(20);
+    for (const t of scene.tokens) {
+      expect(t.flags['foundry-mcp-bridge'].practice).toBe(true);
+    }
+  });
+
+  it('refuses a second practice fight while the dummy exists', async () => {
+    world.addActor({ id: 'd', name: 'Practice Dummy', type: 'npc' });
+    await expect(planRoomSetup({ action: 'practice', fight: true })).rejects.toThrow(
+      /Practice Dummy already exists/
+    );
+  });
 });

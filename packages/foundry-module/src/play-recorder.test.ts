@@ -384,6 +384,52 @@ describe('items on actors', () => {
 
 // --- Effects, tokens -----------------------------------------------------------
 
+describe('practice scenes and actors (I-193)', () => {
+  const PRACTICE = { 'foundry-mcp-bridge': { practice: true } };
+
+  it('leaves nothing from practice in the log', () => {
+    const actor = makeFixtureActor({ t: Date.now() });
+    actor.flags = PRACTICE;
+    world.actors.add(actor);
+    Hooks.callAll('createActor', actor, {}, 'u1');
+    Hooks.callAll(
+      'createActiveEffect',
+      { uuid: 'ActiveEffect.p', name: 'Prone', statuses: new Set(['prone']), parent: actor },
+      {},
+      'u1'
+    );
+    Hooks.callAll('createToken', { uuid: 'Scene.s.Token.t', flags: PRACTICE }, {}, 'u1');
+    Hooks.callAll('updateCombat', { id: 'c', scene: { flags: PRACTICE } }, { round: 1 }, {}, 'u1');
+    Hooks.callAll(
+      'createChatMessage',
+      { id: 'm1', speaker: { actor: actor.id }, content: 'hi' },
+      {},
+      'u1'
+    );
+    expect(recorder.getPlayRecords({}).records).toHaveLength(0);
+  });
+
+  it('leaves out a fight with no scene whose combatants are practice (crossed swords)', () => {
+    const combat = {
+      id: 'c2',
+      scene: null,
+      started: true,
+      round: 1,
+      turn: 0,
+      combatants: { contents: [{ token: { flags: PRACTICE }, actor: null }] },
+    };
+    Hooks.callAll('updateCombat', combat, { round: 1 }, {}, 'u1');
+    Hooks.callAll('deleteCombat', combat);
+    expect(recorder.getPlayRecords({}).records).toHaveLength(0);
+  });
+
+  it('records no scene while the GM looks at a practice scene', () => {
+    (globalThis as any).canvas = { scene: { id: 'sceneP', flags: PRACTICE } };
+    Hooks.callAll('canvasReady');
+    expect(recorder.getPlayRecords({}).records).toHaveLength(0);
+  });
+});
+
 describe('effects and tokens', () => {
   it('records effect-add and effect-remove', () => {
     const actor = makeFixtureActor();
@@ -844,6 +890,19 @@ describe('scene token snapshots', () => {
       ['sceneA', 'Scene', false],
       ['sceneB', 'Scene B', true],
     ]);
+  });
+
+  it('takes no snapshot when the active scene is a practice scene', () => {
+    setupScene();
+    world.addScene({
+      id: 'sceneP',
+      flags: { 'foundry-mcp-bridge': { practice: true } },
+      tokens: [makeToken({ id: 'd1', name: 'Practice Dummy', actorId: 'dummy' })],
+    });
+    world.setActiveScene('sceneP');
+    Hooks.callAll('userConnected', { id: 'p1', name: 'Alice', isGM: false }, true);
+    const join = recorder.getPlayRecords({}).records.find(r => r.kind === 'user-join');
+    expect(join?.data).toEqual({ name: 'Alice', isGM: false });
   });
 
   it('snapshots the active scene for a joining player, and marks who is a GM', () => {

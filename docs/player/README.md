@@ -107,6 +107,11 @@ and how it goes away:
   It is removed by hand, not by the command that clears the play log.
 - **Your downtime.** What you write in the Downtime box on My character. You and the GM can read it.
   You can delete your own entries yourself.
+- **How fast your browser is.** While you are in Foundry, your browser notes its map frame rate,
+  its delay to the server and how long the tab was hidden, one line a minute, on the GM's side. One
+  person named in a setting can also see a small note beside your name when your map or connection
+  has been slow for a minute; nobody else sees it and you get no message. To have the lines
+  removed, ask the GM.
 - **Your diary.** What you save in My diary on My character. Only you can read it, not the GM and
   not the other players. You can edit or delete your own entries. If the page says diaries are kept
   in memory only, they are lost when the dashboard restarts.

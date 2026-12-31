@@ -940,3 +940,12 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
     box-shadow: 0 0 0 10px rgba(242, 216, 138, 0);
   }
 }
+
+/* "Is it me or the server" (I-208): the note beside a name in the Players list, seen by one user. */
+.mcp-health-note {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: #e0a030;
+  font-size: var(--font-size-11, 11px);
+  white-space: nowrap;
+}

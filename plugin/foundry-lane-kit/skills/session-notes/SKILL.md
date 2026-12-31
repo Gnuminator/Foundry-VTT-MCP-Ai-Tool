@@ -1,6 +1,6 @@
 ---
 name: session-notes
-description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan, plus the trouble list and prove list. Use after a recording when the automatic run did not happen or paused, after a real game to list what went wrong and check fixes, or for a recap (also personal recap DMs and the #session-notes post), transcript clean-up or pasted Discord text.
+description: Write notes for a recorded play session (transcript, scenes, GM summary, recap, Danish and English) from a voice-pipeline folder, and the campaign page merge plan, plus the trouble list and prove list (also before a game, to check fixes are live). Use after a recording when the automatic run did not happen or paused, after a real game to list what went wrong and check fixes, or for a recap (also personal recap DMs and the #session-notes post), transcript clean-up or pasted Discord text.
 ---
 
 # Session notes (manual run)
@@ -124,8 +124,8 @@ Copy the logs into `<session>/logs/`, read-only on the Pi (load `pi-work` first)
 already there (older nights: `g2-data/`, whose `chat.txt`,
 `playlog.txt` and the like may be used beside the logs, not instead of them). Under `/var/lib/foundry-ai-tool/vault/`:
 `<world>/sessions/<date>.jsonl`, `.play.jsonl` and `.usage.jsonl`, `<world>/gm/changes-<date>.jsonl`
-(the undo journal, 7 days) and `_usage/<date>.calls.jsonl`. Module errors: `docker logs` of the
-`foundry` and `gm-browser` containers (they reach back only so far), or `get-module-errors` if asked
+(the undo journal, 7 days) and `_usage/<date>.calls.jsonl`. Module errors: `docker logs` of
+`foundry-ai-tool-pi-foundry-1` and `foundry-ai-tool-pi-gm-browser-1` (they reach back only so far), or `get-module-errors` if asked
 soon after. Chat: `<session>/chat-log.json` or `get-chat-log`. Note what is missing; a night with
 fewer logs gives weaker rows. A recording of one shared microphone cannot say reliably who spoke.
 Log times are epoch or UTC; transcript times count from the recording start
@@ -198,9 +198,7 @@ up** (they then asked aloud or did it another way) or **can't tell**.
 
 Show the user the top ten rows (from the top of the order above). The user picks what to fix. Only
 those become Backlog items (`node scripts/backlog.mjs`), each with one **to prove** line: what must
-be seen in play for the fix to count. The full list is for the user only. If Danni should hear that
-something is fixed, write a short friendly message in Danish, show the user the exact text and send
-only what they OK'd.
+be seen in play for the fix to count. The full list is for the user only.
 
 ### 6. The prove list: `Handoff/Prove list.md`
 
@@ -211,6 +209,9 @@ has to try it** (at most five for one night) and **the logs can tell**.
 - **Before a game:** check each fix is really live (Pi build, module versions, world data, read-only)
   and leave out what is not; say which and why. The `Waiting.md` item for the next game points to the
   note.
+- **Tell Danni, also before the game:** write a short, friendly "this is fixed now" message in
+  Danish with only what the check found live, show the user the exact text and send only what they
+  OK'd. The players are not told.
 - **During the game:** nobody ticks anything and no player is asked to act out a test.
 - **After the game** (same run as the trouble list): look each fix up in the recording and logs and
   suggest **worked**, **failed** or **next time**, with the time it was seen. "Worked" needs a time

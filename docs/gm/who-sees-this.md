@@ -12,7 +12,7 @@ Ask Foundry instead of the table. It shows which players can see a creature righ
 ## How to do it
 
 1. Right-click the creature.
-2. Look at the faces under the menu, one for each player.
+2. Look at the faces under the menu, one for each player with a character.
 3. Click an empty spot on the map to close it.
 
 The players do not notice that you looked. Hold the mouse over a face to see the player's name.
@@ -20,8 +20,8 @@ The players do not notice that you looked. Hold the mouse over a face to see the
 ## What the faces mean
 
 - **Sees it now** (green): it is on that player's map now.
-- **Saw it earlier** (amber, dashed): the player has seen it tonight, but not from where they stand
-  now.
+- **Saw it earlier** (amber, dashed): the player has seen it since they opened Foundry in their
+  browser tab, but cannot see it from where they stand now.
 - **Has not seen it** (grey): still a surprise for that player.
 - **No answer** (question mark): the player is offline, on another map, or has Foundry in a browser
   tab they are not looking at. Ask them.

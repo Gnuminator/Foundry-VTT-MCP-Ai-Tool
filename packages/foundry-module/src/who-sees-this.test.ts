@@ -26,19 +26,18 @@ beforeEach(() => {
     setItem: (k: string, v: string): void => void store.set(k, v),
   };
   g.document = { hidden: false };
-  g.requestAnimationFrame = (cb: () => void): void => cb();
   token = { id: TOKEN, visible: false, document: { id: TOKEN, parent: { id: SCENE } } };
   g.game = { user: { id: 'u1', isGM: false }, world: { id: 'w' } };
   g.canvas = {
     ready: true,
     scene: { id: SCENE },
     tokens: { get: (): typeof token => token },
+    app: { ticker: { addOnce: (fn: () => void): void => fn() } },
   };
 });
 
 afterEach(() => {
   delete g.document;
-  delete g.requestAnimationFrame;
   delete g.sessionStorage;
   delete g.canvas;
   delete g.game;
@@ -82,6 +81,26 @@ describe('answerWhoSees', () => {
     g.canvas.scene.id = SCENE;
     g.canvas.ready = false;
     expect(await answerWhoSees(ask)).toBe('unknown');
+  });
+
+  it('reads the token only after Foundry has ticked twice', async () => {
+    const ticks: (() => void)[] = [];
+    g.canvas.app.ticker.addOnce = (fn: () => void): void => void ticks.push(fn);
+    const answer = answerWhoSees(ask);
+    token.visible = true;
+    await Promise.resolve();
+    ticks.shift()?.();
+    ticks.shift()?.();
+    expect(await answer).toBe('now');
+  });
+
+  it('gives no answer when Foundry stops drawing', async () => {
+    vi.useFakeTimers();
+    g.canvas.app.ticker.addOnce = (): void => undefined;
+    const answer = answerWhoSees(ask);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(await answer).toBe('unknown');
+    vi.useRealTimers();
   });
 
   it('refuses a bad payload', async () => {

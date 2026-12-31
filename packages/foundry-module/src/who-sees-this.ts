@@ -27,6 +27,9 @@ const SIGHT_TEXT: Record<SightAnswer, string> = {
 /** How long the GM waits for one player's browser. */
 const ANSWER_TIMEOUT_MS = 2000;
 
+/** How long a player's browser waits for its own draw loop, under the GM's 2 seconds. */
+const DRAW_LIMIT_MS = 1500;
+
 const ID_PATTERN = /^[A-Za-z0-9]{16}$/;
 
 /* The narrow parts of the canvas, token and user this file reads. */
@@ -37,8 +40,12 @@ interface SightToken {
   document?: { id?: string | null; hidden?: boolean; parent?: { id?: string | null } | null };
   actor?: { type?: string; img?: string | null } | null;
 }
+interface SightTicker {
+  addOnce(fn: () => void, context: undefined, priority: number): unknown;
+}
 interface SightCanvas {
   ready?: boolean;
+  app?: { ticker?: SightTicker };
   scene?: { id?: string | null } | null;
   tokens?: { get(id: string): SightToken | undefined; placeables?: SightToken[] };
 }
@@ -119,13 +126,23 @@ export function resetWhoSeesForTests(): void {
   seen = null;
 }
 
-/** Wait until the canvas has drawn the changes that arrived before the question. */
-const drawn = (): Promise<void> =>
+/**
+ * Wait for two ticks of Foundry's own draw loop, so the changes that arrived before the question
+ * are on screen (a change to vision or light takes two). Browser frames are not enough: Foundry
+ * caps its ticks (`maxFPS`), so it skips frames on a fast screen. False when it stopped drawing.
+ */
+const drawn = (ticker: SightTicker | undefined): Promise<boolean> =>
   new Promise(resolve => {
-    const frame = (globalThis as { requestAnimationFrame?: (cb: () => void) => void })
-      .requestAnimationFrame;
-    if (frame) frame(() => frame(() => resolve()));
-    else setTimeout(resolve, 50);
+    if (!ticker) return resolve(false);
+    const late = setTimeout(() => resolve(false), DRAW_LIMIT_MS);
+    // Below every priority Foundry uses, so this runs after the tick has drawn.
+    const next = (then: () => void): void => void ticker.addOnce(then, undefined, -100);
+    next(() =>
+      next(() => {
+        clearTimeout(late);
+        resolve(true);
+      })
+    );
   });
 
 /**
@@ -146,7 +163,7 @@ export async function answerWhoSees(data: unknown): Promise<SightAnswer> {
   const hiddenTab = (): boolean =>
     (globalThis as { document?: { hidden?: boolean } }).document?.hidden === true;
   if (hiddenTab()) return 'unknown';
-  await drawn();
+  if (!(await drawn(g().canvas?.app?.ticker))) return 'unknown';
   if (hiddenTab()) return 'unknown';
   const canvas = g().canvas;
   if (!canvas?.ready || canvas.scene?.id !== sceneId) return 'unknown';

@@ -1,6 +1,6 @@
 ---
 source: gm/who-sees-this.md
-sourceHash: 422146d9e8b4
+sourceHash: c695e4d948f5
 title: Hvem kan se væsnet?
 description: Højreklik på et væsen, og fire ansigter viser, hvilke spillere der kan se det lige nu, hvem der så det tidligere, og hvem der ikke har set det.
 ---
@@ -14,7 +14,7 @@ Spørg Foundry i stedet for bordet. Du får at vide, hvilke spillere der kan se 
 ## Sådan gør du
 
 1. Højreklik på væsnet.
-2. Se på ansigterne under menuen, et for hver spiller.
+2. Se på ansigterne under menuen, et for hver spiller med en figur.
 3. Klik på et tomt sted på kortet for at lukke den igen.
 
 Spillerne opdager ikke, at du har kigget. Hold musen over et ansigt for at se spillerens navn.
@@ -22,7 +22,8 @@ Spillerne opdager ikke, at du har kigget. Hold musen over et ansigt for at se sp
 ## Hvad ansigterne betyder
 
 - **Sees it now** (grøn): væsnet er på spillerens kort lige nu.
-- **Saw it earlier** (gul, stiplet): spilleren har set det i aften, men kan ikke se det herfra nu.
+- **Saw it earlier** (gul, stiplet): spilleren har set det, siden de åbnede Foundry i deres
+  browserfane, men kan ikke se det herfra nu.
 - **Has not seen it** (grå): det er stadig en overraskelse for den spiller.
 - **No answer** (spørgsmålstegn): spilleren er offline, på et andet kort, eller har Foundry i en
   browserfane, de ikke kigger på. Spørg spilleren.

@@ -237,8 +237,10 @@ function Dashboard(): JSX.Element {
     name !== 'twin' &&
     name !== 'readaloud' &&
     dockOf(name) !== null;
-  // Party and Handouts docked side by side are one look, counted once (I-214).
-  const sidePair = docked('party') && docked('handouts');
+  // Party and Handouts docked side by side are one look, counted once (I-214). Simple view hides
+  // the Party slot: nobody sees it there, so it counts nothing until opened over the page.
+  const partyHidden = during.screen.view === 'simple' && docked('party');
+  const sidePair = !partyHidden && docked('party') && docked('handouts');
   useEffect(() => {
     if (!sidePair) return;
     usage().trackView('dash.during.view');
@@ -597,7 +599,7 @@ function Dashboard(): JSX.Element {
           shell={{ id: 'party-drawer', title: '🛡 Party' }}
           show={shown('party')}
           open={shown('party')}
-          countView={!sidePair}
+          countView={!sidePair && !partyHidden}
           onOpenChange={open => setDrawer('party', open)}
         />
       )}

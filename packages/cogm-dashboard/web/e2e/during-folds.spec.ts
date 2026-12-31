@@ -468,6 +468,18 @@ test.describe('the usage log', () => {
     expect(names).not.toContain('dash.handouts.view');
   });
 
+  test('Simple view hides Party, so Handouts counts on its own', async ({ page }) => {
+    await setup(page, 'toggle');
+    const events = await recordUsage(page);
+    await load(page);
+    await page.waitForTimeout(300);
+    await leave(page);
+    await expect.poll(() => events.filter(e => e.name === 'dash.handouts.view').length).toBe(1);
+    const names = events.map(e => e.name);
+    expect(names).not.toContain('dash.during.view');
+    expect(names).not.toContain('dash.party.view');
+  });
+
   test('a text box counts when someone types, not on focus', async ({ page }) => {
     await setup(page);
     const events = await recordUsage(page);

@@ -15,7 +15,7 @@
 #   FORCE=1              the players and recording check only, never the snapshot check
 # Order: the world comes into a scratch folder under /var/lib/foundry-import and is checked there (world.json names WORLD, the
 # users and settings databases exist, every database opens with Foundry's own classic-level, read on a second copy) BEFORE
-# anything stops. It also tries the GM logins the Pi holds (world-<WORLD>.env, assistant-gm.env) against the snapshot's users:
+# anything stops. It also tries the GM logins the Pi holds (world-<WORLD>.env, assistant-gm.env, test-gm.env) against the snapshot's users:
 # a snapshot from before a password or user changed restores the old users, and the output names what no longer matches. Then:
 # refuse while players are online, stop the Assistant GM and Foundry and read them back stopped, move the current world to
 # /var/lib/foundry-import/prev-<time>/worlds/<WORLD> (never deleted), install, start both and read back healthy. A step that
@@ -316,8 +316,10 @@ for (const [name, password, file] of logins) {
   const why = !user ? 'has no such user' : !(user.role >= 3) ? 'has that user without a GM role' : !opens(user, password) ? 'has another password for that user' : '';
   if (!why) console.log(`    ok: the login of "${clean(name)}" in ${file} opens the restored world`);
   else {
-    differs++;
     console.log(`    DIFFERS: "${clean(name)}" in ${file}: the restored world ${why}`);
+    // TestGM is not the Assistant GM's login: it must not switch off the way back when the Assistant GM does not start.
+    if (file === 'test-gm.env') console.log('    the TestGM login in test-gm.env is out of date for the restored world: run set-user-password.sh again after the restore');
+    else differs++;
   }
 }
 if (!logins.some(([name, password]) => name && password !== undefined)) console.log('    no GM login file to try against the restored users');

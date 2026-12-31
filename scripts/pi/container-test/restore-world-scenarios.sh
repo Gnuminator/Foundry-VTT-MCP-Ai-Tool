@@ -366,6 +366,14 @@ if [ "$rc" = 0 ] && echo "$out" | grep -q 'DIFFERS: "Gamemaster" in test-gm.env'
   pass "a stale TestGM login is named"
 else fail "test-gm login (rc $rc): $out"; fi
 fresh_pi
+cut_over_pi
+touch /tmp/dk/startfail-gm-browser
+printf 'TEST_GM_WORLD=curse-of-strahd\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
+run MODE=restore WORLD=curse-of-strahd
+if [ "$rc" != 0 ] && [ "$(mark curse-of-strahd)" = the-broken-night ] && echo "$out" | grep -q 'run set-user-password.sh again' && ! secrets_shown; then
+  pass "a stale TestGM login keeps the way back: the Assistant GM does not start, the old world returns"
+else fail "test-gm rollback (rc $rc): $out; events $(events)"; fi
+fresh_pi
 printf 'TEST_GM_WORLD=another-world\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
 run MODE=restore WORLD=curse-of-strahd CHECK=1
 if [ "$rc" = 0 ] && ! echo "$out" | grep -q 'test-gm.env'; then

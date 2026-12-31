@@ -130,6 +130,7 @@ export const DASHBOARD_CONTROLS = [
 
   // --- the live strip (/next?strip=1; the e2e spec live-strip.spec.ts and the live check cover it) ---
   ...[
+    'dash.live.act',
     'dash.live.clear',
     'dash.live.condition',
     'dash.live.conditions-fold',

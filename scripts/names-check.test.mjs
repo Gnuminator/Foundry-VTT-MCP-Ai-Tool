@@ -12,6 +12,8 @@ import {
   cleanerLine,
   parseCleaned,
   parseCheckPage,
+  parseLeftOut,
+  trackFor,
   buildEntry,
   sweep,
   similar,
@@ -143,6 +145,48 @@ test('buildEntry: raw hits with highlight, cleaner line, guess from the cleaner,
   assert.equal(e.guess.value, 'Hrafne');
   assert.match(e.note, /Heard 2 times/);
   assert.ok(!/NPC/.test(e.note));
+});
+
+test('parseCheckPage reads the folded entries too and marks them', () => {
+  const md = [
+    '## Names',
+    '<!-- names -->',
+    '### Qorvaz',
+    'Heard 2 time(s)',
+    'Answer:',
+    '',
+    '> [!question]- Probably nothing (1, click to open)',
+    '> Heard once and like no known name.',
+    '>',
+    '> ### Plombeth',
+    '> Heard 1 time(s), also as: Plombet',
+    '> Answer:',
+    '',
+    '## Facts',
+    '<!-- facts -->',
+  ].join('\n');
+  assert.deepEqual(parseCheckPage(md), [
+    { word: 'Qorvaz', also: [] },
+    { word: 'Plombeth', also: ['Plombet'], folded: true },
+  ]);
+});
+
+test('parseLeftOut reads the words on the last line without their counts', () => {
+  assert.deepEqual(parseLeftOut('x\n**Left out as ordinary words:** Det 3, din 1\n'), [
+    'Det',
+    'din',
+  ]);
+  assert.deepEqual(parseLeftOut('nothing here'), []);
+});
+
+test('a table recording cuts its clips from the one track', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'names-flac-'));
+  fs.writeFileSync(path.join(dir, 'table.flac'), '');
+  fs.writeFileSync(path.join(dir, '1-anna.ogg'), '');
+  assert.equal(trackFor(dir, 'table'), path.join(dir, 'table.flac'));
+  assert.equal(trackFor(dir, 'anna'), path.join(dir, '1-anna.ogg'));
+  assert.equal(trackFor(dir, 'bo'), null);
+  fs.rmSync(dir, { recursive: true });
 });
 
 test('parseCheckPage reads name entries, variants and the suggestion', () => {

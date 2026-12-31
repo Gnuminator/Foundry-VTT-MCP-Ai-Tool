@@ -42,6 +42,7 @@ export const CONTROL_COVERAGE = {
   'dash.header.paper': 'by hand',
   'dash.strip.reload': 'by hand',
   'dash.crash.reload': 'by hand',
+  'dash.live.act': { file: `${E2E}gm-page.spec.ts`, mention: 'live-act' },
   'dash.live.clear': 'none',
   'dash.live.condition': 'none',
   'dash.live.conditions-fold': { file: `${E2E}live-strip-bar.spec.ts`, mention: 'live-cond-fold' },

@@ -1,4 +1,4 @@
-import { parseDOM } from 'htmlparser2';
+import { parseDocument } from 'htmlparser2';
 
 /**
  * Server-side sanitizer for handouts on the player page (M2).
@@ -20,7 +20,7 @@ import { parseDOM } from 'htmlparser2';
  *   and `@Lookup` (they pull in other documents' data) are dropped.
  */
 
-type DomNode = ReturnType<typeof parseDOM>[number];
+type DomNode = ReturnType<typeof parseDocument>['children'][number];
 
 interface ElementNode {
   type: string;
@@ -82,6 +82,11 @@ const DROPPED_TAGS = new Set([
   'applet',
   'template',
   'noscript',
+  // The parser reads what is inside these as plain text, so a secret block in there is not seen.
+  'noembed',
+  'noframes',
+  'plaintext',
+  'xmp',
   'svg',
   'math',
   'form',
@@ -184,7 +189,7 @@ export function resolveFoundrySyntax(text: string, revealed: ReadonlySet<string>
  */
 export function sanitizeHandoutHtml(html: string, revealedUuids: Iterable<string>): string {
   const revealed = new Set(revealedUuids);
-  const nodes = parseDOM(html, { decodeEntities: true, lowerCaseTags: true });
+  const nodes = parseDocument(html, { decodeEntities: true, lowerCaseTags: true }).children;
   let out = '';
   const emit = (list: DomNode[], depth: number): void => {
     for (const node of list) {

@@ -5,13 +5,13 @@
  * world when asked and returned to the GM, so no book text lives in the repo or the vault.
  */
 import { toolRef, unwrapBridgeReply, type BridgeRefusal } from '@gnuminator/shared';
-import { parseDOM } from 'htmlparser2';
+import { parseDocument } from 'htmlparser2';
 import { z } from 'zod';
 
 import type { FoundryClient } from '../foundry-client.js';
 import type { Logger } from '../logger.js';
 
-type DomNode = ReturnType<typeof parseDOM>[number];
+type DomNode = ReturnType<typeof parseDocument>['children'][number];
 
 interface ElementNode {
   type: string;
@@ -122,7 +122,7 @@ export function extractReadAloud(html: string): ReadAloudBlock[] {
       }
     }
   };
-  walk(parseDOM(html));
+  walk(parseDocument(html).children);
   return blocks;
 }
 

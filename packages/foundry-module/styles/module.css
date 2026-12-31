@@ -839,3 +839,77 @@ body.mcp-run-mode #sidebar-tabs [data-tab="compendium"] {
   text-align: center;
   font-size: var(--font-size-13, 13px);
 }
+
+/* My turn strip (I-201): a player's own bar above the hotbar. Veil colours as on My character. */
+.mcp-turn-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: center;
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  background: #1a1d1c;
+  border: 1px solid #3f4743;
+  border-radius: 6px;
+  color: #e8e6df;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: all;
+}
+
+.mcp-turn-strip-title,
+.mcp-turn-strip-question {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.mcp-turn-strip-slot {
+  padding: 2px 8px;
+  border: 1px solid #3f4743;
+  border-radius: 4px;
+}
+
+.mcp-turn-strip-slot.mcp-turn-strip-spent {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.mcp-turn-strip .mcp-turn-strip-button {
+  width: auto;
+  min-height: 0;
+  height: auto;
+  line-height: 1.4;
+  padding: 3px 10px;
+  background: transparent;
+  border: 1px solid #3f4743;
+  border-radius: 4px;
+  color: #e8e6df;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.mcp-turn-strip .mcp-turn-strip-button:hover {
+  border-color: #f2d88a;
+}
+
+.mcp-turn-strip .mcp-turn-strip-primary {
+  background: #f2d88a;
+  border-color: #f2d88a;
+  color: #1a1d1c;
+  font-weight: 700;
+}
+
+.mcp-turn-strip.mcp-turn-strip-pulse {
+  animation: mcp-turn-strip-pulse 0.9s ease-out 1;
+}
+
+@keyframes mcp-turn-strip-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(242, 216, 138, 0.9);
+    border-color: #f2d88a;
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(242, 216, 138, 0);
+  }
+}

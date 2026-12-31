@@ -173,7 +173,7 @@ bad checks in a row post once, the first good one posts "synchronized again".
 **On Docker Compose (after the stage 24 cutover) the containers are guarded too.** The four drop-ins above sit on units that
 are then disabled, so the stage skips them. When a container of the live project exists (or the Docker daemon does not
 answer), it installs `foundry-ai-tool-container-guard.timer` instead: every minute, as root, it reads `docker inspect`
-(read-only, never a stop or a restart) for the foundry, bridge, dashboard and gm-browser containers. A minute is bad when
+(read-only, never a stop or a restart) for the foundry, bridge, dashboard and gm-browser containers, and the discord-bot and tunnel containers when they exist. A minute is bad when
 the container is restarting, its restart count went up since the last look, or its health check says unhealthy. Five bad
 minutes post one line to #gm-bot ("the bridge container is not steady: ...", with the `docker ps` and `docker logs`
 lines to look at), the same alert script and channel as the units path; the count starts over only after five good minutes
@@ -196,7 +196,7 @@ same morning (the last wait ends about 07:30). The line names the first look (`j
 fix when Foundry is down (`systemctl start foundry.service` on units; on the Docker stack `docker start foundry-ai-tool-pi-foundry-1`) and the rerun when it is quiet. Run stage 32 again after stage 6 if the backup unit was not there the first time. The
 dietpi-backup snapshot at 01:25 is not covered, and a night where the timer never fires (the Pi was off at 04:30; the timer has `Persistent=false`) posts nothing; the PC's pull record (PB-06) and the bot watch the copies.
 
-**A tripped unit stays down (units only; stage 32 is not ported to the Docker stack yet, so a container in a crash loop posts no alert, and `docker ps` is the check).** Before this stage a Foundry fault of a few minutes cleared by itself; now, after the limit,
+**A tripped unit stays down (units only; on the Docker stack the container guard above posts a crash loop, and `docker ps` is the check).** Before this stage a Foundry fault of a few minutes cleared by itself; now, after the limit,
 Foundry stays failed until someone runs this over ssh (the alert text says so):
 
 ```bash

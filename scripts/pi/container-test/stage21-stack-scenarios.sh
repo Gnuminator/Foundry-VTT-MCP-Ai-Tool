@@ -130,12 +130,17 @@ case "$1" in
   inspect)
     last="${@: -1}"; s="${last#cid-}"
     [ -f "$F/state-$s" ] || exit 1
-    cat "$F/env-$s" ;;
+    case "$*" in
+      *State.Health*) # the health wait: a marked service stays unhealthy, else the state (running reads as healthy)
+        if [ -f "$F/badhealth-$s" ]; then echo unhealthy; else sed 's/^running$/healthy/' "$F/state-$s"; fi ;;
+      *) cat "$F/env-$s" ;;
+    esac ;;
   stop) s="${2#cid-}"; echo exited >"$F/state-$s"; echo "stop $s" >>"$F/events" ;;
   start | restart) s="${2#cid-}"; echo running >"$F/state-$s"; echo "$1 $s" >>"$F/events" ;;
   compose)
     shift 5 # compose -p PROJECT -f compose.yml
     [ "$1" = up ] || exit 0
+    [ ! -f "$F/upfail" ] || exit 1
     nostart=0; for a in "$@"; do [ "$a" != --no-start ] || nostart=1; done
     s="${@: -1}"
     [ -f .env ] || exit 1

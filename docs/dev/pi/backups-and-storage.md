@@ -379,7 +379,7 @@ first one, put `NO_SNAPSHOT=1` in front of `bash` in each stage command
      - Stage 35, after stage 16:
        `scp scripts/who-uses-what.mjs scripts/pi/who-uses-what-push.sh foundry-pi:/root/`
    - Stage 14 (a dnd5e trial), stage 19 (the join page look; its picture and text are inside the
-     world, so the restore brings them back) and the world scripts (11, 13, 22, 34, 36, 37) are only
+     world, so the restore brings them back) and the world scripts (11, 13, 22, 34, 36, 37, 38) are only
      needed when the snapshot is older than their change.
    - `deploy/pi/deployed-state.ps1` reads the result: foundry, bridge and dashboard healthy
      (gm-browser once the world runs, the bot as a fifth container after `MODE=bot`) and no unit

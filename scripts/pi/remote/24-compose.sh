@@ -48,6 +48,7 @@
 #   MODE=tunnel    move the Cloudflare tunnel from its systemd unit (foundry-ai-tool-cloudflared.service) into the stack (the sixth
 #                  service, compose profile tunnel). Needs the stack cut over first, a snapshot from today, a quiet table (no players
 #                  online, no recording) and the token file (cloudflared-token) in the shape of a tunnel token (checked, never printed).
+#                  A token file written by hand must be root only: install -m 0600 -o root -g root <file> <token file>.
 #                  The pinned image is pulled FIRST: a failed pull changes nothing. Then: record compose-tunnel.state, stop and disable
 #                  the unit, add tunnel to COMPOSE_PROFILES in deploy/pi/.env (next to discord-bot), start the container and wait up to
 #                  TUNNEL_WAIT (90) seconds for healthy and http://127.0.0.1:20241/ready = 200; otherwise it goes back to the unit by

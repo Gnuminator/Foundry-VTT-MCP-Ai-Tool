@@ -61,12 +61,22 @@ export class PlayerDirectory {
     private readonly now: () => number = Date.now
   ) {}
 
-  /** Learn users from a `get-world-info` answer. */
+  /**
+   * Learn users from a `get-world-info` answer. When it carries `playerUsers` (the whole list), a
+   * user it no longer names is forgotten: a removed user must not be read for ever.
+   */
   harvest(raw: unknown): void {
     const record = asRecord(raw);
     // `playerUsers` (every non-GM user) from newer bridges; `activeUsers` as a fallback.
     const listed: unknown[] = Array.isArray(record.playerUsers) ? record.playerUsers : [];
     const active: unknown[] = Array.isArray(record.activeUsers) ? record.activeUsers : [];
+    // An empty list is only believed from a world (it has an id), not from a half-loaded answer.
+    if (Array.isArray(record.playerUsers) && (listed.length > 0 || record.id)) {
+      const present = new Set([...listed, ...active].map(item => asRecord(item).id));
+      for (const id of [...this.users.keys()]) {
+        if (!present.has(id)) this.users.delete(id);
+      }
+    }
     for (const item of [...listed, ...active]) {
       const u = asRecord(item);
       if (typeof u.id !== 'string' || !USER_ID_RE.test(u.id)) continue;

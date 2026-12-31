@@ -252,8 +252,13 @@ export function installSpellGive(): void {
       warn('Could not add the faces to a cast card', error);
     }
   });
-  // Cards can be drawn before the canvas has its tokens; NPC faces need them.
-  Hooks.on('canvasReady', () => redraw());
+  // NPC faces need to know what the player sees, which settles after the canvas draws and changes
+  // as tokens move. Debounced: vision refreshes often, and an unchanged card is not redrawn.
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  Hooks.on('sightRefresh', () => {
+    clearTimeout(pending);
+    pending = setTimeout(() => redraw(), 100);
+  });
   Hooks.on('createChatMessage', (message: unknown) => {
     void onCardCreated(message as CardDoc).catch(error => warn('Could not give a buff', error));
   });

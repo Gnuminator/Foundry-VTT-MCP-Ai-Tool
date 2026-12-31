@@ -742,7 +742,11 @@ export function LiveStrip({
                   size="sm"
                   id="live-act"
                   data-track="dash.live.act"
-                  onClick={() => setPickedHere(true)}
+                  onClick={() => {
+                    setPickedHere(true);
+                    // With a switch off no form opens to take the keyboard: the pick bar does.
+                    if (liveOff.length > 0) requestAnimationFrame(() => barRef.current?.focus());
+                  }}
                 >
                   {actLabel(pickedNames)}
                 </Button>

@@ -25,7 +25,18 @@ const COMBATANTS = [1, 2, 3, 4]
 
 test.use({ viewport: { width: 330, height: 605 } });
 
-async function open(page: Page): Promise<{ name: string }[]> {
+/** A roll the party has been asked for, old enough to offer a Nudge. */
+const rollRows = (): Record<string, unknown>[] =>
+  [1, 2, 3, 4].map(n => ({
+    id: `roll-${n}`,
+    sentAt: Date.now() - 6 * 60 * 1000,
+    label: 'Perception Skill Check',
+    isPublic: false,
+    targetName: `Hero ${n}`,
+    status: 'sent',
+  }));
+
+async function open(page: Page, rows: Record<string, unknown>[] = []): Promise<{ name: string }[]> {
   await fakeCommonRoutes(page);
   await fakeStream(page, [
     { event: 'settings', data: { gmActionsEnabled: true } },
@@ -39,6 +50,7 @@ async function open(page: Page): Promise<{ name: string }[]> {
         foundryDownSince: null,
       },
     },
+    { event: 'rolls', data: { rows } },
     {
       event: 'combat',
       data: {
@@ -113,4 +125,25 @@ test('opening the controls leaves Next turn, Undo and the roll buttons where the
     await expect(page.locator('#damage-amount')).toBeVisible();
     expect(await where()).toEqual(before);
   }
+});
+
+test('a roll under way moves no roll button, and Apply and Nudge stay in view', async ({
+  page,
+}) => {
+  const still = ['#live-roll-party', '#live-roll-again'];
+  const where = (): Promise<unknown[]> =>
+    Promise.all(still.map(id => page.locator(id).boundingBox()));
+  await open(page);
+  await expect(page.locator('#live-roll-party')).toBeVisible();
+  const before = await where();
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, rollRows());
+  await expect(page.getByTestId('roll-status')).toBeVisible();
+  expect(await where()).toEqual(before);
+  await page.getByRole('button', { name: 'Goblin 5', exact: true }).click();
+  await page.locator('#damage-amount').fill('5');
+  await expect(page.locator('#damage-apply')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: /^Nudge/ })).toBeInViewport({ ratio: 1 });
+  expect(await where()).toEqual(before);
 });

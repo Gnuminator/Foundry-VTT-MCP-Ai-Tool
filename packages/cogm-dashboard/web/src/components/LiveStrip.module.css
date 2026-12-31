@@ -412,13 +412,28 @@ button.chip.ended {
   margin-top: auto;
   padding-block: var(--space-2);
   background: var(--bg);
-  overflow: hidden;
+  overflow-y: auto;
   flex-shrink: 0;
 }
 .pinned .bar {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* The open form keeps room for its amount and Apply. */
+.pinned .bar:has([id='damage-form']) {
+  min-height: 9rem;
+}
+/* A roll under way sits above the pickers and grows upward; a long list scrolls in its own line. */
+.pinned [data-round] {
+  order: -1;
+}
+.pinned [data-round] [role='status'] {
+  max-height: 3rem;
+  overflow-y: auto;
+}
+.pinned .actions:has([data-round]) {
+  max-height: 60dvh;
 }
 
 .keysBtn {

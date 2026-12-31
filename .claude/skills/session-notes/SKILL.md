@@ -101,9 +101,13 @@ The subagent's brief:
 - **What is prepared:** the journal pages for where the party is and goes next, and the GM vault's
   `Campaigns/<world>/Prep/Open threads.md`. Foundry can lag behind Danni's master guide, so say a
   point may already be fixed there.
-- **A point** is a page line the table has made untrue, or a repeat or gap it created. Not a page
-  that is merely unplayed, a book text that a later script replaces, or a matter of taste. At most
-  seven, most urgent first: page and line (quoted), what happened, time. "Nothing found" is normal.
+- **A point** is one of three things: a quoted page line that is now **false**; the same trick the
+  table has just met, coming again; or something the party promised, was promised or said they will
+  do that no page read answers. **Not a point:** a line that is still true and only leaves out the
+  news (a place where something now lies, a person who now holds something), a page that is merely
+  unplayed, a book text that a later script replaces, or a matter of taste. When in doubt, leave it
+  out. At most seven, most urgent first: page and line (quoted), what happened, time. "Nothing
+  found" is normal.
 - After the points: the "Open threads" lines that can be ticked off, and how many pages were read.
 - **Write** `Campaigns/<world>/Prep/Sessions/<next session date> Passer det stadig.md`, in Danish,
   headed "Passer det stadig?", marked GM only, with `type: speaking-note` and `ai_context: false`.

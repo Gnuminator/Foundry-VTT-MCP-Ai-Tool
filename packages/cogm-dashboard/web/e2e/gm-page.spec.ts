@@ -266,12 +266,115 @@ test('a token picked in Foundry leaves the keyboard there; a pick in the strip t
   await load(page);
   await expect(page.locator('#live-strip')).toBeVisible();
   await page.frameLocator('iframe[title="Foundry"]').locator('#token').click();
-  await expect(page.locator('#damage-amount')).toBeVisible();
+  await expect(page.locator('#live-act')).toBeVisible();
   await settle(page);
-  await expect(page.locator('#damage-amount')).not.toBeFocused();
+  await expect(page.locator('#damage-amount')).toHaveCount(0);
   await expect(page.locator('iframe[title="Foundry"]')).toBeFocused();
 
-  await page.locator('#live-pick').getByRole('button', { name: 'Clear' }).click();
+  // Its card is already picked: a click opens the controls, and the form takes the keyboard.
   await goblin(page).click();
   await expect(page.locator('#damage-amount')).toBeFocused();
+});
+
+/** A Foundry stand-in with one button per map selection, as the module posts them. */
+async function fakeSelections(page: Page): Promise<(name: string) => Promise<void>> {
+  const picks: Record<string, string[]> = {
+    none: [],
+    brannoc: ['tk-b'],
+    goblin1: ['tk-g1'],
+    goblin2: ['tk-g2'],
+    all: ['tk-b', 'tk-g1', 'tk-g2'],
+  };
+  await page.route(`${FOUNDRY}/**`, route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body:
+        `<!doctype html><title>Foundry</title>${Object.entries(picks)
+          .map(
+            ([name, ids]) =>
+              `<button id="${name}" data-ids='${JSON.stringify(ids)}'>${name}</button>`
+          )
+          .join(
+            ''
+          )}<script>document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>` +
+        `parent.postMessage({type:'fmb-live-pick',tokenIds:JSON.parse(b.dataset.ids)},'*')));</script>`,
+    })
+  );
+  return name => page.frameLocator('iframe[title="Foundry"]').locator(`#${name}`).click();
+}
+
+const who = (page: Page): ReturnType<Page['locator']> => page.locator('#live-pick span').first();
+
+test('map selections are quiet: the name and Act, nothing that moves the header or roll buttons', async ({
+  page,
+}) => {
+  await setup(page);
+  const select = await fakeSelections(page);
+  await load(page);
+  await expect(page.locator('#live-strip')).toBeVisible();
+  const still = ['#live-next-turn', '#live-roll-party', '#live-roll-again'];
+  const where = async (): Promise<unknown[]> =>
+    Promise.all(still.map(async id => page.locator(id).boundingBox()));
+  const before = await where();
+  for (const [name, line, act] of [
+    ['goblin1', 'Goblin 1 selected', 'Act on Goblin 1'],
+    ['brannoc', 'Brannoc selected', 'Act on Brannoc'],
+    ['all', '3 selected', 'Act on 3'],
+    ['goblin2', 'Goblin 2 selected', 'Act on Goblin 2'],
+    ['goblin1', 'Goblin 1 selected', 'Act on Goblin 1'],
+  ] as const) {
+    await select(name);
+    await expect(who(page)).toHaveText(line);
+    await expect(page.locator('#live-act')).toHaveText(act);
+    await expect(page.locator('#damage-form')).toHaveCount(0);
+    await expect(page.locator('#live-conditions')).toBeHidden();
+    await expect(page.locator('#live-roll-picked')).toHaveCount(0);
+    await expect(page.locator('#live-pick button:visible')).toHaveCount(1);
+    expect(await where()).toEqual(before);
+  }
+});
+
+test('Act opens the controls for that creature, and another selection quiets the strip', async ({
+  page,
+}) => {
+  await setup(page);
+  const select = await fakeSelections(page);
+  await load(page);
+  await select('goblin1');
+  await page.locator('#live-act').click();
+  await expect(page.locator('#damage-amount')).toBeFocused();
+  await expect(page.locator('#live-cond-fold')).toBeVisible();
+  // The same selection again keeps them open.
+  await select('goblin1');
+  await settle(page);
+  await expect(page.locator('#damage-amount')).toBeVisible();
+  await select('goblin2');
+  await expect(page.locator('#live-act')).toHaveText('Act on Goblin 2');
+  await expect(page.locator('#damage-form')).toHaveCount(0);
+  // A card click opens everything at once, its own card too.
+  await page.getByRole('button', { name: 'Goblin 2', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Goblin 2', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(page.locator('#damage-amount')).toBeFocused();
+  await expect(page.locator('#live-cond-fold')).toBeVisible();
+});
+
+test('an amount being typed stays on its creature until Cancel, then the map selection shows', async ({
+  page,
+}) => {
+  await setup(page);
+  const select = await fakeSelections(page);
+  await load(page);
+  await select('goblin1');
+  await page.locator('#live-act').click();
+  await page.locator('#damage-amount').fill('7');
+  await select('brannoc');
+  await settle(page);
+  await expect(page.locator('#damage-amount')).toHaveValue('7');
+  await expect(page.locator('#damage-apply')).toContainText('Goblin 1');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#live-act')).toHaveText('Act on Brannoc');
+  await expect(page.locator('#damage-form')).toHaveCount(0);
 });

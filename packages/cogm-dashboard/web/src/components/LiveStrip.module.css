@@ -235,6 +235,10 @@ button.chip.ended {
   align-items: center;
   gap: var(--space-2);
 }
+/* The name row keeps one height, quiet (Act) or not, so the roll buttons under it never move. */
+.pickRow {
+  min-height: 2rem;
+}
 .who {
   margin-right: auto;
   font-weight: 700;
@@ -387,6 +391,49 @@ button.chip.ended {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+
+/* The strip alone in a window (Foundry's live window): the roll bar sits at the bottom whatever is
+   above it, so opening the controls grows the pick bar upward and Next turn, Undo and the roll
+   buttons stay put. Only the pick bar scrolls when it is tall. */
+:global(.live-strip-page):has(.pinned) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.strip.pinned {
+  flex: 1;
+  padding-bottom: 0;
+}
+.pinned .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  padding-block: var(--space-2);
+  background: var(--bg);
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.pinned .bar {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* The open form keeps room for its amount and Apply. */
+.pinned .bar:has([id='damage-form']) {
+  min-height: 9rem;
+}
+/* A roll under way sits above the pickers and grows upward; a long list scrolls in its own line. */
+.pinned [data-round] {
+  order: -1;
+}
+.pinned [data-round] [role='status'] {
+  max-height: 3rem;
+  overflow-y: auto;
+}
+.pinned .actions:has([data-round]) {
+  max-height: 60dvh;
 }
 
 .keysBtn {

@@ -58,10 +58,11 @@ def _answer(session: Path, lang: str, heading: str, text: str) -> None:
     out, inside, done = [], False, False
     label = "Answer:" if lang == "en" else "Svar:"
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line.startswith("### "):
-            inside = line == f"### {heading}"
-        if inside and not done and line.rstrip() == label:
-            line, done = f"{label} {text}", True
+        bare = line.removeprefix("> ")  # an entry under "Probably nothing" is quoted
+        if bare.startswith("### "):
+            inside = bare == f"### {heading}"
+        if inside and not done and bare.rstrip() == label:
+            line, done = f"{line.rstrip()} {text}", True
         out.append(line)
     assert done, f"no empty answer under {heading}"
     path.write_text("\n".join(out) + "\n", encoding="utf-8")

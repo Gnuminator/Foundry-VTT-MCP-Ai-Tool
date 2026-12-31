@@ -265,7 +265,8 @@ export function QuickRollBar({
       </select>
       {children}
       {round && (
-        <>
+        // Its own box: the pinned live window puts it above the pickers, so they stay still.
+        <div className={styles['round']} data-round>
           <p
             className={`${styles['status']} ${round.waiting.length === 0 ? styles['statusDone'] : ''}`}
             role="status"
@@ -320,7 +321,7 @@ export function QuickRollBar({
               )}
             </div>
           )}
-        </>
+        </div>
       )}
     </div>
   );

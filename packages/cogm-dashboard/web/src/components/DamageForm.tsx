@@ -46,6 +46,7 @@ export function DamageForm({
   once,
   autoFocus = true,
   onClose,
+  onTyped,
 }: {
   /** What the plan targets (token ids). */
   targets: string[];
@@ -62,6 +63,8 @@ export function DamageForm({
    */
   autoFocus?: boolean;
   onClose: () => void;
+  /** Told whether the amount box holds anything: the strip keeps the form while it does. */
+  onTyped?: (typed: boolean) => void;
 }): JSX.Element {
   const { plan } = useGuardedTools();
   const [draft, setDraft] = useState<DamageDraft>(() => ({ ...EMPTY_DRAFT, type: readType() }));
@@ -76,6 +79,11 @@ export function DamageForm({
     if (autoFocus) amountRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the form opens
   }, []);
+
+  const typed = draft.amount !== '';
+  useEffect(() => {
+    onTyped?.(typed);
+  }, [onTyped, typed]);
 
   const args = damageArgs(draft, targets);
   const label = applyLabel(draft, names);

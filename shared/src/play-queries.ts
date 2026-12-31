@@ -158,6 +158,8 @@ export interface UseNpcActivityReply {
   damageTotal: number | null;
   damageByType?: Array<{ type: string; total: number }> | undefined;
   formula: string | null;
+  /** Set while the attack waits on a roll dialog in the GM's window. */
+  waitingOnDialog?: string | undefined;
   activity?: string | undefined;
   activityType?: string | undefined;
   save?: { abilities: string[]; dc: number | null; onSave: string | null } | undefined;
@@ -295,10 +297,13 @@ export interface RollNpcCheckReply {
   actorName: string;
   rollType: string;
   rollTarget: string;
-  formula: string;
-  total: number;
+  /** Absent with `waitingOnDialog`: the roll is not made yet. */
+  formula?: string | undefined;
+  total?: number | undefined;
   isPublic: boolean;
   mode: 'advantage' | 'disadvantage' | 'normal';
+  /** Set while the roll waits on a roll dialog in the GM's window. */
+  waitingOnDialog?: string | undefined;
 }
 
 /** One entry of the `list-scenes` reply. */

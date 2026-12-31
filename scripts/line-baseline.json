@@ -4,7 +4,7 @@
     ".claude/hooks/guard-remote-commands.mjs": 1034,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1418,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1102,
-    "packages/foundry-module/src/data-access/player-rolls.ts": 1195,
+    "packages/foundry-module/src/data-access/player-rolls.ts": 1217,
     "packages/foundry-module/src/export-index.ts": 1428,
     "packages/foundry-module/src/live-plan.ts": 1005,
     "packages/foundry-module/src/npc-turn.ts": 1158,
@@ -415,6 +415,12 @@
       "file": "scripts/test-kit/lib/dashboard-controls.mjs",
       "lines": 1319,
       "reason": "one name per dashboard control; a new button adds one line",
+      "pr": ""
+    },
+    {
+      "file": "packages/foundry-module/src/data-access/player-rolls.ts",
+      "lines": 1217,
+      "reason": "rollNpcCheck answers 'waiting on dialog' where it builds its reply; the wait itself lives in roll-dialog.ts",
       "pr": ""
     }
   ]

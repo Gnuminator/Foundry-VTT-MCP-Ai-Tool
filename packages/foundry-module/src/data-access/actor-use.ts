@@ -3,6 +3,7 @@ import * as shared from './shared.js';
 import { logInfo } from '../log.js';
 import { findAttackActivity } from './attack-activity.js';
 import { slotLevelFor } from './spell-slots.js';
+import { untilDialog, WAITING_ON_DIALOG } from './roll-dialog.js';
 
 /** The use-like methods a dnd5e item may carry (none are in the core Item declaration). */
 interface UsableItemMethods {
@@ -65,6 +66,8 @@ export interface UseNpcActivityResult {
   /** The damage per type (a mixed hit, piercing plus poison), so resistance applies per type. */
   damageByType?: Array<{ type: string; total: number }> | undefined;
   formula: string | null;
+  /** Set while the attack waits on a roll dialog in the GM's window: no total, damage follows it. */
+  waitingOnDialog?: string | undefined;
   /** The activity that ran (set when `activity` was asked for). */
   activity?: string | undefined;
   activityType?: string | undefined;
@@ -169,6 +172,7 @@ interface NpcActivityItem {
 
 interface NpcActivityActor {
   name: string;
+  uuid?: string | undefined;
   system?:
     | { resources?: { legact?: { spent?: number | null } | undefined } | undefined }
     | undefined;
@@ -378,6 +382,7 @@ export class ActorUseDataAccess {
       // with the dialog in Foundry, and the result appears in chat.
 
       // Check if item has a use() method (D&D 5e)
+      let waitingOnDialog = false;
       if (typeof itemAny.use === 'function') {
         let useArgs: unknown[];
         if (systemId === 'dnd5e') {
@@ -420,7 +425,7 @@ export class ActorUseDataAccess {
         // Fire and forget - don't await, as dialogs block the promise
         // With rollAttack the attack activity makes the card (its own consumption), so the card and
         // the roll come from the same activity; no result means nothing was used, so nothing rolls.
-        (attackActivity ? attackActivity.use(...useArgs) : itemAny.use(...useArgs))
+        const run = (attackActivity ? attackActivity.use(...useArgs) : itemAny.use(...useArgs))
           // The targets are still set while the attack rolls: dnd5e reads them for the AC.
           .then(used =>
             used && attackActivity
@@ -432,6 +437,12 @@ export class ActorUseDataAccess {
           })
           // The card has read the targets by now; leave no hidden set behind on a headless GM.
           .finally(() => headlessTargets()?.clear());
+        // The attack roll can still open a dialog (Automated Conditions 5e): say so, not "rolled".
+        // A slow roll with no dialog is reported as before.
+        if (attackActivity) {
+          waitingOnDialog =
+            (await untilDialog(run, actor.uuid, { maxMs: 5000 })).state === 'waiting';
+        }
       } else if (typeof itemAny.toChat === 'function') {
         if (typeof itemAny.toMessage === 'function') {
           itemAny.toMessage(undefined, { create: true }).catch((err: Error) => {
@@ -472,15 +483,18 @@ export class ActorUseDataAccess {
         success: true,
         status: 'initiated',
         message: `Item use initiated for ${actorName} using ${item.name}${autoUpcast ? ` at level ${autoUpcast} (no slot left at its own level)` : ''}${targetInfo}. ${
-          attackActivity
-            ? 'The attack is rolled without a dialog; the roll appears in chat.'
-            : headless && systemId === 'dnd5e'
-              ? `This GM browser has no canvas, so no dialog was shown: the system defaults were used (the first activity, ${autoUpcast ? `cast at level ${autoUpcast}` : 'no upcasting unless a spell level was given'}) and the attack or damage roll is left to the buttons on the chat card. The Attack button reads the targets of whoever clicks it, not the ones named here: target the token in Foundry before clicking Attack.`
-              : 'If a dialog appeared in Foundry VTT, the GM should select options and confirm.'
-        } The result will appear in chat.`,
+          waitingOnDialog
+            ? WAITING_ON_DIALOG
+            : attackActivity
+              ? 'The attack is rolled without a dialog; the roll appears in chat.'
+              : headless && systemId === 'dnd5e'
+                ? `This GM browser has no canvas, so no dialog was shown: the system defaults were used (the first activity, ${autoUpcast ? `cast at level ${autoUpcast}` : 'no upcasting unless a spell level was given'}) and the attack or damage roll is left to the buttons on the chat card. The Attack button reads the targets of whoever clicks it, not the ones named here: target the token in Foundry before clicking Attack.`
+                : 'If a dialog appeared in Foundry VTT, the GM should select options and confirm.'
+        }${waitingOnDialog ? '' : ' The result will appear in chat.'}`,
         itemName: item.name,
         actorName,
-        requiresGMInteraction: !(attackActivity ?? (headless && systemId === 'dnd5e')),
+        requiresGMInteraction:
+          waitingOnDialog || !(attackActivity ?? (headless && systemId === 'dnd5e')),
       };
 
       if (resolvedTargetNames.length > 0) {
@@ -525,6 +539,7 @@ export class ActorUseDataAccess {
     let formula: string | null = null;
     let usedActivity = false;
     let attackSucceeded: boolean | null = null;
+    let waitingOnDialog = false;
 
     const legactBefore = actor.system?.resources?.legact?.spent ?? null;
     let chosen: NpcAttackActivity | undefined;
@@ -572,18 +587,40 @@ export class ActorUseDataAccess {
           scaling = used.message?.system?.scaling;
         }
         usedActivity = true;
-        const atkOut = await attackAct.rollAttack({}, { configure: false }, message);
-        const atk = Array.isArray(atkOut) ? atkOut[0] : atkOut;
-        attackTotal = atk?.total ?? null;
-        isCritical = atk?.isCritical ?? false;
-        formula = atk?.formula ?? null;
-        // dnd5e auto-fills the attack's target from a targeted token's AC.
-        attackSucceeded = typeof atk?.isSuccess === 'boolean' ? atk.isSuccess : null;
-        const damageConfig = { isCritical, ...(scaling ? { scaling } : {}) };
-        const dmgOut = await attackAct.rollDamage(damageConfig, { configure: false }, message);
-        const sum = sumDamage(dmgOut);
-        damageTotal = sum.total;
-        damageByType = sum.byType;
+        const rolled = await untilDialog(
+          attackAct.rollAttack({}, { configure: false }, message),
+          actor.uuid
+        );
+        const firstRoll = (out: NpcRollOutput): NpcRollResult | null | undefined =>
+          Array.isArray(out) ? out[0] : out;
+        const rollDamageAfter = (atk: NpcRollResult | null | undefined): Promise<NpcRollOutput> =>
+          attackAct.rollDamage(
+            { isCritical: atk?.isCritical ?? false, ...(scaling ? { scaling } : {}) },
+            { configure: false },
+            message
+          );
+        if (rolled.state !== 'done') {
+          // The damage follows the GM's button press; a closed dialog rolls nothing.
+          waitingOnDialog = true;
+          rolled.rest
+            .then(out => (firstRoll(out) ? rollDamageAfter(firstRoll(out)) : undefined))
+            .catch((err: unknown) => {
+              console.error(
+                `[foundry-mcp-bridge] Error rolling ${item.name} after its dialog:`,
+                err
+              );
+            });
+        } else {
+          const atk = firstRoll(rolled.value);
+          attackTotal = atk?.total ?? null;
+          isCritical = atk?.isCritical ?? false;
+          formula = atk?.formula ?? null;
+          // dnd5e auto-fills the attack's target from a targeted token's AC.
+          attackSucceeded = typeof atk?.isSuccess === 'boolean' ? atk.isSuccess : null;
+          const sum = sumDamage(await rollDamageAfter(atk));
+          damageTotal = sum.total;
+          damageByType = sum.byType;
+        }
       } else {
         // No attack activity, just use the item (posts its card).
         await item.use({}, { configure: false }, message);
@@ -649,6 +686,7 @@ export class ActorUseDataAccess {
       damageTotal,
       ...(damageByType && damageByType.length > 0 ? { damageByType } : {}),
       formula,
+      ...(waitingOnDialog ? { waitingOnDialog: WAITING_ON_DIALOG } : {}),
       ...(chosen
         ? {
             activity: chosen.name ?? chosen.type,

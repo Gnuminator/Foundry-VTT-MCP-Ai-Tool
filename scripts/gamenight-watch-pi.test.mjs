@@ -175,6 +175,25 @@ test('probeRecorder: unit inactive, active, status problems, status unreachable'
   assert.match(broken.error, /status no answer/);
 });
 
+test('probeRecorder: a quiet speaker or a nudge is not a down recorder, a real fault still is', async () => {
+  const probe = problems =>
+    probeRecorder({
+      unit: 'u',
+      timeoutMs: 1000,
+      isActive: async () => true,
+      statusUrl: 'http://127.0.0.1:3110/status',
+      fetchImpl: async () => jsonRes(200, { recording: true, problems }),
+    });
+  const notices = await probe([{ kind: 'silent' }, { kind: 'norecord' }, { kind: 'overrun' }]);
+  assert.equal(notices.ok, true);
+  assert.equal(notices.note, '3 recorder notices, not a fault');
+  for (const kind of ['stream', 'rejoin', 'something-new', undefined]) {
+    const fault = await probe([{ kind: 'silent' }, { kind }]);
+    assert.equal(fault.ok, false, String(kind));
+    assert.equal(fault.error, 'the recorder reports 1 problem');
+  }
+});
+
 test('probePublic sends the Access headers and words an Access refusal', async () => {
   let sent;
   const good = await probePublic(

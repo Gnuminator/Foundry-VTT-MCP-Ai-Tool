@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import type { CharacterSheet, PlayerHandout } from '@gnuminator/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SessionEvent } from '../feed/types.js';
 import { Logger } from '../logger.js';
@@ -403,6 +403,21 @@ describe('PlayerVaultService: a player whose sheet cannot be read', () => {
     expect(result.failed.sort()).toEqual(['Alice', 'Bob']);
     expect(result.written).toEqual([]);
     expect(await exists(rig.root)).toBe(false);
+  });
+
+  it('names a player whose sheet read fails, once while the reason stays the same', async () => {
+    const rig = makeRig();
+    const warn = vi.spyOn(logger, 'warn');
+    rig.state.sheetFor = (userId: string): unknown => {
+      if (userId === ALICE.userId) throw new Error('No such player');
+      return { userId, userName: 'Bob', sheets: [sheet('Ivarro')] };
+    };
+    await rig.svc.rebuild();
+    await rig.svc.rebuild();
+    const named = warn.mock.calls.filter(c => String(c[0]).includes('sheet read failed'));
+    expect(named).toHaveLength(1);
+    expect(named[0]?.[1]).toMatchObject({ player: 'Alice', error: 'No such player' });
+    warn.mockRestore();
   });
 
   it('recovers on the next pass once the bridge answers again', async () => {

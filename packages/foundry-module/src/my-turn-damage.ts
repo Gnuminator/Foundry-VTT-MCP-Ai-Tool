@@ -66,6 +66,21 @@ interface ActivityLike {
 let pending: Pending[] = [];
 /** The button just pressed: the damage roll that follows takes this one, not the newest. */
 let pressed: Pending | null = null;
+/** Attack messages whose dice are still rolling: their button is kept back. */
+const rolling = new Set<string>();
+
+const shown = (): Pending[] => pending.filter(p => !rolling.has(p.attackId ?? ''));
+
+/** Keep this attack's button back until its dice have landed, then redraw. */
+export function holdDamage(attackId: string, dice: unknown, redraw: () => void): void {
+  rolling.add(attackId);
+  void Promise.resolve(dice)
+    .catch(() => undefined)
+    .then(() => {
+      rolling.delete(attackId);
+      redraw();
+    });
+}
 
 const turnKeyOf = (combat: CombatLike | null | undefined): string | null =>
   combat?.started ? `${combat.id}:${combat.round}:${combat.combatant?.id}` : null;
@@ -96,7 +111,7 @@ export function pruneDamage(combat: CombatLike | null | undefined): void {
   save();
 }
 
-export const hasDamage = (): boolean => pending.length > 0;
+export const hasDamage = (): boolean => shown().length > 0;
 
 /** The message id behind `system.origin`, which dnd5e reads back as a document. */
 function originId(message: MessageLike): string | null {
@@ -121,8 +136,10 @@ function dealsDamage(card: MessageLike | null, activityUuid: string): boolean {
 function settle(message: MessageLike, uuid: string): boolean {
   const card = originId(message);
   const matches = pending.filter(p => p.activityUuid === uuid);
+  // Only for the same card: a closed damage window must not take another card's button.
+  const own = pressed?.cardId === card ? pressed : null;
   const done =
-    (pressed && matches.includes(pressed) ? pressed : null) ??
+    (own && matches.includes(own) ? own : null) ??
     matches.filter(p => p.cardId === card).at(-1) ??
     matches.at(-1);
   pressed = null;
@@ -263,13 +280,16 @@ function caption(entry: Pending): string {
  * older one that still waits sits beside it, smaller.
  */
 export function damageRow(redraw: () => void): HTMLElement | null {
-  const newest = pending.at(-1);
+  const waiting = shown();
+  const newest = waiting.at(-1);
   if (!newest) return null;
   const row = element('div', 'mcp-turn-damage');
-  for (const older of pending.slice(0, -1)) {
+  for (const older of waiting.slice(0, -1)) {
     row.append(button(`Roll damage: ${caption(older)}`, 'mcp-turn-damage-older', press(older)));
   }
-  const critical = Boolean(messageById(newest.attackId)?.rolls?.[0]?.isCritical);
+  // A blind natural 20 stays secret, like its total; the click still rolls what the card would.
+  const attack = messageById(newest.attackId);
+  const critical = !attack?.blind && Boolean(attack?.rolls?.[0]?.isCritical);
   const label =
     newest.kind === 'save'
       ? 'Roll damage'

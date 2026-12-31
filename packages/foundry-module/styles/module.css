@@ -623,6 +623,33 @@
   opacity: 0.55;
 }
 
+/* Fight here (I-193): the tick list; the lists scroll, the button stays in view. */
+.fmb-fight-lists {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.fmb-fight-head {
+  margin: 0.5rem 0 0.3rem;
+  font-size: 0.95rem;
+}
+
+.fmb-fight-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  cursor: pointer;
+}
+
+.fmb-fight-label .fmb-gm-main {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+
 .fmb-gm-init {
   min-width: 2rem;
   text-align: right;

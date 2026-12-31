@@ -18,6 +18,7 @@ import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
 import { installFightGuards } from './fight-guards.js';
+import { registerFightHereButton } from './fight-here-window.js';
 import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
@@ -325,6 +326,7 @@ class FoundryMCPBridge {
 
       // The GM-only "AI Tool" group in the scene controls (the Changes window, I-108).
       registerAiToolControls();
+      registerFightHereButton();
       registerLatestRecapButton();
 
       // Register campaign hooks for interactive dashboards

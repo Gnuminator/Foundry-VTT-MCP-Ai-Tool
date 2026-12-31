@@ -129,7 +129,8 @@ function TokenList({
   return (
     <>
       <p className="cs-hint">
-        {sceneName ? `${sceneName}: ` : ''}Player characters and Hostile tokens are ticked.
+        {sceneName ? `${sceneName}: ` : ''}Player characters and Hostile tokens are ticked, hidden
+        Hostile tokens are not.
       </p>
       <ul className="cs-list" aria-label="Tokens to put in the fight">
         {rows.map(t => (

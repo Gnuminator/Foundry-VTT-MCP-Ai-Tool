@@ -47,6 +47,14 @@ describe('the start-combat picker', () => {
     expect(canFight(SCENE[4])).toBe(false);
   });
 
+  it('leaves a hidden Hostile token unticked, and ticks a hidden hero', () => {
+    const ticked = defaultTicks([
+      tok('m', 'Mimic', 'enemy', { hidden: true }),
+      tok('h', 'Hidden hero', 'pc', { hidden: true }),
+    ]);
+    expect([...ticked]).toEqual(['h']);
+  });
+
   it('sends the ticked tokens in the picker order, and never one that cannot fight', () => {
     const rows = pickerRows(SCENE);
     expect(startArgs(rows, new Set(['t4', 't2', 't5']))).toEqual({

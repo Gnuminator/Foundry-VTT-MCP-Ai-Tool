@@ -29,7 +29,7 @@ export const PANEL_REFRESH_DEBOUNCE_MS = 200;
 export function registerGmWindowsSetting(): void {
   game.settings.register(MODULE_ID, GM_WINDOWS_SETTING, {
     name: 'AI Tool: GM windows',
-    hint: 'Adds Combat, Party, Session, Scene and Loot buttons to the AI Tool group in the scene controls (GM only), each opening a window next to the map.',
+    hint: 'Adds Combat, Fight here, Party, Session, Scene and Loot buttons to the AI Tool group in the scene controls (GM only), each opening a window next to the map, and the Fight here button on a token.',
     scope: 'world',
     config: true,
     type: Boolean,
@@ -132,6 +132,8 @@ export interface PanelOpener {
   open(): Promise<boolean>;
   /** Draw again now (a panel whose data arrived later); does nothing while the window is closed. */
   redraw(): void;
+  /** Close the window (a panel that is done with its job). */
+  close(): Promise<void>;
   /** Forget the window (tests). */
   reset(): void;
 }
@@ -258,6 +260,9 @@ export function createPanelWindow(spec: PanelSpec): PanelOpener {
       instance.render().catch((e: unknown): void => {
         console.warn(`${MODULE_ID} | window redraw failed`, e);
       });
+    },
+    async close(): Promise<void> {
+      await instance?.close?.();
     },
     reset(): void {
       windowClass = null;

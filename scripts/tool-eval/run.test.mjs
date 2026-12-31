@@ -91,6 +91,10 @@ test('--table and --live pick the table cases, --cases wins', () => {
   assert.deepEqual(parseArgs(['--table']).cases, tableIds());
   assert.deepEqual(parseArgs(['--live', 'C']).cases, tableIds());
   assert.deepEqual(parseArgs(['--live', 'C', '--cases', '34']).cases, [34]);
+  assert.throws(() => parseArgs(['--live']));
+  const init = { type: 'system', subtype: 'init', tools: ['Bash', 'mcp__foundry__get-party'] };
+  assert.deepEqual(parseStream(JSON.stringify(init)).tools, ['mcp__foundry__get-party']);
+  assert.equal(parseStream('').tools, undefined);
 });
 
 test('a live run talks to a test bridge only, with no backend of its own', () => {

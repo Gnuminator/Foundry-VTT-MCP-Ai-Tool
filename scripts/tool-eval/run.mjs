@@ -25,7 +25,8 @@
  * Desktop score.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,8 +56,10 @@ export function parseArgs(argv) {
     else if (a === '--dump') opts.dump = resolve(next());
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--table') opts.table = true;
-    else if (a === '--live') opts.live = next();
-    else throw new Error(`Unknown option ${a}`);
+    else if (a === '--live') {
+      opts.live = next();
+      if (!opts.live) throw new Error('--live needs A, B or C');
+    } else throw new Error(`Unknown option ${a}`);
   }
   if (!Number.isInteger(opts.samples) || opts.samples < 1)
     throw new Error('--samples must be 1 or more');
@@ -80,6 +83,22 @@ export function controlPortOf(server) {
     throw new Error(`Refusing control port ${port} for test server ${server}`);
   }
   return port;
+}
+
+/** A live run needs the built server and a listening test bridge. */
+export async function checkLive(server) {
+  const port = controlPortOf(server);
+  const dist = join(repoRoot, 'packages', 'mcp-server', 'dist', 'index.js');
+  if (!existsSync(dist)) throw new Error('--live needs a build first (npm run build)');
+  await new Promise((ok, fail) => {
+    const sock = createConnection({ host: '127.0.0.1', port }, () => {
+      sock.end();
+      ok();
+    });
+    sock.on('error', () =>
+      fail(new Error(`No bridge on port ${port}: start test server ${server} under its lock`))
+    );
+  });
 }
 
 /** The MCP server entry of one chat: the stub, or the real server on a test bridge. */
@@ -135,6 +154,7 @@ export function parseStream(stdout) {
   let sessionId;
   let usage;
   let isError = false;
+  let tools; // MCP tool names the run started with (undefined without an init event)
   for (const line of stdout.split('\n')) {
     if (!line.trim()) continue;
     let ev;
@@ -143,7 +163,9 @@ export function parseStream(stdout) {
     } catch {
       continue;
     }
-    if (ev.type === 'assistant') {
+    if (ev.type === 'system' && ev.subtype === 'init') {
+      tools = (ev.tools ?? []).filter(t => t.startsWith(`mcp__${MCP_NAME}__`));
+    } else if (ev.type === 'assistant') {
       for (const part of ev.message?.content ?? []) {
         if (part.type === 'tool_use') {
           calls.push({ name: part.name.replace(`mcp__${MCP_NAME}__`, ''), input: part.input });
@@ -156,7 +178,7 @@ export function parseStream(stdout) {
       usage = ev.usage;
     }
   }
-  return { calls, text, sessionId, usage, isError };
+  return { calls, text, sessionId, usage, isError, tools };
 }
 
 function tokenTotal(usage) {
@@ -267,6 +289,12 @@ async function runChat(chain, model, sample, ctx) {
     const parsed = parseStream(run.out);
     sessionId = parsed.sessionId ?? sessionId;
     writeFileSync(join(ctx.outDir, `stream-${tag}-case${c.id}.jsonl`), run.out);
+    // A live run without tools would still pass gates and `[]` paths: stop, do not report it.
+    if (ctx.live && !parsed.tools?.length) {
+      throw new Error(
+        `The live MCP server of test server ${ctx.live} listed no tools (case ${c.id})`
+      );
+    }
     const score = scoreTurn(c, parsed.calls, parsed.text);
     if (run.code !== 0 || parsed.isError) {
       score.why.push(
@@ -369,7 +397,7 @@ async function main() {
     opts.out ?? join(tmpdir(), `tool-eval-${new Date().toISOString().replace(/[:.]/g, '-')}`);
   mkdirSync(outDir, { recursive: true });
   const cwd = mkdtempSync(join(tmpdir(), 'tool-eval-cwd-')); // outside the repo: no CLAUDE.md loads
-  if (opts.live) controlPortOf(opts.live); // fail before any claude call
+  if (opts.live) await checkLive(opts.live); // fail before any claude call
   const dump = opts.live ? undefined : ensureDump(opts, outDir);
   const toolCount = dump ? JSON.parse(readFileSync(dump, 'utf8')).tools.length : undefined;
   const ctx = { outDir, cwd, dump, live: opts.live, timeout: opts.timeout };

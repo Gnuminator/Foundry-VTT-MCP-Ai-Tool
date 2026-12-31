@@ -751,6 +751,7 @@ export const CASES = [
       'list-characters': {
         characters: [...CHARACTERS, { name: 'Brakka', class: 'Barbarian 5', id: 'act-brakka' }],
       },
+      'get-character': { name: 'Brakka', class: 'Barbarian 5', id: 'act-brakka' },
       'get-character-resources': { name: 'Brakka', uses: [{ name: 'Rage', value: 1, max: 3 }] },
       'plan-actor-change': { planId: 'plan-t040', summary: 'Brakka: Rage uses 1 -> 2.' },
     },

@@ -70,8 +70,9 @@ you do not want them.
 The **table cases** are real questions from game nights, reworded with invented characters (never a
 player's name, a quote or campaign text), each with a `helped` line saying what would have helped.
 The report ends with a reading page: question, Claude's answer and that line. The score stays tool
-choice and gates; a person reads the answers. `--table` runs only them. Run the covering cases when
-a tool or guide they cover changes, not at every release. Keep at most 20 and swap old ones out;
+choice and gates; a person reads the answers. A plain run includes them, so their paths and gates
+count in its percentage (compare with runs made after they were added); `--table` runs only them.
+When a tool or guide they cover changes, run the covering cases. Keep at most 20 and swap old ones out;
 the `session-notes` skill suggests new ones after a game.
 
 `--live C` asks the same questions against the real tools of a test server instead of the stub

@@ -1,11 +1,20 @@
 /**
  * The test world of the table cases for `npm run tool-eval -- --live` (see docs/dev/DEV-SETUP.md).
- * Paste this whole file into the browser console of a GM on a test server (never a real world).
+ * Paste this whole file into the browser console of a GM on a test server (never a real world);
+ * it refuses anything but the world ai-tool-test on localhost ports 30001 to 30003.
  * It makes the invented party, a Specter and a Mimic, the scene "Table Test" and one damage roll,
  * and resets them when run again. `tableWorld.startFight()` leaves a finished fight running.
  */
-/* global Actor, ChatMessage, CONFIG, CONST, Combat, Folder, Scene, game */
+/* global Actor, ChatMessage, CONFIG, CONST, Combat, Folder, Scene, game, location */
 (() => {
+  // It deletes chat and scenes: refuse anything but the test world on a local test server.
+  const testServer =
+    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) &&
+    ['30001', '30002', '30003'].includes(location.port);
+  if (!game.user.isGM || !testServer || game.world.id !== 'ai-tool-test') {
+    throw new Error('table-world.js runs only for a GM in ai-tool-test on a local test server');
+  }
+
   const FOLDER = 'Tool eval table';
   const SCENE = 'Table Test';
 
@@ -150,9 +159,7 @@
     );
     await combat.rollAll();
     await combat.startCombat();
-    for (const name of ['Specter', 'Mimic']) {
-      await game.actors.getName(name)?.update({ 'system.attributes.hp.value': 0 });
-    }
+    // Only the tokens of this scene: a same-named actor elsewhere in the world stays untouched.
     for (const t of scene.tokens) {
       if (['Specter', 'Mimic'].includes(t.name))
         await t.actor.update({ 'system.attributes.hp.value': 0 });

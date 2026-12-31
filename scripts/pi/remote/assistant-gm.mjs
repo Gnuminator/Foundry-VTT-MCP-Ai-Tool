@@ -460,7 +460,8 @@ export async function evaluateAcrossReload(page, fn, arg, { ready = waitForGame,
       } catch (waitErr) {
         const where = new URL(page.url()).pathname;
         throw new Error(
-          `after the page reloaded (${String(err?.message ?? err)}) the game was not ready, page at ${where}: ${String(waitErr?.message ?? waitErr)}`
+          `after the page reloaded (${String(err?.message ?? err)}) the game was not ready, page at ${where}: ${String(waitErr?.message ?? waitErr)}`,
+          { cause: waitErr }
         );
       }
     }

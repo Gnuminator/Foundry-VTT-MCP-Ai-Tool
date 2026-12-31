@@ -10,7 +10,7 @@
     "packages/foundry-module/src/npc-turn.ts": 1158,
     "packages/foundry-module/src/play-recorder.ts": 2143,
     "packages/foundry-module/src/session-events.ts": 1322,
-    "packages/mcp-server/src/backend.ts": 1031,
+    "packages/mcp-server/src/backend.ts": 1034,
     "packages/mcp-server/src/change-history.ts": 1446,
     "packages/mcp-server/src/guarded-write/service.ts": 1537,
     "packages/mcp-server/src/handouts/service.ts": 1296,
@@ -415,6 +415,12 @@
       "file": "scripts/test-kit/lib/dashboard-controls.mjs",
       "lines": 1319,
       "reason": "one name per dashboard control; a new button adds one line",
+      "pr": ""
+    },
+    {
+      "file": "packages/mcp-server/src/backend.ts",
+      "lines": 1034,
+      "reason": "Notice (I-231) adds one service and its wiring line to the backend's existing composition root",
       "pr": ""
     }
   ]

@@ -7,8 +7,8 @@ import type { NoticeSense, NoticeSpot } from '@gnuminator/shared';
 import { escapeHtml } from './ai-changes-model.js';
 
 export const NOTICE_DEFAULT_DC = 13;
-export const NOTICE_DC_LOW = 5;
-export const NOTICE_DC_HIGH = 25;
+const NOTICE_DC_LOW = 5;
+const NOTICE_DC_HIGH = 25;
 const SENSE_WORDS: Record<NoticeSense, string> = {
   prc: 'Perception',
   inv: 'Investigation',
@@ -37,7 +37,7 @@ export interface NoticeDraft {
   saved: boolean;
 }
 
-export function scoreOf(character: NoticeCharacter, sense: NoticeSense): number {
+function scoreOf(character: NoticeCharacter, sense: NoticeSense): number {
   return sense === 'inv' ? character.inv : character.prc;
 }
 

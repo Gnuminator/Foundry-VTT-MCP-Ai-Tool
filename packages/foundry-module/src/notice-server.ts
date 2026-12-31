@@ -4,7 +4,7 @@ import type { NoticeClaimReply, NoticeRequest, NoticeSpot } from '@gnuminator/sh
 import { aiToolRequest } from './gm-helper-queries.js';
 
 function call(request: NoticeRequest): Promise<unknown> {
-  return aiToolRequest('notice-spots', request as unknown as Record<string, unknown>);
+  return aiToolRequest('notice-spots', request);
 }
 
 export async function listSpots(sceneId: string): Promise<NoticeSpot[]> {

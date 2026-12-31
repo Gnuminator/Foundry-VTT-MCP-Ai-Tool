@@ -1,0 +1,101 @@
+/* Notice (I-231): the window's difficulty line and the private card. */
+.fmb-notice .fmb-notice-sentence select,
+.fmb-notice .fmb-notice-sentence input {
+  width: auto;
+  display: inline-block;
+}
+
+.fmb-notice .fmb-notice-sentence input {
+  width: 4em;
+}
+
+.fmb-notice .fmb-notice-line {
+  position: relative;
+  height: 86px;
+  margin: 8px 40px 0;
+  border-bottom: 3px solid #8a8578;
+}
+
+.fmb-notice .fmb-notice-chip {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 0 6px;
+  border: 1px solid #8a8578;
+  border-radius: 8px;
+  opacity: 0.6;
+  font-size: 12px;
+}
+
+.fmb-notice .fmb-notice-chip.fmb-notice-lit {
+  opacity: 1;
+  background: #f2d88a;
+  border-color: #f2d88a;
+  color: #1a1d1c;
+  font-weight: 700;
+}
+
+.fmb-notice .fmb-notice-slider {
+  width: calc(100% - 80px);
+  margin: 4px 40px;
+}
+
+.fmb-notice .fmb-notice-who {
+  font-weight: 700;
+}
+
+.fmb-notice .fmb-notice-text {
+  display: block;
+}
+
+.fmb-notice .fmb-notice-text textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.fmb-notice-card {
+  position: fixed;
+  z-index: 10000;
+  box-sizing: border-box;
+  width: min(420px, 90vw);
+  padding: 14px 18px;
+  background: rgba(20, 22, 21, 0.96);
+  color: #e8e6df;
+  border-left: 4px solid #f2d88a;
+  border-radius: 4px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  font-style: italic;
+  font-size: 18px;
+  line-height: 1.4;
+  cursor: pointer;
+  animation: fmb-notice-rise 0.9s ease-out both;
+  transition:
+    opacity 0.8s ease,
+    transform 0.8s ease;
+}
+
+.fmb-notice-card p {
+  margin: 0;
+}
+
+.fmb-notice-card.fmb-notice-card-centre {
+  left: 50%;
+  top: 45%;
+  margin-left: calc(min(420px, 90vw) / -2);
+}
+
+.fmb-notice-card.fmb-notice-card-leaving {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+@keyframes fmb-notice-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

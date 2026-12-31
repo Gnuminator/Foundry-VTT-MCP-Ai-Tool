@@ -6,12 +6,12 @@
  */
 import { MODULE_ID } from './constants.js';
 
-export const NOTICE_CARD_SETTING = 'noticeCardPosition';
-export const NOTICE_CARD_MS = 12_000;
+const NOTICE_CARD_SETTING = 'noticeCardPosition';
+const NOTICE_CARD_MS = 12_000;
 
-export type NoticeCardPosition = 'centre' | 'token';
+type NoticeCardPosition = 'centre' | 'token';
 
-export interface NoticeMessageFlag {
+interface NoticeMessageFlag {
   /** The user the card is for. */
   userId: string;
   tokenId: string;
@@ -29,7 +29,7 @@ export function registerNoticeCardSetting(): void {
   });
 }
 
-export function noticeCardPosition(): NoticeCardPosition {
+function noticeCardPosition(): NoticeCardPosition {
   try {
     return game.settings.get(MODULE_ID, NOTICE_CARD_SETTING) === 'token' ? 'token' : 'centre';
   } catch {
@@ -37,7 +37,7 @@ export function noticeCardPosition(): NoticeCardPosition {
   }
 }
 
-export interface Point {
+interface Point {
   x: number;
   y: number;
 }
@@ -74,7 +74,7 @@ function tokenOnScreen(tokenId: string): Point | null {
 
 let current: { element: HTMLElement; timers: Array<ReturnType<typeof setTimeout>> } | null = null;
 
-export function removeNoticeCard(): void {
+function removeNoticeCard(): void {
   if (!current) return;
   current.timers.forEach(clearTimeout);
   current.element.remove();
@@ -122,7 +122,7 @@ export function cardForMessage(
   userId: string
 ): { text: string; tokenId: string } | null {
   const flags = message.flags?.[MODULE_ID];
-  if (!flags?.notice || flags.notice.userId !== userId || !flags.line) return null;
+  if (flags?.notice?.userId !== userId || !flags.line) return null;
   return { text: flags.line, tokenId: flags.notice.tokenId };
 }
 

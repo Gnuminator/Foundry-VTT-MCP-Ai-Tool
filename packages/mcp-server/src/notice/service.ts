@@ -18,7 +18,7 @@ import {
 import type { VaultStore } from '../vault/store.js';
 import type { WorldIdResolver } from '../vault/world-id.js';
 
-export const NOTICE_FILE = 'notice-spots.json';
+const NOTICE_FILE = 'notice-spots.json';
 /** A Foundry document id (scenes, regions, actors). */
 const DOCUMENT_ID = /^[A-Za-z0-9]{16}$/;
 const MAX_SPOTS_PER_SCENE = 100;
@@ -28,7 +28,7 @@ interface NoticeFile {
   spots?: Record<string, Record<string, NoticeSpot>>;
 }
 
-export interface NoticeServiceOptions {
+interface NoticeServiceOptions {
   store: VaultStore;
   worldIds: Pick<WorldIdResolver, 'current'>;
   now?: () => number;
@@ -42,10 +42,7 @@ function id(value: unknown, field: string): string {
 }
 
 function name(value: unknown): string {
-  return String(value ?? '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_NAME);
+  return (typeof value === 'string' ? value : '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
 }
 
 /** Check a spot from a GM's window and keep only the known fields. */

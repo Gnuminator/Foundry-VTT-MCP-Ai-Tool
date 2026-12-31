@@ -22,7 +22,7 @@ const spot = {
   text: 'The floor sounds hollow here.',
 } as const;
 
-function claim(actorId: string, prc: number, inv = 0) {
+function claim(actorId: string, prc: number, inv = 0): ReturnType<NoticeService['handle']> {
   return notice.handle({
     action: 'claim',
     sceneId: SCENE,
@@ -38,8 +38,8 @@ beforeEach(async () => {
   dataDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'notice-'));
   notice = new NoticeService({
     store: new VaultStore({ dataDir }),
-    worldIds: { current: async () => 'test-world' },
-    now: () => 0,
+    worldIds: { current: (): Promise<string> => Promise.resolve('test-world') },
+    now: (): number => 0,
   });
 });
 

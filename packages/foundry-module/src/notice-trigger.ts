@@ -35,12 +35,12 @@ export interface TriggerToken {
   ): Array<{ type: number }>;
 }
 
-export interface TriggerMovement {
+interface TriggerMovement {
   origin?: unknown;
   passed?: { waypoints?: unknown[] };
 }
 
-export interface TriggerUser {
+interface TriggerUser {
   id: string;
   isGM: boolean;
 }
@@ -58,14 +58,14 @@ function enterSegment(): number {
 }
 
 /** A player character moved by one of its own players: the only move that counts. */
-export function isOwnMove(token: TriggerToken, user: TriggerUser): boolean {
+function isOwnMove(token: TriggerToken, user: TriggerUser): boolean {
   if (user.isGM) return false;
   const actor = token.actor;
   return actor?.type === 'character' && actor.testUserPermission?.(user, 'OWNER') === true;
 }
 
 /** The ids of the scene's Regions this move walked into. */
-export function enteredRegions(token: TriggerToken, movement: TriggerMovement): string[] {
+function enteredRegions(token: TriggerToken, movement: TriggerMovement): string[] {
   const list = token.parent?.regions;
   if (!list || !token.segmentizeRegionMovementPath) return [];
   const regions = 'contents' in list ? list.contents : Array.from(list);
@@ -84,7 +84,7 @@ function passive(value: unknown): number {
 }
 
 /** Post the line to that player and the GMs; the card is drawn from this message. */
-export async function postNotice(text: string, userId: string, tokenId: string): Promise<void> {
+async function postNotice(text: string, userId: string, tokenId: string): Promise<void> {
   const gms = (game.users as unknown as { filter(f: (u: TriggerUser) => boolean): TriggerUser[] })
     .filter(u => u.isGM)
     .map(u => u.id);

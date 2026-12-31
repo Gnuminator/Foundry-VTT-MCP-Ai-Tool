@@ -83,7 +83,7 @@ const pixi = (): PixiLike => (globalThis as unknown as { PIXI: PixiLike }).PIXI;
 /** The box of a Region drawn as one rectangle (the only shape this tool makes). */
 export function regionBox(region: Pick<RegionDoc, 'shapes'>): Box | null {
   const shape = region.shapes[0];
-  if (!shape || shape.type !== 'rectangle') return null;
+  if (shape?.type !== 'rectangle') return null;
   const { x, y, width, height } = shape;
   return [x, y, width, height].every(v => typeof v === 'number')
     ? { x: x!, y: y!, width: width!, height: height! }
@@ -134,7 +134,7 @@ function dropLayer(): void {
 }
 
 /** Draw the boxes of the viewed scene from the spots already read. */
-export function drawNoticeBoxes(): void {
+function drawNoticeBoxes(): void {
   dropLayer();
   const canvas = canvasNow();
   const scene = canvas?.scene;
@@ -224,7 +224,7 @@ export async function refreshNoticeBoxes(): Promise<void> {
     spotsScene = sceneId;
     drawNoticeBoxes();
   } catch (error) {
-    console.debug(`[${MODULE_ID}] Could not read the Notice spots:`, error);
+    console.warn(`[${MODULE_ID}] Could not read the Notice spots:`, error);
   }
 }
 

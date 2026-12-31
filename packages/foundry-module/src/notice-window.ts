@@ -37,13 +37,10 @@ interface SceneLike {
 }
 
 function viewedScene(): SceneLike | null {
-  return (
-    ((globalThis as unknown as { canvas?: { scene?: SceneLike | null } }).canvas?.scene ?? null) ||
-    null
-  );
+  return (globalThis as unknown as { canvas?: { scene?: SceneLike | null } }).canvas?.scene ?? null;
 }
 
-export function partyCharacters(): NoticeCharacter[] {
+function partyCharacters(): NoticeCharacter[] {
   const out: NoticeCharacter[] = [];
   for (const actor of game.actors as unknown as Iterable<ActorLike>) {
     if (!isPartyMember(actor) || !actor.id) continue;
@@ -77,7 +74,7 @@ function paint(content: HTMLElement): void {
 }
 
 /** Keep what the GM types in the draft; a change of rule redraws the window. */
-export function setNoticeField(field: string, value: string | boolean): 'redraw' | 'paint' | null {
+function setNoticeField(field: string, value: string | boolean): 'redraw' | 'paint' | null {
   if (!draft) return null;
   if (field === 'named') {
     draft.named = value === true;
@@ -118,7 +115,7 @@ function spotFromDraft(d: NoticeDraft): Parameters<typeof saveSpot>[0] {
   };
 }
 
-export async function saveNotice(): Promise<void> {
+async function saveNotice(): Promise<void> {
   if (!draft) return;
   if (!draft.text.trim()) {
     ui.notifications.warn('Write what they notice first.');
@@ -135,7 +132,7 @@ export async function saveNotice(): Promise<void> {
   panel.redraw();
 }
 
-export async function removeNotice(): Promise<void> {
+async function removeNotice(): Promise<void> {
   if (!draft) return;
   const scene = viewedScene();
   if (scene?.id !== draft.sceneId) {
@@ -153,7 +150,7 @@ export async function removeNotice(): Promise<void> {
 }
 
 /** Put the card on the GM's own screen. */
-export function testNotice(): void {
+function testNotice(): void {
   if (!draft) return;
   if (!draft.text.trim()) {
     ui.notifications.warn('Write what they notice first.');
@@ -257,11 +254,4 @@ export async function openSpotWindow(regionId: string): Promise<void> {
     problem = 'The AI Tool server did not answer, so the spot cannot be read now.';
   }
   await show();
-}
-
-/** Forget the window (tests). */
-export function resetNoticeWindowForTests(): void {
-  draft = null;
-  problem = '';
-  panel.reset();
 }

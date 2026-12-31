@@ -121,6 +121,8 @@ export interface BridgeStatus {
   lastPollAt: string | null;
   /** ISO time Foundry first became 'unreachable' (link down); null while it is not. */
   foundryDownSince: string | null;
+  /** Just woken from the nap (nap.ts): the reads are old until the next one answers. */
+  waking?: boolean;
 }
 
 export interface GameFeedHandlers {

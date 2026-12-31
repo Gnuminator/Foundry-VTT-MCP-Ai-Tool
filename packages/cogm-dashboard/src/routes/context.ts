@@ -7,7 +7,7 @@ import type { PlayerViewSource } from '../player/source.js';
 import type { ReadCache } from '../read-cache.js';
 import type { ThemeStore } from '../theme.js';
 import type { Logger } from '../logger.js';
-import type { BridgeStatus, FeedWorld } from '../feed/types.js';
+import type { CombatState, BridgeStatus, FeedWorld } from '../feed/types.js';
 import type { KeepsakeLedger, KeepsakeStore } from '../player-vault/keepsake.js';
 import type { PlayerVaultHealth } from '../player-vault/service.js';
 import type { RecordingHealth } from '../recording-health.js';
@@ -45,6 +45,9 @@ export interface RouteContext {
   sse: SseHub;
   world(): FeedWorld | null;
   status(): BridgeStatus;
+  /** As the pages see it: "unknown" and no old combat while waking from the nap. */
+  shownStatus(): BridgeStatus;
+  shownCombat(): CombatState | null;
   recordingHealth(): RecordingHealth;
   /** Express middleware: 401/403 unless the caller resolves to the GM role. */
   requireGm: (req: Request, res: Response, next: () => void) => void;

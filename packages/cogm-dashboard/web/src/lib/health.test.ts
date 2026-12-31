@@ -149,6 +149,24 @@ describe('healthParts', () => {
   });
 });
 
+describe('waking from the nap', () => {
+  it('shows grey checking and waking up, never amber', () => {
+    const parts = healthParts(
+      input({
+        status: {
+          ...GOOD,
+          foundry: 'unknown',
+          waking: true,
+          lastPollAt: new Date(NOW - 10 * 60_000).toISOString(),
+        },
+      })
+    );
+    expect(by(parts, 'foundry')).toMatchObject({ tone: 'unknown', text: 'checking' });
+    expect(by(parts, 'update')).toMatchObject({ tone: 'unknown', text: 'waking up' });
+    expect(healthTrouble(parts)).toBe(false);
+  });
+});
+
 describe('ageText', () => {
   it('counts in seconds, minutes and hours', () => {
     expect(ageText(12_000)).toBe('12 s ago');

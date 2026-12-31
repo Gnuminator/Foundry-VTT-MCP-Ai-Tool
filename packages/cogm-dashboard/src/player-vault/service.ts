@@ -50,6 +50,8 @@ export interface PlayerVaultServiceOptions {
   /** `FOUNDRY_AI_PLAYER_VAULTS_DIR`: one folder per player below it. */
   rootDir: string;
   intervalMs: number;
+  /** Whether the timer's pass may run now (the nap, nap.ts); default always. */
+  due?: () => boolean;
   client: PlayerVaultClient;
   logger: Logger;
   store: PlayerLogStore;
@@ -133,7 +135,9 @@ export class PlayerVaultService {
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.rebuild(), this.options.intervalMs);
+    this.timer = setInterval(() => {
+      if (this.options.due?.() ?? true) void this.rebuild();
+    }, this.options.intervalMs);
     this.timer.unref();
     void this.rebuild();
   }

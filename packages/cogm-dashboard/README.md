@@ -325,14 +325,21 @@ All via `.env` (see `.env.example`):
 
 Additional knobs (all optional, defaults shown; see `.env.example`):
 
-| Variable                     | Default | Purpose                                                |
-| ---------------------------- | ------- | ------------------------------------------------------ |
-| `ERROR_POLL_INTERVAL_MS`     | `6000`  | Module-diagnostics poll cadence                        |
-| `COGM_MAX_ERRORS`            | `100`   | Rolling module-error buffer size                       |
-| `MCP_REQUEST_TIMEOUT_MS`     | `15000` | Per-request timeout (a timeout forces a reconnect)     |
-| `MCP_CONNECT_TIMEOUT_MS`     | `5000`  | TCP connect timeout                                    |
-| `MCP_HEARTBEAT_INTERVAL_MS`  | `10000` | Heartbeat ping cadence (half-open detection)           |
-| `MCP_STALENESS_THRESHOLD_MS` | `30000` | Window after last reply before the channel reads stale |
+| Variable                     | Default        | Purpose                                                     |
+| ---------------------------- | -------------- | ----------------------------------------------------------- |
+| `ERROR_POLL_INTERVAL_MS`     | `6000`         | Module-diagnostics poll cadence                             |
+| `COGM_MAX_ERRORS`            | `100`          | Rolling module-error buffer size                            |
+| `MCP_REQUEST_TIMEOUT_MS`     | `15000`        | Per-request timeout (a timeout forces a reconnect)          |
+| `MCP_CONNECT_TIMEOUT_MS`     | `5000`         | TCP connect timeout                                         |
+| `MCP_HEARTBEAT_INTERVAL_MS`  | `10000`        | Heartbeat ping cadence (half-open detection)                |
+| `MCP_STALENESS_THRESHOLD_MS` | `30000`        | Window after last reply before the channel reads stale      |
+| `DASHBOARD_BRIDGE_USER`      | `Assistant GM` | The Foundry user the bridge runs as: not a person (the nap) |
+
+**The nap.** With no page open, no person but the bridge user in the world and no play session
+running, the dashboard stops asking Foundry so often: 10 minutes after the last of those it reads new
+events and who is in the world once a minute, and the rest every 10 minutes (player vaults every
+30). A page opening wakes it at once; a person joining is noticed within about a minute. If it cannot
+tell who is in the world, it stays awake.
 
 ## Player vs GM split (Phase 6)
 

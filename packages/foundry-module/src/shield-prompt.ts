@@ -179,13 +179,35 @@ export function isItsPlayer(
   return assigned.length === 0 || assigned.some(u => u.id === user.id);
 }
 
-interface Open {
+interface Hit {
   attackId: string | null;
   attackerId: string | null;
   attackerTokenId: string | null;
+}
+
+export interface Open {
+  /** The hits still waiting for their damage; the bar stays while any is left. */
+  hits: Hit[];
   attacker: string;
   actorId: string;
   verdict: Verdict;
+}
+
+/**
+ * A second hit on the same character before the first one's damage (Multiattack): a hit Shield
+ * cannot stop never takes the Cast Shield button from one it can, and both stay counted.
+ */
+export function addHit(current: Open | null, next: Open): Open {
+  if (current?.actorId !== next.actorId || !current.verdict.stops) return next;
+  return next.verdict.stops ? { ...next, hits: [...current.hits, ...next.hits] } : current;
+}
+
+/** Take out the first hit that `is` matches; null when none is left, the same bar when none matched. */
+export function removeHit(current: Open, is: (hit: Hit) => boolean): Open | null {
+  const index = current.hits.findIndex(is);
+  if (index < 0) return current;
+  const hits = current.hits.filter((_, i) => i !== index);
+  return hits.length ? { ...current, hits } : null;
 }
 
 let open: Open | null = null;
@@ -248,6 +270,14 @@ function close(): void {
   document.getElementById(SHIELD_PROMPT_ID)?.remove();
 }
 
+/** A hit is over (its damage was rolled, or its card deleted); close once none is left. */
+function drop(is: (hit: Hit) => boolean): void {
+  if (!open) return;
+  const left = removeHit(open, is);
+  if (left) open = left;
+  else close();
+}
+
 function inFight(actorId: string): boolean {
   if (!game.combat?.started) return false;
   return [...game.combat.combatants].some(
@@ -302,14 +332,18 @@ function onAttack(message: AttackMessageLike): void {
     if (spent.has(actor.id) || !inFight(actor.id)) continue;
     const verdict = judgeAttack(message, actor);
     if (!verdict) continue;
-    open = {
-      attackId: message.id ?? null,
-      attackerId,
-      attackerTokenId: message.speaker?.token ?? null,
+    open = addHit(open, {
+      hits: [
+        {
+          attackId: message.id ?? null,
+          attackerId,
+          attackerTokenId: message.speaker?.token ?? null,
+        },
+      ],
       attacker: attackerName(message, attackerToken(message.speaker)),
       actorId: actor.id,
       verdict,
-    };
+    });
     draw(open);
     trackUsage('action', 'module.shield-prompt.shown');
     return;
@@ -421,7 +455,7 @@ export function installShieldPrompt(): void {
       const chat = message as AttackMessageLike;
       noteUse(message);
       // The hit landed: the moment for Shield is gone.
-      if (chat.type === 'damage' && open && fromAttacker(chat.speaker, open)) close();
+      if (chat.type === 'damage') drop(hit => fromAttacker(chat.speaker, hit));
       if (chat.type === 'attack') onAttack(chat);
     } catch (error) {
       console.warn(`[${MODULE_ID}] Shield prompt could not read a message:`, error);
@@ -432,7 +466,7 @@ export function installShieldPrompt(): void {
       if (messageId === message?.id) spent.delete(actorId);
     }
     save();
-    if (open && open.attackId === message?.id) close();
+    drop(hit => hit.attackId === message?.id);
   });
   Hooks.on(
     'updateCombat',

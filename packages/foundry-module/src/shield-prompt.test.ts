@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addHit,
   attackerName,
+  removeHit,
+  type Open,
   findShield,
   fromAttacker,
   isItsPlayer,
@@ -134,6 +137,23 @@ describe('who gets it', () => {
     expect(fromAttacker({ actor: 'goblin', token: 'b' }, attack)).toBe(false);
     expect(fromAttacker({ actor: 'goblin' }, attack)).toBe(true);
     expect(fromAttacker({ actor: 'wolf', token: 'a' }, attack)).toBe(false);
+  });
+
+  it('keeps Cast Shield through a second attack before the damage', () => {
+    const hit = (id: string, stops: boolean): Open => ({
+      hits: [{ attackId: id, attackerId: 'goblin', attackerTokenId: 'a' }],
+      attacker: 'Goblin',
+      actorId: 'ebbe',
+      verdict: { stops, slot: { key: 'spell1', left: 2, label: '2 level 1 slots left' } },
+    });
+    expect(addHit(hit('1', true), hit('2', false))).toEqual(hit('1', true));
+    expect(addHit(hit('1', false), hit('2', true))).toEqual(hit('2', true));
+    const both = addHit(hit('1', true), hit('2', true));
+    expect(both.hits.map(h => h.attackId)).toEqual(['1', '2']);
+    const one = removeHit(both, h => h.attackerId === 'goblin');
+    expect(one?.hits.map(h => h.attackId)).toEqual(['2']);
+    expect(removeHit(one as Open, h => h.attackerId === 'goblin')).toBeNull();
+    expect(removeHit(both, h => h.attackerId === 'wolf')).toBe(both);
   });
 
   it('finds Shield on the identifier only', () => {

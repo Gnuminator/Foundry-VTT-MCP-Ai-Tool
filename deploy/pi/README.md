@@ -9,12 +9,13 @@ each only with a `dietpi-backup` snapshot and an OK first (see the `pi-work` ski
 
 | In a container                                                                                                   | Stays on the host                             |
 | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
-| foundry (`node:24.22.3-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image) | Syncthing                                     |
+| foundry (`node:24.22.3-trixie-slim`, the host's `/opt/foundry` mounted read-only, nothing licensed in the image) | Syncthing (until `MODE=syncthing` moves it)   |
 | bridge (control 31414, Foundry link 31415)                                                                       | cloudflared (the tunnel)                      |
 | dashboard (port 3000)                                                                                            | Tailscale and `tailscale serve`               |
 | gm-browser (Chromium with `--no-sandbox` through `/usr/local/bin/chromium-nosandbox`, low CPU weight, I-098)     | the GitHub runner, the stage scripts, backups |
 | discord-bot (the recorder; compose profile `discord-bot`, only after `24-compose.sh` `MODE=bot`)                 |                                               |
 | tunnel (cloudflared; compose profile `tunnel`, only after `24-compose.sh` `MODE=tunnel`)                         |                                               |
+| syncthing (the GM vault's sync; compose profile `syncthing`, only after `24-compose.sh` `MODE=syncthing`)        |                                               |
 
 Every container uses `network_mode: host`, so the loopback ports are the same ones as under systemd and Tailscale
 serve, the tunnel and Plan B need no change. The env files in `/etc/foundry-ai-tool/` are read as they are. The app
@@ -167,7 +168,7 @@ the unit. It is no gate service: a bot that is down never rolls the stack back.
 
 ### The Cloudflare tunnel as a service
 
-`compose.yml` has a sixth service, `tunnel`, behind the compose profile of the same name. **Nothing starts it by itself:** the
+`compose.yml` has a service `tunnel` behind the compose profile of the same name. **Nothing starts it by itself:** the
 tunnel runs as the host unit `foundry-ai-tool-cloudflared.service` until `24-compose.sh` `MODE=tunnel` moves it, and a
 rehearsal (`MODE=up`) never starts it, because two connectors on one token both take traffic and both want
 `127.0.0.1:20241`. Do not start it by hand next to the unit.
@@ -191,7 +192,8 @@ rehearsal (`MODE=up`) never starts it, because two connectors on one token both 
   `http://localhost:3000`, `tcp://localhost:31414`) reach the other containers and **nothing changes at Cloudflare**.
   Metrics on `127.0.0.1:20241` only.
 - **Token:** the file the unit reads, `/etc/foundry-ai-tool/cloudflared-token` (root, 0600), mounted read-only and read
-  with `--token-file`. It is never an environment value, so `docker inspect`, `docker logs` and compose output never hold
+  with `--token-file`. A file written by hand (not by `set-tunnel-token.sh`) must be root only:
+  `install -m 0600 -o root -g root <file> /etc/foundry-ai-tool/cloudflared-token`. It is never an environment value, so `docker inspect`, `docker logs` and compose output never hold
   it. A missing file is a start error (`create_host_path: false`), never an empty root-owned folder. The container runs
   as uid 0 with every capability dropped, a read-only root and `no-new-privileges`.
 - **Restart and health:** `restart: always` (back after a reboot or a daemon restart, like Foundry), no `depends_on`
@@ -212,13 +214,9 @@ rehearsal (`MODE=up`) never starts it, because two connectors on one token both 
   Stage 21 keeps `FOUNDRY_AI_PLAYER_VAULTS_DIR` in `deploy/pi/.env` and recreates only the dashboard when it changes. The
   kit session's Kit GM browser is a plain container named `foundry-ai-tool-kit-gm-browser` (same image as the Assistant GM,
   not in the compose project). A release update, a module update, a world switch or a kit run no longer needs a rollback.
-- **Every other stage refuses.** A stage that would start, restart or enable `foundry.service`, the bridge, the dashboard
-  or the Assistant GM (3, 5-check-world) stops at once with "the stack runs as containers", before it changes anything, because it would
-  start a second copy next to the containers. `FORCE=1` does not lift it. It looks for any container of the live
-  project, a stopped one too, and a Docker daemon that does not answer counts as "containers may exist". The way back is
-  `MODE=rollback`. The read-only modes of the guarded stages (30 `CHECK=1`, kit-session `MODE=status`)
-  are refused too: after the cutover look at the stack with stage 24 `MODE=status` and
-  `deploy/pi/deployed-state.sh`. The cutover itself is refused while a dnd5e system trial (stage 14) or a kit session is
+- **No stage refuses after a cutover any more.** The stages that start, stop or restart the stack find out which side
+  it runs on (`use_stack`). One that cannot tell, because the Docker daemon does not answer, still refuses before it
+  changes anything, and `FORCE=1` does not lift it. The way back to units is `MODE=rollback`. The cutover itself is refused while a dnd5e system trial (stage 14) or a kit session is
   open, so finish those first. The Discord bot stays its systemd unit after the cutover until `MODE=bot` moves it; from then
   stages 8, 26 and `set-discord-token` work on the container (they recreate it, never the unit); stage 27 writes the settings and points to `MODE=bot-restart`.
 - **The nightly backup follows the stack.** `6-backup.sh` writes a nightly script that, after the cutover, stops the

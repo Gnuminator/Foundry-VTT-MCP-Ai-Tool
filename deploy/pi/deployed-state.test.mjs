@@ -142,6 +142,8 @@ function run(opts = {}) {
       : path.join(root, 'bin', 'no-journalctl'),
     // The game night section reads live endpoints: off unless a test gives `opts.game`.
     GAME_NIGHT_CHECKS: '0',
+    // The fixtures have fixed dates, which would all read as old restarts by now: a test of that rule passes its own.
+    LOOP_RECENT_HOURS: '1000000',
     ...(opts.expect ?? {}),
   };
   if (opts.game) {
@@ -248,6 +250,41 @@ describe('deployed-state.sh', { skip: noBash }, () => {
     });
     assert.equal(once.code, 0);
     assert.match(once.out, /WARNING: foundry\.service is active but restarted 1 time/);
+  });
+
+  test('old restarts are not a crash loop; recent, unreadable and restarting ones still are', () => {
+    const hoursAgo = n => new Date(Date.now() - n * 3600000).toISOString();
+    const expect = { LOOP_RECENT_HOURS: '24' };
+    const off = {
+      'foundry.service': OFF,
+      'foundry-ai-tool-bridge.service': OFF,
+      'foundry-ai-tool-dashboard.service': OFF,
+      'foundry-ai-tool-gm-browser.service': OFF,
+    };
+    const box = (started, state = 'running') => ({
+      tunnel: { state, restarts: 14, health: 'healthy', started },
+    });
+    const old = run({ containers: box(hoursAgo(19 * 24)), units: off, expect });
+    assert.equal(old.code, 0, old.out);
+    assert.match(old.out, /ok: container tunnel is running and healthy; 14 old restart\(s\)/);
+    for (const r of [
+      run({ containers: box(hoursAgo(2)), units: off, expect }),
+      run({ containers: box(''), units: off, expect }),
+      run({ containers: box(hoursAgo(19 * 24), 'restarting'), units: off, expect }),
+    ]) {
+      assert.match(r.out, /FAIL: container tunnel is in a crash loop/);
+    }
+
+    const unit = since =>
+      run({
+        units: { 'foundry.service': { active: 'active', sub: 'running', restarts: 75, since } },
+        expect,
+      });
+    const oldUnit = unit('Tue 2026-11-24 14:48:00 CET');
+    assert.equal(oldUnit.code, 0, oldUnit.out);
+    assert.match(oldUnit.out, /ok: foundry\.service is active, 75 old restart\(s\)/);
+    const recent = unit(new Date(Date.now() - 3600000).toUTCString());
+    assert.match(recent.out, /FAIL: foundry\.service is in a crash loop/);
   });
 
   test('the Assistant GM restarting nightly after the backup is ok, other restarts and a failed unit are not', () => {

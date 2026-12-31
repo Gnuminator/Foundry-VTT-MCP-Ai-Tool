@@ -165,4 +165,8 @@ fi
 # The zip goes only once the new program has answered, so a crash after the start still leaves it to run the stage again.
 if [ "$zip_installed" = 1 ]; then rm -f "$zip"; fi
 
-say "stage 3 done: enter the licence key and an admin password in the browser"
+if [ -f "$FOUNDRY_DATA/Config/license.json" ]; then
+  say "stage 3 done: a licence is already set up here. A new Foundry version may not start a world last verified on the old one by itself: launch each such world once by hand"
+else
+  say "stage 3 done: enter the licence key and an admin password in the browser"
+fi

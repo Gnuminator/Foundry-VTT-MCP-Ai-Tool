@@ -226,7 +226,7 @@ start_on() {
     world_up && break
     sleep 2
   done
-  world_up || die "$1 is not running on port 30000 (see: $(svc_logs_hint foundry))"
+  world_up || die "$1 is not running on port 30000 (see: $(svc_logs_hint foundry)). A world last verified on an older Foundry version is not launched by itself: open it once by hand on the setup screen, then run this again"
   ok "$1 is running"
   gm_since="$(date '+%Y-%m-%d %H:%M:%S')"
   # The container was stopped by this stage: docker start (no recreate, the trial changes none of its settings); the unit as before.

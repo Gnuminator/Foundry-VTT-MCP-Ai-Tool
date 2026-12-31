@@ -229,8 +229,8 @@ export function renderFaces(faces: Face[], hidden: boolean): string {
           : '';
       return (
         `<li class="fmb-who-face fmb-who-${MARKS[face.answer]}" data-user-id="${escapeHtml(face.userId)}"` +
-        ` title="${escapeHtml(face.name)}: ${text}">` +
-        `<span class="fmb-who-ring"><img src="${escapeHtml(face.img)}" alt="${escapeHtml(face.name)}">${mark}</span>` +
+        ` title="${escapeHtml(face.name)}: ${text}" aria-label="${escapeHtml(face.name)}: ${text}">` +
+        `<span class="fmb-who-ring"><img src="${escapeHtml(face.img)}" alt="">${mark}</span>` +
         `<span class="fmb-who-label">${text}</span></li>`
       );
     })
@@ -247,6 +247,30 @@ function countLook(tokenId: string): void {
   if (lastCounted.tokenId === tokenId && now - lastCounted.at < 30_000) return;
   lastCounted = { tokenId, at: now };
   trackUsage('view', 'module.who-sees-this');
+}
+
+/**
+ * The button columns reach below the menu's own box, so the strip goes under the lowest thing in
+ * the menu, not under the box. Done after the next frame, when the menu is laid out; until then the
+ * stylesheet puts it under the box.
+ */
+function placeBelow(menu: HTMLElement, strip: HTMLElement): void {
+  globalThis.requestAnimationFrame?.(() => {
+    if (!strip.isConnected) return;
+    const box = menu.getBoundingClientRect();
+    const scale = box.width / menu.offsetWidth;
+    if (!scale) return;
+    let bottom = box.bottom;
+    for (const part of Array.from(menu.querySelectorAll('*'))) {
+      // Closed palettes (status effects) are laid out but not shown.
+      const shown =
+        part.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) ?? true;
+      if (shown && !strip.contains(part)) {
+        bottom = Math.max(bottom, part.getBoundingClientRect().bottom);
+      }
+    }
+    strip.style.top = `${(bottom - box.top) / scale + 8}px`;
+  });
 }
 
 /** Draw the faces on the token menu (`renderTokenHUD`) and fill them as the answers come in. */
@@ -277,6 +301,7 @@ export async function showWhoSees(hud: unknown, element: HTMLElement): Promise<v
   // A click on the strip must not reach the map behind the menu.
   strip.addEventListener('pointerdown', event => event.stopPropagation());
   element.appendChild(strip);
+  placeBelow(element, strip);
   countLook(tokenId);
 
   await Promise.all(

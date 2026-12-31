@@ -13,7 +13,7 @@ from difflib import SequenceMatcher
 from typing import Any
 
 from .model import Scene
-from .prompts import TABLE_TOPICS
+from .prompts import TABLE_KINDS, TABLE_TOPICS
 
 # Below this word-level similarity to the raw text a "cleaned" line counts as rewritten.
 MIN_SIMILARITY = 0.4
@@ -140,6 +140,8 @@ def repair(result: dict[str, Any], scene: Scene) -> list[str]:
     for item in result.get("table", []):
         if item.get("topic") not in TABLE_TOPICS:
             item["topic"] = "open"
+        if item.get("kind") not in TABLE_KINDS:
+            item["kind"] = "none"
     quotes = result.get("quotes", [])
     kept = [q for q in quotes if q.get("id") in known]
     if len(kept) != len(quotes):

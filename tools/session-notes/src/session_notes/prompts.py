@@ -33,8 +33,13 @@ NPC = _obj(
 QUOTE = _obj(id=_STR, spoken=_STR, spoken_lang={"type": "string", "enum": ["da", "en"]}, en=_STR)
 SETTINGS = ("game", "table", "mixed")
 TABLE_TOPICS = ("house_rules", "proposed", "play_style", "absence", "planning", "open")
+TABLE_KINDS = ("rules", "gm", "trouble", "chatter", "none")
 TABLE_ITEM = _obj(
-    topic={"type": "string", "enum": list(TABLE_TOPICS)}, da=_STR, en=_STR, cites=_IDS
+    topic={"type": "string", "enum": list(TABLE_TOPICS)},
+    kind={"type": "string", "enum": list(TABLE_KINDS)},
+    da=_STR,
+    en=_STR,
+    cites=_IDS,
 )
 TABLE_NOTE = _obj(da=_STR, en=_STR)
 LINE = _obj(id=_STR, da=_STR, en=_STR, ooc={"type": "boolean"})
@@ -119,6 +124,12 @@ Notes (Danish `da` and English `en` for every entry):
   the group wants to play, tone, safety, what to run from), absence (who cannot come or leaves
   early), planning (dates, the next session, who brings what), open (a question the table left
   open). A player's wish about their own character goes here as play_style, naming the player.
+  Every entry also has `kind`, which says where a proposed or open one belongs (for every other
+  topic it is "none"): "rules" (a question the rule books or a character sheet answer), "gm"
+  (something only the GM or the table can decide), "trouble" (the tool, Foundry, a module, sound,
+  screens, the connection or other tech), "chatter" (small talk, or a question already answered or
+  overtaken in the same session). A question about how a rule works that shows up as confusion in
+  Foundry is "rules"; a thing that did not work is "trouble".
 - table_note: one short phrase on what was talked about at the table, used as a pointer line in
   the notes ("permadeath, the fumble rule and loot were settled"). Empty strings when the scene
   has nothing at the table.

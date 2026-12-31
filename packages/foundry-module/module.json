@@ -36,7 +36,9 @@
   "styles": [
     "styles/module.css",
     "styles/enhanced-creature-index.css",
-    "styles/tarokka-table.css"
+    "styles/tarokka-table.css",
+    "styles/spell-give.css",
+    "styles/who-sees-this.css"
   ],
   "socket": true,
   "manifest": "https://github.com/Gnuminator/Foundry-VTT-MCP-Ai-Tool/releases/latest/download/module.json",

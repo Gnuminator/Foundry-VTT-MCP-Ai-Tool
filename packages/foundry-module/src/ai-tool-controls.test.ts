@@ -53,6 +53,7 @@ describe('the AI Tool scene-controls group', () => {
       'handouts',
       'tarokka',
       'tarokkaTable',
+      'bringParty',
       'runMode',
     ]);
     expect(group.tools.aiChanges).toMatchObject({
@@ -99,10 +100,11 @@ describe('the AI Tool scene-controls group', () => {
       'handouts',
       'tarokka',
       'tarokkaTable',
+      'bringParty',
       'runMode',
       'later',
     ]);
-    expect(controls.aiTool.tools.later).toMatchObject({ order: 6, button: true });
+    expect(controls.aiTool.tools.later).toMatchObject({ order: 7, button: true });
   });
 
   it('a click runs the button and reports a failure as a notification', async () => {

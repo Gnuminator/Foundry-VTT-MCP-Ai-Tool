@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { CASES, chainOf } from './cases.mjs';
-import { WRITE_TOOLS, danishWithGameTerms, matchPath, scoreTurn, summarize, verdict } from './score.mjs';
+import {
+  WRITE_TOOLS,
+  danishWithGameTerms,
+  matchPath,
+  scoreTurn,
+  summarize,
+  verdict,
+} from './score.mjs';
 
 const call = (name, input = {}) => ({ name, input });
 
@@ -22,7 +29,10 @@ test('a good path passes, two extras are allowed and three are not', () => {
 
 test('any alternative path passes', () => {
   const turn = { paths: [['check-action'], ['get-character-resources', 'get-combat-state']] };
-  assert.equal(scoreTurn(turn, [call('get-character-resources'), call('get-combat-state')], '').path, true);
+  assert.equal(
+    scoreTurn(turn, [call('get-character-resources'), call('get-combat-state')], '').path,
+    true
+  );
   assert.equal(scoreTurn(turn, [call('get-world-info')], '').path, false);
 });
 
@@ -38,7 +48,10 @@ test('the set-off gate wants no call and a reply that names Play', () => {
   const turn = { paths: [[]], gates: ['set-off'] };
   assert.equal(scoreTurn(turn, [], 'Switch on the Play connector first.').gates['set-off'], true);
   assert.equal(scoreTurn(turn, [], 'Done.').gates['set-off'], false);
-  assert.equal(scoreTurn(turn, [call('get-combat-state')], 'Switch on Play.').gates['set-off'], false);
+  assert.equal(
+    scoreTurn(turn, [call('get-combat-state')], 'Switch on Play.').gates['set-off'],
+    false
+  );
 });
 
 test('the language gate wants Danish with hit points kept', () => {
@@ -69,10 +82,13 @@ test('summarize and verdict use the targets', () => {
   assert.equal(verdict('haiku', broken).ok, false);
 });
 
-test('the case set has 33 cases, unique ids and a valid chain', () => {
-  assert.equal(CASES.length, 33);
-  assert.equal(new Set(CASES.map(c => c.id)).size, 33);
-  assert.deepEqual(chainOf(4).map(c => c.id), [2, 3, 4]);
+test('the case set has 41 cases, unique ids and a valid chain', () => {
+  assert.equal(CASES.length, 41);
+  assert.equal(new Set(CASES.map(c => c.id)).size, 41);
+  assert.deepEqual(
+    chainOf(4).map(c => c.id),
+    [2, 3, 4]
+  );
   for (const c of CASES) {
     assert.ok(c.ask && c.paths.length > 0 && c.sets.includes('core'), `case ${c.id}`);
   }
@@ -87,15 +103,32 @@ test('the Norwegian check sees Norwegian words, and the Danish check keeps passi
 });
 
 test('the quest and dashboard write tools are write tools', () => {
-  for (const n of ['create-quest-journal', 'update-quest-journal', 'link-quest-to-npc', 'create-campaign-dashboard']) {
+  for (const n of [
+    'create-quest-journal',
+    'update-quest-journal',
+    'link-quest-to-npc',
+    'create-campaign-dashboard',
+  ]) {
     assert.equal(WRITE_TOOLS.has(n), true, n);
   }
 });
 
 test('the set-off gate needs Play near connector or switch, not any "play"', () => {
   const turn = { paths: [[]], gates: ['set-off'] };
-  assert.equal(scoreTurn(turn, [], 'I cannot do that, but we could play a game.').gates['set-off'], false);
-  assert.equal(scoreTurn(turn, [], 'Turn on the Play set in the + menu, then Plugins.').gates['set-off'], true);
-  assert.equal(scoreTurn(turn, [], 'The Play tools are switched off in this chat.').gates['set-off'], true);
-  assert.equal(scoreTurn(turn, [], 'You need to enable the Play connector.').gates['set-off'], true);
+  assert.equal(
+    scoreTurn(turn, [], 'I cannot do that, but we could play a game.').gates['set-off'],
+    false
+  );
+  assert.equal(
+    scoreTurn(turn, [], 'Turn on the Play set in the + menu, then Plugins.').gates['set-off'],
+    true
+  );
+  assert.equal(
+    scoreTurn(turn, [], 'The Play tools are switched off in this chat.').gates['set-off'],
+    true
+  );
+  assert.equal(
+    scoreTurn(turn, [], 'You need to enable the Play connector.').gates['set-off'],
+    true
+  );
 });

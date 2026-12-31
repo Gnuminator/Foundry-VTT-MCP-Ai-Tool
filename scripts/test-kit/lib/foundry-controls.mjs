@@ -280,6 +280,18 @@ export const FOUNDRY_CONTROLS = [
   },
 
   // --- My turn strip -----------------------------------------------------------------------------
+  ...[
+    ['damage-shown', 'The damage button is shown after an attack or save spell'],
+    ['damage-roll', 'Damage button: roll damage'],
+    ['damage-cleared', 'Damage button: It missed or Clear'],
+  ].map(([id, label]) => ({
+    name: `module.turn-strip.${id}`,
+    area: 'turn-strip',
+    label,
+    how: 'skip',
+    player: 'works',
+    why: 'Shows only to a player after their own attack in a fight; unit tests and the live check cover it',
+  })),
   {
     name: 'module.turn-strip.asked',
     area: 'turn-strip',
@@ -303,6 +315,16 @@ export const FOUNDRY_CONTROLS = [
     how: 'skip',
     player: 'works',
     why: 'Shows only to a player on their own turn in a fight; unit tests and the live check cover it',
+  },
+
+  // --- Token menu --------------------------------------------------------------------------------
+  {
+    name: 'module.who-sees-this',
+    area: 'scene',
+    label: "Token menu: who can see the creature (the players' faces)",
+    how: 'skip',
+    player: 'hidden',
+    why: 'Needs player browsers to answer; unit tests and the four-player live check cover it',
   },
 
   // --- Journal sheet -----------------------------------------------------------------------------

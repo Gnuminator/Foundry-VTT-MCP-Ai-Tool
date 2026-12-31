@@ -1947,6 +1947,24 @@ export class PlayRecorder {
     );
   }
 
+  /**
+   * One minute of a browser's own fps and delay (I-208, `player-health.ts`). The backend files
+   * these in `<date>.health.jsonl`, apart from the play log, so they never start a session.
+   */
+  recordClientHealth(userId: string, data: object): void {
+    if (!this.isGM()) return;
+    const t = Date.now();
+    this.push(
+      this.build({
+        kind: 'client-health',
+        key: `client-health:${userId}:${Math.floor(t / 10000)}`,
+        t,
+        userId,
+        data: { ...data },
+      })
+    );
+  }
+
   // -------------------------------------------------------------------------
   // Chat (rolls, item usage, rest, plain chat)
   // -------------------------------------------------------------------------

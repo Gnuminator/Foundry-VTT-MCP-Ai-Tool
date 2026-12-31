@@ -34,5 +34,15 @@ export const ME_CONTROLS = [
   { name: 'me.page.open', how: 'view', expect: '#me-main' },
 ];
 
+/** The look at the two cards beside the feed in During (Party and Handouts counted as one). */
+const DURING_CONTROLS = [
+  {
+    name: 'dash.during.view',
+    how: 'view',
+    reach: ['dash.moment.during'],
+    expect: '#party-drawer',
+  },
+];
+
 /** The control rows kept outside dashboard-controls.mjs (its line count may not grow). */
-export const EXTRA_CONTROLS = [...OMENS_CONTROLS, ...ME_CONTROLS];
+export const EXTRA_CONTROLS = [...OMENS_CONTROLS, ...ME_CONTROLS, ...DURING_CONTROLS];

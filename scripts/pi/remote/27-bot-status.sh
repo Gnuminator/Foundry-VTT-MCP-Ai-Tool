@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage 27: switch on the recorder bot's status endpoint and point the dashboard at it (backlog pi-bot-status-endpoint,
-# item health-line-dots). The GM health line then shows the Recorder dot (a speaker silent for 5 minutes, a failed audio
+# item health-line-dots). The GM health line then shows the Recorder dot (a speaker silent for 15 minutes, a failed audio
 # stream, the bot unable to rejoin); without it the dot is absent.
 #
 # What it changes, nothing else:

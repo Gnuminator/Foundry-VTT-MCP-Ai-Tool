@@ -11,7 +11,8 @@ import * as path from 'path';
 
 import { isClientBehind, type UsageEvent } from '@gnuminator/shared';
 
-import { TOOL_CALL_LOG_DIR, type ToolCallLine } from './tool-call-log.js';
+import { findPageCalls } from './page-calls.js';
+import { TOOL_CALL_LOG_DIR, lineCount, type ToolCallLine } from './tool-call-log.js';
 
 const CLIENTS_FILE = 'clients.json';
 const CALLS_FILE_RE = /^(\d{4}-\d{2}-\d{2})\.calls\.jsonl$/;
@@ -195,14 +196,19 @@ interface WhoRow {
   calls: number;
   /** Every failed call, whatever the cause (the old field). */
   errors: number;
-  /** Calls people made through Claude (a connector), without the dashboard's own refreshes. */
+  /** Calls people made through Claude (a connector), without dashboard or page refreshes. */
   claudeCalls: number;
   /** Calls the dashboard made by itself (its refresh timers and buttons). */
   dashboardCalls: number;
+  /** Connector calls a self-refreshing page made (the same tool every 30 s). */
+  pageCalls: number;
+  /** Claude calls per connector install id (which PC asked); empty for calls without one. */
+  pcs: Array<{ install: string; calls: number }>;
   /** Failures that are not a Foundry-down window: the ones worth looking at. */
   realErrors: number;
+  /** The last thing this person did: dashboard and page refreshes do not count. */
   lastSeen: string | null;
-  /** Top tools by calls made through Claude (dashboard refreshes left out). */
+  /** Top tools by calls made through Claude (dashboard and page refreshes left out). */
   topTools: Array<{ name: string; calls: number }>;
   /** Top tools the dashboard called by itself. */
   dashboardTools: Array<{ name: string; calls: number }>;
@@ -311,6 +317,8 @@ function topN<T extends { n: number; name: string }>(
 interface WhoUsesWhatDeps {
   dataDir: string;
   clients: Pick<ClientsFile, 'list'>;
+  /** The call log's rolled-up lines that are not on disk yet. */
+  pendingCalls?: () => ToolCallLine[];
   /** Usage events of the current world (empty when none is known). */
   usageEvents: () => Promise<UsageEvent[]>;
   toolNames: () => string[];
@@ -333,8 +341,9 @@ export async function handleWhoUsesWhat(
   // A player's name comes from the usage log (the player page asks for it once).
   const names = new Map<string, string>();
   for (const e of usageEvents) if (e.who.userId && e.who.name) names.set(e.who.userId, e.who.name);
+  const pending = (deps.pendingCalls?.() ?? []).filter(c => Date.parse(c.t) >= since);
   return buildWhoUsesWhat({
-    calls,
+    calls: calls.concat(pending),
     clients,
     usageEvents: usageEvents.filter(e => e.t >= since),
     toolNames: deps.toolNames(),
@@ -365,6 +374,8 @@ export function buildWhoUsesWhat(input: {
   const toolTotals = new Map<string, { calls: number; errors: number }>();
   const perDashTool = new Map<string, Map<string, number>>();
   const { down, windows } = findDownWindows(input.calls);
+  const pages = findPageCalls(input.calls);
+  const perPc = new Map<string, Map<string, number>>();
   const realCauses = new Map<string, number>();
   let errorTotal = 0;
   let downCalls = 0;
@@ -380,6 +391,8 @@ export function buildWhoUsesWhat(input: {
         errors: 0,
         claudeCalls: 0,
         dashboardCalls: 0,
+        pageCalls: 0,
+        pcs: [],
         realErrors: 0,
         lastSeen: null,
         topTools: [],
@@ -398,17 +411,28 @@ export function buildWhoUsesWhat(input: {
   for (const c of input.calls) {
     const key = c.who === 'gm' ? 'gm' : c.who === 'player' && c.userId ? c.userId : 'unknown';
     const r = row(key, c.who === 'gm' ? 'gm' : c.who === 'player' ? 'player' : 'unknown', null);
-    r.calls += 1;
-    r.lastSeen = later(r.lastSeen, c.t);
+    const n = lineCount(c);
+    r.calls += n;
     const viaDashboard = c.via === 'dashboard';
-    if (viaDashboard) r.dashboardCalls += 1;
-    else r.claudeCalls += 1;
-    const toolMap = viaDashboard ? perDashTool : perTool;
-    const tools = toolMap.get(key) ?? new Map<string, number>();
-    tools.set(c.tool, (tools.get(c.tool) ?? 0) + 1);
-    toolMap.set(key, tools);
+    if (viaDashboard) r.dashboardCalls += n;
+    else if (pages.has(c)) r.pageCalls += n;
+    else {
+      r.claudeCalls += n;
+      r.lastSeen = later(r.lastSeen, c.t);
+      if (c.install) {
+        const pcs = perPc.get(key) ?? new Map<string, number>();
+        pcs.set(c.install, (pcs.get(c.install) ?? 0) + n);
+        perPc.set(key, pcs);
+      }
+    }
+    if (viaDashboard || !pages.has(c)) {
+      const toolMap = viaDashboard ? perDashTool : perTool;
+      const tools = toolMap.get(key) ?? new Map<string, number>();
+      tools.set(c.tool, (tools.get(c.tool) ?? 0) + n);
+      toolMap.set(key, tools);
+    }
     const t = toolTotals.get(c.tool) ?? { calls: 0, errors: 0 };
-    t.calls += 1;
+    t.calls += n;
     if (!c.ok) {
       r.errors += 1;
       errorTotal += 1;
@@ -479,6 +503,9 @@ export function buildWhoUsesWhat(input: {
   }
 
   for (const [key, r] of rows) {
+    r.pcs = [...(perPc.get(key) ?? [])]
+      .map(([install, calls]) => ({ install, calls }))
+      .sort((a, b) => b.calls - a.calls || a.install.localeCompare(b.install));
     r.topTools = topN(perTool.get(key) ?? new Map<string, number>(), (name, n) => ({
       name,
       calls: n,

@@ -43,10 +43,9 @@ import { noteFile, writeNote } from './weekly-check-note.mjs';
 import { activeHours, buildProfile, paceNow, weekStartFor } from './usage-pace.mjs';
 import {
   BRIDGE_LOG_HINT,
-  connectorLogging,
   dataDir,
-  emptyLogHint,
   loadCatalog,
+  loadPageFinder,
   readCalls,
   summarize,
   weekLine,
@@ -681,12 +680,8 @@ export async function main(argv = process.argv.slice(2), env = process.env, out 
   } catch (e) {
     notes.push(`tool call log unreadable (${String(e.message).split('\n')[0]}).`);
   }
-  const callSummary = summarize(callList, await loadCatalog());
-  if (!callSummary.total) {
-    const hint = emptyLogHint(connectorLogging(env));
-    if (hint) notes.push(hint);
-    if (!env.USAGE_WEEK_CALLS_DIR) notes.push(BRIDGE_LOG_HINT);
-  }
+  const callSummary = summarize(callList, await loadCatalog(), await loadPageFinder());
+  if (!callSummary.total && !env.USAGE_WEEK_CALLS_DIR) notes.push(BRIDGE_LOG_HINT);
   report.toolCalls = {
     total: callSummary.total,
     errors: callSummary.errors,

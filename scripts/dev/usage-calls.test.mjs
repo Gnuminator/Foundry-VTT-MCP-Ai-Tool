@@ -1,14 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
   BRIDGE_LOG_HINT,
-  connectorLogging,
-  emptyLogHint,
-  emptyPcLogHints,
   parseCallLines,
   parsePiOutput,
   readCallsPi,
@@ -16,14 +13,27 @@ import {
   weekLine,
 } from './usage-calls.mjs';
 
-test('the bridge log hint points at the Pi and prints only for an empty PC log', () => {
+test('the bridge log hint points at the Pi', () => {
   assert.match(BRIDGE_LOG_HINT, /usage:calls -- --pi/);
-  assert.deepEqual(emptyPcLogHints(3, null), []);
-  const stale = { config: 'c', stale: ['foundry-mcp'] };
-  assert.deepEqual(emptyPcLogHints(3, stale), [emptyLogHint(stale)]);
-  assert.deepEqual(emptyPcLogHints(0, null), [BRIDGE_LOG_HINT]);
-  const info = { config: 'c', stale: ['foundry-mcp'] };
-  assert.deepEqual(emptyPcLogHints(0, info), [emptyLogHint(info), BRIDGE_LOG_HINT]);
+});
+
+test('summarize leaves the dashboard out, counts pages apart and calls per PC', () => {
+  const page = { tool: 'a', set: 'play', ok: true, via: 'connector' };
+  const calls = [
+    page,
+    { tool: 'b', set: 'play', ok: true, via: 'connector', install: '0a1b2c3d' },
+    { tool: 'c', set: 'play', ok: true, via: 'dashboard', count: 900 },
+  ];
+  const s = summarize(calls, catalog, () => new Set([page]));
+  assert.equal(s.total, 1);
+  assert.deepEqual(s.pageRefreshes, { total: 1, tools: [{ tool: 'a', calls: 1 }] });
+  assert.deepEqual(s.pcs, [{ install: '0a1b2c3d', calls: 1 }]);
+  // The page's tool counts as used; the dashboard's does not.
+  assert.deepEqual(
+    s.never.map(n => n.tool),
+    ['c', 'd']
+  );
+  assert.match(weekLine(s, 7), /1 page refreshes counted apart \(a 1\)\.$/);
 });
 
 test('readCallsPi runs one fixed read-only ssh command with a large buffer', () => {
@@ -128,38 +138,6 @@ test('weekLine wording: one day, all days; ranks by error count before rate', ()
   assert.equal(weekLine(summarize([], null), 0), 'Tool calls, all days: none logged.');
 });
 
-test('connectorLogging flags a connector build without call logging', () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'conn-log-'));
-  try {
-    const dir = path.join(root, 'Claude-Data', 'claude_pkg');
-    mkdirSync(dir, { recursive: true });
-    const newer = path.join(root, 'foundry-mcp-server-new.cjs');
-    const older = path.join(root, 'foundry-mcp-server-old.cjs');
-    writeFileSync(newer, 'x ".calls.jsonl" y');
-    writeFileSync(older, 'nothing here');
-    writeFileSync(
-      path.join(dir, 'claude_desktop_config.json'),
-      JSON.stringify({
-        mcpServers: {
-          'foundry-mcp': { args: [older] },
-          'foundry-mcp-play': { args: [newer] },
-          other: { args: ['C:\\x\\other.cjs'] },
-        },
-      })
-    );
-    const info = connectorLogging({ LOCALAPPDATA: root });
-    assert.deepEqual(info.stale, ['foundry-mcp']);
-    assert.match(
-      emptyLogHint(info),
-      /^Note: 1 Claude Desktop connector \(foundry-mcp\) runs a server build that predates call logging/
-    );
-    assert.equal(emptyLogHint({ config: 'c', stale: [] }), null);
-    assert.equal(connectorLogging({ LOCALAPPDATA: path.join(root, 'none') }), null);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
 test('the Pi command ends a file without trailing newline before the next header (run in sh)', t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'pi-glue-'));
   try {
@@ -174,7 +152,7 @@ test('the Pi command ends a file without trailing newline before the next header
     );
     writeFileSync(
       path.join(root, '2026-11-09.calls.jsonl'),
-      JSON.stringify({ tool: 'q', ok: true })
+      `${JSON.stringify({ tool: 'poll', via: 'dashboard' })}\n${JSON.stringify({ tool: 'q', ok: true })}`
     );
     const local = remote.replace(/cd \S+ /, `cd '${root.replace(/\\/g, '/')}' `);
     let out;
@@ -189,6 +167,14 @@ test('the Pi command ends a file without trailing newline before the next header
       parsePiOutput(out, 0, new Date()).map(c => c.tool),
       ['p', 'q']
     );
+    // A window starting on the second day drops the older file on the Pi side.
+    let windowed;
+    readCallsPi(1, new Date(2026, 10, 9, 12), 'h', (c, args) => {
+      windowed = args[5];
+      return '';
+    });
+    const second = windowed.replace(/cd \S+ /, `cd '${root.replace(/\\/g, '/')}' `);
+    assert.doesNotMatch(execFileSync('sh', ['-c', second], { encoding: 'utf8' }), /11-08|poll/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

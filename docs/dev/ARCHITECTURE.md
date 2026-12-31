@@ -235,7 +235,11 @@ keeps which version of the connectors, the Claude app, the player helper or the 
 person runs in `_usage/clients.json`) and `who_uses_what` (`{ days }`, clamped to 1 to 90; the
 counts report behind the dashboard's GM-only `GET /api/who-uses-what`); see `backend.ts`. The bridge
 also writes the tool call log (`_usage/<date>.calls.jsonl`), so it sits with the bridge, on the Pi
-when the connectors point there.
+when the connectors point there. A GM connector's line carries the `install` id from its `hello` (which
+PC asked). The dashboard's successful reads are written as one line per tool per hour with a `count`
+(held in memory until the hour ends or the backend is stopped); everything else is one line per call.
+Readers count a self-refreshing page (the same tool every 30 s, `page-calls.ts`) apart from what
+people asked.
 
 A `call_tool` result always wraps the tool's output as MCP content: the first text block holds the
 tool's output, either a plain string or a JSON-serialized object; the backend may append one

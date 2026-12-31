@@ -274,6 +274,61 @@ describe('tool call log', () => {
     });
   });
 
+  it('keeps the install id of a connector call only', () => {
+    expect(gmCaller(false, undefined, 'get-world-info', {}, '0a1b2c3d')).toEqual({
+      who: 'gm',
+      via: 'connector',
+      install: '0a1b2c3d',
+    });
+    expect(gmCaller(true, undefined, 'get-world-info', {}, '0a1b2c3d').install).toBeUndefined();
+    expect(gmCaller(false, undefined, 'get-world-info', {}, 'DANNI-PC').install).toBeUndefined();
+    const line = buildCallLine('get-world-info', 0, undefined, 1, {
+      who: 'gm',
+      install: '0a1b2c3d',
+    });
+    expect(line.install).toBe('0a1b2c3d');
+  });
+
+  it('rolls successful dashboard reads into one line per tool and hour', async () => {
+    const log = new ToolCallLog({ dataDir, enabled: true });
+    const dir = path.join(dataDir, TOOL_CALL_LOG_DIR);
+    const read = async (): Promise<Array<Record<string, unknown>>> => {
+      const names = await fsp.readdir(dir).catch(() => [] as string[]);
+      const texts = await Promise.all(names.map(n => fsp.readFile(path.join(dir, n), 'utf8')));
+      return texts
+        .join('')
+        .split('\n')
+        .filter(Boolean)
+        .map(l => JSON.parse(l) as Record<string, unknown>);
+    };
+    const ok = { content: [{ type: 'text' as const, text: 'abc' }] };
+    const dashboard = { who: 'gm' as const, via: 'dashboard' as const };
+    const noon = new Date(2026, 11, 30, 12, 0, 0).getTime();
+    const tool = 'get-combat-state';
+
+    await log.record(buildCallLine(tool, noon - 10, ok, noon, dashboard));
+    await log.record(buildCallLine(tool, noon + 970, ok, noon + 1000, dashboard));
+    expect(await read()).toEqual([]);
+    expect(log.pending()).toMatchObject([{ tool, count: 2, ms: 20, size: 3 }]);
+
+    // A failure, a write and a person's own call are each written at once.
+    await log.record(buildCallLine(tool, noon, undefined, noon + 2000, dashboard));
+    await log.record(buildCallLine('send-chat-message', noon, ok, noon + 3000, dashboard));
+    await log.record(buildCallLine(tool, noon, ok, noon + 4000, { who: 'gm', via: 'connector' }));
+    expect((await read()).map(l => l.count ?? 1)).toEqual([1, 1, 1]);
+
+    // The next hour's first call writes the finished hour.
+    await log.record(buildCallLine(tool, noon, ok, noon + 3_600_000, dashboard));
+    const rolled = (await read()).filter(l => l.count !== undefined);
+    expect(rolled).toMatchObject([
+      { tool, count: 2, via: 'dashboard', t: new Date(noon + 1000).toISOString() },
+    ]);
+
+    log.flushSync();
+    expect(log.pending()).toEqual([]);
+    expect(await read()).toHaveLength(5);
+  });
+
   it('writes nothing when off and never throws on a write failure', async () => {
     const line = buildCallLine('x', 0, undefined, 1);
     expect(await new ToolCallLog({ dataDir, enabled: false }).record(line)).toBe(false);

@@ -500,6 +500,8 @@ async function startBackend(): Promise<void> {
     // Set by the `hello` of the co-GM dashboard: every call on this connection is the dashboard's
     // (its background reads too), not the GM's Claude.
     let dashboardConnection = false;
+    // A connector's install id from its `hello`, for the call log (which PC asked).
+    let connectionInstall: unknown;
     socket.on('close', () => wrapperRegistry.close(connectionId));
 
     // Aborts the long waits (wait-for-game-event) of a connection that closed.
@@ -544,6 +546,7 @@ async function startBackend(): Promise<void> {
             };
             if (hp.client === 'dashboard') dashboardConnection = true;
             else {
+              connectionInstall = hp.install;
               void clientsFile.record({
                 piece: 'connectors',
                 who: 'gm',
@@ -608,7 +611,13 @@ async function startBackend(): Promise<void> {
             const startedAt = Date.now();
             // The dashboard says hello as `dashboard` (and names `requestedBy` on its writes); a
             // connector (the GM's Claude) does neither.
-            const caller = gmCaller(dashboardConnection, requestedBy, String(name), args);
+            const caller = gmCaller(
+              dashboardConnection,
+              requestedBy,
+              String(name),
+              args,
+              connectionInstall
+            );
             const runCall = async (): Promise<void> => {
               try {
                 // Own keys only: a name such as "constructor" must not reach Object.prototype.
@@ -716,6 +725,7 @@ async function startBackend(): Promise<void> {
               {
                 dataDir: vaultStore.dataDir,
                 clients: clientsFile,
+                pendingCalls: () => callLog.pending(),
                 usageEvents: loadWorldUsageEvents,
                 toolNames: (): string[] => allToolNames,
                 current: TOOL_VERSION,
@@ -963,6 +973,7 @@ async function startBackend(): Promise<void> {
   // Shutdown hooks
 
   process.on('SIGINT', () => {
+    callLog.flushSync();
     eventPump?.stop();
     playLogPump?.stop();
     changeJournalPump?.stop();
@@ -976,6 +987,7 @@ async function startBackend(): Promise<void> {
   });
 
   process.on('SIGTERM', () => {
+    callLog.flushSync();
     eventPump?.stop();
     playLogPump?.stop();
     changeJournalPump?.stop();

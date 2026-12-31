@@ -272,6 +272,8 @@ describe('buildWhoUsesWhat', () => {
         'key',
         'lastSeen',
         'name',
+        'pageCalls',
+        'pcs',
         'realErrors',
         'role',
         'skills',
@@ -279,6 +281,35 @@ describe('buildWhoUsesWhat', () => {
         'versions',
       ].sort()
     );
+  });
+
+  it('counts a self-refreshing page apart, adds up rolled lines and says which PC asked', () => {
+    const at = (s: number): string => new Date(NOW - 3_600_000 + s * 1000).toISOString();
+    const page = Array.from({ length: 12 }, (_, i) =>
+      call({ tool: 'get-party', via: 'connector', install: '0a1b2c3d', t: at(i * 30) })
+    );
+    const report = buildWhoUsesWhat({
+      calls: [
+        ...page,
+        call({ tool: 'get-party', via: 'connector', install: 'ffff0000', t: at(45) }),
+        call({ tool: 'get-combat-state', via: 'dashboard', count: 500, t: at(400) }),
+      ],
+      clients: [],
+      usageEvents: [],
+      toolNames: null,
+      current: '0.1.0',
+      days: 7,
+      now: NOW,
+    });
+    expect(report.people[0]).toMatchObject({
+      calls: 513,
+      claudeCalls: 1,
+      pageCalls: 12,
+      dashboardCalls: 500,
+      pcs: [{ install: 'ffff0000', calls: 1 }],
+      topTools: [{ name: 'get-party', calls: 1 }],
+      lastSeen: at(45),
+    });
   });
 
   it('splits dashboard refreshes from calls made through Claude', () => {

@@ -84,13 +84,17 @@ describe('answerWhoSees', () => {
   });
 
   it('reads the token only after Foundry has ticked twice', async () => {
-    const ticks: (() => void)[] = [];
-    g.canvas.app.ticker.addOnce = (fn: () => void): void => void ticks.push(fn);
+    const queue: (() => void)[] = [];
+    g.canvas.app.ticker.addOnce = (fn: () => void): void => void queue.push(fn);
+    // As PIXI does: a listener added while a tick runs is run in that same tick.
+    const tick = async (): Promise<void> => {
+      while (queue.length) queue.shift()?.();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    };
     const answer = answerWhoSees(ask);
+    await tick();
     token.visible = true;
-    await Promise.resolve();
-    ticks.shift()?.();
-    ticks.shift()?.();
+    await tick();
     expect(await answer).toBe('now');
   });
 

@@ -131,19 +131,25 @@ export function resetWhoSeesForTests(): void {
  * are on screen (a change to vision or light takes two). Browser frames are not enough: Foundry
  * caps its ticks (`maxFPS`), so it skips frames on a fast screen. False when it stopped drawing.
  */
-const drawn = (ticker: SightTicker | undefined): Promise<boolean> =>
-  new Promise(resolve => {
-    if (!ticker) return resolve(false);
-    const late = setTimeout(() => resolve(false), DRAW_LIMIT_MS);
-    // Below every priority Foundry uses, so this runs after the tick has drawn.
-    const next = (then: () => void): void => void ticker.addOnce(then, undefined, -100);
-    next(() =>
-      next(() => {
-        clearTimeout(late);
-        resolve(true);
-      })
-    );
+async function drawn(ticker: SightTicker | undefined): Promise<boolean> {
+  if (!ticker) return false;
+  // Below every priority Foundry uses, so this runs after the tick has drawn. The second one is
+  // added after an `await`: added from inside the callback, PIXI would run it in the same tick.
+  const tick = (): Promise<void> =>
+    new Promise(resolve => void ticker.addOnce(() => resolve(), undefined, -100));
+  const twice = async (): Promise<boolean> => {
+    await tick();
+    await tick();
+    return true;
+  };
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<boolean>(resolve => {
+    late = setTimeout(() => resolve(false), DRAW_LIMIT_MS);
   });
+  const result = await Promise.race([twice(), limit]);
+  clearTimeout(late);
+  return result;
+}
 
 /**
  * This client's answer to "do you see this token?". Reads `token.visible`, the state last drawn,

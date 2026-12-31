@@ -250,8 +250,18 @@
     return el && el.getAttribute('data-track') ? el : null;
   }
 
+  function isTextField(el) {
+    return (
+      el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && TEXT_INPUT.test(el.type || 'text'))
+    );
+  }
+
+  // Text fields already counted since they last took the focus.
+  var typed = new WeakSet();
+
   // One delegated listener for every control carrying the tracking attribute. Selects count on
-  // change, forms on submit, text fields on focus; everything else on click.
+  // change, forms on submit, text fields once someone types (focus alone is not use: the page
+  // focuses its own boxes); everything else on click.
   document.addEventListener('click', function (e) {
     var el = tracked(e.target);
     if (!el) return;
@@ -268,12 +278,15 @@
     var el = tracked(e.target);
     if (el && el.tagName === 'FORM') enqueue('action', el.getAttribute('data-track'));
   });
-  document.addEventListener('focusin', function (e) {
+  document.addEventListener('input', function (e) {
     var el = tracked(e.target);
-    if (!el) return;
-    var isText =
-      el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && TEXT_INPUT.test(el.type || 'text'));
-    if (isText) enqueue('action', el.getAttribute('data-track'));
+    if (!el || !isTextField(el) || typed.has(el)) return;
+    typed.add(el);
+    enqueue('action', el.getAttribute('data-track'));
+  });
+  document.addEventListener('focusout', function (e) {
+    var el = tracked(e.target);
+    if (el) typed.delete(el);
   });
 
   document.addEventListener('visibilitychange', onVisibility);

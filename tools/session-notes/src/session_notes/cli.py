@@ -184,11 +184,18 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("session")
     agn = sub.add_parser(
         "agenda",
-        help="show the table agenda (open questions carried over); --settle or --drop marks one by hand",
+        help="show the table notes list (rules to look up, lines for the GM) and sort or settle lines",
     )
     agn.add_argument("--settle", metavar="ID", help="mark the item settled")
     agn.add_argument("--drop", metavar="ID", help="mark the item dropped")
     agn.add_argument("--reopen", metavar="ID", help="mark the item open again")
+    agn.add_argument(
+        "--apply", metavar="FILE", type=Path,
+        help='sort lines and add rules answers from a JSON list: [{"id", "kind", "en", "da", "book"}]',
+    )
+    agn.add_argument("--approve", metavar="ID", nargs="+", help="the user's OK: rules answers go out with --session")
+    agn.add_argument("--session", default="", help="the session the approved answers go out with (default the newest)")
+    agn.add_argument("--gm", metavar="NAME", help="the GM's name for the heading")
     camp = sub.add_parser(
         "campaign",
         help="build the campaign merge plan from the notes (calls claude -p); writes "
@@ -332,14 +339,30 @@ def main(argv: list[str] | None = None) -> int:
         from . import agenda
 
         root = sessions_root()
+        changed = False
         try:
+            if args.gm:
+                agenda.set_gm(root, args.gm)
+                changed = True
+            if args.apply:
+                agenda.apply_sorting(root, json.loads(args.apply.read_text(encoding="utf-8-sig")))
+                changed = True
             for flag, status in (("settle", "settled"), ("drop", "dropped"), ("reopen", "open")):
                 if getattr(args, flag):
                     agenda.set_status(root, getattr(args, flag), status)
-        except ValueError as exc:
+                    changed = True
+            if args.approve:
+                agenda.approve(root, args.approve, args.session)
+                changed = True
+        except (OSError, ValueError) as exc:
             print(exc, file=sys.stderr)
             return 1
-        print(agenda.render(agenda.load(root), "en"))
+        current = agenda.load(root)
+        session = args.session or agenda.latest_session(current)
+        if changed:
+            for path in agenda.write_session_pages(root, session):
+                print(f"wrote {path}")
+        print(agenda.render(current, "en"))
         return 0
     if args.cmd == "inbox":
         raw = os.environ.get("FVTT_RECAP_INBOX")

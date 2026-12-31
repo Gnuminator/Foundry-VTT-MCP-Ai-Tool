@@ -31,19 +31,39 @@ describe('readAgenda', () => {
         en: 'Fumble rule',
         da: 'x',
         status: 'open',
+        kind: 'gm',
+        ask: { en: 'Which fumble rule?' },
         source: { time: '00:39:12' },
       },
-      { id: 'b', session: 's0', topic: 'open', en: '', da: 'Snacks', status: 'open' },
+      {
+        id: 'b',
+        session: 's0',
+        topic: 'open',
+        en: '',
+        da: 'Snacks',
+        status: 'open',
+        kind: 'unclear',
+      },
       { id: 'c', session: 's0', topic: 'proposed', en: 'Potion cost', status: 'settled' },
       { id: 'd', session: 's0', topic: 'proposed', en: 'Help rule', status: 'dropped' },
+      { id: 'e', session: 's0', topic: 'open', en: 'Short rest', status: 'open', kind: 'rules' },
+      { id: 'f', session: 's0', topic: 'open', en: 'Old line', status: 'open' },
     ]);
     const agenda = await readAgenda(dir);
-    expect(agenda).toMatchObject({ status: 'found', omitted: 0, settled: 1, dropped: 1 });
+    expect(agenda).toMatchObject({
+      status: 'found',
+      omitted: 0,
+      settled: 1,
+      dropped: 1,
+      rules: 1,
+      unsorted: 1,
+    });
     if (agenda.status !== 'found') throw new Error('expected found');
     expect(agenda.items).toEqual([
-      { id: 'a', session: 's0', topic: 'proposed', text: 'Fumble rule', time: '00:39:12' },
-      { id: 'b', session: 's0', topic: 'open', text: 'Snacks' },
+      { id: 'a', session: 's0', topic: 'proposed', text: 'Which fumble rule?', time: '00:39:12' },
+      { id: 'b', session: 's0', topic: 'open', text: 'Snacks', unclear: true },
     ]);
+    expect(agenda.note).toContain('1 rules question(s)');
   });
 
   it('caps the list and counts the rest', async () => {
@@ -54,6 +74,7 @@ describe('readAgenda', () => {
         topic: 'open',
         en: `Q${i}`,
         status: 'open',
+        kind: 'gm',
       }))
     );
     const agenda = await readAgenda(dir);

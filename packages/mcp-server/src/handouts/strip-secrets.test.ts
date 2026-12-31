@@ -73,6 +73,11 @@ describe('stripSecretBlocks', () => {
     }
   );
 
+  it('keeps an iframe but empties it', () => {
+    const html = '<iframe src="x"><section class="secret">x</section></iframe><p>a</p>';
+    expect(strip(html)).toBe('<iframe src="x"></iframe><p>a</p>');
+  });
+
   it('handles empty input', () => {
     expect(stripSecretBlocks('')).toEqual({ html: '', removed: 0 });
   });

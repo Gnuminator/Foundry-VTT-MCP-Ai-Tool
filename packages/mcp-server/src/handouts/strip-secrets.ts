@@ -76,6 +76,9 @@ function prune(nodes: DomNode[]): number {
         removed += 1;
       } else if (RAW_TEXT_TAGS.has(node.name.toLowerCase())) {
         DomUtils.removeElement(node);
+      } else if (node.name.toLowerCase() === 'iframe') {
+        // Also read as plain text, but the embed itself stays.
+        node.children.length = 0;
       } else {
         removed += prune(node.children);
       }

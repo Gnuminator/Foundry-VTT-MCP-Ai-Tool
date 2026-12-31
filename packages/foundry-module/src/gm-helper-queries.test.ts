@@ -121,6 +121,16 @@ describe('registerGmHelperQueries', () => {
     expect(fromUuid).not.toHaveBeenCalled();
   });
 
+  it('the registered whoSees handler rejects a player sender', async () => {
+    registerGmHelperQueries();
+    const player = addUser({ id: 'player1', name: 'Player', isGM: false });
+
+    const handler = g.CONFIG.queries[GM_HELPER_QUERIES.whoSees];
+    const payload = { sceneId: 'aaaaaaaaaaaaaaaa', tokenId: 'bbbbbbbbbbbbbbbb' };
+    await expect(handler(payload, { user: player })).rejects.toThrow(/GM-only/);
+    await expect(handler(payload, { timeout: 1 })).rejects.toThrow(/no sender/);
+  });
+
   it('the registered openDocument handler opens a journal page for a GM sender', async () => {
     registerGmHelperQueries();
     const render = vi.fn();

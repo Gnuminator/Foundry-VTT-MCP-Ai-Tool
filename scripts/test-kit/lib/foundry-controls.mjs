@@ -305,6 +305,16 @@ export const FOUNDRY_CONTROLS = [
     why: 'Shows only to a player on their own turn in a fight; unit tests and the live check cover it',
   },
 
+  // --- Token menu --------------------------------------------------------------------------------
+  {
+    name: 'module.who-sees-this',
+    area: 'scene',
+    label: "Token menu: who can see the creature (the players' faces)",
+    how: 'skip',
+    player: 'hidden',
+    why: 'Needs player browsers to answer; unit tests and the four-player live check cover it',
+  },
+
   // --- Journal sheet -----------------------------------------------------------------------------
   {
     name: 'module.campaign.status-toggle',

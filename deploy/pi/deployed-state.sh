@@ -45,6 +45,16 @@ LOOP_RESTARTS="${LOOP_RESTARTS:-5}"
 # counts as before. A fast loop ends in the failed state (stage 32 start limit), which fails for every unit.
 BACKUP_WINDOW_FROM=270
 BACKUP_WINDOW_TO=480
+# Restart counts only grow. A running unit or container whose last start is older than this many hours is not looping:
+# its restarts are old (a network outage weeks ago, say). Docker resets the count on a daemon or host restart.
+LOOP_RECENT_HOURS="${LOOP_RECENT_HOURS:-24}"
+started_long_ago() { # $1 a start time `date -d` reads; false when it cannot be read
+  local t
+  [ -n "$1" ] || return 1
+  t="$(date -d "$1" +%s 2>/dev/null)" || return 1
+  [[ "$t" =~ ^[0-9]+$ ]] || return 1
+  [ $(($(date +%s) - t)) -gt $((LOOP_RECENT_HOURS * 3600)) ]
+}
 started_in_backup_window() { # $1 "Tue 2026-11-24 04:31:16 CET" (ActiveEnterTimestamp); false when it cannot be read
   local hh mm
   hh="$(printf '%s' "$1" | sed -n 's/.* \([0-9][0-9]\):[0-9][0-9]:[0-9][0-9].*/\1/p')"
@@ -139,7 +149,9 @@ else
         [ "$restarts" -le "$(backup_restarts_possible "$created")" ]; then
         routine=yes
       fi
-      if [ "$state" = restarting ] || { [ "$restarts" -ge "$LOOP_RESTARTS" ] && [ "$routine" = no ]; }; then
+      old=no
+      if [ "$state" = running ] && [ "$restarts" -gt 0 ] && started_long_ago "$started"; then old=yes; fi
+      if [ "$state" = restarting ] || { [ "$restarts" -ge "$LOOP_RESTARTS" ] && [ "$routine" = no ] && [ "$old" = no ]; }; then
         fail "container $service is in a crash loop ($state, $restarts restarts)"
       elif [ "$state" != running ]; then
         fail "container $service is $state"
@@ -151,6 +163,8 @@ else
         warn "container $service health is $health"
       elif [ "$routine" = yes ]; then
         ok "container $service is running and healthy; $restarts restart(s), the last at the nightly backup (routine)"
+      elif [ "$old" = yes ]; then
+        ok "container $service is running and healthy; $restarts old restart(s), none in the last $LOOP_RECENT_HOURS h$img_note"
       elif [ "$restarts" -gt 0 ]; then
         warn "container $service is healthy but restarted $restarts time(s)$img_note"
       else
@@ -230,7 +244,10 @@ check_unit() { # $1 unit name, $2 compose service it becomes, $3 "required" or "
     esac
     # No running container for it: judge the unit as on systemd (a rollback under way, or a stopped container).
   fi
-  if [ "$sub" = auto-restart ] || { [ "$restarts" -ge "$LOOP_RESTARTS" ] && [ "$routine" = no ]; } ||
+  local old=no
+  if [ "$active" = active ] && [ "$restarts" -gt 0 ] &&
+    started_long_ago "$(printf '%s\n' "$props" | sed -n 's/^ActiveEnterTimestamp=//p')"; then old=yes; fi
+  if [ "$sub" = auto-restart ] || { [ "$restarts" -ge "$LOOP_RESTARTS" ] && [ "$routine" = no ] && [ "$old" = no ]; } ||
     { [ "$active" = failed ] && [ "$restarts" -gt 0 ]; }; then
     fail "$unit is in a crash loop ($active/$sub, $restarts restarts)"
   elif [ "$active" != active ]; then
@@ -238,6 +255,8 @@ check_unit() { # $1 unit name, $2 compose service it becomes, $3 "required" or "
     if [ "$need" = required ] && [ "$mode" = systemd ]; then fail "$unit is $active ($sub)"; else warn "$unit is $active ($sub)"; fi
   elif [ "$routine" = yes ]; then
     ok "$unit is active, $restarts restart(s) since it was last started by hand, the last one in the nightly backup window (the backup stops Foundry and it rejoins by itself)"
+  elif [ "$old" = yes ]; then
+    ok "$unit is active, $restarts old restart(s), none in the last $LOOP_RECENT_HOURS h"
   elif [ "$restarts" -gt 0 ]; then
     if [ "$outside" -gt 0 ]; then
       warn "$unit is active but restarted $restarts time(s) since it started, $outside of them in the last 7 days outside the nightly backup window"

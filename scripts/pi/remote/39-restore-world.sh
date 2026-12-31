@@ -15,7 +15,7 @@
 #   FORCE=1              the players and recording check only, never the snapshot check
 # Order: the world comes into a scratch folder under /var/lib/foundry-import and is checked there (world.json names WORLD, the
 # users and settings databases exist, every database opens with Foundry's own classic-level, read on a second copy) BEFORE
-# anything stops. It also tries the GM logins the Pi holds (world-<WORLD>.env, assistant-gm.env) against the snapshot's users:
+# anything stops. It also tries the GM logins the Pi holds (world-<WORLD>.env, assistant-gm.env, test-gm.env) against the snapshot's users:
 # a snapshot from before a password or user changed restores the old users, and the output names what no longer matches. Then:
 # refuse while players are online, stop the Assistant GM and Foundry and read them back stopped, move the current world to
 # /var/lib/foundry-import/prev-<time>/worlds/<WORLD> (never deleted), install, start both and read back healthy. A step that
@@ -225,7 +225,7 @@ say "checking the restored $WORLD"
 verify_rc=0
 (
   # The logins reach Node through the environment, never a command line, and are never printed.
-  unset GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD
+  unset GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD TEST_GM_USER TEST_GM_PASSWORD
   # Read the way compose reads them, never sourced: in an unquoted "Assistant GM" the second word would run as a command.
   load_login() { # FILE NAME...: exports each NAME the FILE gives a value
     local file="$1" name value
@@ -237,6 +237,8 @@ verify_rc=0
   }
   load_login "$TOOL_ETC/assistant-gm.env" ASSISTANT_GM_USER ASSISTANT_GM_PASSWORD
   load_login "$TOOL_ETC/world-$WORLD.env" GM_USER GM_PASSWORD EXTRA_GM_USER EXTRA_GM_PASSWORD
+  # The TestGM login set-user-password.sh keeps, when it is for this world.
+  [ "$(env_file_value "$TOOL_ETC/test-gm.env" TEST_GM_WORLD)" != "$WORLD" ] || load_login "$TOOL_ETC/test-gm.env" TEST_GM_USER TEST_GM_PASSWORD
   "$NODE_DIR/bin/node" --input-type=module - "$level" "$staged" "$work/verify" "$WORLD" <<'NODE'
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { pbkdf2Sync, timingSafeEqual } from 'node:crypto';
@@ -305,6 +307,7 @@ const logins = [
   [env.GM_USER, env.GM_PASSWORD, `world-${id}.env`],
   [env.EXTRA_GM_USER, env.EXTRA_GM_PASSWORD, `world-${id}.env`],
   [env.ASSISTANT_GM_USER || 'Assistant GM', env.ASSISTANT_GM_PASSWORD, 'assistant-gm.env'],
+  [env.TEST_GM_USER, env.TEST_GM_PASSWORD, 'test-gm.env'],
 ];
 let differs = 0;
 for (const [name, password, file] of logins) {
@@ -313,8 +316,10 @@ for (const [name, password, file] of logins) {
   const why = !user ? 'has no such user' : !(user.role >= 3) ? 'has that user without a GM role' : !opens(user, password) ? 'has another password for that user' : '';
   if (!why) console.log(`    ok: the login of "${clean(name)}" in ${file} opens the restored world`);
   else {
-    differs++;
     console.log(`    DIFFERS: "${clean(name)}" in ${file}: the restored world ${why}`);
+    // TestGM is not the Assistant GM's login: it must not switch off the way back when the Assistant GM does not start.
+    if (file === 'test-gm.env') console.log('    the TestGM login in test-gm.env is out of date for the restored world: run set-user-password.sh again after the restore');
+    else differs++;
   }
 }
 if (!logins.some(([name, password]) => name && password !== undefined)) console.log('    no GM login file to try against the restored users');

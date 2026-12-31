@@ -47,6 +47,11 @@ The highlighted row is up, and an orange ring marks the token. Creatures of one 
 click it to see each one. The arrows at the bottom are **Next Turn** and **Previous Turn**. Done
 fighting: **End Combat**, **Yes**.
 
+## Can a player see it?
+
+Right-click the creature: a face for each player under the menu says who sees it now. See
+[Who can see this creature?](who-sees-this.md).
+
 ## Undo a wrong click
 
 - **Turn went too far:** **Previous Turn**.

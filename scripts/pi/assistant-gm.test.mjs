@@ -203,6 +203,22 @@ describe('evaluateAcrossReload (a reload mid-provision, stage 5-check-world)', (
     return { seen, ready: async () => void seen.ready++, say: m => seen.said.push(m) };
   };
 
+  test('a new page that never gets ready names the page path and the reload error', async () => {
+    const page = {
+      ...fakePage([destroyed()]),
+      url: () => 'http://127.0.0.1:30000/setup?x=1',
+    };
+    await assert.rejects(
+      evaluateAcrossReload(page, () => 1, undefined, {
+        ready: async () => {
+          throw new Error('Timeout 120000ms exceeded');
+        },
+        say: () => {},
+      }),
+      /Execution context was destroyed.*page at \/setup: Timeout 120000ms exceeded/
+    );
+  });
+
   test('a reload mid-evaluate is waited out and the step runs again', async () => {
     const page = fakePage([destroyed(), 'done']);
     const h = hooks();

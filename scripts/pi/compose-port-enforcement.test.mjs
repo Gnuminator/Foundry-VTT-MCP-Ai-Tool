@@ -107,7 +107,7 @@ export function trackedUnits(lines) {
       for (const l of loops) {
         if (n <= l.from || n > l.to) continue;
         // a list built from the loop variable: p="$p $u", p+=" $u", arr+=("$u"), p="$u $p"
-        const d = /^\s*(\w+)\+?=(.*)$/.exec(line);
+        const d = new RegExp(`^\\s*${ASSIGN_PREFIX}(\\w+)\\+?=(.*)$`).exec(line);
         if (d && refersTo(d[2], [l.name])) names.add(d[1]);
       }
     if (names.size === before) break;
@@ -356,6 +356,16 @@ describe('no unit call outside a units branch', () => {
       );
     });
   }
+  test('a unit list built in a loop with local or export is tracked', () => {
+    for (const prefix of ['', 'local ', 'export ']) {
+      const src = [
+        'for u in foundry-ai-tool-bridge; do',
+        `  ${prefix}present="$present $u"`,
+        'done',
+      ];
+      assert.ok(trackedUnits(code(src.join('\n'))).names.has('present'), prefix);
+    }
+  });
   test('the scan sees what it should', () => {
     assert.ok(stages.length >= 30);
     // stage 3 still names foundry.service, in its units branch: the scan reads it and exempts it

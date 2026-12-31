@@ -404,10 +404,13 @@ export async function waitForGameOrJoin(
   for (;;) {
     // Raced against the deadline, so a stuck renderer cannot hang the wait.
     const left = Math.max(0, deadline - Date.now());
+    let guard;
     const ready = await Promise.race([
       page.evaluate(() => globalThis.game?.ready === true).catch(() => false),
-      sleep(left + pollMs).then(() => false),
+      new Promise(resolve => (guard = setTimeout(resolve, left + pollMs, false))),
     ]);
+    // A timer left running would hold the process for up to the whole timeout after the game is ready.
+    clearTimeout(guard);
     if (ready) return;
     const path = new URL(page.url()).pathname;
     if (path.endsWith('/join') && rejoins < 3) {
@@ -452,7 +455,15 @@ export async function evaluateAcrossReload(page, fn, arg, { ready = waitForGame,
         `the page reloaded during a step; waiting for it and running the step again (${attempt + 1}/${RELOAD_RETRIES})`
       );
       await page.waitForLoadState('domcontentloaded').catch(() => {});
-      await ready(page);
+      try {
+        await ready(page);
+      } catch (waitErr) {
+        const where = new URL(page.url()).pathname;
+        throw new Error(
+          `after the page reloaded (${String(err?.message ?? err)}) the game was not ready, page at ${where}: ${String(waitErr?.message ?? waitErr)}`,
+          { cause: waitErr }
+        );
+      }
     }
   }
 }

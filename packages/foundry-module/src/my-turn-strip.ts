@@ -11,6 +11,24 @@
 import { MODULE_ID } from './constants.js';
 import { logInfo } from './log.js';
 import { useFromMessage } from './spent-actions.js';
+import {
+  damageRow,
+  forgetDamageMessage,
+  hasDamage,
+  holdDamage,
+  loadDamage,
+  noteDamageMessage,
+  pruneDamage,
+} from './my-turn-damage.js';
+import {
+  installReadyExpiry,
+  openReadyDialog,
+  readiedActors,
+  readiedOf,
+  readyOptions,
+  readyRows,
+  type ReadyActor,
+} from './my-turn-ready.js';
 import { trackUsage } from './usage-recorder.js';
 import {
   addUse,
@@ -63,7 +81,7 @@ let installed = false;
 export function registerTurnStripSetting(): void {
   game.settings.register(MODULE_ID, TURN_STRIP_SETTING, {
     name: 'AI Tool: My turn strip',
-    hint: 'A small bar above the hotbar on your own turn, with your action, bonus action, reaction and End turn. It asks once if you end a turn with your action unused.',
+    hint: 'A small bar above the hotbar on your own turn, with your action, bonus action, reaction and End turn. It asks once if you end a turn with your action unused. On other turns it also shows the damage button, and the Now! button for an attack you have readied.',
     // Foundry 13+: follows the user to any computer.
     scope: 'user',
     config: true,
@@ -183,11 +201,19 @@ function text(className: string, value: string): HTMLSpanElement {
   return el;
 }
 
-function draw(turn: MyTurn, pulse: boolean): HTMLElement {
+/**
+ * The strip; with no turn of your own it holds only the damage button (an opportunity attack) and
+ * a readied attack's Now! button.
+ */
+function draw(turn: MyTurn | null, pulse: boolean): HTMLElement {
   const bar = document.createElement('div');
   bar.id = TURN_STRIP_ID;
   bar.className = 'mcp-turn-strip';
   bar.setAttribute('role', 'status');
+  const damage = damageRow(() => refreshTurnStrip());
+  if (damage) bar.append(damage);
+  bar.append(...readyRows(currentCombat(), id => spentOf(state, id).reaction));
+  if (!turn) return bar;
   if (asking === turn.key) {
     if (pulse) bar.classList.add('mcp-turn-strip-pulse');
     bar.append(
@@ -217,9 +243,19 @@ function draw(turn: MyTurn, pulse: boolean): HTMLElement {
     text('mcp-turn-strip-title', `Your turn: ${turn.name}`),
     marker('Action', spent.action),
     marker('Bonus action', spent.bonus),
-    marker('Reaction', spent.reaction),
-    button('End turn', '', () => void endTurn())
+    marker('Reaction', spent.reaction)
   );
+  const actor = turn.actor as ReadyActor;
+  if (!spent.action && canAct(actor) && !readiedOf(actor) && readyOptions(actor).length) {
+    bar.append(
+      button('Ready', '', () => {
+        openReadyDialog(actor, turn.combat).catch(error => {
+          console.warn(`[${MODULE_ID}] Turn strip could not open Ready:`, error);
+        });
+      })
+    );
+  }
+  bar.append(button('End turn', '', () => void endTurn()));
   return bar;
 }
 
@@ -231,8 +267,9 @@ function refreshTurnStrip({ pulse = false }: { pulse?: boolean } = {}): void {
     if (asking && (asking !== turn?.key || spentOf(state, turn.actor.id).action)) {
       asking = null;
     }
+    pruneDamage(currentCombat());
     const old = document.getElementById(TURN_STRIP_ID);
-    if (!turn) {
+    if (!turn && !(enabled() && (hasDamage() || readiedActors(currentCombat()).length))) {
       old?.remove();
       return;
     }
@@ -262,23 +299,49 @@ function noteUse(message: unknown): void {
   save();
 }
 
+/**
+ * The damage button. With Dice So Nice it is held back while the dice roll, so the total does not
+ * spoil the player's own roll; it is noted at once, so a damage roll meanwhile still settles it.
+ */
+function noteDamage(message: { id?: string; type?: string }): void {
+  const dice = (game as { dice3d?: { waitFor3DAnimationByMessageID(id: string): unknown } }).dice3d;
+  if (dice && message.type === 'attack' && message.id) {
+    holdDamage(message.id, dice.waitFor3DAnimationByMessageID(message.id), () =>
+      refreshTurnStrip()
+    );
+  }
+  if (noteDamageMessage(message, currentCombat())) refreshTurnStrip();
+}
+
 /** Every player client. A GM client registers nothing to show. */
 export function installTurnStrip(): void {
-  if (installed || game.user?.isGM) return;
+  if (installed) return;
   installed = true;
+  // Also on the GM's client: it cleans up after an owner who is not logged in.
+  installReadyExpiry();
+  if (game.user?.isGM) return;
   load();
+  loadDamage();
   const redraw = (): void => refreshTurnStrip();
   Hooks.on('preUpdateCombat', holdEndTurn);
-  Hooks.on('createChatMessage', (message: unknown) => {
+  Hooks.on('createChatMessage', (message: { id?: string; type?: string }) => {
     try {
       noteUse(message);
     } catch (error) {
       console.warn(`[${MODULE_ID}] Turn strip could not read a use:`, error);
     }
     redraw();
+    try {
+      noteDamage(message);
+    } catch (error) {
+      console.warn(`[${MODULE_ID}] Turn strip could not read a roll:`, error);
+    }
   });
   Hooks.on('deleteChatMessage', (message: { id?: string }) => {
-    if (message?.id) removeMessage(state, message.id);
+    if (message?.id) {
+      removeMessage(state, message.id);
+      forgetDamageMessage(message.id);
+    }
     save();
     redraw();
   });

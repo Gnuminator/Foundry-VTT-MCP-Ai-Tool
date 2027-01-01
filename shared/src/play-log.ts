@@ -49,7 +49,9 @@ export type PlayRecordKind =
   // Table
   | 'user-join'
   | 'user-leave'
-  | 'world-time'; // game.time.worldTime advanced (seconds)
+  | 'world-time' // game.time.worldTime advanced (seconds)
+  // Diagnostics, in its own file (`healthLogFileName`), never part of a session
+  | 'client-health'; // a user's browser: a minute's mean fps, delay to the server and hidden time
 
 /** An actor as a record names it. Unlinked tokens have their own actor uuid. */
 export interface PlayActorRef {
@@ -210,3 +212,11 @@ export function playLogFileName(dateKey: string): string {
 }
 
 export const PLAY_LOG_FILE = /^(\d{4}-\d{2}-\d{2})\.play\.jsonl$/;
+
+/**
+ * File name of a day's `client-health` records (I-208) in the vault's `sessions` area. Apart from
+ * the play log, so a minute-by-minute row never opens, stretches or counts in a play session.
+ */
+export function healthLogFileName(dateKey: string): string {
+  return `${dateKey}.health.jsonl`;
+}

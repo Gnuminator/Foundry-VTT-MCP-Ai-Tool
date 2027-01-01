@@ -116,6 +116,14 @@ export class PlayerViewSource {
   }
 
   /**
+   * Drop the visibility read before a nap: it may be long out of date, and without one the fight
+   * names no creature until the next read lands.
+   */
+  forgetVisibility(): void {
+    this.visibilityValue = null;
+  }
+
+  /**
    * The handouts one player may see (no `players` list, or a list that names them), each cleaned
    * against only the pages revealed to that player: a link to a page revealed to someone else
    * loses its label. For the O7 player vaults, which are files on that player's own disk.

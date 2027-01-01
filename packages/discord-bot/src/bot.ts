@@ -41,6 +41,13 @@ import {
   saveMemos,
 } from './memo.js';
 import { ReplyLimiter, relayToOwner, routeDirectMessage } from './dm-relay.js';
+import {
+  CORRECTION_REPLY,
+  PREFIX,
+  correctionFor,
+  correctionHeader,
+  onRecapButton,
+} from './recap-buttons.js';
 import { dataFolder } from './sessions-dir.js';
 import { alertTarget, isMuted, loginStatus, voiceAction } from './bot-health.js';
 import {
@@ -291,6 +298,13 @@ export class RecorderBot {
           .catch((err: unknown) => log.error('record command failed', err));
       } else if (i.isChatInputCommand() && LOOKUP_NAMES.has(i.commandName)) {
         this.onLookup(i).catch((err: unknown) => log.error('lookup command failed', err));
+      } else if (i.isButton() && i.customId.startsWith(PREFIX)) {
+        onRecapButton(i, {
+          sessionsDir: this.config.sessionsDir,
+          now: () => new Date(),
+          tellOwner: text => this.tellOwner(text),
+          log: (line, err) => log.error(line, err),
+        }).catch((err: unknown) => log.error('recap button failed', err));
       }
     });
     client.on('messageCreate', m => {
@@ -457,17 +471,23 @@ export class RecorderBot {
 
   /** A direct message with audio from the GM: save it in the memos inbox (memo.ts). */
   private async onDirectMessage(m: Message): Promise<void> {
+    const hasAudio = audioAttachments(m.attachments.values()).length > 0;
+    const correcting =
+      m.guildId === null && !hasAudio
+        ? correctionFor(this.config.sessionsDir, m.author.id, Date.now())
+        : null;
     const route = routeDirectMessage(
-      { authorId: m.author.id, authorIsBot: m.author.bot, inGuild: m.guildId !== null },
+      { authorId: m.author.id, authorIsBot: m.author.bot, inGuild: m.guildId !== null, hasAudio },
       this.config.memoUserIds ?? [],
-      this.ownerId
+      this.ownerId,
+      correcting !== null
     );
     if (route === 'ignore') return;
     if (route === 'relay') {
-      await this.relayDirectMessage(m);
+      await this.relayDirectMessage(m, correcting);
       return;
     }
-    if (audioAttachments(m.attachments.values()).length === 0) {
+    if (!hasAudio) {
       await m.reply(MEMO_NO_AUDIO);
       return;
     }
@@ -494,19 +514,22 @@ export class RecorderBot {
   }
 
   /** A DM from anyone but a memo sender: forward it to the owner, and reply once an hour. */
-  private async relayDirectMessage(m: Message): Promise<void> {
+  private async relayDirectMessage(m: Message, correcting: string | null = null): Promise<void> {
     if (!this.ownerId) return;
     const ownerId = this.ownerId;
     await relayToOwner({
       limiter: this.dmReplyLimit,
       now: Date.now(),
-      senderId: m.author.id,
+      // A correction has its own reply limit, so an earlier relay reply does not swallow the thanks.
+      senderId: correcting ? `recap:${correcting}:${m.author.id}` : m.author.id,
+      ...(correcting ? { replyText: CORRECTION_REPLY } : {}),
       message: () => ({
         senderName: m.author.globalName ?? m.author.username,
         senderUsername: m.author.username,
         at: new Date(),
         text: m.content,
         attachmentNames: [...m.attachments.values()].map(a => a.name ?? 'fil'),
+        ...(correcting ? { about: correctionHeader(correcting) } : {}),
       }),
       forward: async text => {
         const owner = await this.client.users.fetch(ownerId);
@@ -518,6 +541,13 @@ export class RecorderBot {
       },
       log: (line, err) => log.error(line, err),
     });
+  }
+
+  /** A DM to the owner; nothing when the owner is not known. */
+  private async tellOwner(text: string): Promise<void> {
+    if (!this.ownerId) return;
+    const owner = await this.client.users.fetch(this.ownerId);
+    await owner.send({ content: text, allowedMentions: { parse: [] } });
   }
 
   /** `/recap`, `/npc`, `/rule` and `/handouts`: one read of the player state, answered only to the asker. */

@@ -182,10 +182,13 @@ export function QuickRollBar({
   roll,
   idPrefix,
   children,
+  roundFirst = false,
 }: {
   roll: QuickRoll;
   idPrefix: string;
   children: ReactNode;
+  /** The roll under way shows above the pickers, and is first for Tab too. */
+  roundFirst?: boolean;
 }): JSX.Element {
   const { pick, setPick } = roll;
   const rows = useRollRows();
@@ -208,8 +211,68 @@ export function QuickRollBar({
       })
       .finally(() => setSending(false));
   };
+  // Its own box: the pinned live window puts it above the pickers, so they stay still.
+  const roundBox = round && (
+    <div className={styles['round']} data-round>
+      <p
+        className={`${styles['status']} ${round.waiting.length === 0 ? styles['statusDone'] : ''}`}
+        role="status"
+        data-testid="roll-status"
+      >
+        <strong>{roundHeadline(round)}</strong>
+        {'. '}
+        {round.rows.map(rowLine).join(', ')}
+      </p>
+      {(round.waiting.length === 0 || nudges.length > 0) && (
+        <div className={styles['statusActions']}>
+          {round.waiting.length === 0 && (
+            <Button
+              type="button"
+              size="sm"
+              data-track="dash.quickroll.post-results"
+              title={round.rows[0]?.isPublic ? undefined : 'Posts the totals to public chat'}
+              disabled={sending || posted.has(resultsKey)}
+              onClick={() => post(resultsLine(round), resultsKey)}
+            >
+              {posted.get(resultsKey) === 'unsure'
+                ? 'Maybe posted: check chat'
+                : posted.has(resultsKey)
+                  ? 'Posted to chat'
+                  : 'Post results to chat'}
+            </Button>
+          )}
+          {nudges.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              data-track="dash.quickroll.nudge"
+              title={nudges.map(r => r.targetName).join(', ')}
+              aria-label={
+                posted.get(nudgeKey) === 'unsure'
+                  ? 'Nudge maybe sent: check chat'
+                  : posted.has(nudgeKey)
+                    ? 'Nudge sent'
+                    : `Nudge ${nudges.map(r => r.targetName).join(', ')} in chat`
+              }
+              disabled={sending || posted.has(nudgeKey)}
+              onClick={() => post(nudgeLine(round, nudges), nudgeKey)}
+            >
+              {posted.get(nudgeKey) === 'unsure'
+                ? 'Nudge maybe sent: check chat'
+                : posted.has(nudgeKey)
+                  ? 'Nudge sent'
+                  : nudges.length === 1
+                    ? `Nudge ${nudges[0]?.targetName}`
+                    : `Nudge ${nudges.length} players`}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
   return (
     <div className={styles['bar']} role="group" aria-label="Ask for a roll">
+      {roundFirst && roundBox}
       <select
         id={`${idPrefix}-what`}
         className={styles['field']}
@@ -264,65 +327,7 @@ export function QuickRollBar({
         <option value="disadvantage">Disadvantage</option>
       </select>
       {children}
-      {round && (
-        // Its own box: the pinned live window puts it above the pickers, so they stay still.
-        <div className={styles['round']} data-round>
-          <p
-            className={`${styles['status']} ${round.waiting.length === 0 ? styles['statusDone'] : ''}`}
-            role="status"
-            data-testid="roll-status"
-          >
-            <strong>{roundHeadline(round)}</strong>
-            {'. '}
-            {round.rows.map(rowLine).join(', ')}
-          </p>
-          {(round.waiting.length === 0 || nudges.length > 0) && (
-            <div className={styles['statusActions']}>
-              {round.waiting.length === 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  data-track="dash.quickroll.post-results"
-                  title={round.rows[0]?.isPublic ? undefined : 'Posts the totals to public chat'}
-                  disabled={sending || posted.has(resultsKey)}
-                  onClick={() => post(resultsLine(round), resultsKey)}
-                >
-                  {posted.get(resultsKey) === 'unsure'
-                    ? 'Maybe posted: check chat'
-                    : posted.has(resultsKey)
-                      ? 'Posted to chat'
-                      : 'Post results to chat'}
-                </Button>
-              )}
-              {nudges.length > 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  data-track="dash.quickroll.nudge"
-                  title={nudges.map(r => r.targetName).join(', ')}
-                  aria-label={
-                    posted.get(nudgeKey) === 'unsure'
-                      ? 'Nudge maybe sent: check chat'
-                      : posted.has(nudgeKey)
-                        ? 'Nudge sent'
-                        : `Nudge ${nudges.map(r => r.targetName).join(', ')} in chat`
-                  }
-                  disabled={sending || posted.has(nudgeKey)}
-                  onClick={() => post(nudgeLine(round, nudges), nudgeKey)}
-                >
-                  {posted.get(nudgeKey) === 'unsure'
-                    ? 'Nudge maybe sent: check chat'
-                    : posted.has(nudgeKey)
-                      ? 'Nudge sent'
-                      : nudges.length === 1
-                        ? `Nudge ${nudges[0]?.targetName}`
-                        : `Nudge ${nudges.length} players`}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+      {!roundFirst && roundBox}
     </div>
   );
 }

@@ -2,10 +2,26 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clearFights, ensureTestScene } from './ensure-scene.mjs';
 
-/** A fake GM page: evaluate runs the real in-page function against a fake `game`. */
+const FAST = { timeoutMs: 200, stepMs: 5 };
+
+/**
+ * A fake GM page: evaluate runs the real in-page function against a fake `game`. Like Foundry, a
+ * draw takes a while (`drawMs`; Infinity never ends) and `view()` is refused while one is going.
+ * With `drawOnActivate` the activation starts that draw itself, without waiting for it.
+ */
 function fakePage(scenes) {
   const calls = [];
-  const game = { scenes: { getName: n => list.find(s => s.name === n) }, canvas: { scene: null } };
+  const canvas = { scene: null, ready: false, loading: false };
+  const game = { scenes: { getName: n => list.find(s => s.name === n) }, canvas };
+  const draw = async (scene, ms) => {
+    canvas.loading = true;
+    canvas.ready = false;
+    await new Promise(resolve => ms !== Infinity && setTimeout(resolve, ms / 2));
+    canvas.scene = scene;
+    await new Promise(resolve => setTimeout(resolve, ms / 2));
+    canvas.loading = false;
+    canvas.ready = true;
+  };
   const list = scenes.map(s => {
     const scene = {
       id: s.name,
@@ -14,10 +30,13 @@ function fakePage(scenes) {
       activate: async () => {
         calls.push(`activate ${s.name}`);
         if (s.activeAfter ?? true) scene.active = true;
+        if (s.drawOnActivate) void draw(scene, s.drawMs ?? 0);
       },
       view: async () => {
-        calls.push(`view ${s.name}`);
-        if (s.viewable ?? true) game.canvas.scene = scene;
+        calls.push(`view ${s.name}${canvas.loading ? ' (refused)' : ''}`);
+        if (s.viewError) throw new Error(s.viewError);
+        if (canvas.loading || !(s.viewable ?? true)) return;
+        await draw(scene, s.drawMs ?? 0);
       },
     };
     return scene;
@@ -56,8 +75,43 @@ test('fails with one clear line when the scene is missing', async () => {
 
 test('fails with one clear line when the scene will not be viewed', async () => {
   await assert.rejects(
-    ensureTestScene(fakePage([{ name: 'Test Arena', active: false, viewable: false }])),
+    ensureTestScene(
+      fakePage([{ name: 'Test Arena', active: false, viewable: false }]),
+      'Test Arena',
+      FAST
+    ),
     /would not become the viewed scene/
+  );
+});
+
+test('waits for the draw that the activation started, without asking for a refused view', async () => {
+  const page = fakePage([{ name: 'Test Arena', active: false, drawOnActivate: true, drawMs: 40 }]);
+  assert.equal(
+    await ensureTestScene(page, 'Test Arena', { timeoutMs: 5000, stepMs: 5 }),
+    'activated Test Arena'
+  );
+  assert.deepEqual(page.calls, ['activate Test Arena']);
+});
+
+test('fails with one clear line when the map never finishes drawing', async () => {
+  const page = fakePage([
+    { name: 'Test Arena', active: false, drawOnActivate: true, drawMs: Infinity },
+  ]);
+  await assert.rejects(
+    ensureTestScene(page, 'Test Arena', FAST),
+    /would not become the viewed scene/
+  );
+  const viewed = fakePage([{ name: 'Test Arena', active: true, drawMs: 2000 }]);
+  await assert.rejects(
+    ensureTestScene(viewed, 'Test Arena', { timeoutMs: 1300, stepMs: 5 }),
+    /did not finish drawing/
+  );
+});
+
+test('passes on an error from Foundry while viewing', async () => {
+  await assert.rejects(
+    ensureTestScene(fakePage([{ name: 'Test Arena', active: true, viewError: 'no texture' }])),
+    /could not be viewed: no texture/
   );
 });
 

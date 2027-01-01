@@ -196,7 +196,7 @@ function canvasFor(scene: Rec): Rec | null {
   return c?.ready === true && rec(c.scene)?.id === scene.id ? c : null;
 }
 
-function tokenRect(token: Rec, size: number): Rect | null {
+export function tokenRect(token: Rec, size: number): Rect | null {
   const src = rec(token._source) ?? token;
   const x = num(src.x);
   const y = num(src.y);
@@ -259,7 +259,7 @@ function resolveAnchor(
   return { ...point, label: `around square ${gx}, ${gy}` };
 }
 
-function wallTest(scene: Rec, warnings: string[]): (from: Point, to: Point) => boolean {
+export function wallTest(scene: Rec, warnings: string[]): (from: Point, to: Point) => boolean {
   const hasWalls = contentsOf(scene.walls).length > 0;
   if (!hasWalls) return (): boolean => false;
   const backend = rec(rec(rec((globalThis as Rec).CONFIG)?.Canvas)?.polygonBackends)?.move as
@@ -275,6 +275,60 @@ function wallTest(scene: Rec, warnings: string[]): (from: Point, to: Point) => b
     } catch {
       return false;
     }
+  };
+}
+
+/**
+ * How big a party member's token is on this scene, and its token data. Shared with the Bring the
+ * party here tool, so both place members the same way.
+ */
+export function memberSizer(
+  scene: Rec,
+  grid: GridLike,
+  warnings: string[]
+): {
+  footprint(actor: Rec): Footprint;
+  tokenData(actor: Rec, at: Point, extra?: Rec): Promise<Rec | null>;
+} {
+  const distance = num(rec(scene.grid)?.distance) ?? 5;
+  const units = str(rec(scene.grid)?.units) ?? 'ft';
+  const feetScene = isFeetUnit(units);
+  const scaled = distance !== 5 && distance > 0 && grid.size > 0 && feetScene;
+  if (distance !== 5 && !feetScene) {
+    warnings.push(`The scene measures in "${units}", not feet, so tokens keep their own size`);
+  }
+  const edgeOf = (actor: Rec): number | null => {
+    if (!scaled) return null;
+    const sizeKey = str(rec(rec(rec(actor.system)?.traits))?.size);
+    return fitSquares((sizeKey ? SIZE_FEET[sizeKey] : undefined) ?? 5, distance, grid.size);
+  };
+  return {
+    footprint(actor: Rec): Footprint {
+      const edge = edgeOf(actor);
+      if (edge !== null) return { w: edge, h: edge };
+      const proto = rec(actor.prototypeToken);
+      return { w: num(proto?.width) ?? 1, h: num(proto?.height) ?? 1 };
+    },
+    async tokenData(actor: Rec, at: Point, extra: Rec = {}): Promise<Rec | null> {
+      const getDoc = actor.getTokenDocument as
+        | ((d: Rec, o: Rec) => Promise<{ toObject(): Rec }>)
+        | undefined;
+      if (typeof getDoc !== 'function') return null;
+      const edge = edgeOf(actor);
+      // lockSize: dnd5e's Autosize would otherwise write the actor's size back on create.
+      const scale: Rec =
+        edge !== null
+          ? { width: edge, height: edge, depth: edge, 'flags.dnd5e.lockSize': true }
+          : {};
+      const doc = await getDoc.call(
+        actor,
+        { x: at.x, y: at.y, ...scale, ...extra },
+        { parent: scene }
+      );
+      const data = doc.toObject();
+      delete data._id;
+      return data;
+    },
   };
 }
 
@@ -323,24 +377,8 @@ export async function planPartyPlacement(data: unknown): Promise<PartyPlacement>
     else toPlace.push(actor);
   }
 
-  const distance = num(rec(scene.grid)?.distance) ?? 5;
-  const units = str(rec(scene.grid)?.units) ?? 'ft';
-  const feetScene = isFeetUnit(units);
-  const scaled = distance !== 5 && distance > 0 && grid.size > 0 && feetScene;
-  if (distance !== 5 && !feetScene) {
-    warnings.push(`The scene measures in "${units}", not feet, so tokens keep their own size`);
-  }
-  const edgeOf = (actor: Rec): number | null => {
-    if (!scaled) return null;
-    const sizeKey = str(rec(rec(rec(actor.system)?.traits))?.size);
-    return fitSquares((sizeKey ? SIZE_FEET[sizeKey] : undefined) ?? 5, distance, grid.size);
-  };
-  const footprints = toPlace.map(actor => {
-    const edge = edgeOf(actor);
-    if (edge !== null) return { w: edge, h: edge };
-    const proto = rec(actor.prototypeToken);
-    return { w: num(proto?.width) ?? 1, h: num(proto?.height) ?? 1 };
-  });
+  const sizer = memberSizer(scene, grid, warnings);
+  const footprints = toPlace.map(actor => sizer.footprint(actor));
   const spots = findSpots(grid, bounds, occupied, anchor, footprints, wallTest(scene, warnings));
 
   const tokens: PartyPlacement['tokens'] = [];
@@ -351,24 +389,11 @@ export async function planPartyPlacement(data: unknown): Promise<PartyPlacement>
       skipped.push({ name, reason: 'no free room near the spot' });
       continue;
     }
-    const getDoc = actor.getTokenDocument as
-      | ((d: Rec, o: Rec) => Promise<{ toObject(): Rec }>)
-      | undefined;
-    if (typeof getDoc !== 'function') {
+    const tokenData = await sizer.tokenData(actor, spot, { hidden: request.hidden === true });
+    if (!tokenData) {
       skipped.push({ name, reason: 'Foundry gave no token for this actor' });
       continue;
     }
-    const edge = edgeOf(actor);
-    // lockSize: dnd5e's Autosize would otherwise write the actor's size back on create.
-    const scale: Rec =
-      edge !== null ? { width: edge, height: edge, depth: edge, 'flags.dnd5e.lockSize': true } : {};
-    const doc = await getDoc.call(
-      actor,
-      { x: spot.x, y: spot.y, hidden: request.hidden === true, ...scale },
-      { parent: scene }
-    );
-    const tokenData = doc.toObject();
-    delete tokenData._id;
     tokens.push({ actorId: String(actor.id), name, data: tokenData });
   }
 

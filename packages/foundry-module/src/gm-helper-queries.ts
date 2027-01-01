@@ -22,6 +22,7 @@ import {
   type ModuleRequester,
 } from './constants.js';
 import { coreSupportsQuerySender } from './systems/core.js';
+import { answerWhoSees, WHO_SEES_QUERY } from './who-sees-this.js';
 
 /** Prefix of the helper query names (distinct from the bridge methods). */
 const GM_HELPER_PREFIX = `${MODULE_ID}.gm.`;
@@ -30,6 +31,8 @@ export const GM_HELPER_QUERIES = {
   openDocument: `${GM_HELPER_PREFIX}openDocument`,
   /** Relay: run a module-request tool through the bridge link this client holds (I-108). */
   aiToolRequest: `${GM_HELPER_PREFIX}aiToolRequest`,
+  /** Ask a player's client whether it shows a creature (I-194, who-sees-this.ts). */
+  whoSees: WHO_SEES_QUERY,
 } as const;
 
 /** Query timeout for helper calls to another client. */
@@ -275,6 +278,12 @@ export async function aiToolRequest(
   throw new Error(AI_TOOL_NOT_CONNECTED);
 }
 
+/** `CONFIG.queries` handler, on a player's client: does this browser show that creature? */
+async function whoSeesQuery(data: unknown, context?: FoundryQueryContext): Promise<unknown> {
+  requireGmSender(context);
+  return answerWhoSees(data);
+}
+
 /**
  * Register the helper queries. Only on cores that pass the sender (14.352+);
  * on older cores nothing is registered, so nothing can be relayed.
@@ -283,6 +292,7 @@ export function registerGmHelperQueries(): boolean {
   if (!coreSupportsQuerySender()) return false;
   CONFIG.queries[GM_HELPER_QUERIES.openDocument] = openDocumentQuery;
   CONFIG.queries[GM_HELPER_QUERIES.aiToolRequest] = aiToolRequestQuery;
+  CONFIG.queries[GM_HELPER_QUERIES.whoSees] = whoSeesQuery;
   return true;
 }
 

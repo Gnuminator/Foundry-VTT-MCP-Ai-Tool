@@ -184,11 +184,18 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("session")
     agn = sub.add_parser(
         "agenda",
-        help="show the table agenda (open questions carried over); --settle or --drop marks one by hand",
+        help="show the table notes list (rules to look up, lines for the GM) and sort or settle lines",
     )
     agn.add_argument("--settle", metavar="ID", help="mark the item settled")
     agn.add_argument("--drop", metavar="ID", help="mark the item dropped")
     agn.add_argument("--reopen", metavar="ID", help="mark the item open again")
+    agn.add_argument(
+        "--apply", metavar="FILE", type=Path,
+        help='sort lines and add rules answers from a JSON list: [{"id", "kind", "en", "da", "book"}]',
+    )
+    agn.add_argument("--approve", metavar="ID", nargs="+", help="the user's OK: rules answers go out with --session")
+    agn.add_argument("--session", default="", help="the session the approved answers go out with (default the newest)")
+    agn.add_argument("--gm", metavar="NAME", help="the GM's name for the heading")
     camp = sub.add_parser(
         "campaign",
         help="build the campaign merge plan from the notes (calls claude -p); writes "
@@ -216,6 +223,16 @@ def main(argv: list[str] | None = None) -> int:
     pub.add_argument("--port", type=int, help="bridge control port (default 31414; test 31514)")
     pub.add_argument("--world", help="Foundry world id, needed while Foundry is closed")
     pub.add_argument("--restage", action="store_true", help="stage again (only while staged)")
+    gmr = sub.add_parser(
+        "gm-recap", help="DM the approved Danish recap to the GM with two buttons (I-224)"
+    )
+    gmr_sub = gmr.add_subparsers(dest="gm_cmd", required=True)
+    gmr_send = gmr_sub.add_parser("send", help="send it (a real message)")
+    gmr_show = gmr_sub.add_parser("preview", help="print the message, send nothing")
+    for p in (gmr_send, gmr_show):
+        p.add_argument("session")
+        p.add_argument("--plain", action="store_true", help="no buttons: he answers 'ok' or what is wrong")
+    gmr_send.add_argument("--to", help="Discord user id (default: Danni from the recording's tracks)")
     fnd = sub.add_parser(
         "found", help="list what the characters found that is on nobody's sheet (GM reminder)"
     )
@@ -328,18 +345,50 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "outbox":
         return run_outbox(args)
+    if args.cmd == "gm-recap":
+        from . import gm_recap
+
+        session = resolve_session(args.session)
+        try:
+            if args.gm_cmd == "preview":
+                print(gm_recap.preview(session, plain=args.plain))
+            else:
+                print(gm_recap.send(session, to=args.to, plain=args.plain))
+        except (gm_recap.GmRecapError, OSError, KeyError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        return 0
     if args.cmd == "agenda":
         from . import agenda
 
         root = sessions_root()
+        changed = False
+        sent = {i.get("approvedWith") for i in agenda.load(root)["items"]}  # pages a change may empty
         try:
+            if args.gm:
+                agenda.set_gm(root, args.gm)
+                changed = True
+            if args.apply:
+                agenda.apply_sorting(root, json.loads(args.apply.read_text(encoding="utf-8-sig")))
+                changed = True
             for flag, status in (("settle", "settled"), ("drop", "dropped"), ("reopen", "open")):
                 if getattr(args, flag):
                     agenda.set_status(root, getattr(args, flag), status)
-        except ValueError as exc:
+                    changed = True
+            if args.approve:
+                agenda.approve(root, args.approve, args.session)
+                changed = True
+        except (OSError, ValueError) as exc:
             print(exc, file=sys.stderr)
             return 1
-        print(agenda.render(agenda.load(root), "en"))
+        current = agenda.load(root)
+        session = args.session or agenda.latest_session(current)
+        if changed:
+            sent |= {i.get("approvedWith") for i in current["items"]} | {session}
+            for name in sorted(s for s in sent if s):
+                for path in agenda.write_session_pages(root, name):
+                    print(f"wrote {path}")
+        print(agenda.render(current, "en"))
         return 0
     if args.cmd == "inbox":
         raw = os.environ.get("FVTT_RECAP_INBOX")

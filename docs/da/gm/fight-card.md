@@ -1,6 +1,6 @@
 ---
 source: gm/fight-card.md
-sourceHash: 2bc1c2282a0b
+sourceHash: b82a0be2ab9e
 title: Under en kamp
 description: Én side, du har åben under en kamp. Start den med de rigtige tokens, se hvis tur det er, fortryd et forkert klik, ready en action, og hvornår Guidance og Gnomish Cunning tæller.
 ---
@@ -49,6 +49,11 @@ Den fremhævede række har turen, og en orange ring markerer tokenet. Væsner af
 række: klik på den for at se hver enkelt. Pilene nederst er **Next Turn** og **Previous Turn**. Er
 kampen slut: **End Combat**, **Yes**.
 
+## Kan en spiller se det?
+
+Højreklik på væsnet: et ansigt for hver spiller under menuen viser, hvem der ser det lige nu. Se
+[Hvem kan se væsnet?](who-sees-this.md).
+
 ## Fortryd et forkert klik
 
 - **Turen gik for langt:** **Previous Turn**.
@@ -71,6 +76,15 @@ En spell: slotten bruges, når den readies, men arket kender ikke til Ready. Nå
 de på spell'en én gang. Sker det aldrig, markerer de en slot på det niveau som brugt på deres ark.
 Mens de holder den, kræver den Concentration. Kun spells med en casting time på en action kan
 readies.
+
+## Bless og andre buffs
+
+En spiller, der targeter venner og caster, giver dem effekten med det samme; du gør ingenting. Har
+de ikke targetet nogen, viser deres kort gruppens ansigter, og du kan klikke på de samme ansigter.
+Et guldansigt har buffen: klik på det for at tage den af. Når casterens Concentration slutter,
+forsvinder den fra alle. I tryllestaven (Changes) er en cast med targets én ændring, og hvert
+klikket ansigt er sin egen; spell slotten og Concentration er separate ændringer. Slå det fra i
+modulets indstillinger: **Spell buffs: give them from the cast card**.
 
 ## Guidance og Gnomish Cunning
 

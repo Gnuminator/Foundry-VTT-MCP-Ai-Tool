@@ -63,10 +63,19 @@ export function MonsterActions({
     const search = (type: string): Promise<unknown> =>
       callTool('search-character-items', { characterIdentifier: token, type, limit: 50 });
     // Weapons and feats: a 2025-style creature keeps its attacks as feats. A failed feat read
-    // leaves the weapons.
-    Promise.all([search('weapon'), search('feat').catch((): unknown => null)])
+    // leaves the weapons and says so.
+    let featsFailed = '';
+    Promise.all([
+      search('weapon'),
+      search('feat').catch((e: unknown): null => {
+        featsFailed = errorText(e);
+        return null;
+      }),
+    ])
       .then(([w, f]) => {
-        if (live) setActions(actionsOf(w, f));
+        if (!live) return;
+        setActions(actionsOf(w, f));
+        if (featsFailed) setError(`Could not read all the actions: ${featsFailed}`);
       })
       .catch((e: unknown) => {
         if (!live) return;
@@ -150,7 +159,7 @@ export function MonsterActions({
             {a.name}
           </Button>
         ))}
-        {actions !== null && actions.length === 0 && (
+        {actions !== null && (actions.length === 0 || error) && (
           <span className={styles['hint']}>{error || NO_ACTIONS_NOTE}</span>
         )}
       </div>

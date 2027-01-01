@@ -294,6 +294,16 @@ These need the **play** set switched on.
 
 > **Not sure? Ask Claude.** Ask the GM coach: "What do I do after a session to get the recap and notes into Foundry?"
 
+### Does my prep still fit?
+
+- **Say:** "Compare last session with my pages for next time and list only what no longer fits,
+  seven points at most."
+- **What happens:** Claude reads the last GM summary and the pages ahead, and lists up to seven
+  places where the table has moved past what you wrote, with the page, the line and the time. It
+  changes none of your pages. "Nothing found" is a normal answer.
+- **Tip:** whoever finishes the session notes with Claude also gets a note called "Passer det
+  stadig?" made in your GM vault under `Prep/Sessions`. It is a trial: say if it is no use.
+
 ## When a recipe goes wrong
 
 - **"Switch on the play set"** (or another set): Claude needs a tool that is off. Switch it on in

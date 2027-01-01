@@ -27,12 +27,20 @@ number shows on the same card.
 **A plain d20.** In the **Dice Tray** under the chat box, click the **d20**, then the roll button at
 the right end. Or type `/r 1d20` in the chat and press **Enter**.
 
+**Ready.** To attack when something happens: on your turn press **Ready** in the small bar at the
+bottom, pick a weapon or cantrip and say when. When it happens, press **Now! Attack** (your
+reaction).
+
 **Shield.** Casting it does **not** change your AC by itself. You put it on:
 
 1. Cast Shield from your sheet and say "Shield". If it asks, pick **Use** (spends a spell slot) or
    **(free casting)**, then **Cast Spell**.
 2. On your card in the chat, under **Effects**, press **Apply**. No button? Ask the GM.
 3. Check your sheet: AC is 5 higher until your next turn starts.
+
+**A buff for friends (Bless).** Target the friends (**T**, **Shift** for more), then cast. They get
+it at once. Nobody targeted? Your card in the chat shows the party's faces: click the ones who get
+it. A gold face has it; click it again to take it off.
 
 **Clicked the wrong thing?**
 

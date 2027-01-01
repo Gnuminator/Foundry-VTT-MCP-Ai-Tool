@@ -564,6 +564,9 @@ export function withKnownPortraits(
   };
 }
 
+/** Counts the direct reads, so only the newest one's answer is used. */
+let combatReads = 0;
+
 /** The longest a strip write waits for the fight to be read back. */
 export const REFRESH_COMBAT_MAX_MS = 2500;
 
@@ -573,6 +576,7 @@ export const REFRESH_COMBAT_MAX_MS = 2500;
  */
 export async function refreshCombat(queryClient: QueryClient): Promise<void> {
   const seq = combatSeq;
+  const read = ++combatReads;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     // Bounded: a slow bridge must not hold the strip's buttons; the poll catches up.
@@ -585,7 +589,8 @@ export async function refreshCombat(queryClient: QueryClient): Promise<void> {
     // Only an answer that says whether a fight runs counts; anything else must not end the fight.
     if (typeof (raw as { active?: unknown } | null)?.active !== 'boolean') return;
     // A fight the stream pushed while this read was out is newer than the read: keep the stream's.
-    if (combatSeq !== seq) return;
+    // Nor may an older read land after a newer one (apply, then Undo).
+    if (combatSeq !== seq || combatReads !== read) return;
     const known = queryClient.getQueryData<CombatState | null>(COMBAT_KEY) ?? null;
     queryClient.setQueryData<CombatState | null>(
       COMBAT_KEY,

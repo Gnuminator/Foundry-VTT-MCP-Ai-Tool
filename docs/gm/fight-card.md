@@ -47,6 +47,11 @@ The highlighted row is up, and an orange ring marks the token. Creatures of one 
 click it to see each one. The arrows at the bottom are **Next Turn** and **Previous Turn**. Done
 fighting: **End Combat**, **Yes**.
 
+## Can a player see it?
+
+Right-click the creature: a face for each player under the menu says who sees it now. See
+[Who can see this creature?](who-sees-this.md).
+
 ## Undo a wrong click
 
 - **Turn went too far:** **Previous Turn**.
@@ -69,6 +74,15 @@ A spell: its slot is spent when it is readied, but the sheet does not know about
 happens, they click the spell once. If it never happens, they mark one slot of that level as used
 on their sheet. While they hold it they need Concentration. Only spells with a casting time of an
 action can be readied.
+
+## Bless and other buffs
+
+A player who targets friends and casts gives them the effect at once; you do nothing. With nobody
+targeted their card shows the party's faces, and you can click the same faces. A gold face has the
+buff: click it to take it off. When the caster's Concentration ends, it goes from everyone. In the
+wand (Changes) a cast with targets is one change and each clicked face is its own; the spell slot and
+Concentration are separate changes. Turn it off in the module settings: **Spell buffs: give them from
+the cast card**.
 
 ## Guidance and Gnomish Cunning
 

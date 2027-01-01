@@ -432,6 +432,84 @@ test.describe('opening and folding', () => {
   });
 });
 
+test.describe('the usage log', () => {
+  type Ev = { name: string; count?: number };
+
+  /** Records what the page posts to the usage log. */
+  async function recordUsage(page: Page): Promise<Ev[]> {
+    const events: Ev[] = [];
+    await page.route('**/api/usage**', route => {
+      events.push(...(route.request().postDataJSON() as { events: Ev[] }).events);
+      return route.fulfill({ status: 204 });
+    });
+    return events;
+  }
+
+  /** Hides the page, which reports the open views and sends the queue. */
+  async function leave(page: Page): Promise<void> {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => 'hidden',
+      });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  }
+
+  test('Party and Handouts side by side are one look', async ({ page }) => {
+    await setup(page);
+    const events = await recordUsage(page);
+    await load(page);
+    await page.waitForTimeout(300);
+    await leave(page);
+    await expect.poll(() => events.filter(e => e.name === 'dash.during.view').length).toBe(1);
+    const names = events.map(e => e.name);
+    expect(names).not.toContain('dash.party.view');
+    expect(names).not.toContain('dash.handouts.view');
+  });
+
+  test('Simple view hides Party, so Handouts counts on its own', async ({ page }) => {
+    await setup(page, 'toggle');
+    const events = await recordUsage(page);
+    await load(page);
+    await page.waitForTimeout(300);
+    await leave(page);
+    await expect.poll(() => events.filter(e => e.name === 'dash.handouts.view').length).toBe(1);
+    const names = events.map(e => e.name);
+    expect(names).not.toContain('dash.during.view');
+    expect(names).not.toContain('dash.party.view');
+  });
+
+  test('a text box counts when someone types, not on focus', async ({ page }) => {
+    await setup(page);
+    const events = await recordUsage(page);
+    await load(page);
+    await page.evaluate(() => {
+      const box = document.createElement('input');
+      box.setAttribute('data-track', 'dash.test.box');
+      box.id = 'usage-box';
+      document.body.prepend(box);
+    });
+    const box = page.locator('#usage-box');
+    const counted = async (): Promise<number> => {
+      await page.evaluate(() =>
+        (window as unknown as { cogmUsage: { flush(): void } }).cogmUsage.flush()
+      );
+      return events.filter(e => e.name === 'dash.test.box').reduce((n, e) => n + (e.count ?? 1), 0);
+    };
+    await box.focus();
+    await box.blur();
+    await box.focus();
+    await page.waitForTimeout(200);
+    expect(await counted()).toBe(0);
+    await box.pressSequentially('12');
+    await expect.poll(counted).toBe(1);
+    await box.blur();
+    await box.pressSequentially('3');
+    await expect.poll(counted).toBe(2);
+  });
+});
+
 test.describe('the folds are kept', () => {
   test('leaving During and coming back finds the cards as they were', async ({ page }) => {
     await setup(page, 'layered');

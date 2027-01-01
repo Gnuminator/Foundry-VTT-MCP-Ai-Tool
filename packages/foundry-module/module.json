@@ -38,6 +38,7 @@
     "styles/turn-strip-actions.css",
     "styles/enhanced-creature-index.css",
     "styles/tarokka-table.css",
+    "styles/notice.css",
     "styles/shield-prompt.css",
     "styles/spell-give.css",
     "styles/who-sees-this.css"

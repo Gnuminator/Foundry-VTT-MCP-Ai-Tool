@@ -1,6 +1,6 @@
 ---
 source: gm/gm-windows.md
-sourceHash: 29ccfb350468
+sourceHash: 1119cd106842
 title: GM-vinduerne
 description: Små vinduer i Foundry (Fight here, Combat, Party, Session, Scene, Loot), der holder det, du ser mest på under spillet, ved siden af kortet, hvor de bor, og hvad hvert af dem er til.
 ---
@@ -40,7 +40,7 @@ og det bliver ved med at opdatere dér. Din browser kan spørge om lov til pop-u
 
 Yderst til venstre på kortet har scene controls en gruppe, der hedder **AI Tool** (tryllestavsikonet nederst).
 Klik på den, så åbner en anden kolonne med en knap til hvert vindue, i denne rækkefølge: Changes,
-Handouts, Tarokka og Tarokka table (de fire er der altid), derefter **Combat**, **Fight here**, **Party**, **Session**, **Scene** og **Loot**. En **Live**-knap kommer til sidst, når "AI Tool: Live window" er slået til (se [Live-visningerne](live-views.md)). Hold musen over en knap for at se dens navn.
+Handouts, Tarokka og Tarokka table (de fire er der altid), derefter **Notice** (se [Notice](notice.md)), **Combat**, **Fight here**, **Party**, **Session**, **Scene** og **Loot**. En **Live**-knap kommer til sidst, når "AI Tool: Live window" er slået til (se [Live-visningerne](live-views.md)). Hold musen over en knap for at se dens navn.
 
 ![Gruppen AI Tool i scene controls](../../images/guides/gm-windows-buttons.png)
 

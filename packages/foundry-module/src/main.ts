@@ -20,6 +20,8 @@ import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
+import { installNotice } from './notice.js';
+import { registerNoticeCardSetting } from './notice-card.js';
 import { installFightGuards } from './fight-guards.js';
 import { registerFightHereButton } from './fight-here-window.js';
 import { registerWhoSeesThis } from './who-sees-this.js';
@@ -160,6 +162,7 @@ class FoundryMCPBridge {
       registerSettingsUsageHooks();
       registerSessionSwitchSettings();
       registerGmWindowsSetting();
+      registerNoticeCardSetting();
       registerRunModeSetting();
       registerRunModeHooks();
       registerLiveWindowSettings();
@@ -604,6 +607,9 @@ Hooks.once('ready', () => {
     console.warn(`[${MODULE_ID}] Could not set up the long-drag question:`, error);
   }
 });
+
+// Notice (I-231): the private card on every client, the spots and their trigger on the GM's.
+Hooks.once('ready', () => installNotice());
 
 // A damage card applied here is named in the HP update, for the recorder in another browser.
 Hooks.once('ready', () => {

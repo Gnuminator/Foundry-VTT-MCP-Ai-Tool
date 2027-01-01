@@ -266,6 +266,7 @@ describe('the switch, the buttons and the windows', () => {
       'handouts',
       'tarokka',
       'tarokkaTable',
+      'notice',
       'combat',
       'fightHere',
       'party',
@@ -275,7 +276,7 @@ describe('the switch, the buttons and the windows', () => {
       'bringParty',
       'runMode',
     ]);
-    expect(controls[AI_TOOL_CONTROL].tools.party).toMatchObject({ order: 7, button: true });
+    expect(controls[AI_TOOL_CONTROL].tools.party).toMatchObject({ order: 8, button: true });
     restore();
     install(false, true);
     const none: Record<string, any> = {};

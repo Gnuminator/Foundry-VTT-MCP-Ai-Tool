@@ -91,6 +91,7 @@ export const RISKY_CATEGORIES = [
       'shared/src/types*',
       'shared/src/version*',
       'shared/src/ports*',
+      'shared/src/notice*',
       // Tool modules, the sets and budgets that expose them, and the player preset's tools: a tool's
       // name, schema and set decide what Claude can call (PR 848 slipped past without these).
       'packages/mcp-server/src/tools/modules/**',

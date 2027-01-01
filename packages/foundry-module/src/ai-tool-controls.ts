@@ -18,6 +18,7 @@ import { gmWindowsEnabled } from './gm-windows.js';
 import { openHandoutsWindow } from './handouts-window.js';
 import { liveWindowEnabled, toggleLiveWindow } from './live-window.js';
 import { openLootWindow } from './loot-window.js';
+import { startNotice } from './notice-window.js';
 import { openPartyWindow } from './party-window.js';
 import { toggleRunMode } from './run-mode.js';
 import { openSceneWindow } from './scene-window.js';
@@ -62,6 +63,13 @@ export const AI_TOOL_BUTTONS: readonly AiToolButton[] = [
     title: 'Tarokka table',
     icon: 'fa-solid fa-table-cells-large',
     open: () => openTarokkaTableWindow(),
+  },
+  {
+    name: 'notice',
+    title: 'Notice',
+    icon: 'fa-solid fa-eye',
+    open: () => startNotice(),
+    gmWindow: true,
   },
   {
     name: 'combat',

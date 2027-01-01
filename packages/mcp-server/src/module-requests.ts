@@ -72,6 +72,8 @@ export interface ModuleRequestDeps {
    * a Foundry window answers with the first result. Shared with the control channel's call_tool.
    */
   repeatGuard?: RepeatGuard;
+  /** The Notice spots (I-231) in the bridge's GM vault, for `notice-spots`. */
+  notice?: { handle(args: unknown): Promise<unknown> };
 }
 
 /**
@@ -98,6 +100,10 @@ export function createModuleRequestHandler(deps: ModuleRequestDeps): ModuleReque
   const dispatch: ModuleRequestHandler = async (tool, args, requestedBy) => {
     if (!(MODULE_REQUEST_TOOLS as readonly string[]).includes(tool)) {
       throw new Error(`Tool not allowed for module requests: ${tool}`);
+    }
+    if (tool === 'notice-spots') {
+      if (!deps.notice) throw new Error(unknownToolMessage(tool));
+      return deps.notice.handle(args);
     }
     if (tool === 'undo-change') {
       return deps.guardedChangeTools.handleUndoChange(args, requesterLabel(requestedBy));

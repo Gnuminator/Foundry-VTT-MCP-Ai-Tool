@@ -244,6 +244,9 @@ export const MODULE_REQUEST_TOOLS = [
   // bridge's own session log; the backend narrows its arguments (`module-requests.ts`).
   'get-play-session',
   'mark-play-session',
+  // Notice spots (I-231): read and keep the marked places in the bridge's GM vault. Not an AI
+  // tool; a player's browser cannot read the vault.
+  'notice-spots',
 ] as const;
 
 export type ModuleRequestTool = (typeof MODULE_REQUEST_TOOLS)[number];

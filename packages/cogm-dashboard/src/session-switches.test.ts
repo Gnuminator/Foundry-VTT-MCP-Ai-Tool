@@ -191,8 +191,9 @@ describe('/api/session/switches', () => {
     const endedAt = new Date(Date.now() - minutes * 60_000).toISOString();
     const { marks, tool } = sessionTools(false, endedAt);
     const { base } = await start(() => Promise.resolve(moduleAnswer(true)), tool);
-    await post(base, { action: 'ready' });
+    const answer = await (await post(base, { action: 'ready' })).json();
     expect(marks).toHaveLength(expected);
+    expect(answer).toMatchObject({ sessionSkipped: expected === 0 });
   });
 
   it.each([true, undefined])(

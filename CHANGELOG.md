@@ -2,6 +2,216 @@
 
 ## Unreleased
 
+## v0.39.0 (released 2027-01-02): one bar for your turn, buffs and Shield that apply themselves, and ready for Foundry 14.371
+
+**Wire contracts:** nothing was renamed or removed: no tool, bridge handler, module id, socket channel or settings namespace. Additive: optional `waitingOnDialog`, spell `method`, agenda `unclear`, `rules` and `unsorted` counts, the `fight` option of `plan-room-setup` practice, the `notice-spots` module request, the `gm.whoSees` query between browsers and a `client-health` record kind kept in its own file. `roll-npc-check` may now leave out `formula` and `total` while the roll waits on a dialog.
+
+### Fixes
+
+- **A roll that stops on a dialog says so:** with Automated Conditions 5e, an attack can open the roll dialog in the GM's window ("Cannot See Target"). `use-npc-activity`, `roll-npc-check` and `use-item` with `rollAttack` now answer within a second that it is waiting there, instead of timing out or saying the roll was made. The GM's button press posts the roll, and for `use-npc-activity` the damage after it.
+- **Removed users are forgotten:** the dashboard drops a user that no longer exists in the world,
+  so it stops asking for that player's sheet every minute. A sheet read that fails now names the
+  player in the log, once per reason (dashboard-ghost-player).
+- **Co-GM dashboard small fixes:** the turn card shows spell slots and pact slots together and none
+  for at-will or innate spells; a failed feat read on a creature's actions says so; a handout opened
+  before picking a name counts as read; a cleared paper draft says why; Turn on for tonight says
+  when it started no play session; an older fight read no longer overwrites a newer one; the player
+  view hides creature names for a moment after a nap instead of using old visibility; the pinned live
+  window tabs to the roll under way first, and a long roll list gets more room in tall windows.
+
+### Added
+
+- **Bring the party here**, a button in the AI Tool toolbar: faded copies of the party follow your mouse on free squares, and one click teleports them there without showing the way. A list ticks who comes (the selected tokens only, if you have some selected), summons come with their owner, a party member without a token on the map is added, and **Undo** takes all of it back.
+- "Fight here": one window (in the AI Tool group and as a button beside the crossed swords) that
+  ticks the heroes and what they can see, sets up the encounter and rolls for the monsters. A
+  **practice fight** scene (`plan-room-setup` with `action: practice`, `fight: true`) lets the GM try
+  it, and practice stays out of the play log and fight stats.
+- The question Foundry asks after a long drag of a player's token now has **Jump there**: the token teleports straight to where you dropped it, so the players see nothing on the way. **Walk there** moves it as before, and **Cancel** is still the default.
+- A ripple note ("Passer det stadig?"): when the session notes are finished, Claude compares what
+  happened with the GM's prepared pages and lists only what no longer fits, in the GM vault. It is a
+  step in the session-notes skill and a recipe in the GM cookbook.
+- Casting **Shield** now puts its +5 AC on the caster at once, with no Apply button and no GM click, whoever is targeted. It ends when the caster's next turn starts, pressing Apply as well does not add a second +5, and refunding the slot takes it away. Only the spell itself is matched, never an item that is merely called Shield.
+
+### Dashboard
+
+- **The dashboard naps when nobody is there:** with no page open, no one but the Assistant GM in the
+  world and no play session, it asks Foundry far less often after 10 minutes (new events and who is
+  online once a minute, the rest every 10 minutes). Opening a page wakes it at once and shows
+  "waking up" for a moment rather than an old fight; a person joining is noticed within about a
+  minute. If it cannot tell who is online, it stays awake (`DASHBOARD_BRIDGE_USER` names the
+  Assistant GM).
+- **The usage log counts real use:** a text box counts when someone types in it, not when the page
+  puts the cursor there, and the Party and Handouts cards side by side count as one look
+  (`dash.during.view`) (glance-report).
+- **A quiet strip:** selecting a token on the map now shows only its name and an **Act** button,
+  with no damage form, monster buttons or conditions until you press it. Clicking a creature's card
+  opens everything at once, as before. An amount you are typing stays on the first creature until
+  Apply or Cancel. In the Foundry live window the roll buttons stay at the bottom and no longer
+  move when the controls open (I-212).
+
+### Dependencies
+
+- **Security updates for the open dependency alerts:** `cross-spawn`, `domutils`, `parse5`, `ws` (the
+  bridge's connection library), `hono`, `minimatch` and, in the narration lock file, `filelock` are on
+  fixed versions. `htmlparser2` moved from 10 to 12, which the fixed `domutils` needs.
+
+### Module
+
+- **My turn strip and the End your turn question:** on a player's own turn a small bar above the
+  hotbar shows the action, bonus action, reaction and End turn. Ending a turn with the action unused
+  asks once ("You still have your action."), whichever button or key ended it; a second End turn
+  always ends it. A per-player setting turns the strip off; the GM never sees it (I-201).
+- **Fewer ways to start a fight wrong:** an empty encounter is used again instead of a second one
+  being made, **Start Combat** with nobody in the fight says "Nobody is in this fight yet." and does
+  nothing, and adding a hidden creature asks the GM whether to keep it in the fight (hidden from the
+  players) or take it out (I-193, first part).
+- **Clicks inside Foundry are counted.** The usage log now records which of Foundry's own controls
+  get used: hotbar, sheet tabs, skills, saves, items, chat cards, roll dialogs, sidebar, token HUD,
+  combat tracker, journals and keyboard shortcuts, as fixed names only (never item names or typed
+  text). World setting **AI Tool: Count clicks in Foundry** switches it off; it is on by default.
+- **Buffs from the cast card:** cast Bless or another buff with friends targeted and they get the
+  effect at once, with no Apply and no GM click. With nobody targeted, the card shows the party's
+  faces; click to give it, click a gold face to take it off. Concentration ending takes it from
+  everyone. It can be turned off in the module settings (I-196).
+- **The damage button in the My turn strip:** after your own attack roll the strip shows the weapon
+  or spell and the total, with one big button, **If it hits: roll damage** (**Roll critical damage**
+  after a natural 20), which does what the card's Damage button does. It never says whether the
+  attack hit. A save spell gets **Roll damage**. **It missed** clears it, so does rolling from the
+  chat card or the end of the turn, and an opportunity attack brings it up on another's turn (I-204).
+- **Notice:** a new AI Tool button marks a place on the map. The first character to walk in with a
+  high enough passive Perception or Investigation gets one private line, and the spot can belong to
+  one named character. The line and difficulty are kept on the AI Tool server, not in the Foundry
+  world, so the server must be running (wall-gives-away, I-231 with I-199).
+- **Is it me or the server:** one user you choose (setting "AI Tool: Who sees slow browsers", nobody
+  by default) sees a small note beside a player's name in the Players list when that player's map
+  has been slow for a full minute, their connection for a few minutes, or their browser has stopped
+  answering. Nobody else sees anything and no player gets a message. Each browser's frame rate and delay are saved with the
+  night's data in `sessions/<date>.health.jsonl`, apart from the play log (I-208).
+- **Ready in the My turn strip:** on your turn, with the action unused, press **Ready**, pick a
+  weapon attack or cantrip and say when. The table gets a chat line and your token a gold
+  hourglass; **Now! Attack** later opens the normal attack window and counts as your reaction,
+  **Let it go** drops it, and it is gone when your next turn starts or the fight ends (I-206).
+- **The roll window says why:** saving throws, ability checks and skill checks show one line per
+  reason above the formula ("Advantage: Gnomish Cunning", "+1d4: Medicine Guidance"), and the chat
+  card repeats it. A button other than the sheet's shows "picked in the window" on the card. The
+  line only explains and never changes a roll; on a creature no player owns, only the GM sees it
+  (I-209).
+- **A Shield prompt when you are hit (a trial):** the new setting "AI Tool: Shield prompt for" names characters. When a monster's attack hits one of them and Shield is possible, a small bar on that player's screen says whether it would make the attack miss, with Cast Shield and Take the hit (I-203).
+- **Who can see this creature?** Right-click a creature and a face for each player under the token
+  menu says who sees it now, who saw it earlier, who has not seen it, and who did not answer. Each
+  player's own browser answers, so nothing is worked out on the GM's side. A guide for the GM, in
+  English and Danish (I-194).
+
+### Changed
+
+- The dashboard's Start combat no longer ticks hidden hostile tokens.
+
+### Voice and session notes
+
+- **A short table note replaces the read-aloud agenda:** open lines are sorted into rules questions,
+  lines for the GM, tool trouble and chatter. Rules get a short answer with the book's name, which the
+  user approves before anyone sees it, and a table house rule beats the book. A line for the GM that
+  nobody raises again in two sessions drops off. `get-prep-digest` now serves only the GM's lines
+  (I-218).
+- **The GM's yes before the players read the recap:** `session-notes gm-recap send` DMs the approved recap
+  to the GM with the buttons "Ja, den må deles" and "Noget er forkert". A yes marks the session approved on
+  the PC, a "something is wrong" answer is forwarded to the owner, and a replaced recap's buttons do nothing
+  (I-224). Needs the Discord bot on the Pi updated; `--plain` asks in text until then.
+
+### Obsidian
+
+- **Usage note:** most used and not used per person and per session, never-used module controls one
+  line per area, and the share of Foundry clicks that fell outside the list. A module's own window
+  no longer shows as an unknown name.
+
+### Tests
+
+- **Test kit:** the Automated Animations and Calendaria scenario no longer hangs on an attack
+  dialog. Automated Conditions 5e opened it on the unlit kit scene, so the scenario now keeps
+  those rolls fast-forwarded while it rolls, and names the dialog if one still opens. The Actor
+  Studio resume scenario also presses upstream's button on the sheet (`kit-calendar-unarmed`).
+- **Real table questions are tool eval cases:** eight questions from a game night, reworded with
+  invented characters, run in `npm run tool-eval`; the report shows question, Claude's answer and
+  what would have helped, and `--live` asks them against a test server's real tools (I-220).
+- **`usage:calls -- --pi` works again:** it reads only the days asked for and leaves the dashboard's
+  lines on the Pi; the wrong note about an old connector build is gone.
+- **Actor Studio resume, both builds:** the `studio-resume` kit scenario also works on Actor Studio
+  builds that use upstream's own resume (2.15.1-aitool.1 on), where the offer appears when the
+  unfinished sheet is opened.
+- **Merge train clears leftover fights:** before the live steps, the train deletes any fight another
+  session left in the test world. One left running made the write sweep act on the wrong fight and
+  stopped the merge runner on 2026-12-31.
+- **The merge train waits for the map:** when another test left a different scene active on the test
+  server, the merge runner looked at the map before it was drawn and stopped. It now waits until
+  Test Arena is viewed and drawn.
+- **Test kit knows the new buttons:** the Foundry controls scenario accepts Notice, Fight here and Bring
+  the party here in the AI Tool group, and a player's own My turn strip setting.
+
+### Tools
+
+- **Lane plugin refreshed:** the session-notes skill in the lane kit plugin matches the repo again.
+- **Lane plugin refreshed again before v0.39.0:** the session-notes and foundry-modules skills in the plugin match the repo.
+- **Lane plugin kept in step:** the foundry-modules skill in the plugin matches the repo after the latest module note.
+- **Release posts as cards:** `announce.mjs card` sends a Discord card from a JSON file, with pictures
+  and link buttons, and `card preview` sends it to your own DM with the bot first. The Pi's separate
+  "The server now runs" line is gone from the next release, because the card says it (discord-post-cards).
+
+### Session notes
+
+- **The names check asks about fewer ordinary words** (I-227): words from the word lists, or heard
+  clearly in lowercase at least twice across the recordings, are left out and named with their counts
+  on the page's last line; words heard once that look like no known name, and common first names and
+  brands, are folded under "Probably nothing" (left unanswered they count as not a name for that night
+  only). Words close to a party character stay, ordinary words inside a longer name no longer count as
+  known names, answers already given are kept, and the listening cards also cut clips from a table
+  recording's single track.
+- **Recaps from the transcript:** the `session-notes` skill now says how the personal recap DMs and the
+  `#session-notes` post are written: as prose from the transcript with real quotes and moments, with a
+  Sources list outside the message, secrets only in their owner's DM, and nothing sent before the
+  exact texts are OK'd.
+- **Trouble list and prove list:** after a real game the `session-notes` skill has Claude read the
+  whole transcript next to the night's logs and list what failed or slowed the table, with times,
+  waiting minutes and likely cause; say what the dashboard was opened for; and keep a list of fixes
+  that have not been seen working in play (I-223, I-216, I-214).
+
+### Orange Pi
+
+- **Fewer false alarms:** the game-night watch no longer reports the recorder as down for a quiet speaker or a record
+  nudge, and `deployed-state` no longer calls a unit or container a crash loop for restarts older than 24 hours.
+- **Small fixes to the stage scripts:** stage 21 waits for the recreated dashboard to be healthy; stage 5 refuses a
+  short commit id with a clear message; `set-user-password` warns before it replaces another world's test login and
+  stage 39 tries that login; stages 3 and 14 say that a world last verified on an older Foundry needs one manual
+  launch; the deploy and watch docs match the containers that exist now.
+- **Ready for Foundry 14.371:** the Pi images and stage 2 use Node 24.22.3, which 14.371 needs.
+- **dnd5e 6.1.2:** stage 14 now tries 6.1.2 (release zip pinned by its sha256).
+- **Signing in to the Pi from the PC:** with 14.371 and `proxySSL` on, `http://foundry-pi:30000`
+  reloads the join page. The test kit's Pi soak opens its own ssh forward to `127.0.0.1`, and the
+  kit session, stage 3 and the docs give the forward to use.
+- **Plan B can bring its own Node.js:** the scripts try a Node unpacked under `C:\FoundryPlanB\node` first, so Foundry
+  14.371 (Node 24.22.3) runs without changing the PC's installed Node.
+- **Actor Studio pin:** stage 13 now installs our fork's `2.15.1-aitool.1`, built on upstream Actor Studio 2.15.1. Resuming an unfinished character uses upstream's own resume, and skipping past an empty choice step no longer throws an error. The player guide describes the new resume; the Pi keeps the old build until it is installed there. A character left half-built on the older build probably cannot be resumed afterwards, so finish or delete any before the Pi update.
+
+### Docs
+
+- **Quick card for fights:** two ways to take more than one target (Shift+T, or right-click a name in
+  the turn order) (quick-card-targets).
+- The players' quick card (English and Danish) has a line on Ready.
+- **Fight card and Shield:** the quick card (English and Danish) says that casting Shield adds the +5 AC
+  at once, with no Apply.
+
+### Bridge
+
+- **Call log says which PC asked:** a GM connector's calls carry its short install id, and "who uses
+  what" and `usage:calls` count calls per PC (in "who uses what" the number is in the report's data;
+  the board does not show it yet). A page that refreshes itself (the same tool every 30 seconds) is counted
+  apart from what people asked, and no longer counts as "last seen".
+- **A much smaller call log:** the dashboard's successful reads are now one line per tool per hour
+  with a count (about 34 KB a day instead of 10.7 MB, measured by replaying one day from the Pi).
+
+### Changes
+
+- The pre-flight check now counts Foundry 14.371 with dnd5e 6.1.2 as the tested versions.
+
 ## v0.38.0 (released 2026-12-28): players run their own summons, Rage stays on the one who rages, and nobody is stuck after a fight
 
 **Wire contracts:** additive only. New optional fields: `effects` on an item in the character details and `turnOf` on a combatant that acts on its owner's turn. `plan-foundry-setup` can also set a player's assigned character. No tool, bridge handler, module id, socket channel or settings namespace was renamed or removed.

@@ -2,6 +2,7 @@ import type { RequestPlayerRollsRequest, RollNpcCheckRequest } from '@gnuminator
 import { MODULE_ID, ERROR_MESSAGES } from '../constants.js';
 import { resolveCombat } from '../combat-resolve.js';
 import * as shared from './shared.js';
+import { untilDialog, WAITING_ON_DIALOG } from './roll-dialog.js';
 import { resolveTargetPlayer, collectWhisperTargets } from './player-rolls-target.js';
 import {
   buildRollFormula,
@@ -250,11 +251,12 @@ export class PlayerRollsDataAccess {
     actorName: string;
     rollType: string;
     rollTarget: string;
-    formula: string;
-    total: number;
+    formula?: string | undefined;
+    total?: number | undefined;
     isPublic: boolean;
     /** The mode the d20 rolled in: the GM's choice combined with the actor's conditions. */
     mode: 'advantage' | 'disadvantage' | 'normal';
+    waitingOnDialog?: string | undefined;
   }> {
     shared.validateFoundryState();
 
@@ -266,16 +268,36 @@ export class PlayerRollsDataAccess {
     const advantage = parseAdvantage(data.advantage);
     // dnd5e's own roll, so the NPC's conditions (poisoned, prone) and flags apply; GM-only
     // whisper for a private roll comes from the roll mode.
-    const viaDnd5e = await this.rollDnd5eRolls(
-      actor,
-      data.rollType,
-      data.rollTarget,
-      null,
-      data.isPublic,
-      [],
-      advantage,
-      true
+    const rolled = await untilDialog(
+      this.rollDnd5eRolls(
+        actor,
+        data.rollType,
+        data.rollTarget,
+        null,
+        data.isPublic,
+        [],
+        advantage,
+        true
+      ),
+      actor.uuid
     );
+    // No answer yet: the GM's button posts the card, and a closed dialog rolls nothing (no
+    // plain-formula fallback behind the GM's back).
+    if (rolled.state !== 'done') {
+      rolled.rest.catch((err: unknown) => {
+        console.error(`[${MODULE_ID}] Error in ${data.rollType} roll for ${actor.name}:`, err);
+      });
+      return {
+        success: true,
+        actorName: actor.name,
+        rollType: data.rollType,
+        rollTarget: data.rollTarget,
+        isPublic: data.isPublic,
+        mode: advantage ?? 'normal',
+        waitingOnDialog: WAITING_ON_DIALOG,
+      };
+    }
+    const viaDnd5e = rolled.value;
     // dnd5e has posted its card: never roll a second one, whatever shape came back.
     if (viaDnd5e) {
       const first = viaDnd5e[0] as { formula?: unknown; total?: unknown } | undefined;

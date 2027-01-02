@@ -43,6 +43,8 @@ interface ActivityResult {
   damageTotal: number | null;
   damageByType: Array<{ type: string; total: number }>;
   item: string | null;
+  /** The roll waits on a dialog in the GM's Foundry window; no numbers yet. */
+  waiting: boolean;
 }
 
 /** The use-npc-activity answer, read defensively; anything missing is null. */
@@ -67,12 +69,16 @@ export function readActivity(result: unknown): ActivityResult {
     damageTotal: num(r['damageTotal']),
     damageByType: byType,
     item: typeof r['item'] === 'string' ? r['item'] : null,
+    waiting: typeof r['waitingOnDialog'] === 'string',
   };
 }
 
 /** "Scimitar: 17 vs AC 15 at Ilvara: hit, critical, 9 damage". */
 export function resultLine(attacker: string, fallbackItem: string, a: ActivityResult): string {
   const item = a.item ?? fallbackItem;
+  if (a.waiting) {
+    return `${attacker}, ${item}: waiting on a roll dialog in Foundry. Press a button there, then apply the damage from the chat card.`;
+  }
   const roll = a.attackTotal === null ? 'rolled' : `${a.attackTotal}`;
   const ac = a.targetAC === null ? '' : ` vs AC ${a.targetAC}`;
   const at = a.targetName ? ` at ${a.targetName}` : '';

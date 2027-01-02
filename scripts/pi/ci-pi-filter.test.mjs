@@ -36,12 +36,15 @@ test('the filter lists both sides of a rename and does not quote paths', () => {
   assert.match(step.run, /core\.quotePath=false/, 'non-ASCII paths must not come out quoted');
 });
 
-test('a push to main diffs against the commit before it; anything but a PR or a push runs all', () => {
-  const step = doc.jobs['pi-changes'].steps.find(s => s.id === 'filter');
-  assert.equal(step.env.BEFORE, '${{ github.event.before }}');
+test('a push to main diffs from the last green run of main, and runs all without one', () => {
+  const job = doc.jobs['pi-changes'];
+  assert.equal(job.permissions.actions, 'read');
+  const step = job.steps.find(s => s.id === 'filter');
   assert.match(step.run, /pull_request\) base=HEAD\^1 ;;/);
-  assert.match(step.run, /push\)[\s\S]*git fetch [^\n]*"\$BEFORE"[\s\S]*run=true/);
-  assert.match(step.run, /base="\$BEFORE" ;;\s*\*\)[\s\S]*run=true/);
+  assert.match(step.run, /gh run list --workflow ci\.yml --branch main --status completed/);
+  assert.doesNotMatch(step.run, /github\.event\.before/);
+  assert.match(step.run, /!= "success" \][\s\S]*run=true/);
+  assert.match(step.run, /base="\$\{last#\* \}" ;;\s*\*\)[\s\S]*run=true/);
   assert.match(step.run, /diff --name-only --no-renames "\$base" HEAD/);
 });
 
@@ -51,7 +54,7 @@ test('the weekly run dispatches ci.yml on main, waits for it and can rerun it', 
   assert.equal(weekly.permissions.actions, 'write');
   const run = weekly.jobs['full-run'].steps[0].run;
   assert.match(run, /gh workflow run ci\.yml --ref main/);
-  assert.match(run, /--exit-status/);
+  assert.match(run, /wait_for 1[\s\S]*wait_for 2/);
   assert.match(run, /gh run rerun "\$id" --failed/);
 });
 

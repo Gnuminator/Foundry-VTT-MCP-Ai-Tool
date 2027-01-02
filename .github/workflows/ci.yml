@@ -665,9 +665,9 @@ jobs:
   pi-changes:
     # Decides whether the Pi container tests are worth their minutes: only when something they mount
     # or read changed. Same plain-git filter as visual-changes. On a pull request the checkout is the
-    # merge commit and its first parent is the base; on a push to main the base is the commit main
-    # was at before the push (a push may hold several merges), and everything runs when that commit
-    # cannot be read. A manual run, a merge queue run and the weekly run (pi-weekly.yml, which
+    # merge commit and its first parent is the base; on a push to main the base is the commit of
+    # main's last green run, and everything runs when main's last finished run is not green, so a
+    # red Pi run stays red until a run that ran the containers is green. A manual run, a merge queue run and the weekly run (pi-weekly.yml, which
     # dispatches this workflow) always run them, so a change the filter misses, or a changed base
     # image, shows within a week.
     # The patterns are pinned by scripts/pi/ci-pi-filter.test.mjs: every path the container tests
@@ -675,6 +675,10 @@ jobs:
     runs-on: ubuntu-latest
     name: pi-changes (path filter)${{ github.event_name == 'workflow_dispatch' && ' [dispatch]' || '' }}
     timeout-minutes: 10
+    # actions: read for the list of main's runs (a push to main).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       run: ${{ steps.filter.outputs.run }}
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -693,18 +697,24 @@ jobs:
         id: filter
         env:
           EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           case "$EVENT" in
             pull_request) base=HEAD^1 ;;
             push)
-              # An all-zero or unreadable `before` (a new branch, a force push) runs everything.
-              if ! git fetch --no-tags --depth=1 origin "$BEFORE"; then
-                echo "Cannot read the commit before this push: run the Pi container tests."
+              # Not the commit before the push: a red run must not be cleared by the next merge. The
+              # newest finished run of main (push or dispatched) has to be green, and the diff starts
+              # at its commit. A red one, no answer or an unreadable commit runs everything.
+              last=$(gh run list --workflow ci.yml --branch main --status completed --limit 30 \
+                --json conclusion,headSha,event --jq '[.[] | select((.event == "push" or .event == "workflow_dispatch") and (.conclusion | IN("cancelled", "skipped", "neutral", "stale") | not))] | first | "\(.conclusion) \(.headSha)"' || true)
+              echo "Newest finished run on main: ${last:-none}"
+              if [ "${last%% *}" != "success" ] || ! git fetch --no-tags --depth=1 origin "${last#* }"; then
+                echo "No green run of main to compare with: run the Pi container tests."
                 echo "run=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
-              base="$BEFORE" ;;
+              base="${last#* }" ;;
             *)
               echo "Neither a pull request nor a push: run the Pi container tests."
               echo "run=true" >> "$GITHUB_OUTPUT"

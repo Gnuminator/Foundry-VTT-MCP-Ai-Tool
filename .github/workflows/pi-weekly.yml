@@ -35,14 +35,29 @@ jobs:
           for _ in $(seq 1 30); do
             sleep 10
             id="$(gh run list --workflow ci.yml --branch main --event workflow_dispatch --limit 10 \
-              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$started\")] | last | .databaseId // empty")"
+              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$started\")] | last | .databaseId // empty" || true)"
             [ -n "$id" ] && break
           done
           [ -n "$id" ] || { echo "::error::the dispatched CI run never showed up"; exit 1; }
-          echo "CI run: https://github.com/$GH_REPO/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
-          gh run watch "$id" --interval 60 --exit-status >/dev/null && exit 0
-          echo "The run failed: rerunning its failed jobs once."
-          gh run rerun "$id" --failed
-          sleep 30
-          gh run watch "$id" --interval 60 --exit-status >/dev/null ||
-            { echo "::error::the weekly full run is red: https://github.com/$GH_REPO/actions/runs/$id"; exit 1; }
+          url="https://github.com/$GH_REPO/actions/runs/$id"
+          echo "CI run: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The run itself decides, not a watch command: a failed API call is just asked again
+          # (the job timeout ends a run that never finishes).
+          wait_for() { # $1 = the attempt to wait for; sets $conclusion
+            while true; do
+              read -r attempt status conclusion <<<"$(gh run view "$id" --json attempt,status,conclusion \
+                --jq '"\(.attempt) \(.status) \(.conclusion)"' || true)"
+              [ "${attempt:-0}" -ge "$1" ] && [ "$status" = completed ] && return 0
+              sleep 60
+            done
+          }
+          wait_for 1
+          [ "$conclusion" = success ] && exit 0
+          echo "The run ended $conclusion: rerunning its failed jobs once."
+          for _ in 1 2 3; do
+            gh run rerun "$id" --failed && break
+            sleep 60
+          done
+          wait_for 2
+          [ "$conclusion" = success ] ||
+            { echo "::error::the weekly full run is red: $url"; exit 1; }

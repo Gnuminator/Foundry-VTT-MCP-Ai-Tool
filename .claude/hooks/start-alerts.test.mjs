@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +30,8 @@ import {
   watchdogAlert,
   worktreeClaudeMdAlert,
 } from './start-alerts.mjs';
-import { readReadings } from '../../scripts/dev/plan-readings.mjs';
+import { READINGS_FILE, readReadings, saveReading } from '../../scripts/dev/plan-readings.mjs';
+import { weeklyPoints } from '../../scripts/dev/usage-week.mjs';
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'start-alerts.mjs');
 const NOW = new Date('2026-10-08T20:00:00Z');
@@ -412,6 +413,34 @@ test('sessions folder: FVTT_SESSIONS_DIR, else the data folder, else Documents',
     mkdirSync(legacy, { recursive: true }); // not moved yet
     assert.equal(sessionsDir({ FVTT_DATA_DIR: data }, f.root), legacy);
     assert.equal(optionsFrom({ START_ALERTS_SESSIONS_DIR: 'off' }).sessionsDir, null);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('saved readings: an old figure saved as new is ignored, a new week counts from zero', () => {
+  const f = fixture();
+  try {
+    const dir = path.join(f.root, 'data');
+    const at = h => NOW.getTime() + h * 3600 * 1000;
+    const R1 = '2026-10-10T05:00:00.000Z';
+    const R2 = '2026-10-17T05:00:00.111Z';
+    assert.ok(saveReading(dir, { t: at(0), v: 55, r: R1 }));
+    assert.ok(!saveReading(dir, { t: at(2), v: 40, r: R1 })); // same week, lower
+    // a stale line already on disk is ignored too, and so is a figure whose week has ended
+    appendFileSync(
+      path.join(dir, READINGS_FILE),
+      `${JSON.stringify({ t: at(2), v: 40, r: R1 })}\n`
+    );
+    assert.ok(!saveReading(dir, { t: at(40), v: 60, r: R1 }));
+    assert.ok(saveReading(dir, { t: at(41), v: 57, r: R2 }));
+    const kept = readReadings(dir);
+    assert.deepEqual(
+      kept.map(r => r.v),
+      [55, 57]
+    );
+    const points = [...weeklyPoints(kept).values()].reduce((a, b) => a + b, 0);
+    assert.equal(points, 57); // the new week, although the percent did not drop
   } finally {
     f.cleanup();
   }

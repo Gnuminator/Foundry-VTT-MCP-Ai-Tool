@@ -43,7 +43,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { contextOf } from '../../.claude/hooks/context-alert.mjs';
 import { buildCiHealth, fetchRuns as fetchCiRuns } from '../ci-health.mjs';
 import { noteFile, writeNote } from './weekly-check-note.mjs';
-import { planDataDir, recordPlan } from './plan-readings.mjs';
+import { planDataDir, recordPlan, SAME_RESET_MS } from './plan-readings.mjs';
 import { activeHours, buildProfile, paceNow, weekStartFor } from './usage-pace.mjs';
 import {
   BRIDGE_LOG_HINT,
@@ -279,22 +279,27 @@ export function parseUsageLog(text) {
 }
 
 // Percentage points of the weekly limit used per local day (a Map day -> points). The points of
-// a step go to the day of the later reading. A drop of more than RESET_DROP is a weekly reset
-// (the new value counts from 0); a smaller drop is noise: the old value stays the reference.
+// a step go to the day of the later reading. A later reset time (saved readings carry it) or a
+// drop of more than RESET_DROP is a weekly reset (the new value counts from 0); a smaller drop is
+// noise: the old value stays the reference.
 export function weeklyPoints(readings) {
   const byDay = new Map();
   let prev = null;
+  let reset = NaN;
   for (const r of readings) {
+    const next = Date.parse(r.r);
+    const newWeek = next - reset > SAME_RESET_MS;
+    if (Number.isFinite(next)) reset = next;
     if (prev === null) {
       prev = r.v;
       continue;
     }
     let delta = 0;
-    if (r.v >= prev) {
-      delta = r.v - prev;
-      prev = r.v;
-    } else if (prev - r.v > RESET_DROP) {
+    if (newWeek || prev - r.v > RESET_DROP) {
       delta = r.v;
+      prev = r.v;
+    } else if (r.v >= prev) {
+      delta = r.v - prev;
       prev = r.v;
     }
     if (delta > 0) {

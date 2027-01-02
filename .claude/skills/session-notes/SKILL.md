@@ -50,8 +50,8 @@ recorded yes (`python -m session_notes consent check <session>`; `consent set <i
 | Short table note: rules looked up, questions for the GM                              | `reference/table-note.md`         |
 | Trouble list, prove list (also before a game), tool test cases                       | `reference/trouble-and-prove.md`  |
 
-Due by themselves: after **every notes run** the short table note; after notes for a **real game** also
-the ripple note; after **every real game** the trouble list and prove list.
+Due by themselves: after **every notes run** the campaign pages (step 8) and the short table note; after
+notes for a **real game** also the ripple note; after **every real game** the trouble list and prove list.
 
 ## Rules
 

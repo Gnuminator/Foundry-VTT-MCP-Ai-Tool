@@ -1,0 +1,63 @@
+name: Pi weekly full run
+
+# A push to main runs the Pi container tests only when a Pi input changed (ci.yml, job pi-changes).
+# Once a week this starts the whole of ci.yml on main by hand, and a dispatched run runs everything.
+#
+# How a red week is noticed: a dispatched run on main counts as main's CI for the merge gate and the
+# merge runner, so a red one stops merging until it is rerun green; and this workflow waits for that
+# run and goes red with it, which GitHub mails to whoever last changed the schedule below. Failed
+# jobs get one rerun first (main-red-revert.yml only reruns push runs).
+on:
+  schedule:
+    - cron: '41 3 * * 1' # Mondays 03:41 UTC, no game and no merging at that hour
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: pi-weekly
+  cancel-in-progress: false
+
+jobs:
+  full-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start ci.yml on main, wait for it, rerun failed jobs once
+        run: |
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run ci.yml --ref main
+          id=""
+          for _ in $(seq 1 30); do
+            sleep 10
+            id="$(gh run list --workflow ci.yml --branch main --event workflow_dispatch --limit 10 \
+              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$started\")] | last | .databaseId // empty" || true)"
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::the dispatched CI run never showed up"; exit 1; }
+          url="https://github.com/$GH_REPO/actions/runs/$id"
+          echo "CI run: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          # The run itself decides, not a watch command: a failed API call is just asked again
+          # (the job timeout ends a run that never finishes).
+          wait_for() { # $1 = the attempt to wait for; sets $conclusion
+            while true; do
+              read -r attempt status conclusion <<<"$(gh run view "$id" --json attempt,status,conclusion \
+                --jq '"\(.attempt) \(.status) \(.conclusion)"' || true)"
+              [ "${attempt:-0}" -ge "$1" ] && [ "$status" = completed ] && return 0
+              sleep 60
+            done
+          }
+          wait_for 1
+          [ "$conclusion" = success ] && exit 0
+          echo "The run ended $conclusion: rerunning its failed jobs once."
+          for _ in 1 2 3; do
+            gh run rerun "$id" --failed && break
+            sleep 60
+          done
+          wait_for 2
+          [ "$conclusion" = success ] ||
+            { echo "::error::the weekly full run is red: $url"; exit 1; }

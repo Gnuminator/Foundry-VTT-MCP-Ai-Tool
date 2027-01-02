@@ -36,6 +36,28 @@ test('the filter lists both sides of a rename and does not quote paths', () => {
   assert.match(step.run, /core\.quotePath=false/, 'non-ASCII paths must not come out quoted');
 });
 
+test('a push to main diffs from the last green run of main, and runs all without one', () => {
+  const job = doc.jobs['pi-changes'];
+  assert.equal(job.permissions.actions, 'read');
+  const step = job.steps.find(s => s.id === 'filter');
+  assert.match(step.run, /pull_request\) base=HEAD\^1 ;;/);
+  assert.match(step.run, /gh run list --workflow ci\.yml --branch main --status completed/);
+  assert.doesNotMatch(step.run, /github\.event\.before/);
+  assert.match(step.run, /!= "success" \][\s\S]*run=true/);
+  assert.match(step.run, /base="\$\{last#\* \}" ;;\s*\*\)[\s\S]*run=true/);
+  assert.match(step.run, /diff --name-only --no-renames "\$base" HEAD/);
+});
+
+test('the weekly run dispatches ci.yml on main, waits for it and can rerun it', () => {
+  const weekly = /** @type {any} */ (yaml.load(read('.github/workflows/pi-weekly.yml')));
+  assert.ok(weekly.on.schedule[0].cron, 'no weekly schedule');
+  assert.equal(weekly.permissions.actions, 'write');
+  const run = weekly.jobs['full-run'].steps[0].run;
+  assert.match(run, /gh workflow run ci\.yml --ref main/);
+  assert.match(run, /wait_for 1[\s\S]*wait_for 2/);
+  assert.match(run, /gh run rerun "\$id" --failed/);
+});
+
 test('the matrix lists each container test once, with a test file that exists', () => {
   assert.ok(matrix.length > 0);
   const seenTests = new Set();

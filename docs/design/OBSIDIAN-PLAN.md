@@ -593,5 +593,5 @@ CLAUDE.md progress and the plan's status line as phases finish. Pick models as s
 [sync options](https://obsidian.md/help/sync-notes) · [license](https://obsidian.md/license) ·
 [Syncthing](https://docs.syncthing.net/users/syncing.html) · [player-facing-notes](https://github.com/Obsidian-TTRPG-Community/player-facing-notes)
 (GM vault plus projection) · [Familiar's Obsidian guide](https://familiarvtt.com/guides/obsidian-notes) ·
-[sessionscribe](https://github.com/Txpple/fvtt-app-sessionscribe) · [GitHub wikilinks](https://github.com/orgs/community/discussions/73062) ·
+sessionscribe by Txpple (its repository is gone) · [GitHub wikilinks](https://github.com/orgs/community/discussions/73062) ·
 [git junction traversal](https://github.com/git-for-windows/git/issues/5320).

@@ -87,6 +87,70 @@ recorded yes (`python -m session_notes consent check <session>`; `consent set <i
     Foundry from this skill; the GM approves the player recap first. The personal recaps and the
     `#session-notes` post are written and approved as below.
 
+## Ripple note (after the session notes)
+
+Whenever you finish session notes for a real game, also check Danni's prepared pages against what
+happened, and put a short note in the GM vault. The user plays in the campaign: a subagent
+(`model: "sonnet"`) does all the reading and writing and returns **only the number of points**. Never
+show the note's text, a page name or a finding in chat, a commit or a PR.
+
+The GM vault is `%USERPROFILE%\Documents\Obsidian\Foundry GM vault` (synced to Danni), **not** the
+private vault the rest of this skill names. The world folder is `Campaigns/curse-of-strahd`. Give the
+subagent the session folder and the next session date in its brief (ask the user if the date is not
+known).
+
+The subagent's brief:
+
+- **What happened:** `<session>/notes/summary.en.md` of this session, with times from
+  `<session>/notes/transcript.da.md`. The "GM summary" page of a Foundry journal serves too, but only
+  when its date is this session's: after a test publish the newest journal is an earlier game.
+- **What is prepared:** the journal pages for where the party is and goes next, and the GM vault's
+  `Campaigns/curse-of-strahd/Prep/Open threads.md`. Foundry can lag behind Danni's master guide, so
+  say a point may already be fixed there.
+- **A point** is one of three things: a quoted page line that is now **false**; the same trick the
+  table has just met, coming again; or something the party promised, was promised or said they will
+  do that no page read answers. **Not a point:** a line that is still true and only leaves out the
+  news (a place where something now lies, a person who now holds something), a page that is merely
+  unplayed, a book text that a later script replaces, or a matter of taste. When in doubt, leave it
+  out. At most seven, most urgent first: page and line (quoted), what happened, time. "Nothing
+  found" is normal.
+- **In the note**, after the points: the "Open threads" lines that can be ticked off, and how many
+  pages were read. While it is a trial, end with: "Var der noget på listen, du ikke selv havde
+  opdaget?" and "Vil du have et forslag til en løsning ved hvert punkt, eller er det nok at nævne
+  problemet?"
+- **Write** `Campaigns/curse-of-strahd/Prep/Sessions/<next session date> Passer det stadig.md`, in
+  Danish, headed "Passer det stadig?", marked GM only (and "en prøve" while it is a trial), with
+  `type: speaking-note` and `ai_context: false`. Change nothing else in the vault or in Foundry.
+- **Reply** with the number of points and nothing else.
+
+A message to Danni about it goes only on the user's OK of the exact text. It is a trial, with the two
+questions, until Danni's answer is recorded in the private vault's note
+`Dev/Foundry AI Tool/Ideas/Planned/I-225 Ripple check.md`.
+
+## The short table note (after every notes run)
+
+`notes/agenda.<lang>.md` has two parts, "Rules we looked up" and "For <GM> to decide"; the whole list
+with ids is `python -m session_notes agenda` (`table-agenda.json` in the sessions folder). The notes
+run sorts new lines into `rules`, `gm`, `trouble`, `chatter`; check the sort and do the lookups:
+
+1. Check each new or unsorted line's kind. Tool, Foundry and tech trouble is `trouble` (it belongs on
+   the trouble list, not here), small talk or an answered question is `chatter`. Both stay in the
+   file as dropped.
+2. Look up every `rules` line in the table's books (`search-rules`, the character sheet). Write a short
+   answer in our own words, never book text, with the book's name. A table house rule wins over the
+   book. When the books are not clear, use kind `unclear`: the line goes to the GM's part.
+3. Save them as a JSON list in the session folder, `[{"id", "kind", "en", "da", "book"}]`, and run
+   `python -m session_notes agenda --apply <file>`. On a `gm` line `en`/`da` (no book) rewrite it as a
+   short question to the GM.
+4. **Show the user every answer and get an OK each time**, then
+   `python -m session_notes agenda --approve <id> ... --session <session>`. Nothing goes out before
+   that. `notes/rules.<lang>.md` is the part everyone sees: it goes with the recap post. The "For
+   <GM> to decide" part goes to the GM only, never to players, with the user's OK for the exact text.
+5. A line for the GM that is not raised in two later sessions drops off by itself. Settle, drop or
+   reopen by hand with `--settle`, `--drop`, `--reopen`.
+
+The trouble list's rules confusion group does not answer these questions again; it points here.
+
 ## Personal recaps and the #session-notes post
 
 These are the Discord DMs to each player and the one post in `#session-notes`. Write them this way
@@ -218,6 +282,14 @@ has to try it** (at most five for one night) and **the logs can tell**.
   when the situation really came up: a quiet log is not proof. The user corrects what is wrong.
   Worked: the line leaves the note. Failed: a new Backlog item that names the old one. Three games
   without coming up: ask whether to test it on the test server or let it go.
+
+### 7. Suggest tool test cases
+
+After the trouble list, suggest at most three new table cases for `scripts/tool-eval/cases.mjs`,
+from questions said aloud, failed tool calls and the trouble list: each a question reworded with the
+test's invented characters (never a name, quote or campaign text) and a line saying what would have
+helped. The user picks; the real quote stays in the vault. At most 20 table cases, so say which old
+one a new one would replace.
 
 ## Rules
 

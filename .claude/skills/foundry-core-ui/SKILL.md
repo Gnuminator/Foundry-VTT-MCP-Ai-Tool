@@ -5,11 +5,12 @@ description: Drive the Foundry v14 web client and dnd5e 6 sheets by hand in the 
 
 # Foundry v14 + dnd5e 6: driving the client
 
-Per-area reference pages live in `reference/`. Each is written in our own words from the
-official knowledge base (foundryvtt.com/kb), the API docs, the community wiki (foundryvtt.wiki),
-dnd5e's own wiki, and the v14 client source on disk; sources are linked per section. Each page
-carries a verification stamp: `verified on Foundry 14.368 / dnd5e 6.0.5, <date>` when its entries
-were clicked through in the running test client, with anything not verified marked in place.
+Per-area reference pages live in `reference/`. Their text comes from the Foundry 14 and dnd5e 6
+source code (plus the official knowledge base, wikis and API docs), not from a click-through in a
+running game. Fix a page when you find an error. Source paths in the pages that start with
+`C:/FoundryTest/app/` or `C:/FoundryTest/data/Data/systems/dnd5e/` mean the installed app and
+system folders; `status.ps1` (`foundry-test-env` skill) says which ones are current. Third-party
+modules are in the `foundry-modules` skill.
 
 | Page                                     | Covers                                                                         |
 | ---------------------------------------- | ------------------------------------------------------------------------------ |
@@ -42,12 +43,3 @@ were clicked through in the running test client, with anything not verified mark
 - Keep the test world clean: cancel dialogs you only opened to look at, undo settings you
   changed, delete what you created. Leave a world with **Return to Setup** before stopping
   Foundry.
-
-## Third-party modules
-
-Each third-party module we install on the test server gets its own skill,
-`.claude/skills/foundry-mod-<module-id>/`, built the same way: a short `SKILL.md` index plus
-`reference/*.md` per area of the module's UI, sources linked (the module's README, wiki, and its
-code on disk under `C:\FoundryTest\data\Data\modules\<id>`), every entry clicked through on the
-test server and stamped `verified on Foundry <core> / dnd5e <version> / <module-id> <version>,
-<date>`. Update the stamp when the module updates.

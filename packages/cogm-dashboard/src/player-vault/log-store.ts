@@ -39,7 +39,7 @@ function labelled(groups: PlayerEvent[][]): VaultSession[] {
 }
 
 /** When a counted play session ran, as `get-play-stats` reports it. */
-export interface PlayedSpan {
+interface PlayedSpan {
   from: number;
   to: number;
 }

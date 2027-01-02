@@ -216,13 +216,13 @@ function isAmbientOnly(group: UnionSessionGroup): boolean {
 }
 
 /** Fewest players connected at once that make an unmarked group a play session. */
-export const MIN_PLAYERS = 2;
+const MIN_PLAYERS = 2;
 
 /** A marked group shorter than this, with no player connected, is a test of the button. */
-export const TEST_MARKER_MS = 10 * 60 * 1000;
+const TEST_MARKER_MS = 10 * 60 * 1000;
 
 /** Kept before the second player arrives: the first one's arrival belongs to the session. */
-export const ARRIVAL_MS = 10 * 60 * 1000;
+const ARRIVAL_MS = 10 * 60 * 1000;
 
 /** `[from, to]` in ms. */
 type Span = [number, number];

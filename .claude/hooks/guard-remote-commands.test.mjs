@@ -642,6 +642,19 @@ test('plain reads of the firewall, passwd and the snapshots pass', () => {
     'ssh foundry-pi "perl -pi -e \'s/a/b/\' /etc/passwd"',
     "ssh foundry-pi 'dd if=/mnt/dietpi-backup/a of=/mnt/dietpi-backup/b'",
     'ssh foundry-pi "sed -i \'s/a/b/\' /mnt/dietpi-backup/x"',
+    'ssh foundry-pi "iptables -S | grep 8080 | sed \'s/^-A/-D/\' | xargs -L1 iptables"',
+    'ssh foundry-pi "ufw status numbered | awk \'/8080/{print \\$2}\' | xargs -n1 ufw --force delete"',
+    'ssh foundry-pi "awk -F: \'/^test/{print \\$1}\' /etc/passwd | xargs -n1 userdel"',
+    "ssh foundry-pi 'iptables -S; command iptables -F'",
+    "ssh foundry-pi 'nft list ruleset 2>/dev/null \\; flush ruleset'",
+    "ssh foundry-pi 'firewall-cmd --permanent 2>/dev/null --add-port=80/tcp'",
+    'ssh foundry-pi "awk -F: -i inplace \'\\$3!=1000\' /etc/passwd"',
+    "ssh foundry-pi 'tar xf /mnt/dietpi-backup/a.tar -C /mnt/dietpi-backup/data'",
+    "ssh foundry-pi 'rmdir /mnt/dietpi-backup/a /mnt/dietpi-backup/b'",
+    "ssh foundry-pi 'rm -r ls /mnt/dietpi-backup/a'",
+  ]);
+  all('allow', [
+    "ssh foundry-pi 'for d in a b; do ls /mnt/dietpi-backup/data /mnt/dietpi-backup/data_2; done'",
   ]);
 });
 

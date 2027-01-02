@@ -79,10 +79,15 @@ const WRAPPER_ARGS = new Map(
     while: '',
     until: '',
     '!': '',
+    xargs: '-n -L -I -P -d -s -a -E',
+    command: '',
   }).map(([w, args]) => [w, new Set(args.split(' ').filter(Boolean))])
 );
 const WRAPPER = new RegExp(
-  String.raw`(?:^|[\s;&|(\`'"{])(${[...WRAPPER_ARGS.keys()].join('|')})(?=[^\S\n])`,
+  String.raw`(?:^|[\s;&|(\`'"{])(${[...WRAPPER_ARGS.keys()]
+    .join('|')
+    // `command -v x` only looks x up.
+    .replace('command', String.raw`command(?![^\S\n]+-[a-zA-Z]*[vV]\b)`)})(?=[^\S\n])`,
   'g'
 );
 const TOKEN = /[^\S\n]+(\S+)/y;
@@ -556,7 +561,7 @@ const FIREWALL_READS = {
     /^(?:status|version|--version|show)$/.test(args[0] ?? '') ||
     (args[0] === 'app' && /^(?:list|info)$/.test(args[1] ?? '')),
   'firewall-cmd': args =>
-    args.length > 0 &&
+    args.some(a => /^--(?:list|get|query|info|state|version)/.test(a)) &&
     args.every(a =>
       /^--(?:list|get|query|info)[\w-]*(?:=\S*)?$|^--(?:state|version|permanent|zone=\S+)$/.test(a)
     ),
@@ -574,24 +579,40 @@ function readsRules(args) {
   }
   return lists;
 }
-/** Whether the quote at `at` opens a string: an even number of its kind comes before it. */
-function quoteOpens(text) {
-  const count = { '"': 0, "'": 0, '`': 0 };
-  let seen = 0;
-  // Asked at growing positions, so the text is walked once.
-  return at => {
-    for (; seen < at; seen++) if (text[seen] in count) count[text[seen]]++;
-    return text[at] in count && count[text[at]] % 2 === 0;
-  };
-}
+/**
+ * Words later on the line that may still change the firewall (`nft` joins its arguments, a
+ * redirect may sit between them). The line is read for up to 2000 characters; longer is unsure.
+ */
+const FIREWALL_CHANGES = {
+  nft: /(?=[^\n]{2000}|[^\n]*?\b(?:flush|delete|add|insert|replace|create|destroy|reset|rename)\b)/y,
+  'firewall-cmd':
+    /(?=[^\n]{2000}|[^\n]*?--(?!(?:list|get|query|info|state|version|permanent|zone)\b)[a-z])/y,
+};
 
 /**
- * The firewall and passwd reads blanked out, same length as the input. `strict` is off for the
- * unquoted copy of a remote command, which keeps its closing quote and so has no parity.
+ * Where a remote command starts: the line, after `;&|(`, or right after `ssh <host>` and a quote.
+ * A reader elsewhere is just a word (`rm -r ls <path>`).
  */
-const maskReads = (text, strict = true) => {
-  const opens = strict ? quoteOpens(text) : () => false;
-  return text
+const READ_AT = String.raw`(?:^|[;&|({]|\b(?:do|then|else)\b|\bssh(?:[ \t]+-[a-zA-Z](?:[ \t]*[\w=./~:-]+)?){0,4}[ \t]+[\w@.-]+[ \t]+['"]?)[ \t]*(?:sudo[ \t]+)?`;
+/** The words between a reader and its path, which may be quoted (an awk program). */
+const READ_WORDS = String.raw`(?:'[^'\n]{0,160}'|"[^"\n]{0,160}"|[^\n;&|<>'"]){0,80}`;
+/** A path read by a plain reader, not edited (`awk -i inplace`). */
+const readOf = (readers, path) =>
+  new RegExp(String.raw`(?<=${READ_AT}(?:${readers})\b${READ_WORDS})${path}`, 'gm');
+const PASSWD_READ = readOf(
+  String.raw`cat|grep|egrep|cut|head|tail|wc|ls|stat|awk(?![^\n]{0,200}?(?:-i\b|--include|inplace))`,
+  String.raw`\/etc\/passwd\b`
+);
+const SNAPSHOT_READ = readOf(
+  'ls|cat|du|df|stat|diff|grep|head|tail|wc',
+  String.raw`\/mnt\/dietpi-backup`
+);
+
+/**
+ * The firewall and passwd reads blanked out, same length as the input.
+ */
+const maskReads = text =>
+  text
     .replace(
       /\b(iptables|ip6tables|nft|ufw|firewall-cmd)\b([^\n;&|()<>'"`]*)/g,
       (all, tool, rest, at) => {
@@ -600,11 +621,12 @@ const maskReads = (text, strict = true) => {
           .trim()
           .split(/\s+/)
           .filter(Boolean);
-        // nft joins its arguments (`nft list ruleset \; flush ruleset`, `nft list "x; flush
-        // ruleset"`): a backslash, a variable or a quote that opens right here is unsure.
-        const end = at + all.length;
-        const quoted = /["'`]/.test(text[end] ?? '') && (/\s$/.test(rest) || opens(end));
-        const plain = !quoted && !args.some(a => /[\\$]/.test(a));
+        const changes = FIREWALL_CHANGES[tool];
+        if (changes) {
+          changes.lastIndex = at + all.length;
+          if (changes.test(text)) return all;
+        }
+        const plain = !args.some(a => /[\\$]/.test(a));
         return plain && FIREWALL_READS[tool](args) ? '_'.repeat(tool.length) + rest : all;
       }
     )
@@ -612,7 +634,6 @@ const maskReads = (text, strict = true) => {
       /\bpasswd(?=[^\S\n]+(?:-S|--status)\b(?![^\n;&|]{0,80}[^\S\n]-[a-zA-RT-Z]))/g,
       '______'
     );
-};
 
 /** apt that installs or upgrades (not a simulation), dpkg -i, pip, npm and friends. */
 const APT_OPTIONS =
@@ -935,13 +956,7 @@ const ASK = [
     // names it (an editor, a redirect) still asks.
     (
       run => text =>
-        run(
-          text.replace(
-            // The words in between may be quoted strings, such as an awk program.
-            /(?<=(?:^|[\s;&|('"])(?:cat|grep|egrep|cut|head|tail|wc|ls|stat|awk(?![ \t]+-i))\b(?:'[^'\n]{0,160}'|"[^"\n]{0,160}"|[^\n;&|<>'"]){0,40})\/etc\/passwd\b/g,
-            '/etc/_'
-          )
-        )
+        run(text.replace(PASSWD_READ, '/etc/_'))
     )(
       word(
         'useradd|adduser|userdel|deluser|usermod|groupadd|addgroup|groupdel|delgroup|groupmod|chpasswd|passwd'
@@ -988,14 +1003,14 @@ const ASK = [
   [keysPathInVariable, 'SSH login keys (path in a variable)'],
   [/\bdietpi-backup\s+-1\b/, 'restoring a system snapshot'],
   [
+    // The folder's own name counts, so two paths in one command ask; a plain reader does not.
     text =>
       followedInCommand(
-        text,
+        text.replace(SNAPSHOT_READ, '/mnt/_'),
         [
           { re: /\b(?:rm|mv|rsync|truncate|cp|tee|dd|install|ln|unlink|shred|chmod|chown)\b/g },
           { re: /\bsed\b[^\n;&|]{0,80}?[ \t](?:-[a-zA-Z]*i|--in-place)/g, run: true },
-          // The tool itself, not the word inside the snapshot folder's path.
-          { re: /(?<!\/mnt\/)(?<![\w.])dietpi-backup(?=[ \t])/g },
+          { re: /\bdietpi-backup\b/g },
         ],
         /\/mnt\/dietpi-backup/g
       ) || />>?\|?[ \t]*["']?\/mnt\/dietpi-backup/.test(text),
@@ -1490,11 +1505,7 @@ function decideRemote(command, cwd) {
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
   const copies = unquotedRemoteCommands(command);
-  const masked = own => [
-    maskReads(command),
-    ...copies.map(p => maskReads(p, false)),
-    ...fedFiles(command, cwd, own, dirs).map(p => maskReads(p)),
-  ];
+  const masked = own => [command, ...copies, ...fedFiles(command, cwd, own, dirs)].map(maskReads);
   const parts = masked(false)
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)

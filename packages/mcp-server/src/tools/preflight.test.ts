@@ -41,6 +41,7 @@ interface Setup {
   paperNightsError?: string;
   wrappers?: Array<{ version: string | null; build?: string; sets: string }>;
   pumps?: PumpHealthSnapshot[];
+  exported?: { lastSuccessAt: string | null; lastError: string | null; failedNotes: number };
   mirror?: { enabled: boolean; lastCycleAt: string | null; lastError: string | null };
 }
 
@@ -102,6 +103,9 @@ function tools(setup: Setup = {}): { tools: PreflightTools; query: Mock } {
     obsidianVaultDirSet: setup.vaultDirSet ?? true,
     ...(setup.mirror ? { mirrorStatus: () => setup.mirror ?? null, now: () => MIRROR_NOW } : {}),
     ...(setup.pumps ? { pumpHealth: () => setup.pumps ?? [] } : {}),
+    ...(setup.exported
+      ? { exportStatus: () => setup.exported ?? null, now: () => MIRROR_NOW }
+      : {}),
     logger: makeLogger(),
     bridgeVersion: '1.2.3',
     wrapperStatus: () => {
@@ -129,6 +133,32 @@ const PUMP_OK: PumpHealthSnapshot = {
   lastGap: null,
   notRecordingSince: null,
 };
+
+describe('the session and change notes export', () => {
+  const check = async (exported: {
+    lastSuccessAt: string | null;
+    lastError: string | null;
+    failedNotes: number;
+  }): Promise<string | undefined> => {
+    const result = (await tools({ exported }).tools.handleGetPreflight(
+      {}
+    )) as PreflightChecksResult;
+    const found = result.checks.find(c => c.id === 'obsidian');
+    return found?.status === 'warn' ? found.detail : found?.status;
+  };
+
+  it('warns when the export fails, with the last complete write', async () => {
+    expect(
+      await check({ lastSuccessAt: null, lastError: 'EACCES: Sessions', failedNotes: 2 })
+    ).toContain('2 note(s), no complete write since the backend started): EACCES: Sessions');
+  });
+
+  it('is quiet when the last export wrote everything', async () => {
+    expect(
+      await check({ lastSuccessAt: '2026-10-01T10:00:00.000Z', lastError: null, failedNotes: 0 })
+    ).toBe('ok');
+  });
+});
 
 describe('get-preflight Obsidian mirror staleness', () => {
   const obsidian = async (

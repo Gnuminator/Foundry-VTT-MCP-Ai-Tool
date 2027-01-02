@@ -17,6 +17,7 @@ import { SESSION_GAP_MS } from '../event-pump.js';
 import type { FoundryClient } from '../foundry-client.js';
 import type { Logger } from '../logger.js';
 import { clockWithDay, type PumpHealthSnapshot } from '../pump-health.js';
+import type { ExportHealth } from '../obsidian/auto-render.js';
 import type { MirrorStatus } from '../obsidian/mirror-common.js';
 import type { SecretTermsService } from '../secret-terms.js';
 import type { WorldIdResolver } from '../vault/world-id.js';
@@ -48,6 +49,8 @@ export interface PreflightToolsOptions {
   pumpHealth?: () => PumpHealthSnapshot[];
   /** The Foundry mirror's live status (age of its last cycle, last error); null when no pump runs. */
   mirrorStatus?: () => Pick<MirrorStatus, 'enabled' | 'lastCycleAt' | 'lastError'> | null;
+  /** How the last render of the session and change notes went; absent when none runs. */
+  exportStatus?: (() => ExportHealth | null) | undefined;
   /** Tests only: the clock (default Date.now). */
   now?: () => number;
   /** The stdio wrappers connected to this backend and their versions. */
@@ -284,6 +287,20 @@ export class PreflightTools {
         status: 'info',
         detail:
           'No Obsidian folder is set, so no notes are written. Fine if you do not use Obsidian.',
+      };
+    }
+    const exported = this.options.exportStatus?.() ?? null;
+    if (exported?.lastError) {
+      const now = (this.options.now ?? Date.now)();
+      const since = exported.lastSuccessAt
+        ? `last complete write ${clockWithDay(Date.parse(exported.lastSuccessAt), now)}`
+        : 'no complete write since the backend started';
+      const count = exported.failedNotes > 0 ? `${exported.failedNotes} note(s), ` : '';
+      return {
+        id: 'obsidian',
+        label,
+        status: 'warn',
+        detail: `The session and change notes are not being written (${count}${since}): ${exported.lastError}`,
       };
     }
     const mirror = this.options.mirrorStatus?.() ?? null;

@@ -2,7 +2,8 @@
 .SYNOPSIS
   Updates this PC's Foundry AI Tool client installer to the version the table runs (layer 3 of
   item client-autoupdate). Started by the tunnel logon task, or on direct (no tunnel) installs by
-  its own sign-in task (-Action Install); also runnable by hand (update-client-now.cmd adds -Now).
+  its own task (-Action Install); both check at sign-in and again every hour, so a release put on the
+  table during the day is seen the same day. Also runnable by hand (update-client-now.cmd adds -Now).
 
 .DESCRIPTION
   Off by default. It does nothing unless the file <StateDir>\autoupdate.on exists (create it with
@@ -19,7 +20,8 @@
        the table for its version again every hour meanwhile. A manual run (-Now) does not wait.
     5. runs the installer silently (/S /TUNNEL= /PORT=, or /HOST= /PORT= on a direct install; no
        token argument, so the installer keeps the stored token).
-    6. if the installer fails, the files it replaced are put back.
+    6. if the installer fails, the files it replaced are put back, and automatic runs leave that
+       version alone for 12 hours (the hourly checks would otherwise repeat it). -Now tries at once.
 
   Switching auto-update off, or uninstalling, ends a waiting run at its next look.
 
@@ -54,6 +56,7 @@ param(
   # Tries (5 seconds apart) to read the table's version: about a minute at sign-in.
   [int]$ReadAttempts = 12,
   # While waiting for Claude Desktop to close: seconds between looks, and between version reads.
+  # Install also uses RecheckSeconds (at least 60) as the task's repeat.
   [int]$PollSeconds = 3,
   [int]$RecheckSeconds = 3600,
   [switch]$DryRun
@@ -69,6 +72,9 @@ $logPath = Join-Path $StateDir 'update.log'
 $statusPath = Join-Path $StateDir 'update-status.json'
 $configPath = Join-Path $StateDir 'tunnel.json'
 $directPath = Join-Path $StateDir 'direct.json'
+# The version whose installer last failed, and when: hourly runs do not try it again at once.
+$failedPath = Join-Path $StateDir 'install-failed.json'
+$failedHoldHours = 12
 # An automatic run can hold its download for days, so it is kept here, where temp cleaners do not look.
 $downloadDir = Join-Path $StateDir 'download'
 # Host names and addresses only: this value ends up in the installer's command line.
@@ -226,6 +232,14 @@ function Import-Reg([string]$file) {
   & reg.exe import $file 2>&1 | Out-Null
 }
 
+# True when this version's installer failed a short while ago.
+function Test-FailedLately([string]$version) {
+  try {
+    $f = Get-Content -LiteralPath $failedPath -Raw | ConvertFrom-Json
+    return ([string]$f.version -eq $version -and ((Get-Date) - [datetime]$f.at).TotalHours -lt $failedHoldHours)
+  } catch { return $false }
+}
+
 # The version the table runs, or '' when it does not answer with one.
 function Read-TableVersion {
   if ($PiVersion) { return $PiVersion }
@@ -256,10 +270,14 @@ switch ($Action) {
         # uninstall could then not remove.
         $taskAction = New-ScheduledTaskAction -Execute $conhost -Argument $taskArgs -WorkingDirectory (Join-Path $env:SystemRoot 'System32')
         $logon = New-ScheduledTaskTrigger -AtLogOn -User $user
+        # And again through the day: a release can reach the table long after sign-in. A run that
+        # finds nothing to do ends in seconds; one that is still waiting makes the next one end.
+        $every = New-TimeSpan -Seconds ([Math]::Max(60, $RecheckSeconds))
+        $repeat = New-ScheduledTaskTrigger -Once -At ((Get-Date) + $every) -RepetitionInterval $every
         $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -MultipleInstances IgnoreNew
         $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
-        Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger $logon -Settings $settings -Principal $principal `
-          -Description 'Checks at sign-in whether the Foundry AI Tool client is older than the table and updates it (client-update.ps1).' -Force | Out-Null
+        Register-ScheduledTask -TaskName $TaskName -Action $taskAction -Trigger @($logon, $repeat) -Settings $settings -Principal $principal `
+          -Description 'Checks at sign-in and every hour whether the Foundry AI Tool client is older than the table and updates it (client-update.ps1).' -Force | Out-Null
       } catch {
         Write-Log "could not register the task '$TaskName': $($_.Exception.Message)"
         exit 1
@@ -339,6 +357,8 @@ try {
     Write-Host 'Quit Claude Desktop completely (tray icon, Quit), then run this again.'
     exit 0
   }
+  # Quiet, so the failure stays what Status shows.
+  if (-not $Now -and (Test-FailedLately $pi)) { exit 0 }
   if ($DryRun) { Set-Status 'skipped' "dry run: would update $installed -> $pi" $installed $pi; exit 0 }
 
   $work = if ($Now) { Join-Path ([IO.Path]::GetTempPath()) ("foundry-update-" + [Guid]::NewGuid().ToString('N')) } else { $downloadDir }
@@ -392,7 +412,7 @@ try {
       # A manual setup may have changed the address: never write the old one back over it.
       $is = Read-Target
       if ($is.Port -ne $port -or $is.Tunnel -ne $tunnelHost -or $is.Direct -ne $directHost) {
-        Set-Status 'skipped' "the table's address was changed meanwhile; will check again at the next sign-in" $installed $pi; exit 0
+        Set-Status 'skipped' "the table's address was changed meanwhile; will check again later" $installed $pi; exit 0
       }
 
       # Back up what the installer replaces (not the tunnel state folder, which holds the token).
@@ -438,14 +458,17 @@ try {
     # for example the table was restarting) and 3 (Claude Desktop was opened again, so its settings were
     # left alone; an upgrade does not need them changed, they name the same files).
     if (@(0, 3, 4) -notcontains $p.ExitCode) {
-      $left = Restore-Backup $backup
+      # First: restarting the tunnel below starts a check, which must already see this.
+      try { ([ordered]@{ version = $pi; at = (Get-Date -Format 's') } | ConvertTo-Json) | Set-Content -LiteralPath $failedPath -Encoding UTF8 } catch { }
+      $left =Restore-Backup $backup
       foreach ($rf in $regFiles) { Import-Reg $rf }
       if ($tunnelOk) { try { Start-ScheduledTask -TaskName 'Foundry AI Tool tunnel' -ErrorAction Stop } catch { } }
       $how = if ($left -gt 0) { "$left old files could not be put back; run the installer again" } else { 'the old files were put back' }
       Set-Status 'failed' "the installer exited with code $($p.ExitCode); $how" $installed $pi
       exit 1
     }
-    Set-Status 'updated' "updated $installed -> $pi (token kept); restart Claude Desktop to load it" $installed $pi
+    Remove-Item -LiteralPath $failedPath -Force -ErrorAction SilentlyContinue
+    Set-Status 'updated'"updated $installed -> $pi (token kept); restart Claude Desktop to load it" $installed $pi
     exit 0
   } catch {
     $state = if ($ran) { 'run the installer again' } else { 'the old install is unchanged' }

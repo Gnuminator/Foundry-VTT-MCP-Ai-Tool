@@ -43,7 +43,10 @@ param(
   [switch]$KeepToken,
   [switch]$Pause,
   [switch]$NoTask,
-  [switch]$NoStart
+  [switch]$NoStart,
+  # Run: seconds between auto-update checks. MutexName is a test hook.
+  [int]$UpdateCheckSeconds = 3600,
+  [string]$MutexName = 'Local\FoundryAiToolTunnelClient'
 )
 
 Set-StrictMode -Version Latest
@@ -379,18 +382,26 @@ switch ($Action) {
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Fail "cloudflared.exe is missing ($exe)" }
     $token = Read-Token
     $created = $false
-    $mutex = New-Object System.Threading.Mutex($true, 'Local\FoundryAiToolTunnelClient', [ref]$created)
+    $mutex = New-Object System.Threading.Mutex($true, $MutexName, [ref]$created)
     if (-not $created) { exit 0 }  # already running for this user
     try {
-      # Auto-update (item client-autoupdate): off unless <StateDir>\autoupdate.on exists. Started once per
-      # logon as its own process (the installer stops this launcher while it runs), never blocks the tunnel.
+      # Auto-update (item client-autoupdate): off unless <StateDir>\autoupdate.on exists. Started at
+      # logon and again every hour (a release can reach the table long after sign-in), each time as its
+      # own process (the installer stops this launcher while it runs), never blocks the tunnel. The
+      # updater itself lets only one automatic run at a time do anything.
       $updater = Join-Path (Split-Path -Parent $PSCommandPath) 'client-update.ps1'
-      if ((Test-Path -LiteralPath (Join-Path $StateDir 'autoupdate.on')) -and (Test-Path -LiteralPath $updater)) {
+      $nextCheck = Get-Date
+      function Start-UpdateCheckWhenDue {
+        if ((Get-Date) -lt $script:nextCheck) { return }
+        $script:nextCheck = (Get-Date).AddSeconds($UpdateCheckSeconds)
+        if (-not ((Test-Path -LiteralPath (Join-Path $StateDir 'autoupdate.on')) -and (Test-Path -LiteralPath $updater))) { return }
         try {
           # Started through WMI so it lives outside this scheduled task's process tree: the installer
-          # stops the task (and everything under it) while it replaces files.
+          # stops the task (and everything under it) while it replaces files. Through a headless
+          # conhost, so an hourly run never flashes a window.
+          $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
           $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-          $cmd = "`"$psExe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$updater`" -Action Check -StateDir `"$StateDir`""
+          $cmd = "`"$conhost`" --headless `"$psExe`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$updater`" -Action Check -StateDir `"$StateDir`""
           $launch = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmd }
           if ($launch -and $launch.ReturnValue -ne 0) {
             # update.log, not tunnel.log: cloudflared's error output replaces tunnel.log a moment later.
@@ -400,6 +411,7 @@ switch ($Action) {
       }
       $backoff = 5
       while ($true) {
+        Start-UpdateCheckWhenDue
         foreach ($f in @($logPath, "$logPath.out")) {
           if ((Test-Path -LiteralPath $f) -and ((Get-Item -LiteralPath $f).Length -gt 1MB)) { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
         }
@@ -414,7 +426,9 @@ switch ($Action) {
           # A start error (antivirus, a locked log) must not end the loop: back off and try again.
         }
         Remove-Item Env:\TUNNEL_SERVICE_TOKEN_ID, Env:\TUNNEL_SERVICE_TOKEN_SECRET -ErrorAction SilentlyContinue
-        if ($proc) { $proc.WaitForExit() }
+        # cloudflared can run for days: look at the clock while waiting for it.
+        $lookMs = 1000 * [Math]::Max(1, [Math]::Min(30, $UpdateCheckSeconds))
+        if ($proc) { while (-not $proc.WaitForExit($lookMs)) { Start-UpdateCheckWhenDue } }
         # A run that lasted a minute was a good one: start the back-off over.
         if (((Get-Date) - $started).TotalSeconds -gt 60) { $backoff = 5 } else { $backoff = [Math]::Min($backoff * 2, 120) }
         Start-Sleep -Seconds $backoff

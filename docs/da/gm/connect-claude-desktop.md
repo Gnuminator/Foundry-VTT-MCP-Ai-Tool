@@ -1,6 +1,6 @@
 ---
 source: gm/connect-claude-desktop.md
-sourceHash: 4923f2b64226
+sourceHash: 306ca67151bd
 title: Forbind Claude Desktop til serveren
 description: Installer den lille Windows-klient, så Claude Desktop på din PC når det Foundry AI Tool, der kører på hjemmeserveren, med en nøgle som kun du har.
 ---
@@ -64,12 +64,13 @@ Claude Desktop ikke forbundet til serveren endnu; det er ikke et opdateringsprob
 ### Automatiske opdateringer (slået fra, til de slås til)
 
 Med Cloudflare-tunnelen kan klienten opdatere sig selv, men først når det er slået til på din PC.
-Når det er til, spørger den hver gang du logger ind i Windows, hvilken version bordet kører. Er din
-klient ældre, henter den præcis den udgave fra GitHub, tjekker den mod udgavens `SHA256SUMS.txt` og
+Når det er til, spørger den, hvilken version bordet kører, når du logger ind i Windows, og igen cirka
+hver time, så længe du er logget ind. Er din klient ældre, henter den præcis den udgave fra GitHub, tjekker den mod udgavens `SHA256SUMS.txt` og
 installerer den lydløst med din nøgle bevaret. Er Claude Desktop åben, venter den i baggrunden og
 installerer, når du afslutter Claude Desktop fra systembakken (det er ikke nok at lukke vinduet);
 giv den et halvt minut, før du starter Claude Desktop igen. Fejler hentningen eller tjekket,
-installeres intet; fejler selve installationen, lægger den de gamle filer tilbage. Resultatet er
+installeres intet; fejler selve installationen, lægger den de gamle filer tilbage og lader den udgave
+være i 12 timer ("Update the client now" prøver med det samme). Resultatet er
 én linje i `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; genstart Claude Desktop bagefter for
 at indlæse den nye klient. Beskeden "opdatering klar" på dashboardet forsvinder, når din klient
 svarer til bordet.
@@ -84,7 +85,7 @@ Slå det til eller fra med (PowerShell):
 
 **Uden tunnelen** (direkte forbindelse over Tailscale) sætter installationsprogrammet det samme op
 af sig selv og slår det **til** første gang. Det læser bordets version fra den adresse, du gav
-installationsprogrammet, og login-opgaven hedder "Foundry AI Tool client update". Filerne ligger i
+installationsprogrammet, på de samme tidspunkter, og opgaven hedder "Foundry AI Tool client update". Filerne ligger i
 `%LOCALAPPDATA%\FoundryMCPServer\update`. Vil du opdatere med det samme, så luk Claude Desktop fra bakken og åbn "Update the client now" i
 Start-menuen (mappen "Foundry AI Tool Client"); den findes i hver installation og virker også, selv
 om automatiske opdateringer er slået fra. Slå automatiske opdateringer til eller fra med:

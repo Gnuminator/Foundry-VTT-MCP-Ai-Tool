@@ -74,6 +74,17 @@ describe('client-update.ps1 source', () => {
   test('Claude Code (claude.exe under .local\\bin, .claude or node_modules) does not count as Claude Desktop', () => {
     assert.match(src, /\$claudeCodePath = .*\.local.*\.claude.*node_modules/);
   });
+  test('both paths check again during the day, not only at sign-in', () => {
+    assert.match(src, /New-ScheduledTaskTrigger -Once .*-RepetitionInterval \$every/);
+    assert.match(src, /-Trigger @\(\$logon, \$repeat\)/);
+    assert.match(src, /\[int\]\$RecheckSeconds = 3600/);
+    assert.match(tunnelSrc, /\[int\]\$UpdateCheckSeconds = 3600/);
+    assert.match(
+      tunnelSrc,
+      /while \(-not \$proc\.WaitForExit\(\$lookMs\)\) \{ Start-UpdateCheckWhenDue \}/
+    );
+    assert.match(tunnelSrc, /--headless/, 'an hourly run must not flash a window');
+  });
   test('the logon task logs a failed updater launch', () => {
     assert.match(
       tunnelSrc,
@@ -712,6 +723,94 @@ class P { static int Main(string[] a) {
     );
     assert.ok(!existsSync(flag), '-NoEnable switches off');
     assert.equal(ps(['-ControlHost', 'bad host";x']).status, 2);
+  });
+
+  test('installer failed: automatic runs leave that version alone for a while, -Now and age do not', async () => {
+    const d = fresh('failed-hold');
+    sumsLine = goodSums();
+    const args = ['-ClaudeProcess', 'NoSuchProcessXyz'];
+    const ran = () => existsSync(path.join(d.inst, 'args.txt'));
+    const marker = path.join(d.state, 'install-failed.json');
+    assert.equal((await run(d, args, { FAKE_EXIT: '1' })).code, 1);
+    assert.ok(ran() && existsSync(marker));
+    rmSync(path.join(d.inst, 'args.txt'));
+    assert.equal((await run(d, args)).code, 0);
+    assert.ok(!ran(), 'the next hourly run does not repeat it');
+    assert.equal(status(d).result, 'failed', 'Status still shows the failure');
+    assert.equal((await run(d, [...args, '-Now'], { FAKE_EXIT: '1' })).code, 1);
+    assert.ok(ran(), 'a manual run tries at once');
+    rmSync(path.join(d.inst, 'args.txt'));
+    writeFileSync(marker, JSON.stringify({ version: '0.29.1', at: '2000-01-01T00:00:00' }));
+    assert.equal((await run(d, args)).code, 0);
+    assert.equal(status(d).result, 'updated');
+    assert.ok(ran() && !existsSync(marker), 'success clears the marker');
+  });
+
+  // The launcher as installed, with a stand-in updater that only counts its starts and a program
+  // that just runs in place of cloudflared.
+  test('the tunnel launcher starts the updater at logon and again while it runs, only while switched on', async () => {
+    const dir = path.join(root, 'launcher');
+    const state = path.join(dir, 'tunnel');
+    mkdirSync(state, { recursive: true });
+    const launcher = path.join(dir, 'tunnel-client.ps1');
+    copyFileSync(path.join(here, 'tunnel-client.ps1'), launcher);
+    writeFileSync(
+      path.join(dir, 'client-update.ps1'),
+      "param($Action, $StateDir)\r\nAdd-Content -LiteralPath (Join-Path $StateDir 'checks.txt') -Value $Action\r\n"
+    );
+    writeFileSync(
+      path.join(state, 'tunnel.json'),
+      JSON.stringify({ host: 'mcp.example.com', port: 31998, cloudflared: idleExe })
+    );
+    const token = spawnSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "'test-client-id', 'test-client-secret-value' | ForEach-Object { ConvertFrom-SecureString (ConvertTo-SecureString $_ -AsPlainText -Force) }",
+      ],
+      { encoding: 'utf8', windowsHide: true }
+    );
+    assert.equal(token.status, 0, token.stderr);
+    writeFileSync(path.join(state, 'token.dpapi'), token.stdout);
+    const flag = path.join(state, 'autoupdate.on');
+    writeFileSync(flag, 'on');
+    const checks = path.join(state, 'checks.txt');
+    const count = () =>
+      existsSync(checks) ? readFileSync(checks, 'utf8').split('\n').filter(Boolean).length : 0;
+    const p = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-File',
+        launcher,
+        '-Action',
+        'Run',
+        '-StateDir',
+        state,
+        '-UpdateCheckSeconds',
+        '2',
+        '-MutexName',
+        'Local\\FoundryAiToolTunnelClientTest' + process.pid,
+      ],
+      { windowsHide: true, stdio: 'ignore' }
+    );
+    try {
+      for (let i = 0; i < 400 && count() < 3; i++) await sleep(100);
+      assert.ok(count() >= 3, `started ${count()} times`);
+      rmSync(flag);
+      await sleep(3000); // a start already under way finishes
+      const off = count();
+      await sleep(5000);
+      assert.equal(count(), off, 'nothing starts while switched off');
+    } finally {
+      spawnSync('taskkill.exe', ['/PID', String(p.pid), '/T', '/F'], { windowsHide: true });
+      await sleep(500);
+    }
   });
 
   test('installer exit 4 (bridge did not answer yet) counts as updated, not rolled back', async () => {

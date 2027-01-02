@@ -61,12 +61,13 @@ problem.
 ### Automatic updates (off until switched on)
 
 With the Cloudflare tunnel the client can update itself, but only after it is switched on for your
-PC. Once on, each time you sign in to Windows it asks the table which version it runs. If your
-client is older, it downloads that exact release from GitHub, checks it against the release's
+PC. Once on, it asks the table which version it runs when you sign in to Windows and again about
+every hour while you stay signed in. If your client is older, it downloads that exact release from GitHub, checks it against the release's
 `SHA256SUMS.txt`, and installs it silently with your key kept. If Claude Desktop is open, it waits
 in the background and installs when you quit it from the tray (closing the window is not enough);
 give it about half a minute before you start Claude Desktop again. If the download or the check
-fails, nothing is installed; if the installer itself fails, it puts the old files back. The result is one line in `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; restart
+fails, nothing is installed; if the installer itself fails, it puts the old files back and leaves
+that version alone for 12 hours ("Update the client now" tries at once). The result is one line in `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; restart
 Claude Desktop afterwards to load the new client. The "update available" notice on the dashboard
 goes away once your client matches the table.
 
@@ -80,7 +81,7 @@ Switch it on or off with (PowerShell):
 
 **Without the tunnel** (a direct connection over Tailscale) the installer sets the same thing up on
 its own and switches it **on** the first time. It reads the table's version from the address you
-gave the installer, and its sign-in task is called "Foundry AI Tool client update". Its files are in
+gave the installer, checking at the same times, and its task is called "Foundry AI Tool client update". Its files are in
 `%LOCALAPPDATA%\FoundryMCPServer\update`. To update at once, quit Claude Desktop from the tray and open "Update the client now"
 from the Start menu (folder "Foundry AI Tool Client"); every install has it, and it runs even if
 automatic updates are off.

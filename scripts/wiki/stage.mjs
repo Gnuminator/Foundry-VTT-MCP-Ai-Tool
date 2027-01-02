@@ -125,6 +125,7 @@ const SIDEBAR = [
     pages: [
       'gm/right-now',
       'gm/fight-card',
+      'gm/who-sees-this',
       'gm/before-session',
       'gm/before-session-quest',
       'gm/game-night-runbook',
@@ -141,6 +142,7 @@ const SIDEBAR = [
       'gm/dashboard-drawers',
       'gm/dashboard-player-pages',
       'gm/gm-windows',
+      'gm/notice',
       'gm/loot-with-item-piles',
       'gm/live-views',
       'gm/features',

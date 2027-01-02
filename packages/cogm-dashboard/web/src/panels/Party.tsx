@@ -403,9 +403,12 @@ function Rest({ g, busy, act }: { g: PartyGroup; busy: boolean; act: Act }): JSX
 export function PartyDrawer({
   open,
   onOpenChange,
+  countView = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** False when the caller counts the look (Party and Handouts side by side are one look). */
+  countView?: boolean;
 }): JSX.Element {
   const toast = useToast();
   const runChange = useGuardedChange();
@@ -437,10 +440,10 @@ export function PartyDrawer({
   const busyRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !countView) return;
     usage().trackView('dash.party.view');
     return (): void => usage().endView('dash.party.view');
-  }, [open]);
+  }, [open, countView]);
 
   // A failed load empties the sections and says why under Members.
   const s = party.isError ? undefined : party.data;

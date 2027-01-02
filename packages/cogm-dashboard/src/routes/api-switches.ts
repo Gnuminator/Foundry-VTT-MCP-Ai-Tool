@@ -42,34 +42,35 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
   // Turn on also marks the play session when none is running: the Pi's game-night watch (alerts
   // for slowness, the public address and the recorder) starts only with a marked session, and the
   // GM may click Turn on instead of Start session. A failure here never fails Turn on.
-  let marking: Promise<boolean> | null = null;
+  type Marked = 'started' | 'skipped' | 'none';
+  let marking: Promise<Marked> | null = null;
   // The switches are already on: a slow bridge must not hold the answer for long.
   const MARK_TIMEOUT = { timeoutMs: 4000 };
   // A Turn on just after a session ended is clean-up (undoing something), not a new night. Under
   // the 3 quiet hours that close a session by itself, so an earlier Turn on never blocks tonight's.
   const JUST_ENDED_MS = 60 * 60 * 1000;
 
-  /** True when this call started a session. */
-  async function markSessionIfClosed(): Promise<boolean> {
+  /** 'started' when this call started one, 'skipped' when one had only just ended. */
+  async function markSessionIfClosed(): Promise<Marked> {
     const session = asRecord(await client.callTool('get-play-session', {}, MARK_TIMEOUT));
     // Only on a plain "no session": a second start marker would split a running one.
-    if (session.open !== false) return false;
+    if (session.open !== false) return 'none';
     const endedAt = typeof session.endedAt === 'string' ? Date.parse(session.endedAt) : NaN;
-    if (Date.now() - endedAt < JUST_ENDED_MS) return false;
+    if (Date.now() - endedAt < JUST_ENDED_MS) return 'skipped';
     await client.callTool('mark-play-session', { action: 'start' }, MARK_TIMEOUT);
     ctx.readCache.clear();
     ctx.sse.broadcast('play-session', {}, gmOnly);
-    return true;
+    return 'started';
   }
 
   /** One at a time, so two windows clicking together mark once. */
-  function ensureSessionMarked(): Promise<boolean> {
+  function ensureSessionMarked(): Promise<Marked> {
     marking ??= markSessionIfClosed()
-      .catch((error: unknown) => {
+      .catch((error: unknown): Marked => {
         logger.warn('Turn on could not start the play session', {
           error: error instanceof Error ? error.message : String(error),
         });
-        return false;
+        return 'none';
       })
       .finally(() => {
         marking = null;
@@ -176,10 +177,11 @@ export function mountApiSwitchesRoutes(app: Express, ctx: RouteContext): void {
           settings.gmActionsEnabled = true;
           ctx.broadcastSettings();
         }
-        const sessionStarted = action === 'ready' && (await ensureSessionMarked());
+        const marked = action === 'ready' ? await ensureSessionMarked() : 'none';
         res.json({
           ok: true,
-          sessionStarted,
+          sessionStarted: marked === 'started',
+          sessionSkipped: marked === 'skipped',
           switches,
           gmActionsEnabled: settings.gmActionsEnabled,
           gmActionsChanged: settings.gmActionsEnabled !== gmActionsBefore,

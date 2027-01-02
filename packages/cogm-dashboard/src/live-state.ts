@@ -271,6 +271,7 @@ export function createLiveState(inputs: LiveStateInputs): LiveState {
     lastCombatJson = '';
     sse.broadcast('status', stamped(shownStatus()), gmOnly);
     sse.broadcast('combat', { combat: null }, gmOnly);
+    playerView.forgetVisibility();
     schedulePlayerBroadcast();
     void refreshRecordingHealth().catch(() => undefined);
     let timeout: NodeJS.Timeout | null = null;

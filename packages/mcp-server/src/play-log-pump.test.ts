@@ -148,6 +148,21 @@ describe('PlayLogPump.pollOnce', () => {
     expect(await loggedKeys(localDateKey(T0))).toEqual(['a', 'b', 'c']);
   });
 
+  it('files browser health rows apart from the play log and announces none', async () => {
+    const onRecords = vi.fn();
+    const pump = makePump({ onRecords });
+    foundry.add({ key: 'h', kind: 'client-health' });
+    expect(await pump.pollOnce()).toBe(0);
+    expect(onRecords).not.toHaveBeenCalled();
+    const file = `${localDateKey(T0)}.health.jsonl`;
+    expect(await store.list('w1', 'sessions')).toEqual([file, PLAY_PUMP_STATE_FILE]);
+    expect(await store.readLines('w1', 'sessions', file)).toMatchObject([{ key: 'h' }]);
+    // Nothing that reads the play log sees them, so they never open a session.
+    foundry.add({ key: 'a' });
+    await pump.pollOnce();
+    expect(await loggedKeys(localDateKey(T0))).toEqual(['a']);
+  });
+
   it('splits a batch across local dates (midnight)', async () => {
     const pump = makePump();
     const midnight = new Date(2026, 8, 29, 0, 0, 0).getTime();

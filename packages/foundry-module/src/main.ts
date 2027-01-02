@@ -14,12 +14,17 @@ import { playRecorder } from './play-recorder.js';
 import { USAGE_SOCKET_TYPE, trackUsage, usageRecorder } from './usage-recorder.js';
 import { installCombatCreateGuard } from './combat-create-guard.js';
 import { installSelfSpells } from './self-spells.js';
+import { installSpellGive } from './spell-give-card.js';
+import { installRollReasons } from './roll-reasons-hooks.js';
 import { installSelfTargets } from './self-targets.js';
 import { installClickCounting } from './usage-clicks.js';
 import { installFirstTurnHooks } from './combat-first-turn.js';
 import { installFarMoveGuard } from './far-move-guard.js';
+import { installNotice } from './notice.js';
+import { registerNoticeCardSetting } from './notice-card.js';
 import { installFightGuards } from './fight-guards.js';
 import { registerFightHereButton } from './fight-here-window.js';
+import { registerWhoSeesThis } from './who-sees-this.js';
 import { installSummons } from './summons.js';
 import { installDamageOriginHooks } from './damage-origin.js';
 import { applySelectionColor } from './token-selection-color.js';
@@ -48,6 +53,8 @@ import { registerPartyAuto, registerPartyAutoSettings } from './party-auto.js';
 import { registerSessionSwitchSettings } from './session-switches.js';
 import { registerDiceThemes } from './dice-themes.js';
 import { installTurnStrip, registerTurnStripSetting } from './my-turn-strip.js';
+import { installShieldPrompt, registerShieldPromptSetting } from './shield-prompt.js';
+import { registerPlayerHealthSettings, startPlayerHealth } from './player-health.js';
 import { TAROKKA_FEATURE_ID } from './tarokka.js';
 import {
   onTableSettingChanged,
@@ -155,6 +162,7 @@ class FoundryMCPBridge {
       registerSettingsUsageHooks();
       registerSessionSwitchSettings();
       registerGmWindowsSetting();
+      registerNoticeCardSetting();
       registerRunModeSetting();
       registerRunModeHooks();
       registerLiveWindowSettings();
@@ -171,6 +179,8 @@ class FoundryMCPBridge {
       registerDiceThemes();
       // My turn strip (I-201): the per-player switch.
       registerTurnStripSetting();
+      // "Cast Shield?" when you are hit (I-203): the world setting that names who gets it.
+      registerShieldPromptSetting();
 
       // Guarded-write feature switches (world settings; off unless defaultEnabled).
       registerGuardedFeature({
@@ -332,6 +342,8 @@ class FoundryMCPBridge {
       registerAiToolControls();
       registerFightHereButton();
       registerLatestRecapButton();
+      // The faces under a creature's menu (I-194); players' clients note what they are shown.
+      registerWhoSeesThis();
 
       // Register campaign hooks for interactive dashboards
       this.campaignHooks.register();
@@ -554,6 +566,16 @@ Hooks.once('init', async () => {
   }
 });
 
+// Bless and other buffs land on the targeted friends; the cast card shows their faces (I-196). At
+// init, so the cards already in the chat get faces too. Own hook and try block.
+Hooks.once('init', () => {
+  try {
+    installSpellGive();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the spell buffs:`, error);
+  }
+});
+
 // The error buffer is kept in browser storage, which every world on this server shares: drop the
 // previous world's errors once the world id is known.
 Hooks.once('ready', () => {
@@ -585,6 +607,9 @@ Hooks.once('ready', () => {
     console.warn(`[${MODULE_ID}] Could not set up the long-drag question:`, error);
   }
 });
+
+// Notice (I-231): the private card on every client, the spots and their trigger on the GM's.
+Hooks.once('ready', () => installNotice());
 
 // A damage card applied here is named in the HP update, for the recorder in another browser.
 Hooks.once('ready', () => {
@@ -644,6 +669,32 @@ Hooks.once('ready', () => {
   }
 });
 
+// The bar that offers Shield when a monster hits a named character (I-203). Player clients only.
+// Own hook and try block.
+Hooks.once('ready', () => {
+  try {
+    installShieldPrompt();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the Shield prompt:`, error);
+  }
+});
+
+// "Is it me or the server" (I-208), on every client. Own hooks and try blocks.
+Hooks.once('init', () => {
+  try {
+    registerPlayerHealthSettings();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not register the player health setting:`, error);
+  }
+});
+Hooks.once('ready', () => {
+  try {
+    startPlayerHealth();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the player health report:`, error);
+  }
+});
+
 // Selected tokens look different from the turn marker (test 3), on every client. Its own hook and
 // try block: a colour change must never stop the bridge from starting.
 Hooks.once('ready', () => {
@@ -696,6 +747,16 @@ Hooks.once('ready', () => {
     installSelfSpells();
   } catch (error) {
     console.warn(`[${MODULE_ID}] Could not set up the self-applied spells:`, error);
+  }
+});
+
+// The roll window and the chat card say why a roll has advantage or a bonus die (I-209). It only
+// explains; no roll changes. At init, because the chat history is drawn before ready.
+Hooks.once('init', () => {
+  try {
+    installRollReasons();
+  } catch (error) {
+    console.warn(`[${MODULE_ID}] Could not set up the roll reasons:`, error);
   }
 });
 

@@ -84,6 +84,12 @@ done
 [ "${USER_NAME,,}" != "assistant gm" ] || die "the Assistant GM's password is kept on the Pi: this script does not change it. Nothing was changed"
 
 use_stack "set a user's password"
+# One file for TestGM, so a second world replaces the first one's login: say so before anything happens.
+if [ -n "$keep_login" ] && [ "$MODE" != undo ]; then
+  kept_world="$(env_file_value "$test_env" TEST_GM_WORLD)"
+  [ -z "$kept_world" ] || [ "$kept_world" = "$WORLD" ] ||
+    warn "$test_env holds the TestGM login for $kept_world: a real run replaces it with the one for $WORLD, and $kept_world's password is then only in the world itself"
+fi
 [ -n "$DRY_RUN" ] || require_recent_snapshot
 [ ! -e "$TOOL_DATA/kit-session.env" ] || die "a kit session is up ($TOOL_DATA/kit-session.env exists): run kit-session.sh MODE=down first. Nothing was changed"
 refuse_during_system_trial "set-user-password"

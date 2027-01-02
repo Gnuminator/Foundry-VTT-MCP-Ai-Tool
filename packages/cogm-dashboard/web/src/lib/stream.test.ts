@@ -328,6 +328,18 @@ describe('refreshCombat', () => {
     expect(qc.getQueryData(COMBAT_KEY)).toBeNull();
   });
 
+  it('drops an older read that lands after a newer one', async () => {
+    const qc = fresh();
+    let slow: (value: unknown) => void = () => undefined;
+    callTool.mockReturnValueOnce(new Promise(resolve => (slow = resolve)));
+    callTool.mockResolvedValueOnce({ active: false });
+    const older = refreshCombat(qc);
+    await refreshCombat(qc);
+    slow({ active: true, round: 3, turn: 0, current: null, combatants: [] });
+    await older;
+    expect(qc.getQueryData(COMBAT_KEY)).toBeNull();
+  });
+
   it('keeps a fight the stream pushed while the read was out', async () => {
     const qc = fresh();
     const listeners = new Map<string, (e: MessageEvent<string>) => void>();

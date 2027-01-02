@@ -224,3 +224,20 @@ def test_control_host_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert control_host() == "foundry-pi"
     monkeypatch.setenv("FOUNDRY_AI_CONTROL_HOST", "other")
     assert control_host() == "other"
+
+
+def test_the_gm_yes_is_not_saved_while_the_bridge_is_away(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from session_notes import gm_recap, publish as module
+
+    session = make_session(tmp_path)
+    saved: list[Path] = []
+    monkeypatch.setattr(gm_recap, "sync", lambda s: saved.append(s) or "")
+
+    def away(*_: Any) -> dict[str, Any]:
+        raise module.BridgeError("no bridge", None)
+
+    monkeypatch.setattr(module, "call", away)
+    assert module.publish(session, port=1).code == module.EXIT_LATER
+    assert not saved

@@ -210,7 +210,7 @@ stack_dashboard_on() {
   if [ "$need" = 1 ]; then
     say "recreating only the dashboard container ($why)"
     stack_compose up -d --no-deps dashboard || die "the dashboard container did not come up; see: $(svc_logs_hint dashboard)"
-    svc_active dashboard || die "the dashboard container is not running after the recreate; see: $(svc_logs_hint dashboard)"
+    svc_wait_healthy dashboard "${DASH_WAIT:-120}" || die "the dashboard container is not up after the recreate; see: $(svc_logs_hint dashboard)"
     [ "$(dashboard_container_value)" = "$players_dir" ] ||
       die "the new dashboard container does not have FOUNDRY_AI_PLAYER_VAULTS_DIR: check that deploy/pi/compose.yml passes it to the dashboard"
     ok "dashboard container recreated with the setting"
@@ -234,7 +234,7 @@ stack_dashboard_off() {
     ok "the dashboard container does not have the setting"
   elif dash_not_stopped; then
     stack_compose up -d --no-deps dashboard || die "the dashboard container did not come up; see: $(svc_logs_hint dashboard)"
-    svc_active dashboard || die "the dashboard container is not running after the recreate; see: $(svc_logs_hint dashboard)"
+    svc_wait_healthy dashboard "${DASH_WAIT:-120}" || die "the dashboard container is not up after the recreate; see: $(svc_logs_hint dashboard)"
     [ -z "$(dashboard_container_value)" ] || die "the new dashboard container still has FOUNDRY_AI_PLAYER_VAULTS_DIR"
     ok "dashboard container recreated without the setting"
   else

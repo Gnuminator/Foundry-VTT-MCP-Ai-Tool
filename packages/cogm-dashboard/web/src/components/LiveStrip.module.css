@@ -424,12 +424,10 @@ button.chip.ended {
 .pinned .bar:has([id='damage-form']) {
   min-height: 9rem;
 }
-/* A roll under way sits above the pickers and grows upward; a long list scrolls in its own line. */
-.pinned [data-round] {
-  order: -1;
-}
+/* A roll under way sits above the pickers (first in the bar) and grows upward; a long list scrolls in
+   its own line. */
 .pinned [data-round] [role='status'] {
-  max-height: 3rem;
+  max-height: max(3rem, 15dvh);
   overflow-y: auto;
 }
 .pinned .actions:has([data-round]) {

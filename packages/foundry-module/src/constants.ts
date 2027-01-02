@@ -58,6 +58,7 @@ export const MODULE_REQUEST_TOOLS = [
   'plan-undo-changes',
   'get-play-session',
   'mark-play-session',
+  'notice-spots',
 ] as const;
 export type ModuleRequestTool = (typeof MODULE_REQUEST_TOOLS)[number];
 

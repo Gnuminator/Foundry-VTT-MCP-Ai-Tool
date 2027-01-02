@@ -95,6 +95,21 @@ apply-review` for the answers of the review page); an edit sends it back to draf
 <lang>` prints the approved notes for `plan-character-diaries` (player-owned pages) and the
   journal reveal. `outbox mark-sent` records a Foundry delivery.
 
+### The GM's yes before the players read the recap (I-224)
+
+1. Run the secrets check on the recap, then OK the exact text: `outbox approve <session> recap-da`.
+2. `gm-recap preview <session>` shows the message; `gm-recap send <session>` DMs it to Danni (the id
+   from the recording's tracks, or `--to <id>`): an intro, the recap, "Må den deles med spillerne?" and two
+   buttons, **Ja, den må deles** and **Noget er forkert**. Only that account can press. A new `send` removes the
+   old message's buttons.
+3. The bot on the Pi saves the press in `recordings/.recap-answers/`. A yes is told to the owner; "Noget er
+   forkert" asks him what, and his text is forwarded to the owner.
+4. The next `publish` pass reads the answer (over SSH with `FVTT_PI_HOST`) and writes `notes/approved.json`
+   on a yes. Only the recap text approved in the outbox then goes to the dashboard.
+
+`--plain` sends the same without buttons and asks him to write "ok" or what is wrong: for while the
+Pi's bot has no button handling.
+
 ## Automatic runs (not registered until G2)
 
 `auto.ps1` does one pass over the sessions folder: it transcribes finished Discord recordings

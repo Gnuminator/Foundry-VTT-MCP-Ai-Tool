@@ -7,30 +7,62 @@
 export const TEST_SCENE = 'Test Arena';
 
 /**
- * @param {{ evaluate: (fn: (name: string) => Promise<any>, arg: string) => Promise<any> }} page
+ * Activating a scene starts a redraw that Foundry does not wait for, and `scene.view()` is refused
+ * while the canvas is loading. So this waits until the scene is the viewed one and is drawn, and
+ * asks for the view only when nothing is loading (runner stopped 2026-12-31: a lane had left
+ * another scene active, and one look half a second after the activation was too early).
+ *
+ * @param {{ evaluate: (fn: (arg: any) => Promise<any>, arg: any) => Promise<any> }} page
  *   a GM page that has joined the game
  * @param {string} [name]
+ * @param {{ timeoutMs?: number, stepMs?: number }} [wait]
  * @returns {Promise<string>} one line saying what was done
- * @throws {Error} one clear line when the scene is missing or would not activate
+ * @throws {Error} one clear line when the scene is missing, would not activate or was not drawn
  */
-export async function ensureTestScene(page, name = TEST_SCENE) {
-  const state = await page.evaluate(async sceneName => {
-    const game = /** @type {any} */ (globalThis).game;
-    const scene = game.scenes.getName(sceneName);
-    if (!scene) return { found: false };
-    const wasActive = scene.active === true;
-    if (!wasActive) await scene.activate();
-    if (game.canvas?.scene?.id !== scene.id) await scene.view();
-    return {
-      found: true,
-      wasActive,
-      active: scene.active === true,
-      viewed: game.canvas?.scene?.id === scene.id,
-    };
-  }, name);
+export async function ensureTestScene(
+  page,
+  name = TEST_SCENE,
+  { timeoutMs = 60_000, stepMs = 100 } = {}
+) {
+  const state = await page.evaluate(
+    async ({ sceneName, timeoutMs, stepMs }) => {
+      const game = /** @type {any} */ (globalThis).game;
+      const scene = game.scenes.getName(sceneName);
+      if (!scene) return { found: false };
+      const wasActive = scene.active === true;
+      if (!wasActive) await scene.activate();
+      const viewed = () => game.canvas?.scene?.id === scene.id;
+      const drawn = () => viewed() && game.canvas.ready === true && !game.canvas.loading;
+      let error = '';
+      let asking = false;
+      const end = Date.now() + timeoutMs;
+      while (scene.active === true && !drawn() && !error && Date.now() < end) {
+        if (!viewed() && !game.canvas?.loading && !asking) {
+          asking = true;
+          // Not awaited: a map that never finishes drawing would hold this past the time limit.
+          Promise.resolve(scene.view()).then(
+            () => (asking = false),
+            e => (error = String(e?.message ?? e))
+          );
+        }
+        await new Promise(resolve => setTimeout(resolve, stepMs));
+      }
+      return {
+        found: true,
+        wasActive,
+        active: scene.active === true,
+        viewed: viewed(),
+        drawn: drawn(),
+        error,
+      };
+    },
+    { sceneName: name, timeoutMs, stepMs }
+  );
   if (!state?.found) throw new Error(`the scene "${name}" does not exist in the world`);
   if (!state.active) throw new Error(`the scene "${name}" would not become the active scene`);
+  if (state.error) throw new Error(`the scene "${name}" could not be viewed: ${state.error}`);
   if (!state.viewed) throw new Error(`the scene "${name}" would not become the viewed scene`);
+  if (!state.drawn) throw new Error(`the scene "${name}" did not finish drawing`);
   return state.wasActive ? `${name} is already active` : `activated ${name}`;
 }
 

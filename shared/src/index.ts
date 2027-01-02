@@ -38,6 +38,7 @@ export * from './actor-image.js';
 export * from './handout-press.js';
 export * from './player-portrait.js';
 export * from './combat-change.js';
+export * from './notice.js';
 export * from './scene-change.js';
 export * from './scene-mood.js';
 export * from './token-rings.js';

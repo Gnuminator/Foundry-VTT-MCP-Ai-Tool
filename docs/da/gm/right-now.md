@@ -2,7 +2,7 @@
 source: gm/right-now.md
 title: Lige nu
 description: Siden du har åben, mens I spiller. Vis et billede, løs en sort skærm, tænd en fakkel, skjul et navn, start en kamp og de andre ting, der dukker op ved bordet.
-sourceHash: fdc6c4713104
+sourceHash: 11a5014cf4d8
 ---
 
 # Lige nu
@@ -46,6 +46,11 @@ også en der kommer til senere, åbne fanen **Media History** i sidebjælken og 
 Det lyser kun på dette token på dette kort. På et nyt kort gør du det igen. Hurtigere til flere
 tokens: med play-sættet slået til, bed Claude om "Give these three tokens a torch" (eller på dansk)
 og sig ja til planen.
+
+## Kan de se det?
+
+Højreklik på væsnet, og se på ansigterne under menuen: grøn **Sees it now**, grå **Has not seen
+it**. Mere: [Hvem kan se væsnet?](who-sees-this.md).
 
 ## Skjul et navn
 

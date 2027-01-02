@@ -112,6 +112,8 @@ export class PlayerVaultService {
   private running: Promise<PlayerVaultRebuild> | null = null;
   private readonly lastHash = new Map<string, string>();
   private readonly backfilled = new Set<string>();
+  /** The last sheet read error per user id, so a failing player is named once, not each pass. */
+  private readonly sheetErrors = new Map<string, string>();
   private pending: SessionEvent[] = [];
   private lastStats: { worldId: string; raw: unknown; at: number } | null = null;
   private health: PlayerVaultHealth = { lastCleanPassAt: null, failed: [], lastWriteAt: null };
@@ -190,7 +192,7 @@ export class PlayerVaultService {
         continue;
       }
       try {
-        const sheets = await this.sheets(player.userId);
+        const sheets = await this.sheets(player.userId, player.name);
         if (sheets === null) {
           // Keep the folder as it is rather than write a vault without the character.
           result.failed.push(player.name);
@@ -301,14 +303,24 @@ export class PlayerVaultService {
   }
 
   /** The player's own sheets, or null when the bridge could not answer. */
-  private async sheets(userId: string): Promise<CharacterSheet[] | null> {
+  private async sheets(userId: string, name?: string): Promise<CharacterSheet[] | null> {
     const { client } = this.options;
     if (typeof client.characterSheet !== 'function') return [];
     try {
       const record = asRecord(await client.characterSheet(userId));
       if (record?.userId !== userId || !Array.isArray(record.sheets)) return null;
+      this.sheetErrors.delete(userId);
       return record.sheets as CharacterSheet[];
-    } catch {
+    } catch (error) {
+      const message = errorText(error);
+      if (this.sheetErrors.get(userId) !== message) {
+        this.sheetErrors.set(userId, message);
+        this.options.logger.warn('Player vault: character sheet read failed', {
+          player: name ?? userId,
+          userId,
+          error: message,
+        });
+      }
       return null;
     }
   }

@@ -590,6 +590,12 @@ function showWho(who) {
   currentWho = who;
   renderRollBanner();
   renderHandouts(lastHandouts);
+  // A handout opened before the name was picked counts as read now.
+  for (const root of [elHandouts, elRecap, elQuests]) {
+    for (const box of root.querySelectorAll('details[data-handout][open]')) {
+      reportSeen(box.dataset.handout);
+    }
+  }
   elWhoPicker.hidden = true;
   elWho.hidden = false;
   elWhoName.textContent = whoLine(who);

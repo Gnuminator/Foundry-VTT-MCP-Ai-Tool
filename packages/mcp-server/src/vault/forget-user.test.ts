@@ -99,6 +99,16 @@ describe('forgetUser', () => {
     expect(await keys('2026-09-28.play.jsonl')).toEqual(['h1']);
   });
 
+  it('removes the user’s browser speed rows too, but not with chatOnly', async () => {
+    await store.appendLines('w1', 'sessions', '2026-09-28.health.jsonl', [
+      play('s1', 'client-health', 'u-anna', 'Anna'),
+      play('s2', 'client-health', 'u-bo', 'Bo'),
+    ]);
+    expect((await forgetUser(store, 'w1', { user: 'Anna', chatOnly: true })).removed).toBe(0);
+    expect((await forgetUser(store, 'w1', { user: 'Anna' })).removed).toBe(1);
+    expect(await keys('2026-09-28.health.jsonl')).toEqual(['s2']);
+  });
+
   it('with chatOnly removes only the chat the user wrote', async () => {
     await seed();
     const result = await forgetUser(store, 'w1', { user: 'Anna', chatOnly: true });

@@ -98,7 +98,7 @@ marked (`get-play-session`, the same marker `mark-play-session` writes). While o
 | Foundry        | `/api/status` on the Pi answers 200 with a running world, slow over 3 s                                                                         |
 | Dashboard      | `/api/health` answers `ok`, `controlChannel: connected` and not `splitEnabled: false`                                                           |
 | Bridge link    | the bridge's `link_status` says the Foundry module socket is connected                                                                          |
-| Recorder       | the Discord bot's systemd unit is active, and (with stage 27) its status endpoint lists no fault (a quiet speaker or a record nudge is not one) |
+| Recorder       | the Discord bot's unit is active (as a container: its status address answers), with no fault listed there (a quiet speaker or nudge is not one) |
 | Public address | `/api/status` on the public address, with a Cloudflare Access service token; off until configured                                               |
 
 It posts to `#gm-bot` when it starts ("Game-night watch started", with each check's first result), when a check
@@ -208,6 +208,9 @@ On the Docker stack there is no `reset-failed`: `docker start foundry-ai-tool-pi
 Manual `systemctl restart foundry.service` chains (stages 11, 13, 14 and `kit-session.sh`) count toward Foundry's start
 limit (10 in 300 s): a stage that restarts Foundry several times in a row can trip it, and the unit then stays failed
 until the `reset-failed` line above.
+
+On the Docker stack the Cloudflare tunnel is a container too, so with Docker down players get Cloudflare's
+error 1033, not a 502.
 
 On game night with Foundry down, Plan B (`docs/dev/PLAN-B.md`) is the fallback while that is fixed. Systemd 257 also has
 `RestartSteps=` and `RestartMaxDelaySec=` (a back-off that never gives up) if the user prefers that for Foundry.

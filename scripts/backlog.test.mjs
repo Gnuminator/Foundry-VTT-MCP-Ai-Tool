@@ -604,6 +604,12 @@ test('skills: lane and planner point at backlog.mjs and stay under the word budg
   for (const t of [lane, planner]) assert.match(t, /scripts\/backlog\.mjs/);
   // the advisor was dropped for every lane (the user, 2026-11-12): the lane skill must not bring it back
   assert.doesNotMatch(lane, /advisor/i);
+  // lanes start their own successors (the user, 2026-12-27); the planner starts none and asks before archiving itself
+  assert.match(lane, /Successor, yours to start:[\s\S]*git checkout --detach[\s\S]*start_session/);
+  assert.doesNotMatch(lane, /Start no successor/i);
+  assert.match(planner, /never start one for them/);
+  assert.doesNotMatch(planner, /gets one \(Sonnet|and archives itself/);
+  assert.match(planner, /whether to archive itself/);
   const m = /lane skill under ([\d,]+) words, planner under ([\d,]+)/.exec(planner);
   assert.ok(m, 'the planner skill names both budgets');
   const words = (/** @type {string} */ t) => t.split(/\s+/).filter(Boolean).length;

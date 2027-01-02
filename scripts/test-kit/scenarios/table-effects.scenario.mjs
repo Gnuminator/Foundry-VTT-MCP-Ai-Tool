@@ -1,6 +1,6 @@
 /**
  * Table effects on real characters, as a GM gives them from the chat cards: Bless, Grappled and the
- * Sap mastery. Bless adds 1d4 to the blessed heroes' attack rolls; Unarmed Strike's Grapple gives
+ * Sap mastery. Bless adds 1d4 to the blessed heroes' saving throws; Unarmed Strike's Grapple gives
  * Grappled and no speed. Neither dnd5e nor Automated Conditions applies Sap: the check is that a Sap
  * weapon's attack names the mastery to the table.
  *

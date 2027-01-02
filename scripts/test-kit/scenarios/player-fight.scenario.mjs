@@ -30,6 +30,7 @@ import {
   USE_ACTIVITY,
   VIEW_SCENE,
 } from '../lib/table-pages.mjs';
+import { blamedOnBridge } from '../lib/console-errors.mjs';
 
 const SECOND_GM = 'Claude';
 const SUMMON_ITEM = 'Kit Table Summon';
@@ -40,51 +41,72 @@ const NYT = 'NotYourTurn';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /**
- * Runs in the kit GM page: everything the fight needs that a kit world lacks, and what it was before:
- * summoning allowed, players may create tokens, the player's character, the recorded module settings,
- * a summon feature on the player's hero and the hero's token with vision.
+ * Runs in the kit GM page: what `SET_UP` is about to change, read before it changes anything, so the
+ * cleanup can restore it even if the set-up stops half way.
  */
-const SET_UP = async ({ playerName, actorId, tokenId, sceneId, monsterActorId, name, wanted }) => {
+const READ_BEFORE = ({ playerName, actorId, tokenId, sceneId, monsterActorId, wanted }) => {
   const user = game.users.getName(playerName);
   const actor = game.actors.get(actorId);
   const scene = game.scenes.get(sceneId);
   const token = scene.tokens.get(tokenId);
-  const before = {
+  const settings = [];
+  const inactive = [];
+  for (const [moduleId, values] of Object.entries(wanted)) {
+    if (!game.modules.get(moduleId)?.active) inactive.push(moduleId);
+    else {
+      for (const key of Object.keys(values)) {
+        settings.push([moduleId, key, game.settings.get(moduleId, key)]);
+      }
+    }
+  }
+  return {
     allowSummoning: game.settings.get('dnd5e', 'allowSummoning'),
     tokenCreate: [...(game.permissions.TOKEN_CREATE ?? [])],
     character: user.character?.id ?? null,
-    settings: [],
+    settings,
+    inactive,
     hp: actor.system.attributes.hp.value,
     rageSpent: actor.items.getName('Rage')?.system.uses?.spent ?? 0,
     sight: token.sight.enabled,
     position: { x: token.x, y: token.y },
+    summonLevel: game.actors.get(monsterActorId).ownership[user.id] ?? 0,
     actorIds: game.actors.map(a => a.id),
     tokenIds: scene.tokens.map(t => t.id),
   };
+};
+
+/**
+ * Runs in the kit GM page: everything the fight needs that a kit world lacks: summoning allowed,
+ * players may create tokens, the player's character, the recorded module settings, a summon feature
+ * on the player's hero and the hero's token with vision.
+ */
+const SET_UP = async ({ playerName, actorId, tokenId, sceneId, monsterActorId, name, wanted }) => {
+  const user = game.users.getName(playerName);
+  const actor = game.actors.get(actorId);
+  const token = game.scenes.get(sceneId).tokens.get(tokenId);
   await game.settings.set('dnd5e', 'allowSummoning', true);
   const role = CONST.USER_ROLES.PLAYER;
   await game.settings.set('core', 'permissions', {
     ...game.permissions,
-    TOKEN_CREATE: [...new Set([...before.tokenCreate, role])],
+    TOKEN_CREATE: [...new Set([...(game.permissions.TOKEN_CREATE ?? []), role])],
   });
   await user.update({ character: actorId });
   for (const [moduleId, settings] of Object.entries(wanted)) {
     if (!game.modules.get(moduleId)?.active) continue;
     for (const [key, value] of Object.entries(settings)) {
-      before.settings.push([moduleId, key, game.settings.get(moduleId, key)]);
       await game.settings.set(moduleId, key, value);
     }
   }
   await token.update({ 'sight.enabled': true });
   // The player owns what they summon, as with a real Find Familiar or cannon actor.
-  const summoned = game.actors.get(monsterActorId);
-  before.summonLevel = summoned.ownership[user.id] ?? 0;
-  await summoned.update({ [`ownership.${user.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
+  await game.actors
+    .get(monsterActorId)
+    .update({ [`ownership.${user.id}`]: CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER });
   await actor.update({ 'system.attributes.hp.value': actor.system.attributes.hp.max });
   const rage = actor.items.getName('Rage');
   if (rage) await rage.update({ 'system.uses.spent': 0 });
   const activityId = foundry.utils.randomID();
-  const [item] = await actor.createEmbeddedDocuments('Item', [
+  await actor.createEmbeddedDocuments('Item', [
     {
       name,
       type: 'feat',
@@ -106,40 +128,79 @@ const SET_UP = async ({ playerName, actorId, tokenId, sceneId, monsterActorId, n
       },
     },
   ]);
-  return { ...before, itemId: item.id };
 };
 
-/** Runs in the kit GM page: put everything `SET_UP` recorded back and remove what the run added. */
-const TEAR_DOWN = async ({ playerName, actorId, tokenId, sceneId, monsterActorId, before }) => {
+/**
+ * Runs in the kit GM page: put everything `READ_BEFORE` recorded back and remove what the run added.
+ * Each restore runs on its own, so one that fails does not skip the rest.
+ */
+const TEAR_DOWN = async ({
+  playerName,
+  actorId,
+  tokenId,
+  sceneId,
+  monsterActorId,
+  itemName,
+  before,
+}) => {
   const actor = game.actors.get(actorId);
-  const userId = game.users.getName(playerName).id;
-  await game.actors.get(monsterActorId)?.update({ [`ownership.${userId}`]: before.summonLevel });
   const scene = game.scenes.get(sceneId);
-  const combats = game.combats.map(c => c.id);
-  if (combats.length) await Combat.deleteDocuments(combats);
-  const added = scene.tokens.filter(t => !before.tokenIds.includes(t.id)).map(t => t.id);
-  if (added.length) await scene.deleteEmbeddedDocuments('Token', added);
-  for (const a of game.actors.filter(a => !before.actorIds.includes(a.id))) await a.delete();
-  await actor.items.get(before.itemId)?.delete();
-  const effects = actor.effects.filter(e => ['Rage', 'Raging'].includes(e.name)).map(e => e.id);
-  if (effects.length) await actor.deleteEmbeddedDocuments('ActiveEffect', effects);
-  await actor.update({ 'system.attributes.hp.value': before.hp });
-  await actor.items.getName('Rage')?.update({ 'system.uses.spent': before.rageSpent });
-  await scene.tokens
-    .get(tokenId)
-    ?.update(
-      { 'sight.enabled': before.sight, ...before.position },
-      { animate: false, teleport: true }
-    );
-  for (const [moduleId, key, value] of before.settings) {
-    await game.settings.set(moduleId, key, value);
-  }
-  await game.settings.set('dnd5e', 'allowSummoning', before.allowSummoning);
-  await game.settings.set('core', 'permissions', {
-    ...game.permissions,
-    TOKEN_CREATE: before.tokenCreate,
+  const errors = [];
+  const restore = async (what, work) => {
+    try {
+      await work();
+    } catch (error) {
+      errors.push(`${what}: ${error.message}`);
+    }
+  };
+  await restore('summon ownership', async () => {
+    const userId = game.users.getName(playerName).id;
+    await game.actors.get(monsterActorId)?.update({ [`ownership.${userId}`]: before.summonLevel });
   });
-  await game.users.getName(playerName).update({ character: before.character });
+  await restore('fights', async () => {
+    const combats = game.combats.map(c => c.id);
+    if (combats.length) await Combat.deleteDocuments(combats);
+  });
+  await restore('added tokens', async () => {
+    const added = scene.tokens.filter(t => !before.tokenIds.includes(t.id)).map(t => t.id);
+    if (added.length) await scene.deleteEmbeddedDocuments('Token', added);
+  });
+  await restore('added actors', async () => {
+    for (const a of game.actors.filter(a => !before.actorIds.includes(a.id))) await a.delete();
+  });
+  await restore('summon feature', async () => {
+    await actor.items.getName(itemName)?.delete();
+  });
+  await restore('rage', async () => {
+    const effects = actor.effects.filter(e => ['Rage', 'Raging'].includes(e.name)).map(e => e.id);
+    if (effects.length) await actor.deleteEmbeddedDocuments('ActiveEffect', effects);
+    await actor.items.getName('Rage')?.update({ 'system.uses.spent': before.rageSpent });
+  });
+  await restore('hit points', () => actor.update({ 'system.attributes.hp.value': before.hp }));
+  await restore('hero token', async () => {
+    await scene.tokens
+      .get(tokenId)
+      ?.update(
+        { 'sight.enabled': before.sight, ...before.position },
+        { animate: false, teleport: true }
+      );
+  });
+  for (const [moduleId, key, value] of before.settings) {
+    await restore(`${moduleId}.${key}`, () => game.settings.set(moduleId, key, value));
+  }
+  await restore('summoning', () =>
+    game.settings.set('dnd5e', 'allowSummoning', before.allowSummoning)
+  );
+  await restore('permissions', () =>
+    game.settings.set('core', 'permissions', {
+      ...game.permissions,
+      TOKEN_CREATE: before.tokenCreate,
+    })
+  );
+  await restore('player character', () =>
+    game.users.getName(playerName).update({ character: before.character })
+  );
+  if (errors.length) throw new Error(`tear down: ${errors.join('; ')}`);
 };
 
 /** Runs in the second GM's page: an empty fight left over, then the real one, and Begin Combat. */
@@ -246,37 +307,54 @@ export default {
     await gmPage.evaluate(VIEW_SCENE, { sceneId });
     await t.gm('endCombats');
     const known = await gmPage.evaluate(MESSAGE_IDS);
-    const before = await gmPage.evaluate(SET_UP, {
+    const wanted = {
+      [TOKENBAR]: recordedWorldSettings(TOKENBAR),
+      [NYT]: recordedWorldSettings(NYT),
+    };
+    for (const [moduleId, values] of Object.entries(wanted)) {
+      if (!Object.keys(values).length) throw new Error(`no recorded settings for ${moduleId}`);
+    }
+    const args = {
       playerName,
       actorId: hero.actorId,
       tokenId: hero.tokenId,
       sceneId,
       monsterActorId: summonActor.actorId,
-      name: SUMMON_ITEM,
-      wanted: {
-        [TOKENBAR]: recordedWorldSettings(TOKENBAR),
-        [NYT]: recordedWorldSettings(NYT),
-      },
-    });
+    };
+    const before = await gmPage.evaluate(READ_BEFORE, { ...args, wanted });
     t.cleanup(async () => {
-      await gmPage.evaluate(TEAR_DOWN, {
-        playerName,
-        actorId: hero.actorId,
-        tokenId: hero.tokenId,
-        sceneId,
-        monsterActorId: summonActor.actorId,
-        before,
-      });
       await gmPage.evaluate(DELETE_MESSAGES, { known });
+      await gmPage.evaluate(TEAR_DOWN, { ...args, itemName: SUMMON_ITEM, before });
     });
+    for (const moduleId of before.inactive) {
+      t.log(`${moduleId} is not active here: its recorded settings are not under test`);
+    }
+    await gmPage.evaluate(SET_UP, { ...args, name: SUMMON_ITEM, wanted });
+
+    /** Foundry now and then misses a drag; say so in the report when it did. */
+    const noteDrag = drag => {
+      if (drag.attempts > 1) t.log(`the drag took ${drag.attempts} attempts`);
+      return drag;
+    };
+    /** Waits for the kit GM's page to show whose turn it is: other pages' changes arrive later. */
+    const turnOf = async (tokenId, label) =>
+      await waitFor(
+        async () => {
+          const now = await gmPage.evaluate(FIGHT, { combatId: fight.id, flagScope: FLAG_SCOPE });
+          return now?.current === tokenId;
+        },
+        { label, timeoutMs: 8000, intervalMs: 300 }
+      );
 
     /** @type {import('playwright-core').Page} */
     let player;
     /** @type {import('playwright-core').Page} */
     let gm2;
+    /** @type {{consoleErrors: () => Array<{message: string, source: string}>}[]} */
+    let joins = [];
     await t.step('the player and a second GM are at the table, on the kit scene', async () => {
-      player = (await t.joinFoundry(playerName)).page;
-      gm2 = (await t.joinFoundry(SECOND_GM)).page;
+      joins = [await t.joinFoundry(playerName), await t.joinFoundry(SECOND_GM)];
+      [player, gm2] = joins.map(j => j.page);
       for (const page of [player, gm2]) {
         t.check(await page.evaluate(VIEW_SCENE, { sceneId }), 'the scene is shown');
       }
@@ -289,14 +367,17 @@ export default {
         sceneId,
         tokenIds: [hero.tokenId, monster.tokenId],
       });
-      const now = await gmPage.evaluate(FIGHT, { combatId: fight.id, flagScope: FLAG_SCOPE });
-      t.equal(now.current, hero.tokenId, 'the player is up first');
+      await turnOf(hero.tokenId, 'the player is up first');
+      // This fight's own record: earlier fights leave theirs in the log.
       await waitFor(
         async () => {
-          const events = await t.tool('get-recent-events', { limit: 20 });
-          return JSON.stringify(events).includes('combat-start');
+          const reply = await t.tool('get-recent-events', {
+            eventType: 'combat-start',
+            limit: 20,
+          });
+          return reply.events?.some(e => e.details?.combatId === fight.id);
         },
-        { label: 'the fight start in the recorded events', timeoutMs: 10000 }
+        { label: "this fight's start in the recorded events", timeoutMs: 10000 }
       );
     });
 
@@ -384,6 +465,10 @@ export default {
         const i = now.turns.findIndex(c => c.tokenId === summonTokenId);
         t.equal(now.turns[i - 1]?.tokenId, hero.tokenId, 'the summon sits right under its owner');
         t.equal(now.turns[i].summonOf, now.turns[i - 1].id, 'and shares their turn');
+        const landed = await player.evaluate(TOKEN_AT, { tokenId: summonTokenId });
+        t.log(
+          `summon placed at ${landed.x},${landed.y}; clicked at ${at.centre.x},${at.centre.y + at.grid * 2}`
+        );
         // The placement click now and then lands squares away, even half off the map, where
         // Foundry refuses every move: put the summon on free floor two squares below its owner.
         await gmPage.evaluate(
@@ -408,7 +493,7 @@ export default {
     );
 
     await t.step('the player moves their summon on their turn', async () => {
-      const moved = await dragToken(player, summonTokenId, 2);
+      const moved = noteDrag(await dragToken(player, summonTokenId, 2));
       await waitFor(
         async () => (await player.evaluate(TOKEN_AT, { tokenId: summonTokenId })).x === moved.to.x,
         { label: `the summon at x ${moved.to.x}`, timeoutMs: 8000, intervalMs: 500 }
@@ -439,13 +524,9 @@ export default {
 
     await t.step('the next turn passes over the summon, then returns to the player', async () => {
       await gm2.evaluate(NEXT_TURN, { combatId: fight.id });
-      await sleep(1000);
-      let now = await gmPage.evaluate(FIGHT, { combatId: fight.id, flagScope: FLAG_SCOPE });
-      t.equal(now.current, monster.tokenId, "the monster's turn");
+      await turnOf(monster.tokenId, "the monster's turn");
       await gm2.evaluate(NEXT_TURN, { combatId: fight.id });
-      await sleep(1000);
-      now = await gmPage.evaluate(FIGHT, { combatId: fight.id, flagScope: FLAG_SCOPE });
-      t.equal(now.current, hero.tokenId, "the player's turn again");
+      await turnOf(hero.tokenId, "the player's turn again");
     });
 
     await t.step('after the fight ends, the player moves freely', async () => {
@@ -456,7 +537,7 @@ export default {
         'only the empty fight is left'
       );
       await sleep(2000);
-      const moved = await dragToken(player, hero.tokenId, 3);
+      const moved = noteDrag(await dragToken(player, hero.tokenId, 3));
       await waitFor(async () => (await own()).x === moved.to.x, {
         label: `the player's token at x ${moved.to.x}`,
         timeoutMs: 8000,
@@ -470,7 +551,7 @@ export default {
         await gmPage.evaluate(id => game.scenes.get(id).activate(), sceneId);
         await sleep(1500);
         const start = await own();
-        await dragToken(gmPage, hero.tokenId, 9);
+        noteDrag(await dragToken(gmPage, hero.tokenId, 9));
         const answer = await gmPage.evaluate(ANSWER_MOVE_DIALOG, { action: 'cancel' });
         t.check(answer.asked, 'Foundry asked before moving it', {
           ...answer,
@@ -482,5 +563,19 @@ export default {
         t.equal({ x: after.x, y: after.y }, { x: start.x, y: start.y }, 'what the player sees');
       }
     );
+
+    await t.step("no module errors on the player's or the second GM's page", async () => {
+      // Token Action HUD's own socket handler can fail on a second GM's page. Its one-line message
+      // has no stack, so it is taken for ours (the module's console wrapper is its source).
+      const theirs = /executing handler 'getData'/;
+      const ours = joins
+        .flatMap(j => j.consoleErrors())
+        .filter(e => blamedOnBridge(e, FLAG_SCOPE) && !theirs.test(e.message));
+      t.equal(
+        ours.map(e => e.message),
+        [],
+        'module errors'
+      );
+    });
   },
 };

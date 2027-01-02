@@ -77,7 +77,9 @@ export async function dragToken(page, tokenId, squares) {
   const to = { x: at.centre.x + sign * squares * at.grid, y: at.centre.y };
   // Foundry now and then misses a whole drag (no preview token under the pointer): then it goes
   // again. A move the game itself refuses still ends with the token where it was.
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  let attempts = 0;
+  while (attempts < 3) {
+    attempts++;
     const screen = await page.evaluate(SCREEN_POINTS, { from: at.centre, to });
     // Pauses between the events: Foundry drops a drag whose pointer jumps in the same frame.
     await page.mouse.move(screen.from.x, screen.from.y);
@@ -95,12 +97,16 @@ export async function dragToken(page, tokenId, squares) {
     const dragging = await page.evaluate(() => canvas.tokens.preview.children.length > 0);
     await page.mouse.up();
     if (dragging) break;
-    console.log(`drag of token ${tokenId}: Foundry saw no drag (attempt ${attempt})`);
+    console.log(`drag of token ${tokenId}: Foundry saw no drag (attempt ${attempts})`);
     // Long enough that the next press is not read as a double click, which opens the sheet.
     await page.waitForTimeout(800);
     await page.evaluate(CLOSE_WINDOWS);
   }
-  return { from: { x: at.x, y: at.y }, to: { x: at.x + sign * squares * at.grid, y: at.y } };
+  return {
+    from: { x: at.x, y: at.y },
+    to: { x: at.x + sign * squares * at.grid, y: at.y },
+    attempts,
+  };
 }
 
 /** Runs in a Foundry page: click on the map at a scene point (a summon's placement). */

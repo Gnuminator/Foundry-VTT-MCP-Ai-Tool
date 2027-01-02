@@ -34,7 +34,9 @@
  * head, the verdicts of reviewed commits whose patch is unchanged carry (carriedReviews: the
  * `git patch-id --verbatim` of the diff from the merge base with main, at both commits; any error
  * refuses, never carries); (d) a changelog.d
- * fragment; (e) this checkout is the PR head, clean, and drift-check passes; (f) the merge train
+ * fragment; (e) this checkout is the PR head, clean, and drift-check passes (skipped when the head
+ * already contains main's tip and `build-test (Node 24)` passed on it: CI ran the same guards;
+ * lane-merge/drift.mjs driftSkip); (f) the merge train
  * (D-121) has room. The merge is `gh pr merge --merge --match-head-commit <head>`.
  *
  * The gate does not trust the branch it judges: when this file differs from aitool/main's copy, the

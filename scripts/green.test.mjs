@@ -303,6 +303,13 @@ test('parity: every check that is a step belongs to a CI group, or to e2e (its o
     [],
     'a steps:false check needs a drift guard or a NAMED_GROUPS entry'
   );
+  // The gate skips its drift check when `build-test (Node 24)` passed (lane-merge/drift.mjs), and
+  // that check sums up the jobs that run CI_GROUPS: a guard outside them would not have run in CI.
+  assert.deepEqual(
+    ALL_CHECKS.filter(c => c.drift && !families.has(c.group)).map(c => c.name),
+    [],
+    'add the family to CI_GROUPS'
+  );
   for (const name of RUN_GROUPS) {
     assert.ok(groupChecks(name).length > 0, `CI group ${name} has no check`);
   }

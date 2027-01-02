@@ -42,7 +42,7 @@ import { defaultAnnounce } from './announce.mjs';
 import { defaultRun, firstLine } from './run.mjs';
 import { parseArgs } from './args.mjs';
 import { refusedBecause, mainModules, sameGate } from './relaunch.mjs';
-import { runDrift, infraCause } from './drift.mjs';
+import { runDrift, infraCause, driftSkip } from './drift.mjs';
 import { liveCheckProblem } from './live-check.mjs';
 import { mainRedCheck } from './main-red.mjs';
 import { visualAcceptProblem } from './visual-accept.mjs';
@@ -559,7 +559,9 @@ export function main(options = {}) {
   if (trainRelevant && train.since.length >= TRAIN_SIZE) failures.push(trainFull());
 
   // e (continued). drift-check, the slow one: only when everything above passed.
-  if (failures.length === 0 && localOk) {
+  const skipped = failures.length === 0 && localOk ? driftSkip(run, { head, paths, rollup }) : null;
+  if (skipped) notes.push(skipped);
+  else if (failures.length === 0 && localOk) {
     // Its output is captured, so a wait for the heavy-check lock would be silent until the end.
     progress(
       'lane:merge: drift-check runs now; it may first wait for the heavy-check lock (node scripts/heavy-lock.mjs status shows who holds it)'

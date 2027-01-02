@@ -2,6 +2,7 @@
 // real git checkout for prepareCheckout. No network, no vault, no merge.
 import { isMerged } from './backlog-items.mjs';
 import { makeBaseDeps, testedOnTip } from './merge-runner/base-current.mjs';
+import { RERUN_GRACE_MS, sleepForMain } from './merge-runner/main-wait.mjs';
 import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -1717,4 +1718,102 @@ test('the train tick runs before the ready line is read again (a long roundtrip 
   const tick = order.indexOf('tick');
   assert.ok(tick > 0, 'the round reads the backlog before the first tick');
   assert.equal(order[tick + 1], 'read2', 'the next thing after the tick is the fresh read');
+});
+
+const AT = Date.parse('2027-01-02T12:00:00Z');
+const redRun = (extra = {}) => ({
+  conclusion: 'failure',
+  status: 'completed',
+  headSha: 'd'.repeat(40),
+  event: 'push',
+  attempt: 1,
+  updatedAt: new Date(AT).toISOString(),
+  ...extra,
+});
+
+test('mainState: a red first attempt of a push run waits for the rerun, a second attempt is red', () => {
+  const state = (run, now = AT + 60_000) => mainState(JSON.stringify([run]), '', now);
+  const first = state(redRun());
+  assert.deepEqual([first.red, first.wait, first.firstRed, first.sha], [false, true, true, '']);
+  assert.match(first.why, /main's CI failed at ddddddd on its first attempt/);
+  // the rerun running: a plain wait, as before
+  assert.equal(state(redRun({ status: 'in_progress', conclusion: '', attempt: 2 })).wait, true);
+  assert.equal(state(redRun({ attempt: 2 })).red, true);
+  // no rerun is coming for these, so the red stands
+  for (const run of [
+    redRun({ event: 'workflow_dispatch' }),
+    redRun({ conclusion: 'timed_out' }),
+    redRun({ updatedAt: undefined }),
+  ]) {
+    assert.equal(state(run).red, true);
+  }
+  // a rerun that never started does not wait for ever
+  assert.equal(state(redRun(), AT + RERUN_GRACE_MS).red, true);
+  assert.equal(state(redRun(), AT + RERUN_GRACE_MS - 1).wait, true);
+});
+
+test('round: a red first attempt does not stop the runner; the second attempt does', () => {
+  const h = fakes({
+    text: backlog([['one', `PR #5 ready, head ${SHA}`]]),
+    prs: { 5: open() },
+    main: JSON.stringify([redRun({ updatedAt: new Date().toISOString() })]),
+  });
+  const pace = {};
+  const r = roundWith(h.deps, new Set(), new Map(), undefined, pace);
+  assert.deepEqual(r, { stop: null, merged: [] });
+  assert.equal(pace.mainWait, true);
+  assert.deepEqual([h.calls.gate, h.calls.post], [[], []]);
+  const again = fakes({
+    text: backlog([['one', `PR #5 ready, head ${SHA}`]]),
+    prs: { 5: open() },
+    main: JSON.stringify([redRun({ attempt: 2 })]),
+  });
+  assert.match(round(again.deps, new Set()).stop ?? '', /main is red/);
+});
+
+test('round: the gate finding main red looks again before stopping, and stops the third time', () => {
+  const h = fakes({
+    text: backlog([['one', `PR #5 ready, head ${SHA}`]]),
+    prs: { 5: open() },
+    gates: {
+      5: {
+        status: 1,
+        stdout:
+          "lane:merge: refused because main red: main's last completed push run of ci.yml failed (x)",
+      },
+    },
+  });
+  const tried = new Set();
+  const attempts = new Map();
+  for (let i = 1; i <= 2; i += 1) {
+    const pace = {};
+    assert.equal(roundWith(h.deps, tried, attempts, undefined, pace).stop, null, `gate ${i}`);
+    assert.equal(pace.mainWait, true);
+  }
+  assert.equal(h.calls.post.length, 0);
+  assert.equal(roundWith(h.deps, tried, attempts).stop, 'main went red during the gate');
+  assert.equal(h.calls.gate.length, 3);
+});
+
+test('sleepForMain: looks every 30 seconds, ends when main is judged, never past the interval', async () => {
+  const slept = [];
+  const sleep = async ms => void slept.push(ms);
+  await sleepForMain({ sleep, interval: 120, stillWaiting: () => true });
+  assert.deepEqual(slept, [30_000, 30_000, 30_000, 30_000]);
+  slept.length = 0;
+  let looks = 0;
+  await sleepForMain({ sleep, interval: 120, stillWaiting: () => ++looks < 2 });
+  assert.deepEqual(slept, [30_000, 30_000]);
+  slept.length = 0;
+  await sleepForMain({ sleep, interval: 45, stillWaiting: () => true });
+  assert.deepEqual(slept, [30_000, 15_000]);
+});
+
+test('main CI running while an older run is being rerun: never skipped', () => {
+  const runs = JSON.stringify([
+    { conclusion: '', status: 'in_progress', headSha: SHA2, event: 'push', attempt: 1 },
+    { conclusion: 'success', status: 'completed', headSha: 'c'.repeat(40), event: 'push' },
+    { conclusion: '', status: 'queued', headSha: 'e'.repeat(40), event: 'push', attempt: 2 },
+  ]);
+  assert.equal(mainState(runs, SHA2).prevGreen, false);
 });

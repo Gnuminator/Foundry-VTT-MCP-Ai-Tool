@@ -93,26 +93,30 @@ export async function sceneRows(sweep, { gm, player }) {
         return `${el.dataset.tool}=${el.getAttribute('aria-label') || el.dataset.tooltip || el.title}`;
       })
     );
-    // The four window tools come first and the Run / Prep mode switch (no window, so not in TOOLS) last.
-    // Between them sit the GM Actions tools, which show only while that setting is on: an earlier
-    // scenario in the same run (the live strip) may have turned it on, so they are allowed, not required.
-    const wanted = [...TOOLS.map(([tool, label]) => `${tool}=${label}`), 'runMode=Run / Prep mode'];
+    // The four window tools come first; Bring the party here and the Run / Prep mode switch (no window,
+    // so not in TOOLS) last. Between them sit the GM Actions tools, which show only while that setting
+    // is on: an earlier scenario in the same run (the live strip) may have turned it on, so they are
+    // allowed, not required.
+    const head = TOOLS.map(([tool, label]) => `${tool}=${label}`);
+    const tail = ['bringParty=Bring the party here', 'runMode=Run / Prep mode'];
+    const wanted = [...head, ...tail];
     const gmActions = [
+      'notice=Notice',
       'combat=Combat',
+      'fightHere=Fight here',
       'party=Party',
       'session=Session',
       'scene=Scene',
       'loot=Loot',
     ];
-    const head = wanted.slice(0, TOOLS.length);
-    const middle = tools.slice(TOOLS.length, -1);
+    const middle = tools.slice(head.length, -tail.length);
     if (
-      JSON.stringify(tools.slice(0, TOOLS.length)) !== JSON.stringify(head) ||
-      tools[tools.length - 1] !== wanted[wanted.length - 1] ||
+      JSON.stringify(tools.slice(0, head.length)) !== JSON.stringify(head) ||
+      JSON.stringify(tools.slice(-tail.length)) !== JSON.stringify(tail) ||
       middle.some(t => !gmActions.includes(t))
     ) {
       throw new Error(
-        `the group lists ${tools.join(', ')}, expected ${head.join(', ')}, then optionally ${gmActions.join(', ')}, then ${wanted[wanted.length - 1]}`
+        `the group lists ${tools.join(', ')}, expected ${head.join(', ')}, then optionally ${gmActions.join(', ')}, then ${tail.join(', ')}`
       );
     }
     // The group has no canvas layer: the canvas keeps the layer it had.

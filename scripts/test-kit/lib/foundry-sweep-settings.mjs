@@ -1,8 +1,8 @@
 /**
  * The settings rows of the `foundry-controls` sweep: the "Foundry AI Tool" section of Configure
  * Settings, a sample of its feature switches, its three menus (the GM guide link, the creature
- * index window, the join page look dialog), and the same screen as a player sees it (no section at
- * all: the module's settings are world settings, which players do not get).
+ * index window, the join page look dialog), and the same screen as a player sees it (only their own
+ * per-user settings, PLAYER_SETTINGS; the module's world settings and menus are not theirs).
  */
 import { launchBrowser } from './gm.mjs';
 import {
@@ -36,6 +36,9 @@ export const SETTING_LABELS = [
   'AI Tool: Show connection messages',
   'AI Tool: Reconnect by itself',
 ];
+
+/** The module's per-user settings, which a player sees in Game Settings. */
+export const PLAYER_SETTINGS = ['AI Tool: My turn strip'];
 
 /** A sample of the feature switches (main.ts registers more): setting key, label, default. */
 export const FEATURE_SWITCHES = [
@@ -134,6 +137,9 @@ async function readPlayerSettings(player) {
       return {
         tabs,
         moduleTab: tabs.includes(id),
+        moduleLabels: [
+          ...(root?.querySelectorAll(`section[data-tab="${id}"] .form-group > label`) ?? []),
+        ].map(l => l.textContent?.trim() ?? ''),
         labelsSeen: labels.filter(l => text.includes(l)),
         menus: [...(root?.querySelectorAll('button[data-action="openSubmenu"]') ?? [])]
           .map(b => /** @type {HTMLElement} */ (b).dataset.key ?? '')
@@ -175,12 +181,15 @@ export async function settingsRows(sweep, { t, gm, player }) {
     'player',
     async () => {
       seen = await playerSettings(player);
-      if (seen.moduleTab || seen.menus.length || seen.labelsSeen.length) {
+      // A player's own settings (the My turn strip) are theirs to see; nothing else of the module is.
+      const others = seen.moduleLabels.filter(l => !PLAYER_SETTINGS.includes(l));
+      const blindTab = seen.moduleTab && !seen.moduleLabels.length; // the label selector read nothing
+      if (seen.menus.length || seen.labelsSeen.length || others.length || blindTab) {
         throw new Error(
-          `a player sees ${seen.moduleTab ? 'the module tab, ' : ''}${seen.labelsSeen.slice(0, 3).join(', ')}`
+          `a player sees ${[...seen.labelsSeen, ...others].slice(0, 3).join(', ') || 'a module menu'}`
         );
       }
-      return `a player's Game Settings has the tabs ${seen.tabs.join(', ')} and nothing of the module`;
+      return `a player's Game Settings has the tabs ${seen.tabs.join(', ')} and of the module only their own: ${seen.moduleLabels.join(', ') || 'nothing'}`;
     },
     { expectErrors: [/reading 'querySelector'/] }
   );

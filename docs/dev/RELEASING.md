@@ -72,37 +72,42 @@ Start from a clean, up-to-date checkout of `main` (the main checkout, or a workt
    `git push aitool :refs/tags/v0.0.0-test` and `git tag -d v0.0.0-test`.
 
 6. **Verify the release** (the `curl` in DEPLOYMENT), then deploy to the Pi if wanted.
-7. **Tell the players in #changelog and the GM in #dashboard-changelog.** Write 2 to 5 short English lines per post
-   from the new CHANGELOG section: game terms as in the game, no em dashes, nothing purely internal (tooling,
-   tests, CI). Sort each line by who notices it:
-   - **Players' lines** (the player page, Foundry, the Discord bot, the character guides) go to #changelog,
-     a normal post that never mentions anyone.
-   - **GM and dashboard lines** (the co-GM dashboard, GM-only tools) go to the GM-only #dashboard-changelog
-     with `announce.mjs dashboard`. Start with the GM role mention and the version, then one "• " line
-     each. It pings the GM role and nobody else.
-   - **A line both read** (say, a handout fix the GM triggers and players see) goes to the players. The
-     GM reads both channels, so it is not repeated in #dashboard-changelog.
-   - A release with no GM or dashboard line posts nothing to #dashboard-changelog.
+7. **Tell the players in #changelog and the GM in #dashboard-changelog.** One card per channel, from the
+   new CHANGELOG section: game terms as in the game, no em dashes, nothing purely internal (tooling, tests,
+   CI). Lead with three things at most and put the rest last, bold the name first, and say what to do and
+   where to press. Put a real picture of anything new on screen, with invented characters.
+   - **Players' things** (the player page, Foundry, the Discord bot, the character guides) go to #changelog.
+   - **GM and dashboard things** go to the GM-only #dashboard-changelog, with `{gm}` in the first text (the
+     GM role is pinged, nobody else). A release with none posts nothing there.
+   - Both end with "The server now runs vX.Y.Z." in small print: the Pi no longer posts that line itself.
 
-   Post from the PC. Easiest: start the text with `{gm}` and the script fills in the role mention from
-   `DISCORD_GM_ROLE_ID`. Or write the mention yourself as `<@&GM role id>`: replace the whole text `GM role id` (keep `<@&` and
-   `>`) with the number from `grep DISCORD_GM_ROLE_ID "$APPDATA/foundry-ai-tool/discord-bot.env"` (that
-   prints only the id line, never the token); left as is, the mention does not ping anyone. The role needs
-   "Allow anyone to @mention this role" in Discord, else the post goes through without a ping: check that the
-   first post pinged the GM.
+   A card is a JSON file kept outside the repo, with its pictures beside it:
 
-   ```bash
-   node packages/discord-bot/announce/announce.mjs changelog "**v0.26.0**
-   - The player page now shows the combat live
-   - ..."
-   node packages/discord-bot/announce/announce.mjs dashboard "{gm} New in the dashboard (v0.26.0):
-   • New Conditions button for several tokens at once
-   • ..."
+   ```json
+   {
+     "accent": "#c9a227",
+     "blocks": [
+       { "text": "# v0.26.0: ..." },
+       { "line": true },
+       { "text": "## Your turn\n**Name.** What to do." },
+       { "image": "turn-bar.png", "alt": "The turn bar" },
+       { "button": { "label": "Open the fight card", "url": "https://..." } },
+       { "text": "-# The server now runs v0.26.0." }
+     ]
+   }
    ```
 
-   A Pi stage 5 build of a new release tag posts "The server now runs vX.Y.Z." by itself once the Pi's bot env
-   has `DISCORD_CHANGELOG_CHANNEL_ID`. Posting is optional and never blocks a release; it prints one warning
-   if Discord cannot be reached. The two channel ids and the GM role id belong in the PC's
+   Send the preview to your own DM with the bot first, then post from the PC once the text is OK and the Pi
+   runs the release:
+
+   ```bash
+   node packages/discord-bot/announce/announce.mjs card preview player.json
+   node packages/discord-bot/announce/announce.mjs card changelog player.json
+   node packages/discord-bot/announce/announce.mjs card dashboard gm.json
+   ```
+
+   The GM role needs "Allow anyone to @mention this role" in Discord, else the post goes through without a
+   ping. The two channel ids and the GM role id belong in the PC's
    `%APPDATA%\foundry-ai-tool\discord-bot.env` (template: `packages/discord-bot/deploy/discord-bot.env.example`).
 
 ## Obsidian plugin smoke list

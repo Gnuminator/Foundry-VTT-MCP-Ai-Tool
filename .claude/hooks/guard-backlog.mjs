@@ -27,32 +27,135 @@ const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const BACKLOG_PATH = /(^|\/)dev\/foundry ai tool\/backlog( done)?\.md$/;
 const NAMES = /backlog( done)?\.md/i;
-const WRITES = [
-  />>?\s*["']?[^|;&<>]*backlog( done)?\.md/i,
+/** A redirect whose target word is one of the files (a quoted target may hold spaces). */
+const REDIRECT =
+  />>?\s*("[^"]*backlog( done)?\.md"|'[^']*backlog( done)?\.md'|(?:\\ |[^\s"'|;&<>])*backlog( done)?\.md)/i;
+/** Code that writes, looked for in the whole command: a script spans lines and pipes. */
+const SCRIPT_WRITES = [
   /\b(writeFileSync|appendFileSync|writeFile|appendFile|createWriteStream)\b/,
-  /\b(Set-Content|Add-Content|Out-File|Move-Item|Copy-Item|Remove-Item)\b/i,
-  /\btee\b/,
-  /\b(sed|perl)\b[^|;&]*\s-i/,
-  /(^|[\s;&|])(mv|cp|rm)\s/,
-  /\bgit\b[^|;&]*\b(add|commit|checkout|restore)\b[^|;&]*backlog( done)?\.md/i,
-  // a script that opens the file for writing: python open(f, 'w'), fs.openSync(f, 'a'), Path.write_text
+  // a script that opens the file for writing: python open(f, 'w'), fs.openSync, Path.write_text
   /\bopen(Sync)?\s*\([^,)]*,\s*(mode\s*=\s*)?["'][rbtU]*[wax+]/,
   /\.open\s*\(\s*(mode\s*=\s*)?["'][rbtU]*[wax+]/, // pathlib.Path(f).open('w')
   /\b(write_text|write_bytes)\s*\(/,
   /\b(WriteAll(Text|Lines|Bytes)|AppendAll(Text|Lines)|StreamWriter)\b/i, // [IO.File]::WriteAllText
   /\b(shutil\.(copy\w*|move)|os\.(replace|rename)|(copyFile|rename)(Sync)?)\s*\(/,
 ];
+/** Shell commands that write: they count only in the segment that names the file. */
+const SHELL_WRITES = [
+  /\b(Set-Content|Add-Content|Out-File|Move-Item|Copy-Item|Remove-Item)\b/i,
+  /\btee\b/,
+  /\b(sed|perl)\b[^|;&]*\s-i/,
+  /(^|[\s;&|(`])(mv|cp|rm)(\s|$)/,
+];
+const GIT_WRITE = /\bgit\b[^|;&]*\b(add|commit|checkout|restore)\b[^|;&]*backlog( done)?\.md/i;
+/** These take their files from the pipe, so a piped segment names them for the next one. */
+const PIPE_FED = /\b(xargs|Move-Item|Copy-Item|Remove-Item)\b/i;
+/** A segment whose files this hook cannot see: a substitution, an unknown variable, a glob. */
+const HIDDEN = /\$\(|`|\$\{?[A-Za-z_]|\bxargs\b|[*?]/;
+
+/** A message is text, never a path: `-m x`, `--message x` and, on a commit, `-qm x` or `-am x`. */
+const stripMessages = (/** @type {string} */ cmd) =>
+  cmd
+    .replace(/(\s(?:-m|--message)[\s=]*)("[^"]*"|'[^']*')/g, '$1')
+    .replace(
+      /(\bcommit\b(?:[^;&|\n"']|"[^"]*"|'[^']*')*?\s-[a-zA-Z]*m\s*)("[^"]*"|'[^']*')/g,
+      '$1'
+    );
+
+/**
+ * Put the value of a plain assignment (`F="x"`, `$p = 'x'`) in place of `$F` in what follows.
+ * A value holding a variable that is still unknown, or a substitution, is not followed.
+ */
+export function expandVars(/** @type {string} */ cmd) {
+  const vars = new Map();
+  // inside double quotes the value goes in as it is; outside, one with a space is quoted so it stays one word
+  const use = (/** @type {string} */ t) =>
+    t.replace(/"[^"]*"|'[^']*'|\$\{[A-Za-z_]\w*\}|\$[A-Za-z_]\w*/g, q => {
+      if (q.startsWith("'")) return q;
+      const put = (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ b) =>
+        vars.get(a ?? b) ?? m;
+      const out = q.replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, put);
+      return !q.startsWith('"') && out !== q && /\s/.test(out) ? `"${out}"` : out;
+    });
+  return cmd
+    .split(/(;|&&|\|\||\n)/)
+    .map(part => {
+      const seg = use(part);
+      const m =
+        /^\s*(?:export\s+|local\s+)?\$?([A-Za-z_]\w*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"';&|]*))\s*$/.exec(
+          seg
+        );
+      if (m) {
+        const value = m[2] ?? m[3] ?? m[4] ?? '';
+        if (/\$\(|\x60/.test(value)) vars.delete(m[1]);
+        else vars.set(m[1], value);
+      }
+      return seg;
+    })
+    .join('');
+}
+
+/** What the shell would run inside `$(...)` or backticks; single-quoted text is not run. */
+const substitutions = (/** @type {string} */ cmd) =>
+  [
+    ...cmd
+      .replace(/"([^"]*)"|'[^']*'/g, (m, d) => (d === undefined ? '' : m))
+      .matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`/g),
+  ].map(m => m[1] ?? m[2]);
+
+/** A shell command that writes one of the files. */
+function writesBacklog(/** @type {string} */ cmd) {
+  // a substitution runs even inside a message, which is otherwise only text
+  if (substitutions(cmd).some(writesBacklog)) return true;
+  const body = expandVars(stripMessages(cmd));
+  if (REDIRECT.test(body) || SCRIPT_WRITES.some(re => re.test(body))) return true;
+  // a redirect into a substitution can name anything
+  if (/>>?\s*["']?(\$\(|\x60)/.test(body)) return true;
+  for (const pipeline of body.split(/;|&&|\|\||\n|(?<!>)&(?![>\d])/)) {
+    let fed = false;
+    for (const seg of pipeline.split('|')) {
+      if (GIT_WRITE.test(seg)) return true;
+      if (SHELL_WRITES.some(re => re.test(seg))) {
+        if (NAMES.test(seg) || HIDDEN.test(seg) || (fed && PIPE_FED.test(seg))) return true;
+      }
+      fed ||= NAMES.test(seg);
+    }
+  }
+  return false;
+}
 
 /** A path that is the vault repo or inside it (`player-vault` does not count). */
 const VAULT_PATH = /obsidian[\\/]+vault|(^|[\\/])vault([\\/]|$)/i;
-const CD = /(?:\bcd|\bpushd|\bSet-Location|\bPush-Location|\s-C)\s+(?:-Path\s+|-LiteralPath\s+)?("[^"]*"|'[^']*'|\S+)/gi;
+const CD =
+  /(?:\bcd|\bpushd|\bSet-Location|\bPush-Location|\s-C)\s+(?:-Path\s+|-LiteralPath\s+)?("[^"]*"|'[^']*'|\S+)/gi;
 const unquote = (/** @type {string} */ w) => w.replace(/^["']|["']$/g, '');
 const isGlob = (/** @type {string} */ w) => /[*?[]/.test(w);
 /** A pathspec that names no single file: `.`, a directory, a glob. */
 const sweepsPath = (/** @type {string} */ w) => {
-  const last = w.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '';
+  const last =
+    w
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() ?? '';
   return /[\\/]$/.test(w) || isGlob(w) || !/\.[A-Za-z0-9]+$/.test(last);
 };
+
+/**
+ * The text a heredoc feeds to a command that only stores it (cat, tee, a redirect) is data, not
+ * commands. A heredoc fed to a shell or an interpreter stays.
+ */
+const dropHeredocData = (/** @type {string} */ cmd) =>
+  cmd.replace(
+    /^([^\n]*?)<<-?\s*(["']?)([A-Za-z_]\w*)\2([^\n]*)\n([\s\S]*?)\n[ \t]*\3[ \t]*(?=\n|$)/gm,
+    (m, before, q, tag, after) =>
+      /\b(bash|sh|zsh|pwsh|powershell|python|node|perl|ssh)\b/i.test(`${before} ${after}`)
+        ? m
+        : `${before}${after}`
+  );
+
+/** The command split on ; & | and newlines that are outside quotes. */
+const splitSegments = (/** @type {string} */ cmd) =>
+  cmd.match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|[^;&|\n"']|["'])+/g) ?? [];
 
 /**
  * A git command in the vault that sweeps in files without naming them, so it would take (or
@@ -66,13 +169,12 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
   let dir = norm(cwd).replace(/\/+$/, '');
   let inVault = VAULT_PATH.test(dir);
   // a commit message and a redirect are not arguments
-  const body = cmd
-    .replace(/(\s(?:-m|--message)[\s=]*)("[^"]*"|'[^']*')/g, '$1')
+  const body = expandVars(stripMessages(dropHeredocData(cmd)))
     // redirects only outside quotes: a quoted `<b@x>` is a value
     .replace(/"[^"]*"|'[^']*'|[^"']+/g, q =>
-      /^["']/.test(q) ? q : q.replace(/\*?\d*>&\d+|\*?\d*>>?\s*\S+|<\s*\S+/g, ' ')
+      /^["']/.test(q) ? q : q.replace(/\*?\d*>&\d+|\*?\d*>>?\s*[^\s;&|]+|<\s*[^\s;&|]+/g, ' ')
     );
-  for (const seg of body.split(/[;&|\n]+/)) {
+  for (const seg of splitSegments(body)) {
     let gitC = false; // `git -C <path>` applies to this command only
     for (const m of seg.matchAll(CD)) {
       if (/^\s-C/.test(m[0])) gitC = VAULT_PATH.test(unquote(m[1]));
@@ -96,7 +198,7 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
     if (sub < 0) continue;
     const rest = words.slice(sub + 1);
     const takesValue = (/** @type {number} */ i) =>
-      /^(-m|--message|-F|--file|-C|-c|--author|--date|--fixup|--squash|--trailer|-t|--template|-s|--source)$/.test(
+      /^(-[a-zA-Z]*m|--message|-F|--file|-C|-c|--author|--date|--fixup|--squash|--trailer|-t|--template|-s|--source)$/.test(
         rest[i - 1] ?? ''
       );
     const flag = (/** @type {string} */ w, /** @type {number} */ i) =>
@@ -104,14 +206,24 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
     const paths = rest.filter((w, i) => w !== '--' && !flag(w, i) && !takesValue(i));
     const afterDashes = rest.includes('--') ? rest.slice(rest.indexOf('--') + 1) : [];
     const flags = rest.filter(flag);
+    // a variable can stand for the Backlog: then no word of the command names it
+    if (paths.some(w => NAMES.test(w)) && /^(add|commit|checkout|restore)$/.test(words[sub]))
+      return true;
     switch (words[sub]) {
       case 'commit':
         // a combined `-am` carries -a; -m takes a value, which is not a flag
-        if (flags.some(w => w === '--all' || (/^-[a-zA-Z]+$/.test(w) && w.includes('a')))) return true;
+        if (flags.some(w => w === '--all' || (/^-[a-zA-Z]+$/.test(w) && w.includes('a'))))
+          return true;
         if (paths.some(sweepsPath)) return true;
         break;
       case 'add':
-        if (flags.some(w => /^(--all|--update|--no-all|--ignore-removal)$/.test(w) || /^-[a-zA-Z]*[Au]/.test(w)))
+        // -A or -u with named files touches only those; with none it sweeps
+        if (
+          paths.length === 0 &&
+          flags.some(
+            w => /^(--all|--update|--no-all|--ignore-removal)$/.test(w) || /^-[a-zA-Z]*[Au]/.test(w)
+          )
+        )
           return true;
         if (paths.some(sweepsPath)) return true;
         break;
@@ -204,10 +316,7 @@ export function decide(
     if (sweepsVault(cmd, input?.cwd))
       return `this git command in the vault would take Backlog.md along or throw it away (commit -a, add -A, add . or a directory, checkout or restore of . or a directory, reset --hard, stash); name the files you mean. ${advice(env)}`;
     if (!NAMES.test(cmd)) return null;
-    // a commit message may name the file; its text is not a path
-    const body = cmd.replace(/(\s(-m|--message)[\s=]*)("[^"]*"|'[^']*')/g, '$1');
-    // a substitution outside single quotes can hide the write from the patterns below
-    if (WRITES.some(re => re.test(body)) || hasSubstitution(cmd))
+    if (writesBacklog(cmd))
       return `this command looks like it writes the vault Backlog; ${advice(env)}`;
   }
   return null;

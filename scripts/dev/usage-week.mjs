@@ -55,13 +55,23 @@ export const REPO = 'Gnuminator/Foundry-VTT-MCP-Ai-Tool';
 export const PROJECT_DIR = 'C--Users-chris-Documents-Claude-Code-Projects-Foundry-VTT-AI-Tool';
 export const MIN_TURNS = 3;
 export const RESET_DROP = 3;
-// Lane handover lines (context-alert.mjs): 200k until the change, 250k from it (the user,
-// 2026-11-04). The change went live at the merge of the lines PR (2026-11-03 22:59:54Z), not at
-// midnight. A lane session counts as having reached the line when its confirmed peak reached the
-// line that was in force when it started.
+// Lane handover lines (context-alert.mjs): 200k until the first change, 250k from it (the user,
+// 2026-11-04), 300k from the second (the user, 2027-01-02). The first went live at the merge of the
+// lines PR (2026-11-03 22:59:54Z), not at midnight; the second is dated 2027-01-02 12:00Z. A lane
+// session counts as having reached the line when its confirmed peak reached the line that was in
+// force when it started.
 export const LANE_LINE_CHANGE_AT = Date.parse('2026-11-03T22:59:54Z');
 export const LANE_LINE_BEFORE = 200_000;
 export const LANE_LINE_AFTER = 250_000;
+export const LANE_LINE_2027_AT = Date.parse('2027-01-02T12:00:00Z');
+export const LANE_LINE_2027 = 300_000;
+
+const laneLineAt = t =>
+  t >= LANE_LINE_2027_AT
+    ? LANE_LINE_2027
+    : t >= LANE_LINE_CHANGE_AT
+      ? LANE_LINE_AFTER
+      : LANE_LINE_BEFORE;
 
 // --- small helpers -------------------------------------------------------------------------
 
@@ -373,13 +383,13 @@ export function confirmedPeak(turns) {
 }
 
 // Lane sessions that started in the window: how many reached their handover line (not proof that
-// the lane then handed over), the peak they stood at afterwards, and how many reached 200k, 250k
-// and 300k whatever the line was.
+// the lane then handed over), the peak they stood at afterwards, and how many reached 200k, 250k,
+// 300k and 350k whatever the line was.
 export function laneStats(qualifying, prCount) {
   const lanes = qualifying
     .filter(s => isLaneFile(s.file))
     .map(s => {
-      const line = s.turns[0].t >= LANE_LINE_CHANGE_AT ? LANE_LINE_AFTER : LANE_LINE_BEFORE;
+      const line = laneLineAt(s.turns[0].t);
       return { peak: confirmedPeak(s.turns), line };
     });
   const handed = lanes.filter(l => l.peak >= l.line);
@@ -394,6 +404,7 @@ export function laneStats(qualifying, prCount) {
     over200k: lanes.filter(l => l.peak >= 200_000).length,
     over250k: lanes.filter(l => l.peak >= 250_000).length,
     over300k: lanes.filter(l => l.peak >= 300_000).length,
+    over350k: lanes.filter(l => l.peak >= 350_000).length,
   };
 }
 
@@ -598,8 +609,8 @@ export function formatModels(models) {
 }
 
 // Lane line: sessions in .claude/worktrees that reached their line (200k, 250k from the
-// 2026-11-03 22:59 UTC merge of the lines PR), per merged PR, and the peak after the line. Before 2026-11-04: 9 lanes, 5 of
-// them handed over at 200k within about 35 minutes.
+// 2026-11-03 22:59 UTC merge of the lines PR, 300k from 2027-01-02 12:00 UTC), per merged PR, and the peak after the line.
+// Before 2026-11-04: 9 lanes, 5 of them handed over at 200k within about 35 minutes.
 export function formatLanes(lanes) {
   if (!lanes || !lanes.lanes) return 'Lanes: none in the window';
   const perPr = Number.isFinite(lanes.handoversPerPr)
@@ -608,7 +619,7 @@ export function formatLanes(lanes) {
   return (
     `Lanes: ${lanes.lanes} sessions, ${lanes.handovers} reached line${perPr}, ` +
     `peak after line median ${kilo(lanes.handoverMedian)} max ${kilo(lanes.handoverMax)}, ` +
-    `peak median ${kilo(lanes.peakMedian)}; reached 200k ${lanes.over200k}, 250k ${lanes.over250k}, 300k ${lanes.over300k}`
+    `peak median ${kilo(lanes.peakMedian)}; reached 200k ${lanes.over200k}, 250k ${lanes.over250k}, 300k ${lanes.over300k}, 350k ${lanes.over350k}`
   );
 }
 

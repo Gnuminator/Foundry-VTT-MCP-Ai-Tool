@@ -1,6 +1,6 @@
-// Tests for the context alert hook (context-alert.mjs): tail parsing, the 200k and 250k
-// lines (250k and 300k for a lane, 350k and 450k for a 3D session), once per threshold, and
-// silence on every failure.
+// Tests for the context alert hook (context-alert.mjs): tail parsing, the 400k, 450k and 500k
+// lines (300k and 350k for a lane that is not 3D), once per threshold, and silence on every
+// failure.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -13,8 +13,7 @@ import {
   contextFromTranscript,
   has3dMarker,
   is3dSession,
-  THREE_D_OUT_AT,
-  THREE_D_PLAN_AT,
+  WARN_AT,
   contextOf,
   lastContextIn,
   limitsFor,
@@ -111,16 +110,17 @@ test('contextFromTranscript: only the tail is read from a large file', () => {
   }
 });
 
-test('the default lines are 200k and 250k, whatever the environment says', () => {
-  assert.equal(PLAN_AT, 200_000);
-  assert.equal(OUT_AT, 250_000);
+const MAIN = { plan: 400_000, warn: 450_000, out: 500_000 };
+const LANE = { plan: 300_000, warn: null, out: 350_000 };
+
+test('the lines are 400k, 450k and 500k, and 300k and 350k for a lane', () => {
+  assert.deepEqual([PLAN_AT, WARN_AT, OUT_AT], [400_000, 450_000, 500_000]);
+  assert.deepEqual([LANE_PLAN_AT, LANE_OUT_AT], [300_000, 350_000]);
 });
 
-test('limitsFor: a lane (project dir under .claude/worktrees/) gets 250k and 300k, everything else 200k and 250k', () => {
-  const main = { plan: 200_000, out: 250_000 };
-  const lane = { plan: 250_000, out: 300_000 };
-  assert.equal(LANE_PLAN_AT, 250_000);
-  assert.equal(LANE_OUT_AT, 300_000);
+test('limitsFor: a lane (project dir under .claude/worktrees/) gets 300k and 350k, everything else 400k, 450k, 500k', () => {
+  const main = MAIN;
+  const lane = LANE;
   assert.deepEqual(limitsFor('C:\\P\\Foundry VTT AI Tool\\.claude\\worktrees\\lane-a-1'), lane);
   assert.deepEqual(limitsFor('C:/P/Foundry VTT AI Tool/.claude/worktrees/lane-a-1/packages'), lane);
   assert.deepEqual(limitsFor('/c/P/.CLAUDE/Worktrees/lane-a'), lane);
@@ -130,38 +130,44 @@ test('limitsFor: a lane (project dir under .claude/worktrees/) gets 250k and 300
   assert.deepEqual(limitsFor(''), main);
 });
 
-test('run: a lane stays quiet at 220k, plans at 250k, is out at 300k; the main checkout keeps 200k and 250k', () => {
+test('run: a lane plans at 300k and is blocked at 350k with no second warning; the main checkout has three lines', () => {
   const { root, env, cleanup } = fixture();
   try {
     const laneCwd = 'C:\\P\\Foundry\\.claude\\worktrees\\lane-a-1';
     const mainCwd = 'C:\\P\\Foundry';
     const at = (ctx, name) => transcript(root, [turn(ctx)], name);
     const laneEnv = { ...env, CLAUDE_PROJECT_DIR: laneCwd };
-    assert.equal(run(input(at(220_000, 'l1.jsonl'), { cwd: laneCwd }), laneEnv), '');
-    const plan = JSON.parse(run(input(at(252_000, 'l2.jsonl'), { cwd: laneCwd }), laneEnv));
-    assert.equal(plan.systemMessage, 'Context 252k: plan the handover (lane skill).');
-    assert.match(plan.hookSpecificOutput.additionalContext, /252k tokens .*250k.*Out by 300k/);
-    assert.equal(run(input(at(280_000, 'l3.jsonl'), { cwd: laneCwd }), laneEnv), '');
-    const out = JSON.parse(run(input(at(301_000, 'l4.jsonl'), { cwd: laneCwd }), laneEnv));
-    assert.equal(out.systemMessage, 'Context 301k: hand over now.');
-    assert.match(out.hookSpecificOutput.additionalContext, /hard line 300k/);
+    assert.equal(run(input(at(299_000, 'l1.jsonl'), { cwd: laneCwd }), laneEnv), '');
+    const plan = JSON.parse(run(input(at(302_000, 'l2.jsonl'), { cwd: laneCwd }), laneEnv));
+    assert.equal(plan.systemMessage, 'Context 302k: plan the handover (lane skill).');
+    assert.match(plan.hookSpecificOutput.additionalContext, /302k tokens .*300k.*Blocked at 350k/);
+    assert.doesNotMatch(plan.hookSpecificOutput.additionalContext, /Second warning/);
+    assert.equal(run(input(at(345_000, 'l3.jsonl'), { cwd: laneCwd }), laneEnv), '');
+    const out = JSON.parse(run(input(at(351_000, 'l4.jsonl'), { cwd: laneCwd }), laneEnv));
+    assert.equal(out.systemMessage, 'Context 351k: hand over now.');
+    assert.match(out.hookSpecificOutput.additionalContext, /block line 350k/);
     // the planner in the main checkout
-    const p = JSON.parse(
-      run(input(at(202_000, 'm1.jsonl'), { cwd: mainCwd, session_id: 'p' }), env)
+    const go = (ctx, name) => run(input(at(ctx, name), { cwd: mainCwd, session_id: 'p' }), env);
+    assert.equal(go(399_000, 'm0.jsonl'), '');
+    const p = JSON.parse(go(402_000, 'm1.jsonl'));
+    assert.match(
+      p.hookSpecificOutput.additionalContext,
+      /400k.*Second warning at 450k\. Blocked at 500k/
     );
-    assert.match(p.hookSpecificOutput.additionalContext, /200k.*Out by 250k/);
-    const po = JSON.parse(
-      run(input(at(251_000, 'm2.jsonl'), { cwd: mainCwd, session_id: 'p' }), env)
-    );
-    assert.equal(po.systemMessage, 'Context 251k: hand over now.');
+    const w = JSON.parse(go(451_000, 'm2.jsonl'));
+    assert.equal(w.systemMessage, 'Context 451k: second warning, hand over now.');
+    assert.match(w.hookSpecificOutput.additionalContext, /second warning 450k.*Blocked at 500k/);
+    const po = JSON.parse(go(501_000, 'm3.jsonl'));
+    assert.equal(po.systemMessage, 'Context 501k: hand over now.');
+    assert.match(po.hookSpecificOutput.additionalContext, /block line 500k/);
   } finally {
     cleanup();
   }
 });
 
 test('limitsFor: a worktree project dir or a worktree transcript folder makes a lane', () => {
-  const lane = { plan: 250_000, out: 300_000 };
-  const main = { plan: 200_000, out: 250_000 };
+  const lane = LANE;
+  const main = MAIN;
   const wt =
     'C:\\Users\\u\\.claude\\projects\\C--P-Foundry-VTT-AI-Tool--claude-worktrees-lane-a\\s.jsonl';
   const mainT = 'C:\\Users\\u\\.claude\\projects\\C--P-Foundry-VTT-AI-Tool\\s.jsonl';
@@ -177,10 +183,10 @@ test('run: the desktop-app lane shape and the planner that cd-ed into a worktree
   try {
     const lane = 'C:\\P\\Foundry\\.claude\\worktrees\\lane-a-1';
     const main = 'C:\\P\\Foundry';
-    const file = transcript(root, [turn(260_000)]);
+    const file = transcript(root, [turn(310_000)]);
     const laneDir = path.join(root, 'C--P-Foundry--claude-worktrees-lane-a-1');
     mkdirSync(laneDir);
-    const laneFile = transcript(laneDir, [turn(260_000)]);
+    const laneFile = transcript(laneDir, [turn(310_000)]);
     // desktop-app lane: project dir is the main checkout, the transcript sits in the worktree
     // folder, the cwd is the worktree -> lane, plan line only
     const a = run(input(laneFile, { cwd: lane, session_id: 'a' }), {
@@ -194,27 +200,27 @@ test('run: the desktop-app lane shape and the planner that cd-ed into a worktree
       CLAUDE_PROJECT_DIR: lane,
     });
     assert.match(l, /plan the handover/);
-    // planner in the main checkout that cd-ed into a lane: the cwd does not count, still out at 250k
+    // planner in the main checkout that cd-ed into a lane: the cwd does not count, quiet to 400k
     const p = run(input(file, { cwd: lane, session_id: 'p' }), {
       ...env,
       CLAUDE_PROJECT_DIR: main,
     });
-    assert.match(p, /hand over now/);
+    assert.equal(p, '');
   } finally {
     cleanup();
   }
 });
 
-test('run: silent under the plan line, plan line at 200k, out line at 250k', () => {
+test('run: silent under the plan line, plan line at 400k', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const below = transcript(root, [turn(199_000)]);
+    const below = transcript(root, [turn(399_000)]);
     assert.equal(run(input(below), env), '');
-    const plan = transcript(root, [turn(202_000)], 'plan.jsonl');
+    const plan = transcript(root, [turn(402_000)], 'plan.jsonl');
     const out = JSON.parse(run(input(plan), env));
-    assert.equal(out.systemMessage, 'Context 202k: plan the handover (lane skill).');
+    assert.equal(out.systemMessage, 'Context 402k: plan the handover (lane skill).');
     assert.equal(out.hookSpecificOutput.hookEventName, 'PostToolUse');
-    assert.match(out.hookSpecificOutput.additionalContext, /202k tokens .*200k.*Out by 250k/);
+    assert.match(out.hookSpecificOutput.additionalContext, /402k tokens .*400k.*Blocked at 500k/);
     assert.match(out.hookSpecificOutput.additionalContext, /write the handover prompt and stop/);
   } finally {
     cleanup();
@@ -224,44 +230,46 @@ test('run: silent under the plan line, plan line at 200k, out line at 250k', () 
 test('run: a subagent event (agent_id) prints nothing and leaves the state for the main thread', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [turn(202_000)]);
+    const file = transcript(root, [turn(402_000)]);
     assert.equal(run(input(file, { agent_id: 'agent-1', agent_type: 'general-purpose' }), env), '');
     // agent_type alone marks a main thread started with --agent: it gets its line
     const out = JSON.parse(run(input(file, { agent_type: 'planner' }), env));
-    assert.equal(out.systemMessage, 'Context 202k: plan the handover (lane skill).');
+    assert.equal(out.systemMessage, 'Context 402k: plan the handover (lane skill).');
   } finally {
     cleanup();
   }
 });
 
-test('run: each line prints once per session (200 then 210 once, then 250 prints the out line)', () => {
+test('run: each line prints once per session (400, then 450, then 500)', () => {
   const { root, env, cleanup } = fixture();
   try {
     const at = (ctx, name) => transcript(root, [turn(ctx)], name);
-    assert.ok(run(input(at(200_000, 'a.jsonl')), env));
-    assert.equal(run(input(at(210_000, 'b.jsonl')), env), '');
-    const out = JSON.parse(
-      run(input(at(251_000, 'c.jsonl'), { hook_event_name: 'UserPromptSubmit' }), env)
+    assert.ok(run(input(at(400_000, 'a.jsonl')), env));
+    assert.equal(run(input(at(410_000, 'b.jsonl')), env), '');
+    const warn = JSON.parse(
+      run(input(at(451_000, 'c.jsonl'), { hook_event_name: 'UserPromptSubmit' }), env)
     );
-    assert.equal(out.systemMessage, 'Context 251k: hand over now.');
-    assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-    assert.match(out.hookSpecificOutput.additionalContext, /stop taking new work/);
-    assert.match(out.hookSpecificOutput.additionalContext, /write the handover prompt now/);
-    assert.equal(run(input(at(270_000, 'd.jsonl')), env), '');
+    assert.equal(warn.systemMessage, 'Context 451k: second warning, hand over now.');
+    assert.equal(warn.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.match(warn.hookSpecificOutput.additionalContext, /stop taking new work/);
+    assert.match(warn.hookSpecificOutput.additionalContext, /write the handover prompt now/);
+    assert.equal(run(input(at(470_000, 'd.jsonl')), env), '');
+    assert.match(run(input(at(501_000, 'd2.jsonl')), env), /block line 500k/);
+    assert.equal(run(input(at(520_000, 'd3.jsonl')), env), '');
     // Another session has its own state.
-    assert.ok(run(input(at(210_000, 'e.jsonl'), { session_id: 'sess-2' }), env));
+    assert.ok(run(input(at(410_000, 'e.jsonl'), { session_id: 'sess-2' }), env));
     // After a compact the context falls under the plan line and the lines can fire again.
     assert.equal(run(input(at(80_000, 'f.jsonl')), env), '');
-    assert.ok(run(input(at(205_000, 'g.jsonl')), env));
+    assert.ok(run(input(at(405_000, 'g.jsonl')), env));
   } finally {
     cleanup();
   }
 });
 
-test('run: a first reading above the out line prints only the out line', () => {
+test('run: a first reading above the block line prints only the block line', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [turn(280_000)]);
+    const file = transcript(root, [turn(520_000)]);
     const out = JSON.parse(run(input(file), env));
     assert.match(out.systemMessage, /hand over now/);
     assert.equal(run(input(file), env), '');
@@ -292,7 +300,7 @@ test('run: a missing or empty transcript, bad input and no session id print noth
     assert.equal(run({}, env), '');
     assert.equal(run('text', env), '');
     // A missing session id still works (state key "unknown").
-    const file = transcript(root, [turn(360_000)]);
+    const file = transcript(root, [turn(410_000)]);
     assert.ok(run({ transcript_path: file }, env));
   } finally {
     cleanup();
@@ -329,9 +337,9 @@ test('run: the doubled triple stays silent, a real climb past the line still fir
     const [a, phantom, b] = DOUBLED_TRIPLE;
     assert.equal(run(input(transcript(root, [turn(a), turn(phantom)], 'p1.jsonl')), env), '');
     assert.equal(run(input(transcript(root, [turn(phantom), turn(b)], 'p2.jsonl')), env), '');
-    // Two real readings above the out line: the line fires on the smaller one.
-    const real = transcript(root, [turn(255_000), turn(262_000)], 'real.jsonl');
-    assert.match(JSON.parse(run(input(real), env)).systemMessage, /Context 255k: hand over now/);
+    // Two real readings above the block line: the line fires on the smaller one.
+    const real = transcript(root, [turn(505_000), turn(512_000)], 'real.jsonl');
+    assert.match(JSON.parse(run(input(real), env)).systemMessage, /Context 505k: hand over now/);
   } finally {
     cleanup();
   }
@@ -391,19 +399,19 @@ test('run: an advisor call whose last pass is past the out line still fires', ()
         id: 'msg-advisor-big',
         usage: {
           ...ADVISOR_USAGE,
-          cache_read_input_tokens: 510_000,
+          cache_read_input_tokens: 1_010_000,
           iterations: [
-            { type: 'message', input_tokens: 2, cache_read_input_tokens: 254_000 },
+            { type: 'message', input_tokens: 2, cache_read_input_tokens: 504_000 },
             ADVISOR_USAGE.iterations[1],
-            { type: 'message', input_tokens: 2, cache_read_input_tokens: 256_000 },
+            { type: 'message', input_tokens: 2, cache_read_input_tokens: 506_000 },
           ],
         },
       },
     });
-    const file = transcript(root, [turn(255_000), big]);
-    // The last pass (256,002), not the summed top level and not 0.
-    assert.equal(lastContextIn(readFileSync(file, 'utf8').split('\n')), 256_002);
-    assert.match(JSON.parse(run(input(file), env)).systemMessage, /Context 255k: hand over now/);
+    const file = transcript(root, [turn(505_000), big]);
+    // The last pass (506,002), not the summed top level and not 0.
+    assert.equal(lastContextIn(readFileSync(file, 'utf8').split('\n')), 506_002);
+    assert.match(JSON.parse(run(input(file), env)).systemMessage, /Context 505k: hand over now/);
   } finally {
     cleanup();
   }
@@ -503,11 +511,9 @@ test('has3dMarker: a mention, a quote, another skill, a subagent and another ses
   assert.equal(has3dMarker(lines, 'sess-1'), false);
 });
 
-test('limitsFor: a 3D session gets 350k and 450k, in a worktree too', () => {
-  const d3 = { plan: THREE_D_PLAN_AT, out: THREE_D_OUT_AT };
-  assert.deepEqual(d3, { plan: 350_000, out: 450_000 });
-  assert.deepEqual(limitsFor('C:\\P\\Foundry', undefined, true), d3);
-  assert.deepEqual(limitsFor('C:\\P\\.claude\\worktrees\\a', undefined, true), d3);
+test('limitsFor: a 3D session gets the main-checkout lines, in a worktree too', () => {
+  assert.deepEqual(limitsFor('C:\\P\\Foundry', undefined, true), MAIN);
+  assert.deepEqual(limitsFor('C:\\P\\.claude\\worktrees\\a', undefined, true), MAIN);
 });
 
 test('run: each kind of session gets its own lines', () => {
@@ -518,19 +524,26 @@ test('run: each kind of session gets its own lines', () => {
     const go = (lines, id, e = main) =>
       run(input(transcript(root, lines, `${id}.jsonl`), { session_id: id }), e);
     const d3 = id => title('3D: Ebbe hands', id);
-    assert.equal(go([d3('a'), turn(300_000)], 'a'), '');
-    assert.match(go([d3('b'), turn(352_000)], 'b'), /350k.*Out by 450k/);
-    assert.match(go([d3('c'), turn(451_000)], 'c'), /hard line 450k/);
+    // 3D in the main checkout and in a worktree alike: 400k, 450k, 500k
+    for (const [e, p] of [
+      [main, 'm'],
+      [lane, 'w'],
+    ]) {
+      assert.equal(go([d3(`${p}a`), turn(399_000)], `${p}a`, e), '');
+      assert.match(go([d3(`${p}b`), turn(402_000)], `${p}b`, e), /400k.*Blocked at 500k/);
+      assert.match(go([d3(`${p}c`), turn(452_000)], `${p}c`, e), /second warning 450k/);
+      assert.match(go([d3(`${p}d`), turn(501_000)], `${p}d`, e), /block line 500k/);
+    }
     // a 3D-titled spare in a worktree, before it has loaded anything
-    assert.equal(go([title('3D: Gideon v2 reserve 4', 'r'), turn(305_000)], 'r', lane), '');
+    assert.equal(go([title('3D: Gideon v2 reserve 4', 'r'), turn(355_000)], 'r', lane), '');
     // a spare in a worktree with no 3D in its title, after it took over
-    const spare = [title('Gideon v2 reserve 4', 's'), skillCall(), turn(305_000)];
+    const spare = [title('Gideon v2 reserve 4', 's'), skillCall(), turn(355_000)];
     assert.equal(go(spare, 's', lane), '');
     // a planner or lane that only mentions Ebbe or 3D keeps its own lines
-    const planner = [title('Planner', 'p'), mention('3D: Ebbe, 3d-character'), turn(252_000)];
-    assert.match(go(planner, 'p'), /hard line 250k/);
-    const coding = [title('Hook lows', 'l'), mention('3D: Ebbe in party-3d'), turn(301_000)];
-    assert.match(go(coding, 'l', lane), /hard line 300k/);
+    const planner = [title('Planner', 'p'), mention('3D: Ebbe, 3d-character'), turn(402_000)];
+    assert.match(go(planner, 'p'), /400k/);
+    const coding = [title('Hook lows', 'l'), mention('3D: Ebbe in party-3d'), turn(351_000)];
+    assert.match(go(coding, 'l', lane), /block line 350k/);
   } finally {
     cleanup();
   }
@@ -559,11 +572,12 @@ test('is3dSession: a marker in the middle of a big transcript counts, also after
 test('run: a 3D session renamed halfway keeps its lines, also after a compact', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const at = (lines, name) => run(input(transcript(root, lines, name)), env);
-    assert.ok(at([title('3D: Ebbe'), turn(360_000)], 'a.jsonl'));
+    const lane = { ...env, CLAUDE_PROJECT_DIR: 'C:\\P\\Foundry\\.claude\\worktrees\\a' };
+    const at = (lines, name) => run(input(transcript(root, lines, name)), lane);
+    assert.ok(at([title('3D: Ebbe'), turn(405_000)], 'a.jsonl'));
     assert.equal(at([turn(50_000)], 'b.jsonl'), '');
-    assert.equal(at([title('SPARE: Ebbe'), turn(300_000)], 'c.jsonl'), '');
-    assert.match(at([title('DONE: Ebbe'), turn(352_000)], 'd.jsonl'), /350k/);
+    assert.equal(at([title('SPARE: Ebbe'), turn(360_000)], 'c.jsonl'), '');
+    assert.match(at([title('DONE: Ebbe'), turn(402_000)], 'd.jsonl'), /400k/);
   } finally {
     cleanup();
   }
@@ -572,7 +586,7 @@ test('run: a 3D session renamed halfway keeps its lines, also after a compact', 
 test('the hook process: prints the plan line as JSON, and nothing on garbage stdin or no stdin', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [turn(210_000)]);
+    const file = transcript(root, [turn(410_000)]);
     const spawn = stdin =>
       spawnSync(process.execPath, [HOOK], {
         input: stdin,
@@ -583,7 +597,7 @@ test('the hook process: prints the plan line as JSON, and nothing on garbage std
     assert.equal(ok.status, 0);
     assert.equal(
       JSON.parse(ok.stdout).systemMessage,
-      'Context 210k: plan the handover (lane skill).'
+      'Context 410k: plan the handover (lane skill).'
     );
     for (const bad of ['not json', '', '[1,2', JSON.stringify({ transcript_path: 5 })]) {
       const r = spawn(bad);

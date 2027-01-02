@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Context hard stop (PreToolUse hook, insights report 2026-10-31): once the main thread is at or
-// above the "out" line (250k, 300k for a lane, 450k for a 3D session; limitsFor in context-alert.mjs), no new work starts. The alert hook prints its line once and
+// above the block line (500k, 350k for a lane that is not 3D; limitsFor in context-alert.mjs), no new work starts. The alert hook prints its line once and
 // nothing enforced it; two lanes ran on to 574k and 607k.
 //
 // Denied above the line:
@@ -13,7 +13,9 @@
 // Allowed above the line: everything else (Read, Grep, Glob, SendMessage, set_session_title,
 // wrap_up, update_plan: the matcher in settings.json does not even send those here), and in a shell
 // command git add/commit/push/fetch/status, gh, and any write whose command names the vault, the
-// scratchpad or the temp folder (the handover note goes to the vault).
+// scratchpad, the temp folder or C:/FoundryAI (the handover note goes to the vault). A variable
+// assigned in the same command (S=..., $s = "...") is filled in before the paths are judged.
+// git checkout --detach and git merge --abort (handover steps) are allowed too.
 // Calls from a subagent (agent_id) are left alone. The deny lifts by itself once the confirmed
 // context is under the line again (after a /compact): there is no state.
 //
@@ -21,7 +23,7 @@
 // (its top level sums two passes), and a reading counts only when the response before it was also
 // big, so a doubled phantom reading never stops a session.
 //
-// A false deny at the out line costs a handover that was due anyway, but every doubt allows: a payload we
+// A false deny at the block line costs a handover that was due anyway, but every doubt allows: a payload we
 // do not understand, no transcript, a shell command that only reads. This is a nudge with a clear
 // message, not a security boundary (a script run from a file can still write).
 // Reads the hook payload (JSON) on stdin; prints a deny decision or nothing.
@@ -29,7 +31,13 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { OUT_AT, contextFromTranscript, is3dSession, limitsFor } from './context-alert.mjs';
+import {
+  LANE_OUT_AT,
+  contextFromTranscript,
+  is3dSession,
+  isLane,
+  limitsFor,
+} from './context-alert.mjs';
 import { maskQuotes, splitBodies } from './guard-shell-edits.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -63,12 +71,16 @@ export function insideRepo(target, cwd, repoRoot = REPO_ROOT) {
 
 // --- shell commands ------------------------------------------------------------------------
 
-// Places a handover or a log legitimately writes: the vault, the scratchpad, temp, the tool's home.
+// Places a handover or a log legitimately writes: the vault, the scratchpad, temp, the tool's home,
+// C:/FoundryAI (tools and test output outside the repo).
 const OUTSIDE =
-  /obsidian[\\/]vault|scratchpad|side-session-notes|[\\/](?:temp|tmp)(?:[\\/\s"']|$)|\.foundry-ai-tool|\$env:te?mp|\$\{?TMPDIR|%te?mp%/i;
+  /obsidian[\\/]vault|scratchpad|side-session-notes|[\\/](?:temp|tmp)(?:[\\/\s"']|$)|(?:\bc:|(?<![\w.:\\/])[\\/]c)[\\/]FoundryAI(?:[\\/\s"']|$)|\.foundry-ai-tool|\$env:te?mp|\$\{?TMPDIR|%te?mp%/i;
 
 const ALWAYS_OK =
   /^(?:git\s+(?:add|commit|push|fetch|status|diff|log|show|branch|rev-parse|ls-files|remote|config)\b|gh\b)/;
+// Handover steps: release the branch, undo a half merge. Nothing else may follow but redirects.
+const HANDOVER_GIT =
+  /^git\s+(?:checkout(?:\s+(?:-q|--quiet))?\s+--detach(?:\s+(?:-q|--quiet))?(?:\s+(?:[\w./@^~{}][\w./@^~{}-]*|"[^"]*"|'[^']*'))?|merge\s+--abort)(?:\s+\d?>>?&?\s*[^\s]+)*\s*$/;
 
 const WRITE_COMMANDS = new Set([
   'tee',
@@ -109,7 +121,8 @@ function firstWord(segment) {
 
 function segmentWrites(masked, raw) {
   const { word, rest } = firstWord(masked);
-  if (ALWAYS_OK.test(rest)) return false;
+  // `rest` comes from the masked text, where a trailing comment is a run of underscores
+  if (ALWAYS_OK.test(rest) || HANDOVER_GIT.test(rest.replace(/\s+_+\s*$/, ''))) return false;
   if (WRITE_COMMANDS.has(word)) return true;
   if (/\b(?:sed|perl)\b[^|]*\s-[A-Za-z]*i\b/.test(rest)) return true;
   if (NPM_WRITES.test(rest) || TOOL_WRITES.test(rest) || GIT_WRITES.test(rest)) return true;
@@ -128,8 +141,8 @@ function redirectTargets(masked, raw) {
   let m;
   while ((m = re.exec(masked))) {
     const at = m.index + m[0].length - m[1].length;
-    const target = raw.slice(at, at + m[1].length).replace(/^["']+|["']+$/g, '');
-    if (!NULL_TARGET.test(target)) out.push(target);
+    const target = raw.slice(at, at + m[1].length); // quotes kept: they decide what expands
+    if (!NULL_TARGET.test(target.replace(/^["']+|["']+$/g, ''))) out.push(target);
   }
   return out;
 }
@@ -151,6 +164,62 @@ function targetProbe(raw, redirects) {
     return args[args.length - 1] ?? rest;
   }
   return raw;
+}
+
+// --- variables -----------------------------------------------------------------------------
+
+const VALUE = `(?:"[^"]*"|'[^']*'|[^\\s"'\`;|&()<>]*)`;
+const BASH_ASSIGNS = new RegExp(
+  `^(?:(?:export|local|readonly|declare)\\s+)?(?:[A-Za-z_]\\w*=${VALUE}(?:\\s+|$))+$`
+);
+const BASH_PAIR = new RegExp(`([A-Za-z_]\\w*)=(${VALUE})`, 'g');
+const PS_ASSIGN = /^\$([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*')$/;
+const ANY_ASSIGN = /^(?:(?:export|local|readonly|declare)\s+|\$)?([A-Za-z_]\w*)\s*=/;
+
+/** Fills in the variables known so far; a single-quoted stretch stays as the shell would leave it. */
+function expand(text, vars) {
+  if (!vars.size) return text;
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === quote) quote = '';
+    else if (!quote && (c === '"' || c === "'")) quote = c;
+    else if (c === '$' && quote !== "'") {
+      const m = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/.exec(text.slice(i));
+      const name = m?.[1] ?? m?.[2];
+      // PowerShell names ignore case: they are stored as "$name" in lower case
+      const value = name && (vars.get(name) ?? vars.get(`$${name.toLowerCase()}`));
+      if (typeof value === 'string') {
+        out += value;
+        i += m[0].length - 1;
+        continue;
+      }
+    }
+    out += c;
+  }
+  return out;
+}
+
+/** Records a segment that only assigns; any other assignment to a name forgets that name. */
+function assign(segment, vars) {
+  const set = (key, raw) => {
+    const bare = raw.replace(/^(["'])([\s\S]*)\1$/, '$2');
+    const value = raw.startsWith("'") ? bare : expand(bare, vars);
+    if (/\$\(|`/.test(value)) vars.delete(key);
+    else vars.set(key, value);
+  };
+  const ps = PS_ASSIGN.exec(segment);
+  if (ps) return set(`$${ps[1].toLowerCase()}`, ps[2]);
+  if (BASH_ASSIGNS.test(segment)) {
+    for (const [, name, raw] of segment.matchAll(BASH_PAIR)) set(name, raw);
+    return;
+  }
+  const other = ANY_ASSIGN.exec(segment);
+  if (other) {
+    vars.delete(other[1]);
+    vars.delete(`$${other[1].toLowerCase()}`);
+  }
 }
 
 // Segments of a command as aligned [masked, raw] pairs (masking keeps lengths, so the separators
@@ -184,10 +253,12 @@ export function shellWritesRepo(command, cwd, repoRoot = REPO_ROOT) {
     const root = normalize(repoRoot).toLowerCase();
     const namesRepo = s => normalize(s).toLowerCase().includes(root);
     let away = Boolean(cwd) && !insideRepo(cwd, '', repoRoot);
+    const vars = new Map();
     for (const [maskedSeg, rawSeg] of segmentsOf(masked, outer)) {
+      assign(rawSeg.replace(/(^|\s)#[^"'\n]*$/, '').trim(), vars); // without a trailing comment
       const cd = CD.exec(firstWord(rawSeg).rest);
       if (cd) {
-        const target = cd[1].replace(/^["']+|["']+$/g, '');
+        const target = expand(cd[1], vars).replace(/^["']+|["']+$/g, '');
         const absolute = /^([a-zA-Z]:)?[\\/]/.test(target);
         if (OUTSIDE.test(target) || (absolute && !insideRepo(target, '', repoRoot))) away = true;
         else if (absolute) away = false;
@@ -195,8 +266,8 @@ export function shellWritesRepo(command, cwd, repoRoot = REPO_ROOT) {
       }
       const redirects = redirectTargets(maskedSeg, rawSeg);
       if (!redirects.length && !segmentWrites(maskedSeg, rawSeg)) continue;
-      const probe = targetProbe(rawSeg, redirects);
-      if (OUTSIDE.test(probe) || (away && !namesRepo(rawSeg))) continue;
+      const probe = expand(targetProbe(rawSeg, redirects), vars);
+      if (OUTSIDE.test(probe) || (away && !namesRepo(expand(rawSeg, vars)))) continue;
       return true;
     }
     // a node or python script fed on stdin: the heredoc body is the script
@@ -215,7 +286,7 @@ export function shellWritesRepo(command, cwd, repoRoot = REPO_ROOT) {
 const k = tokens => `${Math.round(tokens / 1000)}k`;
 
 function denyMessage(context, out, what) {
-  return `Context is ${k(context)}, at or above the hand-over line (${k(out)}): ${what} is new work. Hand over now: write the handover note to the vault (Handoff/<lane> prompt <date>.md), update the - progress: line on the Backlog item, git add/commit/push what is done, and stop. Still allowed: Read, Grep, Glob, git add/commit/push, gh, writes to the vault and the scratchpad, SendMessage, set_session_title, wrap_up, update_plan. Under the line again (after /compact) this lifts by itself.`;
+  return `Context is ${k(context)}, at or above the block line (${k(out)}): ${what} is new work. Hand over now: write the handover note to the vault (Handoff/<lane> prompt <date>.md), update the - progress: line on the Backlog item, git add/commit/push what is done, and stop. Still allowed: Read, Grep, Glob, git add/commit/push, gh, writes to the vault and the scratchpad, SendMessage, set_session_title, wrap_up, update_plan. Under the line again (after /compact) this lifts by itself.`;
 }
 
 /** The deny reason for a hook payload, or null to allow. Never throws. */
@@ -240,8 +311,10 @@ export function decide(input, env = process.env, repoRoot = REPO_ROOT) {
     if (!what) return null;
     const context = contextFromTranscript(input.transcript_path);
     if (context === null) return null;
-    if (context < OUT_AT) return null; // the lowest out line
-    const is3d = is3dSession(input.transcript_path, input.session_id, { env });
+    if (context < LANE_OUT_AT) return null; // the lowest block line
+    const is3d =
+      isLane(env.CLAUDE_PROJECT_DIR, input.transcript_path) &&
+      is3dSession(input.transcript_path, input.session_id, { env });
     const { out } = limitsFor(env.CLAUDE_PROJECT_DIR, input.transcript_path, is3d);
     if (context < out) return null;
     return denyMessage(context, out, what);

@@ -2,11 +2,13 @@
 // Context alert hook (D-122): tells a session when its context passes the handover lines. Runs on
 // PostToolUse (every tool) and UserPromptSubmit, so it must be fast: it reads only the last 512 KB
 // of the transcript (transcripts reach tens of MB), no network. The one full-file read is the 3D
-// check, once per session and only after it passes 200k.
+// check, once per session and only after a lane passes 300k.
 //
-// Rule (the user 2026-11-03, lanes eased 2026-11-04): plan the handover at 200k tokens, be out by
-// 250k; a lane (project dir under .claude/worktrees/, or a transcript in a worktree project folder) plans at 250k and is out by 300k;
-// a 3D character session (the user 2026-12-25; see is3dSession) plans at 350k and is out by 450k.
+// Rule (the user 2027-01-02, vault Reviews/Context limits 2027-01-02): a session in the main checkout
+// and a 3D character session (see is3dSession; also in a worktree) plan the handover at 400k, get a
+// second warning at 450k and are blocked at 500k. A lane (project dir under .claude/worktrees/, or a
+// transcript in a worktree project folder) plans at 300k and is blocked at 350k, with no second
+// warning. context-stop.mjs does the blocking.
 //
 // Context = input + cache read + cache creation tokens of the last main-thread assistant response
 // (of its last sampling pass when the response has several, see contextOf), counted only when the
@@ -32,16 +34,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const PLAN_AT = 200_000;
-export const OUT_AT = 250_000;
-export const LANE_PLAN_AT = 250_000;
-export const LANE_OUT_AT = 300_000;
-export const THREE_D_PLAN_AT = 350_000;
-export const THREE_D_OUT_AT = 450_000;
+export const PLAN_AT = 400_000;
+export const WARN_AT = 450_000;
+export const OUT_AT = 500_000;
+export const LANE_PLAN_AT = 300_000;
+export const LANE_OUT_AT = 350_000;
 export const TAIL_BYTES = 512 * 1024;
 
 // A lane works in a worktree under .claude/worktrees/; the planner and other sessions in the main
-// checkout keep the lower lines. A path we cannot read as a lane gets the lower lines. Callers pass
+// checkout keep the higher lines. A path we cannot read as a lane gets the higher lines. Callers pass
 // only what is fixed for the whole session: CLAUDE_PROJECT_DIR and the transcript path, never the
 // payload cwd (it moves with every cd, so a planner that cds into a worktree would become a lane).
 // In a session the desktop app starts in a worktree, CLAUDE_PROJECT_DIR is the main checkout (the
@@ -56,11 +57,11 @@ export function isLane(projectDir, transcriptPath) {
   );
 }
 
+// plan: plan the handover. warn: the second warning, or null. out: context-stop.mjs blocks new work.
 export function limitsFor(projectDir, transcriptPath, is3d = false) {
-  if (is3d) return { plan: THREE_D_PLAN_AT, out: THREE_D_OUT_AT };
-  return isLane(projectDir, transcriptPath)
-    ? { plan: LANE_PLAN_AT, out: LANE_OUT_AT }
-    : { plan: PLAN_AT, out: OUT_AT };
+  return !is3d && isLane(projectDir, transcriptPath)
+    ? { plan: LANE_PLAN_AT, warn: null, out: LANE_OUT_AT }
+    : { plan: PLAN_AT, warn: WARN_AT, out: OUT_AT };
 }
 
 // --- 3D sessions ---------------------------------------------------------------------------
@@ -217,12 +218,12 @@ function stateFile(sessionId, env) {
   return path.join(stateDirFor(env), `${String(sessionId).replace(/[^\w.-]/g, '_')}.json`);
 }
 
-// level: 0 nothing announced, 1 the plan line, 2 the out line. is3d: this session is a 3D session.
+// level: 0 nothing announced, 1 the plan line, 2 the second warning, 3 the block line. is3d: this session is a 3D session.
 // scanned: the whole transcript was checked for it, so later calls only need the tail.
 function readState(sessionId, env) {
   try {
     const state = JSON.parse(readFileSync(stateFile(sessionId, env), 'utf8'));
-    const level = state?.level === 1 || state?.level === 2 ? state.level : 0;
+    const level = [1, 2, 3].includes(state?.level) ? state.level : 0;
     return { level, is3d: state?.is3d === true, scanned: state?.scanned === true };
   } catch {
     return { level: 0, is3d: false, scanned: false };
@@ -240,8 +241,8 @@ function writeState(sessionId, patch, env) {
   }
 }
 
-// Whether this is a 3D session (see has3dMarker). Callers ask only at PLAN_AT or above, where it
-// matters. The first time the whole transcript is read, because a marker can sit anywhere in it;
+// Whether this is a 3D session (see has3dMarker). Callers ask only for a lane at LANE_PLAN_AT or
+// above, the one case where it changes the lines. The first time the whole transcript is read, because a marker can sit anywhere in it;
 // after that the tail. Any doubt or failure says no.
 export function is3dSession(file, sessionId, { env = process.env, tailLines } = {}) {
   try {
@@ -265,22 +266,27 @@ const k = tokens => `${Math.round(tokens / 1000)}k`;
 
 export function messageFor(level, context, eventName, limits = limitsFor()) {
   const hookEventName = eventName || 'PostToolUse';
-  if (level === 2) {
-    return {
-      systemMessage: `Context ${k(context)}: hand over now.`,
-      hookSpecificOutput: {
-        hookEventName,
-        additionalContext: `Context is ${k(context)} tokens (D-122 hard line ${k(limits.out)}): stop taking new work and write the handover prompt now (lane skill), then stop.`,
-      },
-    };
+  const say = (system, additionalContext) => ({
+    systemMessage: `Context ${k(context)}: ${system}`,
+    hookSpecificOutput: { hookEventName, additionalContext },
+  });
+  if (level === 3) {
+    return say(
+      'hand over now.',
+      `Context is ${k(context)} tokens (D-122 block line ${k(limits.out)}): new work is blocked. Write the handover prompt now (lane skill), then stop.`
+    );
   }
-  return {
-    systemMessage: `Context ${k(context)}: plan the handover (lane skill).`,
-    hookSpecificOutput: {
-      hookEventName,
-      additionalContext: `Context is ${k(context)} tokens (D-122 handover line ${k(limits.plan)}): finish the current step, then write the handover prompt and stop. Out by ${k(limits.out)}.`,
-    },
-  };
+  if (level === 2) {
+    return say(
+      'second warning, hand over now.',
+      `Context is ${k(context)} tokens (D-122 second warning ${k(limits.warn)}): stop taking new work and write the handover prompt now (lane skill), then stop. Blocked at ${k(limits.out)}.`
+    );
+  }
+  const warn = limits.warn ? ` Second warning at ${k(limits.warn)}.` : '';
+  return say(
+    'plan the handover (lane skill).',
+    `Context is ${k(context)} tokens (D-122 handover line ${k(limits.plan)}): finish the current step, then write the handover prompt and stop.${warn} Blocked at ${k(limits.out)}.`
+  );
 }
 
 // The whole decision for one hook call: the JSON to print, or '' for nothing.
@@ -294,13 +300,21 @@ export function run(input, env = process.env) {
     const lines = readTailLines(input.transcript_path);
     const context = confirmedContextIn(lines);
     if (context === null) return '';
-    // all are fixed for the session (see limitsFor and is3dSession); PLAN_AT is the lowest line
+    // all are fixed for the session (see limitsFor and is3dSession); LANE_PLAN_AT is the lowest line
     const projectDir = env.CLAUDE_PROJECT_DIR;
     const is3d =
-      context >= PLAN_AT &&
+      isLane(projectDir, input.transcript_path) &&
+      context >= LANE_PLAN_AT &&
       is3dSession(input.transcript_path, input.session_id, { env, tailLines: lines });
     const limits = limitsFor(projectDir, input.transcript_path, is3d);
-    const level = context >= limits.out ? 2 : context >= limits.plan ? 1 : 0;
+    const level =
+      context >= limits.out
+        ? 3
+        : limits.warn && context >= limits.warn
+          ? 2
+          : context >= limits.plan
+            ? 1
+            : 0;
     const { level: announced } = readState(sessionId, env);
     if (level === 0) {
       if (announced) writeState(sessionId, { level: 0 }, env);

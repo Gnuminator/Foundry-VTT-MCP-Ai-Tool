@@ -271,6 +271,15 @@ test('lanes: the line is 200k before the 2026-11-03 22:59Z merge and 250k from i
   assert.equal(laneStats([startingAt(54)], 1).handovers, 0);
   assert.equal(laneStats([old], 1).handovers, 1);
   assert.equal(laneStats([fresh], 1).handovers, 0);
+  // 300k from 2027-01-02 12:00Z: a 260k lane started before it counts, one started after does not
+  const in2027 = (day, ctx) => ({
+    file,
+    turns: [0, 1, 2].map(i => turn(ctx, new Date(Date.UTC(2027, 0, day, 13 + i)))),
+  });
+  assert.equal(laneStats([in2027(1, 260_000)], 1).handovers, 1);
+  assert.equal(laneStats([in2027(3, 260_000)], 1).handovers, 0);
+  assert.equal(laneStats([in2027(3, 310_000)], 1).handovers, 1);
+  assert.equal(laneStats([in2027(3, 360_000)], 1).over350k, 1);
   assert.ok(isLaneFile(file));
   assert.ok(!isLaneFile(path.join('projects', PROJECT_DIR, 'p.jsonl')));
   assert.equal(confirmedPeak([{ real: 100 }, { real: 900 }, { real: 120 }]), 120);
@@ -474,7 +483,10 @@ test('weekly points per PR counts product PRs only: packages/ or shared/ files',
     assert.equal(r.total.productPrs, 1);
     // all the window's points over the one product PR; the day row divides its own points
     assert.equal(r.total.pointsPerPr, r.total.weeklyPoints);
-    assert.equal(r.days.find(d => d.productPrs).pointsPerPr, r.days.find(d => d.productPrs).weeklyPoints);
+    assert.equal(
+      r.days.find(d => d.productPrs).pointsPerPr,
+      r.days.find(d => d.productPrs).weeklyPoints
+    );
   } finally {
     f.cleanup();
   }

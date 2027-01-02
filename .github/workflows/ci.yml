@@ -792,6 +792,9 @@ jobs:
         run: |
           npm ci
           python -m pip install --quiet 'pytest>=8'
+          # The Plan B bundle test reads classic-level from where the test server's Foundry keeps it
+          # (the version Foundry 14 ships) and skips without it.
+          npm install --no-audit --no-fund --prefix C:/FoundryTest/app classic-level@3.0.0
 
       - name: PowerShell tests
         if: steps.filter.outputs.run == 'true'

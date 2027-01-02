@@ -220,6 +220,9 @@ test('windowsApplies: pushes, releases, Windows inputs and unreadable diffs run 
     'scripts/test-env/lock-lib.mjs',
     'tools/session-notes/auto.ps1',
     'scripts/data-folder.test.mjs',
+    'scripts/data-folder.mjs',
+    'scripts/pi/world-refs.mjs',
+    'packages/discord-bot/announce/announce.mjs',
     '.github/workflows/ci.yml',
   ])
     assert.equal(windowsApplies('pull_request', files(f), no), true, f);

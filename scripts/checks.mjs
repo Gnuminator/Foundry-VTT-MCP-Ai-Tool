@@ -626,9 +626,13 @@ export function piGroupApplies(event, changedFiles) {
   }
 }
 
-/** What the Windows job's tests read: every .ps1, the folders they drive and the job itself. */
+/**
+ * What the Windows job's tests read: every .ps1, the folders they drive (the Pi scripts too: their
+ * bundle builds and push-back skip on Linux), the data folder rule, the Discord announce script that
+ * auto.ps1 runs, and the job itself.
+ */
 export const WINDOWS_PATHS =
-  /(\.ps1$|^scripts\/(plan-b|test-env)\/|^tools\/session-notes\/|^scripts\/checks\.mjs$|^\.github\/workflows\/ci\.yml$)/;
+  /(\.ps1$|^scripts\/(plan-b|test-env|pi)\/|^tools\/session-notes\/|^packages\/discord-bot\/announce\/|^scripts\/(data-folder\.mjs|machine-paths\.json|checks\.mjs)$|^\.github\/workflows\/ci\.yml$)/;
 
 /**
  * Whether the Windows job has to run. Every event but a pull request runs it; a pull request runs

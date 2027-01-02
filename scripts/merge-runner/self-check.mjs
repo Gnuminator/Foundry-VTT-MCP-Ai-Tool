@@ -4,11 +4,12 @@
  * or a module it imports, a runner that was started earlier keeps running the old code. This module
  * lets the runner notice that at the start of a round and start itself again.
  *
- *   - `importClosure` lists the runner's own files: the entries (the runner and scripts/backlog.mjs,
- *     which it starts as its own process for every Backlog write) plus every file they
- *     (transitively) import by a relative specifier, as on disk at start.
+ *   - `importClosure` lists the runner's own files: the entries (`runnerEntries`: the runner,
+ *     scripts/backlog.mjs and the train worker, the last two started as their own processes) plus
+ *     every file they (transitively) import by a relative specifier, as on disk at start.
  *   - `makeSelfCheck` fingerprints them once at start (git blob shas, so the CRLF checkout of
  *     Windows hashes like the repository does) and, each round, fetches aitool/main and compares.
+ *     `beforeRoundtrip` does the same before a queued roundtrip starts.
  *   - Different: it brings the main checkout to aitool/main (fast-forward only, branch main, no
  *     tracked changes), checks the files on disk now match main (files main removed are skipped),
  *     and answers `restart`. A failed update is tried again next round (a git lock in the shared
@@ -32,6 +33,8 @@ export const EXIT_RESTART = 75;
 /** A restart whose child lived less than this is "quick"; this many in a row stop the runner. */
 export const QUICK_RESTART_MS = 60_000;
 export const MAX_QUICK_RESTARTS = 5;
+/** Rounds a roundtrip is held before the runner gives up its place in the test server queue. */
+export const MAX_HELD_ROUNDTRIPS = 5;
 /** Failed updates of the checkout in a row (one per round) before the runner stops. */
 export const MAX_UPDATE_FAILURES = 3;
 
@@ -135,6 +138,10 @@ export function updateCheckout(git, ref) {
 
 /**
  * @typedef {{ action: 'restart' | 'stop', why: string, files: string[] }} SelfCheckResult
+ * @typedef {((o?: { hold?: boolean }) => SelfCheckResult | null) &
+ *   { stale?: () => boolean }} SelfCheck
+ * `hold`: the extra look before a roundtrip. It restarts for changed code but a failed update there
+ * does not count towards MAX_UPDATE_FAILURES, which counts rounds.
  */
 
 /**
@@ -202,11 +209,45 @@ export function selfCheck(d, state = { failures: 0 }) {
 }
 
 /**
+ * The scripts of `scriptsDir` that the runner runs from its own checkout, each with what it imports:
+ * the runner, backlog.mjs (a process of its own for every Backlog write) and the train worker (a
+ * process of its own for every roundtrip, with ensure-scene.mjs).
+ * @param {string} scriptsDir
+ */
+export const runnerEntries = scriptsDir =>
+  ['merge-runner.mjs', 'backlog.mjs', 'merge-runner/train-worker.mjs'].map(f =>
+    path.join(scriptsDir, f)
+  );
+
+/**
+ * A roundtrip (merge train or release) starts the train worker from this checkout, so before one the
+ * checkout has to be on main. Only a queued run can start one. `ok` false: do not run it now; `result`
+ * is set when the runner has to restart, and null when main could not be read or the update
+ * failed (the next round tries again; after MAX_HELD_ROUNDTRIPS the queue place is given up, so a
+ * held runner does not block the test server).
+ * @param {SelfCheck | undefined} check
+ * @param {{ phase: () => string, leave?: () => void } | undefined} run
+ * @returns {{ ok: boolean, result: SelfCheckResult | null }}
+ */
+export function beforeRoundtrip(check, run) {
+  if (!check || run?.phase() !== 'queued') return { ok: true, result: null };
+  const result = check({ hold: true });
+  const ok = !result && !check.stale?.();
+  const held = ok || result ? 0 : (heldRounds.get(run) ?? 0) + 1;
+  heldRounds.set(run, held % MAX_HELD_ROUNDTRIPS);
+  if (held === MAX_HELD_ROUNDTRIPS) run.leave?.();
+  return { ok, result };
+}
+/** @type {WeakMap<object, number>} */
+const heldRounds = new WeakMap();
+
+/**
  * The real check for a runner whose entry files are `entry` in the checkout `repoRoot`. Fingerprints
  * the files now; returns a function for `Deps.selfCheck`, or null when git cannot fingerprint them.
+ * Its `stale()` says that the last call could not tell, or could not bring the checkout up to date.
  * @param {{ entry: string | string[], repoRoot: string, ref: string, remote: string, branch: string,
  *   log: (line: string) => void, run?: (args: string[], cwd: string) => Ran }} o
- * @returns {(() => SelfCheckResult | null) | null}
+ * @returns {SelfCheck | null}
  */
 export function makeSelfCheck(o) {
   const run =
@@ -233,21 +274,33 @@ export function makeSelfCheck(o) {
     return null;
   }
   const state = { failures: 0 };
-  return () =>
-    selfCheck(
+  let unread = false;
+  let behind = false;
+  const check = (/** @type {{ hold?: boolean }} */ { hold = false } = {}) => {
+    const counted = hold ? { failures: 0 } : state;
+    const result = selfCheck(
       {
         loaded,
         fetchMain: () => {
           const r = git(['fetch', '-q', o.remote, o.branch]);
-          return r.status === 0 ? null : `git fetch ${o.remote} ${o.branch} failed`;
+          unread = r.status !== 0;
+          return unread ? `git fetch ${o.remote} ${o.branch} failed` : null;
         },
-        mainShas: f => refShas(git, o.ref, f),
+        mainShas: f => {
+          const shas = refShas(git, o.ref, f);
+          unread = !shas;
+          return shas;
+        },
         update: () => updateCheckout(git, o.ref),
         diskShas: f => diskShas(git, f),
         log: o.log,
       },
-      state
+      counted
     );
+    behind = counted.failures > 0;
+    return result;
+  };
+  return Object.assign(check, { stale: () => unread || behind });
 }
 
 /**

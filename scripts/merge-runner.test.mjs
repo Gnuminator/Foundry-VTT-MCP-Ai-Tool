@@ -2,6 +2,7 @@
 // real git checkout for prepareCheckout. No network, no vault, no merge.
 import { isMerged } from './backlog-items.mjs';
 import { makeBaseDeps, testedOnTip } from './merge-runner/base-current.mjs';
+import { EXIT_RESTART } from './merge-runner/self-check.mjs';
 import { RERUN_GRACE_MS, sleepForMain } from './merge-runner/main-wait.mjs';
 import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { test } from 'node:test';
@@ -1816,4 +1817,39 @@ test('main CI running while an older run is being rerun: never skipped', () => {
     { conclusion: '', status: 'queued', headSha: 'e'.repeat(40), event: 'push', attempt: 2 },
   ]);
   assert.equal(mainState(runs, SHA2).prevGreen, false);
+});
+
+test('main: a changed train worker restarts the runner before a queued roundtrip runs', async () => {
+  for (const progress of [`PR #5 ready, head ${SHA}`, 'nothing ready']) {
+    for (const where of ['trainRun', 'releaseRun']) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-runner-reload-'));
+      try {
+        const f = fakes({ text: backlog([['one', progress]]), prs: { 5: open() } });
+        let roundtrips = 0;
+        const run = {
+          phase: () => 'queued',
+          step: () => {
+            roundtrips++;
+            return {};
+          },
+          start() {},
+          leave() {},
+        };
+        let checks = 0;
+        f.deps[where] = /** @type {any} */ (run);
+        // Nothing changed at the start of the round; the worker changes before the roundtrip.
+        f.deps.selfCheck = () =>
+          ++checks === 1 ? null : { action: 'restart', why: 'worker changed', files: [] };
+        const code = await main([], {
+          deps: f.deps,
+          lockFile: path.join(dir, 'l'),
+          sleep: async () => {},
+        });
+        assert.equal(code, EXIT_RESTART, `${progress} ${where}`);
+        assert.equal(roundtrips, 0, `${progress} ${where}: no roundtrip with the old worker`);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }
 });

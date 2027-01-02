@@ -119,6 +119,41 @@ export function driftAdvice(guards) {
   return lines;
 }
 
+/** @param {number} seconds epoch @returns {string} local HH:MM */
+const clock = seconds => {
+  const d = new Date(seconds * 1000);
+  return [d.getHours(), d.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+};
+
+/**
+ * The line to show instead of the missing checks when GitHub's rate limit stopped them, else null.
+ * `gh api rate_limit` answers even with the budget spent; GraphQL (`gh pr view`) and core (`gh api`,
+ * `gh run list`) have their own.
+ * @param {Run} run @param {string} output what failed @returns {string | null}
+ */
+export function rateLimitLine(run, output) {
+  /** @type {any} */
+  let resources = null;
+  try {
+    const r = run('gh', ['api', 'rate_limit']);
+    resources = r.status === 0 ? JSON.parse(r.stdout).resources : null;
+  } catch {
+    /* the text of the failure decides */
+  }
+  const spent = ['core', 'graphql'].filter(k => resources?.[k]?.remaining === 0);
+  if (spent.length) {
+    const reset = Math.max(...spent.map(k => Number(resources[k].reset) || 0));
+    return `rate limited (GitHub ${spent.join(' and ')} budget spent), retry at ${clock(reset)}`;
+  }
+  if (/secondary rate limit/i.test(output)) {
+    return 'rate limited (GitHub secondary limit), retry in a few minutes';
+  }
+  if (/API rate limit (already )?exceeded/i.test(output)) {
+    return 'rate limited (GitHub), retry now: the budget has reset since';
+  }
+  return null;
+}
+
 /** The Backlog ids a PR description names, once each (`Backlog` and `Backlog-part` lines). @param {string} body */
 export function backlogIds(body) {
   return [...new Set([...runnerIds(body), ...runnerIds(body, 'Backlog-part')])];
@@ -204,6 +239,11 @@ export function main(o = {}) {
     /* handled below */
   }
   if (!pr) {
+    const limited = rateLimitLine(run, view.stderr);
+    if (limited) {
+      log(`lane:ready: NOT ready: ${limited}`);
+      return 1;
+    }
     log(
       `lane:ready: NOT ready: no pull request found${prArg ? ` for #${prArg}` : ' for this branch'}; push the branch and open a PR first`
     );
@@ -232,6 +272,15 @@ export function main(o = {}) {
   const output = `${gate.stdout}\n${gate.stderr}`;
   const passed = gate.status === 0 && new RegExp(`^lane:merge: OK #${n}\\b`, 'm').test(output);
   if (!passed) {
+    // Only gh's own words and the gate's verdict, never a drift-check log tail that quotes them.
+    const said = [gate.stderr, ...gateProblems(output).filter(p => !p.startsWith('drift:'))];
+    const limited = rateLimitLine(run, said.join('\n'));
+    if (limited) {
+      log(`lane:ready: NOT ready #${n}: ${limited}`);
+      // What needs no GitHub call stands.
+      for (const p of gateProblems(output).filter(x => /^(local|review):/.test(x))) log(`  - ${p}`);
+      return 1;
+    }
     // A full merge train is not the lane's to fix: the runner runs live:roundtrip and --train-reset
     // itself before it merges, and only clears a full train when it skips a ready PR, so refusing
     // here would deadlock. Everything else the gate says still counts.

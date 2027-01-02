@@ -10,6 +10,7 @@ import {
   reviewNotePath,
   driftGuards,
   driftAdvice,
+  rateLimitLine,
   main,
 } from './lane-ready.mjs';
 
@@ -245,4 +246,59 @@ test('--check writes nothing', () => {
   const f = fake('lane:merge: OK #7 at aaaaaaa (dry run)', 0);
   assert.equal(main({ argv: ['--check', '--vault', '/none'], run: f.run, log: f.log }), 0);
   assert.ok(!f.calls.some(c => c.includes('progress')));
+});
+
+test('rate limited: one line with the reset time, not a list of missing checks', () => {
+  const reset = Math.floor(new Date(2027, 0, 2, 16, 45).getTime() / 1000);
+  const spent = JSON.stringify({
+    resources: { core: { remaining: 0, reset }, graphql: { remaining: 10, reset: 1 } },
+  });
+  const f = fake('lane:merge: refused because ci: cannot read the required checks', 1);
+  /** @type {typeof f.run} */
+  const run = (cmd, args) =>
+    args[1] === 'rate_limit' ? { status: 0, stdout: spent, stderr: '' } : f.run(cmd, args);
+  assert.equal(main({ argv: ['--vault', '/none'], run, log: f.log }), 1);
+  assert.deepEqual(f.out, [
+    'lane:ready: NOT ready #7: rate limited (GitHub core budget spent), retry at 16:45',
+  ]);
+});
+
+test('rate limited: no pull request is read as the limit when that is why', () => {
+  const out = [];
+  const code = main({
+    argv: ['7', '--vault', '/none'],
+    run: () => ({
+      status: 1,
+      stdout: '',
+      stderr: 'HTTP 403: You have exceeded a secondary rate limit',
+    }),
+    log: l => out.push(l),
+  });
+  assert.equal(code, 1);
+  assert.deepEqual(out, [
+    'lane:ready: NOT ready: rate limited (GitHub secondary limit), retry in a few minutes',
+  ]);
+});
+
+test('a drift log that quotes a rate limit stays a drift refusal', () => {
+  const out = [
+    '  FAIL tail: API rate limit exceeded',
+    'lane:merge: refused because (1) drift: drift-check failed (guards: lint baseline) (log says secondary rate limit)',
+  ].join('\n');
+  const f = fake(out, 1);
+  assert.equal(main({ argv: ['--vault', '/none'], run: f.run, log: f.log }), 1);
+  assert.doesNotMatch(f.out.join('\n'), /rate limited/);
+  assert.match(f.out.join('\n'), /lint:ratchet/);
+});
+
+test('rateLimitLine: budget left and no limit text is not a rate limit', () => {
+  const ok = JSON.stringify({ resources: { core: { remaining: 9 }, graphql: { remaining: 9 } } });
+  assert.equal(
+    rateLimitLine(() => ({ status: 0, stdout: ok, stderr: '' }), 'ci: failing'),
+    null
+  );
+  assert.match(
+    String(rateLimitLine(() => ({ status: 0, stdout: ok, stderr: '' }), 'API rate limit exceeded')),
+    /retry now/
+  );
 });

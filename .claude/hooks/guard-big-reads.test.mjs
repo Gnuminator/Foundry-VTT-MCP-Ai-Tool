@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { LIMIT_BYTES, run } from './guard-big-reads.mjs';
+import { LIMIT_BYTES, dumpedFiles, run } from './guard-big-reads.mjs';
 
 const root = mkdtempSync(path.join(os.tmpdir(), 'big-reads-test-'));
 const vault = path.join(root, 'vault');
@@ -46,6 +46,14 @@ const shell = (command, tool_name = 'Bash', extra = {}) => ({
   ...extra,
 });
 const decision = out => (out ? JSON.parse(out).hookSpecificOutput.permissionDecision : undefined);
+
+test('a network share is never looked at, so a dead one cannot stall the hook', () => {
+  assert.deepEqual(dumpedFiles('cat //deadhost/share/big.mjs', root), []);
+  assert.deepEqual(
+    dumpedFiles("Get-Content '\\\\deadhost\\share\\big.mjs'", root, 'PowerShell'),
+    []
+  );
+});
 
 test('a big file read whole is denied with a part size that passes', () => {
   const out = go(read(big));

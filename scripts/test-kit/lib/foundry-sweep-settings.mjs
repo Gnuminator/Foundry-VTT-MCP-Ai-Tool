@@ -37,6 +37,9 @@ export const SETTING_LABELS = [
   'AI Tool: Reconnect by itself',
 ];
 
+/** The module's per-user settings, which a player sees in Game Settings. */
+export const PLAYER_SETTINGS = ['AI Tool: My turn strip'];
+
 /** A sample of the feature switches (main.ts registers more): setting key, label, default. */
 export const FEATURE_SWITCHES = [
   ['feature.tarokka.enabled', 'AI Tool: Tarokka (writes)', false],
@@ -134,6 +137,9 @@ async function readPlayerSettings(player) {
       return {
         tabs,
         moduleTab: tabs.includes(id),
+        moduleLabels: [
+          ...(root?.querySelectorAll(`section[data-tab="${id}"] .form-group > label`) ?? []),
+        ].map(l => l.textContent?.trim() ?? ''),
         labelsSeen: labels.filter(l => text.includes(l)),
         menus: [...(root?.querySelectorAll('button[data-action="openSubmenu"]') ?? [])]
           .map(b => /** @type {HTMLElement} */ (b).dataset.key ?? '')
@@ -175,12 +181,14 @@ export async function settingsRows(sweep, { t, gm, player }) {
     'player',
     async () => {
       seen = await playerSettings(player);
-      if (seen.moduleTab || seen.menus.length || seen.labelsSeen.length) {
+      // A player's own settings (the My turn strip) are theirs to see; nothing else of the module is.
+      const others = seen.moduleLabels.filter(l => !PLAYER_SETTINGS.includes(l));
+      if (seen.menus.length || seen.labelsSeen.length || others.length) {
         throw new Error(
-          `a player sees ${seen.moduleTab ? 'the module tab, ' : ''}${seen.labelsSeen.slice(0, 3).join(', ')}`
+          `a player sees ${[...seen.labelsSeen, ...others].slice(0, 3).join(', ') || 'a module menu'}`
         );
       }
-      return `a player's Game Settings has the tabs ${seen.tabs.join(', ')} and nothing of the module`;
+      return `a player's Game Settings has the tabs ${seen.tabs.join(', ')} and of the module only their own: ${seen.moduleLabels.join(', ') || 'nothing'}`;
     },
     { expectErrors: [/reading 'querySelector'/] }
   );

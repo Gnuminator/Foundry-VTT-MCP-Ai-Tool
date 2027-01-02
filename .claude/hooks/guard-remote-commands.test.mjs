@@ -812,6 +812,20 @@ test('the gaps the second review of PR 1604 found stay closed', () => {
   ]);
 });
 
+test('the gaps the third review of PR 1604 found stay closed', () => {
+  all('deny', [
+    "echo 'rm -rf /etc' > /tmp/x/a.sh; sed 's/\\r$//' /tmp/x/*.sh | ssh foundry-pi bash",
+    "echo 'rm -rf /etc' > cmds; sed 's/\\r$//' cmds | ssh foundry-pi bash",
+  ]);
+  all('ask', [
+    "'reboot' > cmds; Get-Content cmds | ssh foundry-pi bash",
+    'ssh foundry-pi "grep \'reboot\' cmds.txt" | ssh foundry-pi bash',
+    'bash -c "grep \'reboot\' cmds.txt" | ssh foundry-pi bash',
+    'ssh foundry-pi "grep \'reboot\' cmds.txt" > x.sh; ssh foundry-pi bash < x.sh',
+  ]);
+  all('allow', ['ssh foundry-pi "grep \'reboot\' /var/log/syslog" | head -n 5']);
+});
+
 test('every repo script that opens ssh is listed as a change or as a look', () => {
   const looks = new Set([
     'fetch-kit-login.ps1',

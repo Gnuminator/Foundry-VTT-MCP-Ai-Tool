@@ -507,7 +507,11 @@ function maskSearchPatterns(text, level = 0, used = false) {
         }
       } else if (SHELL_RUNNERS.has(name)) {
         for (const w of args)
-          for (const q of w.quotes) recurse(q.a, q.b, q.q === '"', cmd.sub || q.q === '`');
+          for (const q of w.quotes) {
+            // The inner command's output is this one's: used if this one's is.
+            const runs = cmd.sub || q.q === '`' || toFile || n + 1 < readersFrom;
+            recurse(q.a, q.b, q.q === '"', runs);
+          }
       }
     }
     if (names.some(name => SHELL_RUNNERS.has(name))) {
@@ -631,14 +635,15 @@ function remoteParts(command) {
   const want = i => {
     const u = units[i];
     fileNames(textOf(u), wanted);
-    // `cat f`, `< f` and `<f` name a file even without a dot or a slash.
+    // A local command's arguments, and `< f`, name files even without a dot or a slash. The
+    // words of ssh are the remote command: its `ls /tmp/*` is no local glob.
     for (const c of u.cmds) {
       const words = c.words.map(w => masked.slice(w.a, w.b));
       words.forEach((w, n) => {
         if (/^<[^<(]/.test(w)) read(w.slice(1));
-        if (/^(?:cat|head|tail)$/.test(commandName(masked, c)) || words[n - 1] === '<')
-          if (!w.startsWith('-')) read(w);
+        if (words[n - 1] === '<' && !w.startsWith('-')) read(w);
       });
+      if (!/^(?:ssh|plink)$/.test(commandName(masked, c))) argWords(masked, c).forEach(read);
     }
   };
   keep.forEach((k, i) => k && want(i));

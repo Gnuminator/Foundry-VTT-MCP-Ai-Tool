@@ -294,7 +294,9 @@ export default {
 
   async run(t) {
     if (t.fake || !t.page || !t.joinFoundry) {
-      await t.step('needs a real browser', async () => t.skip('needs real Foundry pages'));
+      await t.step('needs a real browser', async () =>
+        t.skip('needs a real browser: real Foundry pages')
+      );
       return;
     }
     const gmPage = t.page;

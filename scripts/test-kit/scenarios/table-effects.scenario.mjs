@@ -90,7 +90,9 @@ export default {
 
   async run(t) {
     if (t.fake || !t.page) {
-      await t.step('needs a real browser', async () => t.skip('needs a real Foundry GM page'));
+      await t.step('needs a real browser', async () =>
+        t.skip('needs a real browser: a real Foundry GM page')
+      );
       return;
     }
     const page = t.page;

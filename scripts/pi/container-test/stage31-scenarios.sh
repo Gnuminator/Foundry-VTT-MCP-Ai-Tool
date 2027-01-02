@@ -110,7 +110,7 @@ vault_sum() { find "$gm_dir" -type f -not -path '*/.stfolder/*' | sort | xargs -
 pc2_complete() {
   local key
   key="$(pi config gui apikey get)"
-  curl -fs -H "X-API-Key: $key" "http://127.0.0.1:8384/rest/db/completion?folder=foundry-gm-vault&device=$pc2_id" | tr -d ' \n' | grep -q '"completion":100'
+  curl -fs -H "X-API-Key: $key" "http://127.0.0.1:8384/rest/db/completion?folder=foundry-gm-vault&device=$pc2_id" | tr -d ' \n' | grep_all '"completion":100'
 }
 
 printf 'note one\n' | runuser -u "$FOUNDRY_USER" -- tee "$gm_dir/one.md" >/dev/null
@@ -120,7 +120,7 @@ wait_for 90 test -f /tmp/pc1-vault/one.md || fail "setup: pc1 did not get the fi
 before="$(vault_sum)"
 out="$(run_stage)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'user-pc'; then pass "the report lists pc1 (exit 0)"; else fail "report (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'user-pc' <<<"$out"; then pass "the report lists pc1 (exit 0)"; else fail "report (exit $rc): $out"; fi
 [ "$before" = "$(vault_sum)" ] && pass "the report changed nothing" || fail "the report changed the vault"
 
 # 1b. The same report with Syncthing reached the Compose way (lib-stack.sh st_use / st_cli): the fake docker execs into the real one.
@@ -131,7 +131,7 @@ chmod +x "$stbin/docker"
 rm -f /tmp/st-docker-calls
 out="$(run_stage PATH="$stbin:$PATH")"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'user-pc' && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+if [ "$rc" -eq 0 ] && grep -q 'user-pc' <<<"$out" && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
   pass "the report through the Syncthing container (docker exec)"
 else
   fail "report container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
@@ -140,8 +140,8 @@ fi
 # 2.
 out="$(run_stage REMOVE=1 DEVICE_ID="$pc1_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'no other device holds all of the vault' &&
-  pi config folders foundry-gm-vault devices list | grep -qx "$pc1_id"; then
+if [ "$rc" -eq 1 ] && grep -q 'no other device holds all of the vault' <<<"$out" &&
+  pi config folders foundry-gm-vault devices list | grep_all -x "$pc1_id"; then
   pass "REMOVE is refused while no other device holds the vault"
 else
   fail "guard (exit $rc): $out"
@@ -156,11 +156,11 @@ pc3_id="$(printf '%s\n' "$pc3_gen" | grep -o "$idre" | head -n 1 || true)"
 [ -n "$pc3_id" ] || fail "could not read pc3's device ID (generate said: $pc3_gen)"
 out="$(run_stage ADD=1 DEVICE_ID="$pc3_id" DEVICE_NAME=never-connects)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'stage 31 done: the PC is added'; then pass "ADD of pc3 (never connects) completes (exit 0)"; else fail "add pc3 (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'stage 31 done: the PC is added' <<<"$out"; then pass "ADD of pc3 (never connects) completes (exit 0)"; else fail "add pc3 (exit $rc): $out"; fi
 out="$(run_stage REMOVE=1 DEVICE_ID="$pc1_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'no other device holds all of the vault' &&
-  pi config folders foundry-gm-vault devices list | grep -qx "$pc1_id"; then
+if [ "$rc" -eq 1 ] && grep -q 'no other device holds all of the vault' <<<"$out" &&
+  pi config folders foundry-gm-vault devices list | grep_all -x "$pc1_id"; then
   pass "a device that never connected does not count as a copy"
 else
   fail "never-connected guard (exit $rc): $out"
@@ -170,7 +170,7 @@ run_stage REMOVE=1 DEVICE_ID="$pc3_id" FORCE=1 >/dev/null
 # 3.
 out="$(run_stage ADD=1 DEVICE_ID="$pc2_id" DEVICE_NAME=danni-pc)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'shared foundry-gm-vault with it'; then pass "ADD shares the vault with pc2"; else fail "add (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'shared foundry-gm-vault with it' <<<"$out"; then pass "ADD shares the vault with pc2"; else fail "add (exit $rc): $out"; fi
 if [ "$(pi config devices "$pc2_id" introducer get)" = false ] && [ "$(pi config devices "$pc2_id" auto-accept-folders get)" = false ]; then
   pass "pc2 is no introducer and does not auto-accept"
 else
@@ -179,7 +179,7 @@ fi
 if wait_for 90 test -f /tmp/pc2-vault/one.md; then pass "pc2 gets the notes"; else fail "pc2 got nothing: $(tail -n 5 /tmp/pi-st.log)"; fi
 out="$(run_stage ADD=1 DEVICE_ID="$pc2_id")"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'already'; then pass "ADD twice is harmless"; else fail "second add (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'already' <<<"$out"; then pass "ADD twice is harmless"; else fail "second add (exit $rc): $out"; fi
 
 wait_for 60 pc2_complete || fail "pc2 never reached 100 %"
 
@@ -188,8 +188,8 @@ pc1 operations shutdown >/dev/null 2>&1
 sleep 10 # the Pi notices a closed connection within seconds
 out="$(run_stage REMOVE=1 DEVICE_ID="$pc1_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the device to remove is not connected right now' &&
-  pi config folders foundry-gm-vault devices list | grep -qx "$pc1_id"; then
+if [ "$rc" -eq 1 ] && grep -q 'the device to remove is not connected right now' <<<"$out" &&
+  pi config folders foundry-gm-vault devices list | grep_all -x "$pc1_id"; then
   pass "REMOVE is refused while the device to remove is not connected"
 else
   fail "not connected guard (exit $rc): $out"
@@ -202,11 +202,11 @@ before="$(vault_sum)"
 for _ in $(seq 1 24); do
   out="$(run_stage REMOVE=1 DEVICE_ID="$pc1_id")"
   rc=$?
-  echo "$out" | grep -qE 'does not know the index|not connected right now' || break
+  grep -qE 'does not know the index|not connected right now' <<<"$out" || break
   sleep 5
 done
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'is forgotten'; then pass "REMOVE of pc1 works once pc2 holds everything"; else fail "remove (exit $rc): $out"; fi
-if pi config devices list | grep -qx "$pc1_id"; then fail "pc1 is still a known device"; else pass "pc1 is forgotten"; fi
+if [ "$rc" -eq 0 ] && grep -q 'is forgotten' <<<"$out"; then pass "REMOVE of pc1 works once pc2 holds everything"; else fail "remove (exit $rc): $out"; fi
+if pi config devices list | grep_all -x "$pc1_id"; then fail "pc1 is still a known device"; else pass "pc1 is forgotten"; fi
 [ "$before" = "$(vault_sum)" ] && pass "the vault files stayed" || fail "the vault changed"
 printf 'note two\n' | runuser -u "$FOUNDRY_USER" -- tee "$gm_dir/two.md" >/dev/null
 if wait_for 90 test -f /tmp/pc2-vault/two.md; then pass "pc2 still gets new notes"; else fail "pc2 missed note two"; fi
@@ -217,22 +217,22 @@ sleep 3
 for bad in 'NOPE' 'abc'; do
   out="$(run_stage ADD=1 DEVICE_ID="$bad")"
   rc=$?
-  if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'not a Syncthing device ID'; then pass "refused DEVICE_ID '$bad'"; else fail "bad id '$bad' (exit $rc): $out"; fi
+  if [ "$rc" -eq 1 ] && grep -q 'not a Syncthing device ID' <<<"$out"; then pass "refused DEVICE_ID '$bad'"; else fail "bad id '$bad' (exit $rc): $out"; fi
 done
 out="$(run_stage ADD=1 REMOVE=1 DEVICE_ID="$pc2_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'only one of ADD=1 and REMOVE=1'; then pass "ADD and REMOVE together are refused"; else fail "both (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'only one of ADD=1 and REMOVE=1' <<<"$out"; then pass "ADD and REMOVE together are refused"; else fail "both (exit $rc): $out"; fi
 out="$(run_stage ADD=1 DEVICE_ID="$pi_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q "this Pi's own ID"; then pass "the Pi's own ID is refused"; else fail "own id (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q "this Pi's own ID" <<<"$out"; then pass "the Pi's own ID is refused"; else fail "own id (exit $rc): $out"; fi
 out="$(run_stage REMOVE=1 DEVICE_ID="$pc1_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'is not on the folder'; then pass "REMOVE of a device not on the vault is refused"; else fail "not on folder (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'is not on the folder' <<<"$out"; then pass "REMOVE of a device not on the vault is refused"; else fail "not on folder (exit $rc): $out"; fi
 pi config devices add --device-id "$pc1_id" --name user-pc
 pi config folders add --id foundry-player-test --label player --path /tmp/player-test --type sendonly
 pi config folders foundry-player-test devices add --device-id "$pc1_id"
 out="$(run_stage ADD=1 DEVICE_ID="$pc1_id")"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'never gets the GM vault'; then pass "a player folder's device is refused"; else fail "player device (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'never gets the GM vault' <<<"$out"; then pass "a player folder's device is refused"; else fail "player device (exit $rc): $out"; fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

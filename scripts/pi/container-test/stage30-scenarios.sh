@@ -92,7 +92,7 @@ run() {
 no_secret() { # $1 label
   local s
   for s in "${secrets[@]}" "${cids[@]}" GMTOKENabcdef012345; do
-    if echo "$OUT" | grep -q "$s"; then
+    if grep -q "$s" <<<"$OUT"; then
       fail "$1: a secret or id was printed ($s)"
       return 1
     fi
@@ -104,43 +104,43 @@ no_secret() { # $1 label
 fresh
 run DRY_RUN=1 UNDO=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'one of'; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'one of' <<<"$OUT"; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
 rm -f "$src"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'player-connector-cloudflare.mjs'; then pass "no table points at the PC script"; else fail "no table: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'player-connector-cloudflare.mjs' <<<"$OUT"; then pass "no table points at the PC script"; else fail "no table: rc=$rc $OUT"; fi
 table "https://$host/mcp/player" "short"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q '16-character' && [ ! -e "$cfg" ]; then pass "a bad user id is refused, nothing installed"; else fail "bad uid: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q '16-character' <<<"$OUT" && [ ! -e "$cfg" ]; then pass "a bad user id is refused, nothing installed"; else fail "bad uid: rc=$rc $OUT"; fi
 table "https://$host/mcp/player" "${uids[0]}"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'userId appears twice'; then pass "a duplicate user id is refused"; else fail "dup uid: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'userId appears twice' <<<"$OUT"; then pass "a duplicate user id is refused"; else fail "dup uid: rc=$rc $OUT"; fi
 table "http://$host/mcp/player"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'must be https'; then pass "a non-https endpoint is refused"; else fail "http: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'must be https' <<<"$OUT"; then pass "a non-https endpoint is refused"; else fail "http: rc=$rc $OUT"; fi
 table "https://$host/other"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q '/mcp/player'; then pass "a wrong path is refused"; else fail "path: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q '/mcp/player' <<<"$OUT"; then pass "a wrong path is refused"; else fail "path: rc=$rc $OUT"; fi
 table
 sed -i "s/^User=.*/User=root/" "$unit_dir/$dash"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'does not run as'; then pass "a unit that does not run as $FOUNDRY_USER is refused"; else fail "unit user: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'does not run as' <<<"$OUT"; then pass "a unit that does not run as $FOUNDRY_USER is refused"; else fail "unit user: rc=$rc $OUT"; fi
 fresh
 rm "$access"
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'set-dashboard-access.sh'; then pass "no dashboard-access.env points at set-dashboard-access.sh"; else fail "no access env: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'set-dashboard-access.sh' <<<"$OUT"; then pass "no dashboard-access.env points at set-dashboard-access.sh"; else fail "no access env: rc=$rc $OUT"; fi
 fresh
 echo "FOUNDRY_AI_PLAYER_CONNECTOR_DEV_USER=abc" >"$TOOL_ETC/dashboard.env"
 run
 rc=$?
 rm -f "$TOOL_ETC/dashboard.env"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'DEV_USER' && [ ! -e "$cfg" ] && [ -f "$src" ]; then pass "a DEV_USER setting anywhere is refused, nothing changed"; else fail "dev user: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'DEV_USER' <<<"$OUT" && [ ! -e "$cfg" ] && [ -f "$src" ]; then pass "a DEV_USER setting anywhere is refused, nothing changed"; else fail "dev user: rc=$rc $OUT"; fi
 
 # 2.
 fresh
@@ -148,7 +148,7 @@ before="$(sha256sum "$access" "$src" | sha256sum)"
 run DRY_RUN=1
 rc=$?
 if [ "$rc" -eq 0 ] && [ ! -e "$cfg" ] && [ ! -e "$envf" ] && [ ! -e "$unit_dir/$dash.d" ] && [ "$before" = "$(sha256sum "$access" "$src" | sha256sum)" ] &&
-  echo "$OUT" | grep -q "$host"; then pass "DRY_RUN says what it would do and changes nothing"; else fail "dry run: rc=$rc $OUT"; fi
+  grep -q "$host" <<<"$OUT"; then pass "DRY_RUN says what it would do and changes nothing"; else fail "dry run: rc=$rc $OUT"; fi
 no_secret "dry run" && pass "the dry run prints no secret or id"
 
 # 3.
@@ -183,12 +183,12 @@ if [ "$rc" -eq 0 ] && grep -q SECRETnew00000000000 "$cfg" && [ "$(grep -o "$host
 # 5.
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'stage 30 check: ok'; then pass "CHECK passes on a good install"; else fail "check: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'stage 30 check: ok' <<<"$OUT"; then pass "CHECK passes on a good install"; else fail "check: rc=$rc $OUT"; fi
 no_secret "check" && pass "CHECK prints no secret or id"
 chmod 0644 "$cfg"
 run CHECK=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q "expected '600"; then pass "CHECK fails when the table's mode is wrong"; else fail "check mode: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q "expected '600" <<<"$OUT"; then pass "CHECK fails when the table's mode is wrong"; else fail "check mode: rc=$rc $OUT"; fi
 chmod 0600 "$cfg"
 
 # 6.
@@ -197,7 +197,7 @@ echo "2000-01-01_00:00:00 Backup completed" >/tmp/stats/stats
 table
 OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats bash -s 2>&1)"
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot completed today' && [ -f "$src" ]; then pass "a stale snapshot refuses a real run before anything changes"; else fail "stale snapshot: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'no dietpi-backup snapshot completed today' <<<"$OUT" && [ -f "$src" ]; then pass "a stale snapshot refuses a real run before anything changes"; else fail "stale snapshot: rc=$rc $OUT"; fi
 OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_FILE="$src" UNIT_DIR="$unit_dir" DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats/stats DRY_RUN=1 bash -s 2>&1)"
 rc=$?
 if [ "$rc" -eq 0 ]; then pass "DRY_RUN needs no snapshot"; else fail "dry run snapshot: rc=$rc $OUT"; fi
@@ -281,14 +281,14 @@ sd_state 3 401 421
 before="$(sha256sum "$access" "$src" | sha256sum)"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'player(s) are online' && [ ! -e "$cfg" ] && [ ! -e "$envf" ] && [ ! -e "$sdunits/$dash.d" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'player(s) are online' <<<"$OUT" && [ ! -e "$cfg" ] && [ ! -e "$envf" ] && [ ! -e "$sdunits/$dash.d" ] &&
   [ "$before" = "$(sha256sum "$access" "$src" | sha256sum)" ]; then pass "players online: refused before the first write, the table stays where it was"; else fail "players online: rc=$rc $OUT"; fi
 
 sd_state 0 401 421
 sd_run
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(restarted "$dash")" = 1 ] && [ "$(restarted "$bridge")" = 1 ] && echo "$OUT" | grep -q 'no token: 401' &&
-  echo "$OUT" | grep -q 'the bridge control port answers on loopback' && [ -f "$cfg" ]; then
+if [ "$rc" -eq 0 ] && [ "$(restarted "$dash")" = 1 ] && [ "$(restarted "$bridge")" = 1 ] && grep -q 'no token: 401' <<<"$OUT" &&
+  grep -q 'the bridge control port answers on loopback' <<<"$OUT" && [ -f "$cfg" ]; then
   pass "nobody online: both services restart once and the checks pass"; else fail "restart run: rc=$rc restarts=$(restarted "$dash")/$(restarted "$bridge") $OUT"; fi
 no_secret "systemd run" && pass "the systemd run prints no secret or id"
 
@@ -303,14 +303,14 @@ sd_state 0 401 421
 echo '2000-01-01 00:00:00 UTC' >"$stubs/started"
 sd_run
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(restarted "$dash")" = 1 ] && [ "$(restarted "$bridge")" = 1 ] && echo "$OUT" | grep -q 'is newer than the running service'; then
+if [ "$rc" -eq 0 ] && [ "$(restarted "$dash")" = 1 ] && [ "$(restarted "$bridge")" = 1 ] && grep -q 'is newer than the running service' <<<"$OUT"; then
   pass "files newer than the running services: a rerun restarts both"; else fail "mtime restart: rc=$rc restarts=$(restarted "$dash")/$(restarted "$bridge") $OUT"; fi
 
 table
 sd_state 0 200 421
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q "expected 401" && echo "$OUT" | grep -q '1 check(s) failed'; then pass "a failed check ends the run with exit 1"; else fail "failed check: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q "expected 401" <<<"$OUT" && grep -q '1 check(s) failed' <<<"$OUT"; then pass "a failed check ends the run with exit 1"; else fail "failed check: rc=$rc $OUT"; fi
 
 sd_state 0 401 421
 grep -v '^DASHBOARD_ALLOWED_HOSTS=' "$access" >"$access.rest" || true
@@ -339,7 +339,7 @@ cat "$access.rest" >"$access"
 rm -f "$access.rest"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'no DASHBOARD_ALLOWED_HOSTS line' && [ ! -e "$cfg" ] && [ -f "$src" ]; then pass "no allowed hosts line: refused, nothing changed"; else fail "no hosts line: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'no DASHBOARD_ALLOWED_HOSTS line' <<<"$OUT" && [ ! -e "$cfg" ] && [ -f "$src" ]; then pass "no allowed hosts line: refused, nothing changed"; else fail "no hosts line: rc=$rc $OUT"; fi
 
 # 9. The remote part (email sign-in through Access Managed OAuth): merged over the installed table, the players untouched.
 rsrc=/root/player-connector.remote.json.new
@@ -359,7 +359,7 @@ EOF
 no_email() { # $1 label
   local e
   for e in "${emails[@]}" "$appaud"; do
-    if echo "$OUT" | grep -q "$e"; then
+    if grep -q "$e" <<<"$OUT"; then
       fail "$1: an email or audience was printed"
       return 1
     fi
@@ -375,28 +375,28 @@ before="$(sha256sum "$cfg")"
 remote_file "$aud"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'appAudience must differ' && [ "$before" = "$(sha256sum "$cfg")" ] && [ -f "$rsrc" ]; then pass "an appAudience equal to the audience is refused, nothing changed"; else fail "same aud: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'appAudience must differ' <<<"$OUT" && [ "$before" = "$(sha256sum "$cfg")" ] && [ -f "$rsrc" ]; then pass "an appAudience equal to the audience is refused, nothing changed"; else fail "same aud: rc=$rc $OUT"; fi
 remote_file "$appaud" "${emails[0]}"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'email appears twice' && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "a duplicate email is refused"; else fail "dup email: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'email appears twice' <<<"$OUT" && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "a duplicate email is refused"; else fail "dup email: rc=$rc $OUT"; fi
 remote_file "$appaud" "Upper.Case@example.com"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'lowercase email' && ! echo "$OUT" | grep -qi 'Upper.Case' && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "an uppercase email is refused and not printed"; else fail "upper email: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'lowercase email' <<<"$OUT" && ! grep -qi 'Upper.Case' <<<"$OUT" && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "an uppercase email is refused and not printed"; else fail "upper email: rc=$rc $OUT"; fi
 remote_file "$appaud" "${emails[1]}" "short"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q '16-character' && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "a bad email user id is refused"; else fail "bad email uid: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q '16-character' <<<"$OUT" && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "a bad email user id is refused"; else fail "bad email uid: rc=$rc $OUT"; fi
 remote_file "$appaud" "${emails[1]}" "bbbbbbbbbbbbbbb1"
 sd_run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'userId appears twice' && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "a duplicate email user id is refused"; else fail "dup email uid: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'userId appears twice' <<<"$OUT" && [ "$before" = "$(sha256sum "$cfg")" ]; then pass "a duplicate email user id is refused"; else fail "dup email uid: rc=$rc $OUT"; fi
 
 remote_file
 sd_run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q "$rhost" && [ "$before" = "$(sha256sum "$cfg")" ] && [ -f "$rsrc" ] && no_email "dry run"; then pass "DRY_RUN with the remote part changes nothing and prints counts only"; else fail "remote dry run: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q "$rhost" <<<"$OUT" && [ "$before" = "$(sha256sum "$cfg")" ] && [ -f "$rsrc" ] && no_email "dry run"; then pass "DRY_RUN with the remote part changes nothing and prints counts only"; else fail "remote dry run: rc=$rc $OUT"; fi
 sd_state 0 401 421
 sd_run
 rc=$?
@@ -407,7 +407,7 @@ if [ "$rc" -eq 0 ] && no_email "remote run" && no_secret "remote run" && [ ! -e 
 sd_state 0 401 421
 sd_run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'email players' && no_email "remote check"; then pass "CHECK passes with the remote part"; else fail "remote check: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'email players' <<<"$OUT" && no_email "remote check"; then pass "CHECK passes with the remote part"; else fail "remote check: rc=$rc $OUT"; fi
 sd_state 0 401 421
 before="$(sha256sum "$cfg" "$access" | sha256sum)"
 sd_run

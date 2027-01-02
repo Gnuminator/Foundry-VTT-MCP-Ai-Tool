@@ -163,14 +163,14 @@ no_unit_change() { ! grep -qE "^systemctl (start|restart|try-restart|enable).*di
 no_compose() { ! grep -q '^docker compose' "$SB/calls"; }
 only_bot_recreated() { [ "$(events)" = "recreate discord-bot;" ]; }
 token_now() { sed -n 's/^DISCORD_TOKEN=//p' "$ENVF"; }
-no_token_in() { ! printf '%s' "$1" | grep -qF -e "$old_token" -e "$new_token"; }
+no_token_in() { ! grep -qF -e "$old_token" -e "$new_token" <<<"$1"; }
 
 # 1. set-discord-token on the container
 new_pi
 bot_login_seeded
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token" GUILD_IN="$guild")"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(token_now)" = "$new_token" ] && only_bot_recreated && no_unit_change && no_token_in "$out" &&
-  echo "$out" | grep -q 'Logged in as Bot#0001' && echo "$out" | grep -q 'Registered /record in server'; then
+  grep -q 'Logged in as Bot#0001' <<<"$out" && grep -q 'Registered /record in server' <<<"$out"; then
   pass "set-discord-token on the container: token written, only the bot container recreated, login line shown, the unit never touched, no token printed"
 else
   fail "set-discord-token on the container (exit $rc, token $([ "$(token_now)" = "$new_token" ] && echo new || echo old), events $(events)): $out"
@@ -179,7 +179,7 @@ fi
 # 2. the bot never logs in
 new_pi
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'did not log in to Discord' && echo "$out" | grep -q 'MODE=bot-back' && no_unit_change && no_token_in "$out"; then
+if [ "$rc" -ne 0 ] && grep -q 'did not log in to Discord' <<<"$out" && grep -q 'MODE=bot-back' <<<"$out" && no_unit_change && no_token_in "$out"; then
   pass "a bot that never logs in: the stage dies with where to look, the unit stays off"
 else
   fail "no login (exit $rc): $out"
@@ -190,7 +190,7 @@ new_pi
 mkdir -p "$DATA/recordings/s1/raw"
 echo x >"$DATA/recordings/s1/raw/a.ogg"
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'recording is in progress' && [ "$(token_now)" = "$old_token" ] && [ -z "$(events)" ] && no_unit_change; then
+if [ "$rc" -ne 0 ] && grep -q 'recording is in progress' <<<"$out" && [ "$(token_now)" = "$old_token" ] && [ -z "$(events)" ] && no_unit_change; then
   pass "a recording in progress: refused before the file is written, the container untouched"
 else
   fail "recording (exit $rc, events $(events)): $out"
@@ -200,14 +200,14 @@ fi
 new_pi
 bot_login_seeded
 out="$(run "$SB/stage26.sh" DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dry run: would set' && [ -z "$(events)" ] && no_compose && no_unit_change && [ "$(sed -n 's/^DISCORD_GUILD_ID=//p' "$ENVF")" = "$old_guild" ]; then
+if [ "$rc" -eq 0 ] && grep -q 'dry run: would set' <<<"$out" && [ -z "$(events)" ] && no_compose && no_unit_change && [ "$(sed -n 's/^DISCORD_GUILD_ID=//p' "$ENVF")" = "$old_guild" ]; then
   pass "stage 26 dry run on the container: nothing changed, no compose"
 else
   fail "26 dry run (exit $rc): $out"
 fi
 out="$(run "$SB/stage26.sh")"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(sed -n 's/^DISCORD_GUILD_ID=//p' "$ENVF")" = "$guild" ] && [ -f "$ENVF.before-game-server" ] && only_bot_recreated && no_unit_change &&
-  [ "$(token_now)" = "$old_token" ] && no_token_in "$out" && echo "$out" | grep -q "Registered /record in server $guild" && echo "$out" | grep -q 'the bot answers /record on the game server'; then
+  [ "$(token_now)" = "$old_token" ] && no_token_in "$out" && grep -q "Registered /record in server $guild" <<<"$out" && grep -q 'the bot answers /record on the game server' <<<"$out"; then
   pass "stage 26 on the container: lines set, old file saved, the container recreated once, the /record line seen, the token untouched and not printed"
 else
   fail "26 real run (exit $rc, events $(events)): $out"
@@ -216,13 +216,13 @@ fi
 # 5. a rerun and CHECK=1
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run "$SB/stage26.sh")"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'the lines are already right' && [ -z "$(events)" ] && no_unit_change; then
+if [ "$rc" -eq 0 ] && grep -q 'the lines are already right' <<<"$out" && [ -z "$(events)" ] && no_unit_change; then
   pass "a rerun on the container changes nothing and recreates nothing"
 else
   fail "26 rerun (exit $rc, events $(events)): $out"
 fi
 out="$(run "$SB/stage26.sh" CHECK=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'the bot container running' && echo "$out" | grep -q 'the bot is on the game server'; then
+if [ "$rc" -eq 0 ] && grep -q 'the bot container running' <<<"$out" && grep -q 'the bot is on the game server' <<<"$out"; then
   pass "CHECK=1 on the container passes"
 else
   fail "26 check (exit $rc): $out"
@@ -232,7 +232,7 @@ echo "EXTRA_SETTING=1" >>"$ENVF"
 touch -d "@$(($(date +%s) - 500))" "$ENVF"
 echo "$((($(date +%s) - 1000) * 1000000000))" >"$FAKE_DOCKER_DIR/gen-discord-bot"
 out="$(run "$SB/stage26.sh" CHECK=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'older settings'; then
+if [ "$rc" -ne 0 ] && grep -q 'older settings' <<<"$out"; then
   pass "CHECK=1 fails when the file has settings the container was not created with"
 else
   fail "26 check stale (exit $rc): $out"
@@ -242,7 +242,7 @@ fi
 : >"$FAKE_DOCKER_DIR/events"
 bot_login_seeded
 out="$(run "$SB/stage26.sh")"; rc=$?
-if [ "$rc" -eq 0 ] && only_bot_recreated && no_unit_change && echo "$out" | grep -q 'the settings file needs no change'; then
+if [ "$rc" -eq 0 ] && only_bot_recreated && no_unit_change && grep -q 'the settings file needs no change' <<<"$out"; then
   pass "lines right but the container older than the file: the rerun recreates only the bot container"
 else
   fail "26 stale rerun (exit $rc, events $(events)): $out"
@@ -254,7 +254,7 @@ bot_login_seeded
 rm -f "$FAKE_DOCKER_DIR/files-discord-bot"
 cat "$TOOL/app/deploy/pi/.env" >"$FAKE_DOCKER_DIR/env-discord-bot" # compose now sees no difference
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'recreating the bot container by force' && grep -q '^recreate discord-bot' "$FAKE_DOCKER_DIR/events" && no_unit_change && no_token_in "$out"; then
+if [ "$rc" -eq 0 ] && grep -q 'recreating the bot container by force' <<<"$out" && grep -q '^recreate discord-bot' "$FAKE_DOCKER_DIR/events" && no_unit_change && no_token_in "$out"; then
   pass "a recreate that compose does not do (same values): the stage forces one and succeeds"
 else
   fail "no recreate (exit $rc): $out"
@@ -274,7 +274,7 @@ fi
 : >"$FAKE_DOCKER_DIR/rfc3339-bad"
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
 rm -f "$FAKE_DOCKER_DIR/rfc3339" "$FAKE_DOCKER_DIR/rfc3339-bad"
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'creation time cannot be read' && ! echo "$out" | grep -q 'runs on the new token' && no_unit_change && no_token_in "$out"; then
+if [ "$rc" -ne 0 ] && grep -q 'creation time cannot be read' <<<"$out" && ! grep -q 'runs on the new token' <<<"$out" && no_unit_change && no_token_in "$out"; then
   pass "an unreadable creation time: the stage dies"
 else
   fail "unreadable created (exit $rc): $out"
@@ -285,7 +285,7 @@ for stage in set-token stage26 stage8; do
   new_pi
   touch "$SB/state/active-$botu"
   out="$(run "$SB/$stage.sh" TOKEN_IN="$new_token")"; rc=$?
-  if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'next to the bot container' && [ "$(token_now)" = "$old_token" ] && [ -z "$(events)" ]; then
+  if [ "$rc" -ne 0 ] && grep -q 'next to the bot container' <<<"$out" && [ "$(token_now)" = "$old_token" ] && [ -z "$(events)" ]; then
     pass "$stage with the bot unit running next to the container: refused, nothing changed"
   else
     fail "$stage mixed (exit $rc): $out"
@@ -297,14 +297,14 @@ new_pi
 bot_login_seeded
 out="$(run "$SB/stage8.sh")"; rc=$?
 if [ "$rc" -eq 0 ] && no_unit_change && no_compose && [ -z "$(events)" ] && [ -f "$UNITDIR/$botu" ] && [ -d "$DATA/recordings" ] && [ "$(token_now)" = "$old_token" ] &&
-  echo "$out" | grep -q 'the bot runs as a container: the unit is left off' && echo "$out" | grep -q 'the bot container is logged in to Discord' && no_token_in "$out"; then
+  grep -q 'the bot runs as a container: the unit is left off' <<<"$out" && grep -q 'the bot container is logged in to Discord' <<<"$out" && no_token_in "$out"; then
   pass "stage 8 on the container: folders and settings kept, the unit file written and never enabled or started, the container's login read back"
 else
   fail "stage 8 on the container (exit $rc): $out"
 fi
 new_pi
 out="$(run "$SB/stage8.sh")"; rc=$?
-if [ "$rc" -eq 0 ] && no_unit_change && echo "$out" | grep -q 'the bot container runs but has not logged in yet'; then
+if [ "$rc" -eq 0 ] && no_unit_change && grep -q 'the bot container runs but has not logged in yet' <<<"$out"; then
   pass "stage 8 on a container that has not logged in: a warning, the unit still off"
 else
   fail "stage 8 no login (exit $rc): $out"
@@ -315,7 +315,7 @@ for stage in set-token stage26 stage8; do
   new_pi
   touch "$SB/t/dockerdown" "$SB/state/active-docker.service"
   out="$(run "$SB/$stage.sh" TOKEN_IN="$new_token")"; rc=$?
-  if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'daemon does not answer' && [ "$(token_now)" = "$old_token" ] && [ ! -e "$ENVF.before-game-server" ] && no_unit_change; then
+  if [ "$rc" -ne 0 ] && grep -q 'daemon does not answer' <<<"$out" && [ "$(token_now)" = "$old_token" ] && [ ! -e "$ENVF.before-game-server" ] && no_unit_change; then
     pass "$stage with a silent Docker daemon: refused, nothing changed"
   else
     fail "$stage silent daemon (exit $rc): $out"
@@ -327,7 +327,7 @@ new_pi units
 echo "unit file" >"$UNITDIR/$botu"
 out="$(run "$SB/set-token.sh" TOKEN_IN="$new_token")"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(token_now)" = "$new_token" ] && grep -q "^systemctl enable $botu" "$SB/calls" && grep -q "^systemctl start $botu" "$SB/calls" && no_compose && no_token_in "$out" &&
-  echo "$out" | grep -q 'Logged in as Bot#0001'; then
+  grep -q 'Logged in as Bot#0001' <<<"$out"; then
   pass "the units path (no container): the token is written and the unit enabled and started, no compose"
 else
   fail "units path (exit $rc): $out"

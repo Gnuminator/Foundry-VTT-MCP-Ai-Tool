@@ -102,34 +102,34 @@ run() {
 fresh
 run DRY_RUN=1 UNDO=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'one of'; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'one of' <<<"$OUT"; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
 mv "$src/gamenight-watch-pi.mjs" "$src/x"
 run DRY_RUN=1
 rc=$?
 mv "$src/x" "$src/gamenight-watch-pi.mjs"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'scp scripts/gamenight-watch.mjs'; then pass "a missing source file says what to copy"; else fail "missing source: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'scp scripts/gamenight-watch.mjs' <<<"$OUT"; then pass "a missing source file says what to copy"; else fail "missing source: rc=$rc $OUT"; fi
 mv "$bot_env" "$bot_env.gone"
 run DRY_RUN=1
 rc=$?
 mv "$bot_env.gone" "$bot_env"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'stage 8'; then pass "a missing bot env points at stage 8"; else fail "missing env: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'stage 8' <<<"$OUT"; then pass "a missing bot env points at stage 8"; else fail "missing env: rc=$rc $OUT"; fi
 grep -v '^DISCORD_TOKEN=' "$bot_env" >"$bot_env.tmp" && cat "$bot_env.tmp" >"$bot_env" && rm "$bot_env.tmp"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'no DISCORD_TOKEN'; then pass "no token is refused"; else fail "no token: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'no DISCORD_TOKEN' <<<"$OUT"; then pass "no token is refused"; else fail "no token: rc=$rc $OUT"; fi
 fresh
 grep -v '^GAMENIGHT_WATCH_CHANNEL_ID=' "$bot_env" >"$bot_env.tmp" && cat "$bot_env.tmp" >"$bot_env" && rm "$bot_env.tmp"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'stage 26'; then pass "no #gm-bot line points at stage 26"; else fail "no channel: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'stage 26' <<<"$OUT"; then pass "no #gm-bot line points at stage 26"; else fail "no channel: rc=$rc $OUT"; fi
 
 # 2.
 fresh
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && [ ! -e "$dest" ] && [ ! -e "$watch_env" ] && [ ! -e "$unit_file" ] && echo "$OUT" | grep -q 'public check: off'; then
+if [ "$rc" -eq 0 ] && [ ! -e "$dest" ] && [ ! -e "$watch_env" ] && [ ! -e "$unit_file" ] && grep -q 'public check: off' <<<"$OUT"; then
   pass "DRY_RUN says what it would do and changes nothing"; else fail "dry run: rc=$rc $OUT"; fi
-if ! echo "$OUT" | grep -q "$token"; then pass "the dry run does not print the token"; else fail "token in dry run output"; fi
+if ! grep -q "$token" <<<"$OUT"; then pass "the dry run does not print the token"; else fail "token in dry run output"; fi
 
 # 3.
 run
@@ -142,7 +142,7 @@ if [ "$(stat -c '%a %U:%G' "$watch_env")" = "640 root:$FOUNDRY_USER" ] && ! grep
 if grep -q "^User=$FOUNDRY_USER$" "$unit_file" && grep -q "EnvironmentFile=-$bot_env" "$unit_file" && grep -q "EnvironmentFile=-$watch_env" "$unit_file" &&
   grep -q "ExecStart=$NODE_DIR/bin/node $dest/gamenight-watch-pi.mjs --post" "$unit_file" && ! grep -q "$token" "$unit_file"; then
   pass "the unit runs as $FOUNDRY_USER, loads both env files and posts"; else fail "unit: $(cat "$unit_file" 2>&1)"; fi
-if ! echo "$OUT" | grep -q "$token"; then pass "the token is never printed"; else fail "token printed"; fi
+if ! grep -q "$token" <<<"$OUT"; then pass "the token is never printed"; else fail "token printed"; fi
 
 # 4.
 sums="$(sha256sum "$dest"/* "$unit_file" "$watch_env" | sha256sum)"
@@ -159,50 +159,50 @@ run
 rc=$?
 if [ "$rc" -eq 0 ] && [ "$(sha256sum <"$watch_env")" = "$env_sum" ] && grep -q 'v2' "$dest/gamenight-watch-pi.mjs"; then
   pass "an edited settings file is kept; a changed script is installed again"; else fail "edit/kept: rc=$rc $OUT"; fi
-if ! echo "$OUT" | grep -q "$cf_secret"; then pass "the Access secret is never printed"; else fail "Access secret printed"; fi
+if ! grep -q "$cf_secret" <<<"$OUT"; then pass "the Access secret is never printed"; else fail "Access secret printed"; fi
 
 # 5.
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'public check: on' && ! echo "$OUT" | grep -q "$cf_secret"; then pass "all three lines filled in: public check on, no value shown"; else fail "public on: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'public check: on' <<<"$OUT" && ! grep -q "$cf_secret" <<<"$OUT"; then pass "all three lines filled in: public check on, no value shown"; else fail "public on: rc=$rc $OUT"; fi
 
 # 6.
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'foundry ok'; then pass "CHECK passes on a clean round"; else fail "check clean: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'foundry ok' <<<"$OUT"; then pass "CHECK passes on a clean round"; else fail "check clean: rc=$rc $OUT"; fi
 touch /tmp/fake-fail
 run CHECK=1
 rc=$?
 rm -f /tmp/fake-fail
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'at least one check failed'; then pass "CHECK exits 1 when a check fails"; else fail "check fail: rc=$rc $OUT"; fi
-if ! echo "$OUT" | grep -q "$token" && ! echo "$OUT" | grep -q "$cf_secret"; then pass "CHECK prints no secret"; else fail "secret in check output"; fi
+if [ "$rc" -eq 1 ] && grep -q 'at least one check failed' <<<"$OUT"; then pass "CHECK exits 1 when a check fails"; else fail "check fail: rc=$rc $OUT"; fi
+if ! grep -q "$token" <<<"$OUT" && ! grep -q "$cf_secret" <<<"$OUT"; then pass "CHECK prints no secret"; else fail "secret in check output"; fi
 
 # 6b. The password checks inside CHECK (gm-password-watch): clean, a GM without a password, no administrator password,
 # no lib-gm-passwords.sh in the pipe. Read-only: the worlds and admin.txt are the same afterwards, and no hash is printed.
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'Foundry has an administrator password' && echo "$OUT" | grep -q 'ok: strahd: every Gamemaster and Assistant GM has a password'; then
+if [ "$rc" -eq 0 ] && grep -q 'Foundry has an administrator password' <<<"$OUT" && grep -q 'ok: strahd: every Gamemaster and Assistant GM has a password' <<<"$OUT"; then
   pass "CHECK reports the administrator password and the GM passwords as fine"; else fail "pw clean: rc=$rc $OUT"; fi
 fake_gm_user strahd ""
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'FOUND: strahd: Gamemaster "Gamemaster" has no password' && echo "$OUT" | grep -q 'a password check found something'; then
+if [ "$rc" -eq 1 ] && grep -q 'FOUND: strahd: Gamemaster "Gamemaster" has no password' <<<"$OUT" && grep -q 'a password check found something' <<<"$OUT"; then
   pass "CHECK names the GM without a password and exits 1"; else fail "pw gm: rc=$rc $OUT"; fi
 fake_gm_user strahd "a-real-password"
 mv "$FOUNDRY_DATA/Config/admin.txt" /tmp/admin.txt.gone
 run CHECK=1
 rc=$?
 mv /tmp/admin.txt.gone "$FOUNDRY_DATA/Config/admin.txt"
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'FOUND: no administrator password'; then pass "CHECK names a missing administrator password and exits 1"; else fail "pw admin: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'FOUND: no administrator password' <<<"$OUT"; then pass "CHECK names a missing administrator password and exits 1"; else fail "pw admin: rc=$rc $OUT"; fi
 OUT="$(cat "$LIB" "$LIBSTACK" "$STAGE" | env SRC_DIR="$src" UNIT_DIR="$unit_dir" CHECK=1 bash -s 2>&1)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'pipe lib-gm-passwords.sh'; then pass "CHECK without lib-gm-passwords.sh in the pipe fails and says so"; else fail "pw no lib: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'pipe lib-gm-passwords.sh' <<<"$OUT"; then pass "CHECK without lib-gm-passwords.sh in the pipe fails and says so"; else fail "pw no lib: rc=$rc $OUT"; fi
 fake_gm_user strahd ""
 before="$(find "$FOUNDRY_DATA" -type f -exec sha256sum {} + | sort | sha256sum)"
 run CHECK=1
 after="$(find "$FOUNDRY_DATA" -type f -exec sha256sum {} + | sort | sha256sum)"
 if [ "$before" = "$after" ]; then pass "the password checks changed nothing under Foundry's data"; else fail "data changed by CHECK"; fi
-if ! echo "$OUT" | grep -q '00112233445566778899aabbccddeeff'; then pass "no salt or hash is printed"; else fail "salt in output"; fi
+if ! grep -q '00112233445566778899aabbccddeeff' <<<"$OUT"; then pass "no salt or hash is printed"; else fail "salt in output"; fi
 fake_gm_user strahd "a-real-password"
 
 # 6c. The branches 6 and 6b leave out: a failed round and a password finding together, and a world the check cannot read.
@@ -211,7 +211,7 @@ fake_gm_user strahd ""
 run CHECK=1
 rc=$?
 rm -f /tmp/fake-fail
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'at least one check failed and a password check found something'; then pass "CHECK names a failed round and a password finding together"; else fail "combined failure: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'at least one check failed and a password check found something' <<<"$OUT"; then pass "CHECK names a failed round and a password finding together"; else fail "combined failure: rc=$rc $OUT"; fi
 fake_gm_user strahd "a-real-password"
 cp "$FOUNDRY_DATA/Data/worlds/strahd/data/users/fixture.json" /tmp/fixture.good
 printf '{ not json' >"$FOUNDRY_DATA/Data/worlds/strahd/data/users/fixture.json"
@@ -219,7 +219,7 @@ run CHECK=1
 rc=$?
 cp /tmp/fixture.good "$FOUNDRY_DATA/Data/worlds/strahd/data/users/fixture.json"
 rm -f /tmp/fixture.good
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'could not read every world'; then pass "CHECK says so when a world's users cannot be read and exits 1"; else fail "unreadable world: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'could not read every world' <<<"$OUT"; then pass "CHECK says so when a world's users cannot be read and exits 1"; else fail "unreadable world: rc=$rc $OUT"; fi
 
 # 7.
 fresh
@@ -271,7 +271,7 @@ rm -f /tmp/systemctl.log /tmp/fake-active /tmp/fake-dead /tmp/fake-nowatch /tmp/
 fresh
 rm -f /tmp/fake-acted; run PATH="/tmp/fakebin:$PATH"
 rc=$?
-if [ "$rc" -eq 0 ] && grep -q '^start ' /tmp/systemctl.log && echo "$OUT" | grep -q 'running and watching'; then pass "a first run starts the unit and sees the watching line"; else fail "systemd start: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q '^start ' /tmp/systemctl.log && grep -q 'running and watching' <<<"$OUT"; then pass "a first run starts the unit and sees the watching line"; else fail "systemd start: rc=$rc $OUT"; fi
 : >/tmp/systemctl.log
 echo "Tue 2000-01-01 00:00:00 UTC" >/tmp/fake-started
 rm -f /tmp/fake-acted; run PATH="/tmp/fakebin:$PATH"
@@ -281,19 +281,19 @@ if [ "$rc" -eq 0 ] && grep -q '^restart ' /tmp/systemctl.log; then pass "files n
 echo "Tue 2099-01-01 00:00:00 UTC" >/tmp/fake-started
 rm -f /tmp/fake-acted; run PATH="/tmp/fakebin:$PATH"
 rc=$?
-if [ "$rc" -eq 0 ] && ! grep -q "^restart " /tmp/systemctl.log && echo "$OUT" | grep -q "not restarted"; then pass "nothing newer than the service: no restart, no wait for a new watching line"; else fail "no restart: rc=$rc log=$(cat /tmp/systemctl.log) $OUT"; fi
+if [ "$rc" -eq 0 ] && ! grep -q "^restart " /tmp/systemctl.log && grep -q "not restarted" <<<"$OUT"; then pass "nothing newer than the service: no restart, no wait for a new watching line"; else fail "no restart: rc=$rc log=$(cat /tmp/systemctl.log) $OUT"; fi
 touch /tmp/fake-nowatch; echo "Tue 2000-01-01 00:00:00 UTC" >/tmp/fake-started
 rm -f /tmp/fake-acted; run PATH="/tmp/fakebin:$PATH"
 rc=$?
 rm -f /tmp/fake-nowatch
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q "'watching' line"; then pass "a unit that never reaches its watching line fails the stage"; else fail "no watching line: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q "'watching' line" <<<"$OUT"; then pass "a unit that never reaches its watching line fails the stage"; else fail "no watching line: rc=$rc $OUT"; fi
 touch /tmp/fake-diesoon; echo "Tue 2000-01-01 00:00:00 UTC" >/tmp/fake-started
 rm -f /tmp/fake-acted /tmp/fake-dead; t0=$SECONDS; run PATH="/tmp/fakebin:$PATH"
 rc=$?
 took=$((SECONDS - t0))
 rm -f /tmp/fake-diesoon /tmp/fake-dead
 # "At once": the wait gives up after the unit stopped, well before its 20 s run out (the no-watching case takes the full 20).
-if [ "$rc" -ne 0 ] && [ "$took" -lt 12 ] && echo "$OUT" | grep -q "'watching' line"; then pass "a unit that stops before its watching line fails the stage at once"; else fail "unit stops first: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && [ "$took" -lt 12 ] && grep -q "'watching' line" <<<"$OUT"; then pass "a unit that stops before its watching line fails the stage at once"; else fail "unit stops first: rc=$rc $OUT"; fi
 # A stopped watch unit no longer ends CHECK before the password section: it counts as a failed check and the passwords are still read.
 touch /tmp/fake-active /tmp/fake-dead
 fake_gm_user strahd ""
@@ -301,7 +301,7 @@ run PATH="/tmp/fakebin:$PATH" CHECK=1
 rc=$?
 rm -f /tmp/fake-dead
 fake_gm_user strahd "a-real-password"
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'is not running' && echo "$OUT" | grep -q 'FOUND: strahd: Gamemaster'; then pass "CHECK on a stopped watch unit still reads the passwords and exits 1"; else fail "stopped unit check: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'is not running' <<<"$OUT" && grep -q 'FOUND: strahd: Gamemaster' <<<"$OUT"; then pass "CHECK on a stopped watch unit still reads the passwords and exits 1"; else fail "stopped unit check: rc=$rc $OUT"; fi
 rm -rf /run/systemd/system /tmp/fakebin /tmp/fake-active /tmp/fake-started /tmp/fake-acted /tmp/systemctl.log
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario(s) FAILED"; exit 1; fi

@@ -130,13 +130,13 @@ wait_for 90 test -f "$pc_vault/one.md" || fail "setup: the PC did not get the fi
 before="$(state)"
 out="$(run_stage CHECK=1 PLUGIN_SRC=/tmp/build1)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'missing in the vault'; then pass "CHECK=1 on an empty vault exits 1"; else fail "check (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'missing in the vault' <<<"$out"; then pass "CHECK=1 on an empty vault exits 1"; else fail "check (exit $rc): $out"; fi
 if [ ! -e "$plugin_dir" ] && [ "$before" = "$(state)" ]; then pass "CHECK=1 changed nothing"; else fail "CHECK=1 changed the vault"; fi
 
 # 2.
 out="$(run_stage PLUGIN_SRC=/tmp/build1)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'stage 33 done'; then pass "the run succeeds"; else fail "run (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'stage 33 done' <<<"$out"; then pass "the run succeeds"; else fail "run (exit $rc): $out"; fi
 ok=1
 for f in main.js manifest.json styles.css; do
   [ "$(sum "$plugin_dir/$f")" = "$(sum /tmp/build1/$f)" ] || ok=0
@@ -146,8 +146,8 @@ done
 lines="$(cat "$gm_dir/.stignore")"
 inc_line="$(printf '%s\n' "$lines" | grep -n '^!.obsidian/plugins/foundry-ai-tool/main.js$' | cut -d: -f1)"
 ign_line="$(printf '%s\n' "$lines" | grep -n '^.obsidian/plugins$' | cut -d: -f1)"
-if [ -n "$inc_line" ] && [ -n "$ign_line" ] && [ "$inc_line" -lt "$ign_line" ] && printf '%s\n' "$lines" | grep -q '^.trash$' &&
-  printf '%s\n' "$lines" | grep -q '^// Per-device'; then
+if [ -n "$inc_line" ] && [ -n "$ign_line" ] && [ "$inc_line" -lt "$ign_line" ] && grep -q '^.trash$' <<<"$lines" &&
+  grep -q '^// Per-device' <<<"$lines"; then
   pass "the include lines sit above .obsidian/plugins and the rest of .stignore is kept"
 else
   fail ".stignore wrong: $lines"
@@ -179,17 +179,17 @@ else
 fi
 if [ "$(cat "$pc_vault/.obsidian/plugins/foundry-ai-tool/data.json")" = '{"token":"SECRET-PC"}' ]; then pass "the Pi's data.json never reaches the PC"; else fail "the PC's data.json changed"; fi
 out="$(run_stage PLUGIN_SRC=/tmp/build1)"
-echo "$out" | grep -q 'data.json exists on the Pi' && pass "the run warns about the Pi's data.json" || fail "no data.json warning: $out"
-echo "$out" | grep -q 'SECRET' && fail "the run printed a token" || pass "no token in the output"
+grep -q 'data.json exists on the Pi' <<<"$out" && pass "the run warns about the Pi's data.json" || fail "no data.json warning: $out"
+grep -q 'SECRET' <<<"$out" && fail "the run printed a token" || pass "no token in the output"
 
 # 5.
 out="$(run_stage CHECK=1 PLUGIN_SRC=/tmp/build1)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'the vault holds plugin 1.0.0'; then pass "CHECK=1 exits 0 when in step"; else fail "check 2 (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'the vault holds plugin 1.0.0' <<<"$out"; then pass "CHECK=1 exits 0 when in step"; else fail "check 2 (exit $rc): $out"; fi
 before="$(state)"
 out="$(run_stage PLUGIN_SRC=/tmp/build1)"
 rc=$?
-if [ "$rc" -eq 0 ] && ! echo "$out" | grep -q 'ok: wrote' && [ "$before" = "$(state)" ]; then pass "a second run changes nothing"; else fail "rerun (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && ! grep -q 'ok: wrote' <<<"$out" && [ "$before" = "$(state)" ]; then pass "a second run changes nothing"; else fail "rerun (exit $rc): $out"; fi
 
 # 6.
 out="$(run_stage PLUGIN_SRC=/tmp/build2)"
@@ -199,28 +199,28 @@ if [ "$rc" -eq 0 ] && [ "$wrote" -eq 2 ]; then pass "a new build rewrites main.j
 pc_has_v2() { [ "$(sum "$pc_vault/.obsidian/plugins/foundry-ai-tool/main.js")" = "$(sum /tmp/build2/main.js)" ]; }
 if wait_for 90 pc_has_v2; then pass "the PC gets the new main.js"; else fail "the PC kept the old main.js"; fi
 [ "$(cat "$plugin_dir/data.json")" = '{"token":"SECRET-PI"}' ] && pass "data.json stayed through the update" || fail "data.json changed"
-ls -A "$plugin_dir" | grep -q 'foundry-tmp' && fail "a temp file is left: $(ls -A "$plugin_dir")" || pass "no temp file is left behind"
+ls -A "$plugin_dir" | grep_all 'foundry-tmp' && fail "a temp file is left: $(ls -A "$plugin_dir")" || pass "no temp file is left behind"
 
 # 7.
 mkdir -p /tmp/build3
 cp /tmp/build1/main.js /tmp/build1/manifest.json /tmp/build3/
 out="$(run_stage CHECK=1 PLUGIN_SRC=/tmp/build3)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the build has no'; then pass "a build without styles.css is refused"; else fail "no styles (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'the build has no' <<<"$out"; then pass "a build without styles.css is refused"; else fail "no styles (exit $rc): $out"; fi
 mkdir -p /tmp/build4
 make_build /tmp/build4 1.0.0 'x'
 printf '{"id":"another-plugin","version":"1"}\n' >/tmp/build4/manifest.json
 out="$(run_stage PLUGIN_SRC=/tmp/build4)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'is not the Foundry AI Tool plugin'; then pass "a manifest of another plugin is refused"; else fail "other manifest (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'is not the Foundry AI Tool plugin' <<<"$out"; then pass "a manifest of another plugin is refused"; else fail "other manifest (exit $rc): $out"; fi
 out="$(run_stage CHECK=2 PLUGIN_SRC=/tmp/build1)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'CHECK is 0 or 1'; then pass "a bad CHECK value is refused"; else fail "bad CHECK (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'CHECK is 0 or 1' <<<"$out"; then pass "a bad CHECK value is refused"; else fail "bad CHECK (exit $rc): $out"; fi
 mv "$TOOL_DATA/obsidian/gm" "$TOOL_DATA/obsidian/gm.away"
 out="$(run_stage PLUGIN_SRC=/tmp/build1)"
 rc=$?
 mv "$TOOL_DATA/obsidian/gm.away" "$TOOL_DATA/obsidian/gm"
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the GM vault .* is missing'; then pass "a missing GM vault is refused"; else fail "no vault (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'the GM vault .* is missing' <<<"$out"; then pass "a missing GM vault is refused"; else fail "no vault (exit $rc): $out"; fi
 
 # 8. A .stignore without the .obsidian/plugins line is refused (the plugins folder would sync whole), CHECK says not in step.
 cp "$gm_dir/.stignore" /tmp/stignore.keep
@@ -228,10 +228,10 @@ grep -vx '\.obsidian/plugins' /tmp/stignore.keep | runuser -u "$FOUNDRY_USER" --
 before="$(state)"
 out="$(run_stage CHECK=1 PLUGIN_SRC=/tmp/build2)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'has no .obsidian/plugins line'; then pass "CHECK=1 flags a .stignore without the plugins line"; else fail "check no line (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'has no .obsidian/plugins line' <<<"$out"; then pass "CHECK=1 flags a .stignore without the plugins line"; else fail "check no line (exit $rc): $out"; fi
 out="$(run_stage PLUGIN_SRC=/tmp/build1)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'has no .obsidian/plugins line: refused' && [ "$before" = "$(state)" ]; then
+if [ "$rc" -eq 1 ] && grep -q 'has no .obsidian/plugins line: refused' <<<"$out" && [ "$before" = "$(state)" ]; then
   pass "a .stignore without the plugins line is refused and nothing is written"
 else
   fail "no plugins line (exit $rc): $out"
@@ -258,6 +258,6 @@ out="$(run_stage PLUGIN_SRC=/tmp/build1)"
 rc=$?
 runuser -u "$FOUNDRY_USER" -- rm -f "$plugin_dir"
 mv "$plugin_dir.real" "$plugin_dir"
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'is a link: refused' && [ ! -e /tmp/main.js ]; then pass "a linked plugin folder is refused"; else fail "linked folder (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'is a link: refused' <<<"$out" && [ ! -e /tmp/main.js ]; then pass "a linked plugin folder is refused"; else fail "linked folder (exit $rc): $out"; fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

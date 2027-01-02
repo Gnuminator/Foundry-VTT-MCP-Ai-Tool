@@ -26,7 +26,7 @@ TOKEN=ABCDEFGHIJKLMNOPQRSTUVWX
 # The Pi has no ICU, but the shared test image does (nodejs needs it): take it out again, with nodejs, which this
 # scenario does not use. Offline, and the apt lists stay empty like on the Pi.
 apt-get purge -y 'libicu[0-9]*' nodejs >/dev/null 2>&1 || { echo "SETUP FAILED: could not remove libicu"; exit 99; }
-if ldconfig -p | grep -q 'libicuuc\.so'; then echo "SETUP FAILED: libicu is already in the image"; exit 99; fi
+if ldconfig -p | grep_all 'libicuuc\.so'; then echo "SETUP FAILED: libicu is already in the image"; exit 99; fi
 
 useradd --system --no-create-home --shell /usr/sbin/nologin "$RUNNER_USER"
 install -d -m 0750 -o "$RUNNER_USER" -g "$RUNNER_USER" "$dir" "$dir/bin" "$dir/home" "$dir/_work"
@@ -38,7 +38,7 @@ cat >"$dir/config.sh" <<'EOF'
 #!/usr/bin/env bash
 # Like GitHub's config.sh: a relative path to its own bin folder, then the libicu check with its message on stdout.
 [ -e ./bin/libcoreclr.so ] || { echo "ldd: ./bin/libcoreclr.so: No such file or directory" >&2; exit 1; }
-if ! ldconfig -NXv 2>/dev/null | grep -q libicu; then
+if ! ldconfig -NXv 2>/dev/null | grep_all libicu; then
   echo "Libicu's dependencies is missing for Dotnet Core 6.0"
   echo "debug: token was $ACTIONS_RUNNER_INPUT_TOKEN"
   echo "$ACTIONS_RUNNER_INPUT_TOKEN"
@@ -88,7 +88,7 @@ if [ -z "$icu_snippet" ]; then fail "ensure_libicu is not in the stage"; else
     ensure_libicu 2>&1
   )"
   echo "$out2" | sed 's/^/    /'
-  if ldconfig -p | grep -q 'libicuuc\.so' && echo "$out2" | grep -q 'installed libicu'; then pass "libicu installed and reported"; else fail "libicu was not installed"; fi
+  if ldconfig -p | grep_all 'libicuuc\.so' && grep -q 'installed libicu' <<<"$out2"; then pass "libicu installed and reported"; else fail "libicu was not installed"; fi
   # 3. a second run installs nothing.
   out3="$(
     . "$LIB"
@@ -97,7 +97,7 @@ if [ -z "$icu_snippet" ]; then fail "ensure_libicu is not in the stage"; else
     apt-get() { echo "APT CALLED" >&2; return 1; }
     ensure_libicu 2>&1
   )"
-  if echo "$out3" | grep -q 'APT CALLED'; then fail "second run called apt"; else pass "second run installs nothing"; fi
+  if grep -q 'APT CALLED' <<<"$out3"; then fail "second run called apt"; else pass "second run installs nothing"; fi
 fi
 
 # 4. With libicu, the registration works from a folder the runner user cannot enter, from the runner folder and from /.

@@ -81,20 +81,20 @@ run() {
 fresh
 run DRY_RUN=1 UNDO=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'one of'; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'one of' <<<"$OUT"; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
 rm -f "$unit_dir"/*.service
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'nothing to guard'; then pass "no guarded unit: refused"; else fail "no units: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'nothing to guard' <<<"$OUT"; then pass "no guarded unit: refused"; else fail "no units: rc=$rc $OUT"; fi
 
 # 2.
 fresh
 run DRY_RUN=1
 rc=$?
 if [ "$rc" -eq 0 ] && [ ! -e "$dest" ] && [ ! -e "$unit_dir/foundry.service.d" ] && [ ! -e "$unit_dir/foundry-ai-tool-alert@.service" ] &&
-  echo "$OUT" | grep -q 'gm-browser.service: not here'; then
+  grep -q 'gm-browser.service: not here' <<<"$OUT"; then
   pass "DRY_RUN says what it would do and changes nothing"; else fail "dry run: rc=$rc $OUT"; fi
-if ! echo "$OUT" | grep -q "$token"; then pass "the dry run does not print the token"; else fail "token in dry run output"; fi
+if ! grep -q "$token" <<<"$OUT"; then pass "the dry run does not print the token"; else fail "token in dry run output"; fi
 
 # 3.
 run
@@ -113,7 +113,7 @@ if [ "$all_ok" = 1 ]; then pass "every drop-in has a start limit and OnFailure";
 if [ -x "$dest/alert.sh" ] && [ -x "$dest/clock-check.sh" ] && [ "$(stat -c '%a %U' "$dest/alert.sh")" = "755 root" ] &&
   [ -f "$unit_dir/foundry-ai-tool-alert@.service" ] && [ -f "$unit_dir/foundry-ai-tool-clock-check.service" ] && [ -f "$unit_dir/foundry-ai-tool-clock-check.timer" ]; then
   pass "scripts (0755 root), alert unit, clock service and timer in place"; else fail "units/scripts: $OUT"; fi
-if ! grep -rq "$token" "$unit_dir" "$dest" && ! echo "$OUT" | grep -q "$token"; then pass "no unit, script or output holds the token"; else fail "token leaked"; fi
+if ! grep -rq "$token" "$unit_dir" "$dest" && ! grep -q "$token" <<<"$OUT"; then pass "no unit, script or output holds the token"; else fail "token leaked"; fi
 if grep -q "^User=$FOUNDRY_USER$" "$unit_dir/foundry-ai-tool-alert@.service" && grep -q '^ProtectSystem=strict$' "$unit_dir/foundry-ai-tool-alert@.service" &&
   grep -q "^ExecStart=$dest/alert.sh unit %i$" "$unit_dir/foundry-ai-tool-alert@.service"; then
   pass "the alert unit runs hardened as $FOUNDRY_USER"; else fail "alert unit"; fi
@@ -132,20 +132,20 @@ if [ "$rc" -eq 0 ] && [ "$(find "$unit_dir" "$dest" -type f -exec sha256sum {} +
 # 5.
 : >/tmp/curl.log
 OUT="$(env $(grep -E '^(DISCORD_TOKEN|GAMENIGHT_WATCH_CHANNEL_ID)=' "$bot_env" | tr '\n' ' ') "$dest/alert.sh" unit foundry-ai-tool-bridge.service 2>&1)"
-if echo "$OUT" | grep -q 'alert: posted' && grep -q 'channels/1566876401519427755/messages' /tmp/curl.log && grep -q 'keeps failing' /tmp/curl.log; then
+if grep -q 'alert: posted' <<<"$OUT" && grep -q 'channels/1566876401519427755/messages' /tmp/curl.log && grep -q 'keeps failing' /tmp/curl.log; then
   pass "alert.sh posts one line to the channel"; else fail "alert post: $OUT $(cat /tmp/curl.log)"; fi
-if ! grep -q "$token" <(grep '^ARGS' /tmp/curl.log) && grep -q "STDIN: header = \"Authorization: Bot $token" /tmp/curl.log && ! echo "$OUT" | grep -q "$token"; then
+if ! grep -q "$token" <(grep '^ARGS' /tmp/curl.log) && grep -q "STDIN: header = \"Authorization: Bot $token" /tmp/curl.log && ! grep -q "$token" <<<"$OUT"; then
   pass "the token goes to curl on stdin only"; else fail "token on a command line or in output"; fi
 : >/tmp/curl.log
 OUT="$(DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" unit 'x"; rm -rf /' 2>&1)"
-if echo "$OUT" | grep -q 'refusing odd unit name' && [ ! -s /tmp/curl.log ]; then pass "an odd unit name is refused, nothing posted"; else fail "odd name: $OUT"; fi
+if grep -q 'refusing odd unit name' <<<"$OUT" && [ ! -s /tmp/curl.log ]; then pass "an odd unit name is refused, nothing posted"; else fail "odd name: $OUT"; fi
 OUT="$(env -u DISCORD_TOKEN "$dest/alert.sh" unit foundry.service 2>&1)"
-if echo "$OUT" | grep -q 'journal only' && [ ! -s /tmp/curl.log ]; then pass "without a token it writes the journal only"; else fail "no token: $OUT"; fi
+if grep -q 'journal only' <<<"$OUT" && [ ! -s /tmp/curl.log ]; then pass "without a token it writes the journal only"; else fail "no token: $OUT"; fi
 touch /tmp/curl-fail
 OUT="$(DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" clock-bad 2>&1)"
 rc=$?
 rm -f /tmp/curl-fail
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'post failed'; then pass "a failing post exits 1"; else fail "failing post: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'post failed' <<<"$OUT"; then pass "a failing post exits 1"; else fail "failing post: rc=$rc $OUT"; fi
 
 grep -q '^RestartMode=direct$' "$unit_dir/foundry-ai-tool-bridge.service.d/10-crash-guard.conf" && grep -q '^RestartMode=direct$' "$d" &&
   pass "every drop-in sets RestartMode=direct" || fail "RestartMode"
@@ -159,18 +159,18 @@ chmod 0755 /tmp/sc-bin/systemctl
 : >/tmp/curl.log
 echo timeout >/tmp/sc-result
 OUT="$(PATH="/tmp/sc-bin:$PATH" DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" unit foundry.service 2>&1)"
-if echo "$OUT" | grep -q "not start-limit-hit" && [ ! -s /tmp/curl.log ]; then pass "a unit that failed another way posts nothing"; else fail "result timeout: $OUT"; fi
+if grep -q "not start-limit-hit" <<<"$OUT" && [ ! -s /tmp/curl.log ]; then pass "a unit that failed another way posts nothing"; else fail "result timeout: $OUT"; fi
 : >/tmp/sc-result
 : >/tmp/curl.log
 OUT="$(PATH="/tmp/sc-bin:$PATH" DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" unit foundry.service 2>&1)"
-if echo "$OUT" | grep -q 'alert: posted' && grep -q 'keeps failing' /tmp/curl.log; then pass "an unreadable Result still posts"; else fail "empty result: $OUT"; fi
+if grep -q 'alert: posted' <<<"$OUT" && grep -q 'keeps failing' /tmp/curl.log; then pass "an unreadable Result still posts"; else fail "empty result: $OUT"; fi
 echo start-limit-hit >/tmp/sc-result
 OUT="$(PATH="/tmp/sc-bin:$PATH" DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" unit foundry.service 2>&1)"
-if echo "$OUT" | grep -q 'alert: posted' && grep -q 'keeps failing' /tmp/curl.log; then pass "start-limit-hit posts"; else fail "result limit: $OUT"; fi
+if grep -q 'alert: posted' <<<"$OUT" && grep -q 'keeps failing' /tmp/curl.log; then pass "start-limit-hit posts"; else fail "result limit: $OUT"; fi
 echo timeout >/tmp/sc-result
 : >/tmp/curl.log
 OUT="$(PATH="/tmp/sc-bin:$PATH" DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" unit crash-guard-test 2>&1)"
-if echo "$OUT" | grep -q 'alert: posted' && grep -q 'crash guard is installed' /tmp/curl.log; then pass "the install test line posts whatever the Result"; else fail "test line: $OUT"; fi
+if grep -q 'alert: posted' <<<"$OUT" && grep -q 'crash guard is installed' /tmp/curl.log; then pass "the install test line posts whatever the Result"; else fail "test line: $OUT"; fi
 
 # 6.
 rm -rf "$state" /tmp/clock-alerts
@@ -201,17 +201,17 @@ rc=$? # restores the real alert.sh
 # 7.
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'stage 32 check: ok'; then pass "CHECK passes on a complete install with a synchronized clock"; else fail "check: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'stage 32 check: ok' <<<"$OUT"; then pass "CHECK passes on a complete install with a synchronized clock"; else fail "check: rc=$rc $OUT"; fi
 echo no >/tmp/td-ntp
 run CHECK=1
 rc=$?
 rm -f /tmp/td-ntp
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'not synchronized'; then pass "CHECK exits 1 when the clock is not synchronized"; else fail "check bad clock: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'not synchronized' <<<"$OUT"; then pass "CHECK exits 1 when the clock is not synchronized"; else fail "check bad clock: rc=$rc $OUT"; fi
 mv "$unit_dir/foundry.service.d/10-crash-guard.conf" /tmp/dropin.bak
 run CHECK=1
 rc=$?
 mv /tmp/dropin.bak "$unit_dir/foundry.service.d/10-crash-guard.conf"
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'foundry.service: drop-in missing'; then pass "CHECK exits 1 when a drop-in is missing"; else fail "check missing: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'foundry.service: drop-in missing' <<<"$OUT"; then pass "CHECK exits 1 when a drop-in is missing"; else fail "check missing: rc=$rc $OUT"; fi
 
 # 8.
 fresh
@@ -243,11 +243,11 @@ if [ "$rc" -eq 0 ] && [ ! -e "$dest" ] && [ ! -e "$unit_dir/foundry.service.d" ]
 fresh
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'foundry-backup.service: not here'; then pass "no backup unit: the dry run says so and the run still works"; else fail "backup absent dry run: $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'foundry-backup.service: not here' <<<"$OUT"; then pass "no backup unit: the dry run says so and the run still works"; else fail "backup absent dry run: $OUT"; fi
 printf '[Service]\nType=oneshot\n' >"$unit_dir/foundry-backup.service"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'would write .*10-backup-alert.conf' && [ ! -e "$unit_dir/foundry-backup.service.d" ]; then pass "DRY_RUN names the backup drop-in and writes nothing"; else fail "backup dry run: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'would write .*10-backup-alert.conf' <<<"$OUT" && [ ! -e "$unit_dir/foundry-backup.service.d" ]; then pass "DRY_RUN names the backup drop-in and writes nothing"; else fail "backup dry run: rc=$rc $OUT"; fi
 run
 rc=$?
 b="$unit_dir/foundry-backup.service.d/10-backup-alert.conf"
@@ -257,23 +257,23 @@ for u in "$unit_dir"/foundry-backup.service.d/*; do [ "$(basename "$u")" = 10-ba
 sums="$(find "$unit_dir" "$dest" -type f -exec sha256sum {} + | sort | sha256sum)"
 run
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(find "$unit_dir" "$dest" -type f -exec sha256sum {} + | sort | sha256sum)" = "$sums" ] && echo "$OUT" | grep -q 'foundry-backup.service: backup alert drop-in already in place'; then pass "a rerun leaves the backup drop-in alone"; else fail "backup rerun: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && [ "$(find "$unit_dir" "$dest" -type f -exec sha256sum {} + | sort | sha256sum)" = "$sums" ] && grep -q 'foundry-backup.service: backup alert drop-in already in place' <<<"$OUT"; then pass "a rerun leaves the backup drop-in alone"; else fail "backup rerun: rc=$rc $OUT"; fi
 # A failed night: the alert posts one backup line even though the Result is exit-code; a skipped night is the same exit 1.
 : >/tmp/curl.log
 echo exit-code >/tmp/sc-result
 OUT="$(PATH="/tmp/sc-bin:$PATH" DISCORD_TOKEN=$token GAMENIGHT_WATCH_CHANNEL_ID=1566876401519427755 "$dest/alert.sh" unit foundry-backup.service 2>&1)"
-if echo "$OUT" | grep -q 'alert: posted' && grep -q "backup failed, was skipped" /tmp/curl.log && [ "$(grep -c '^ARGS' /tmp/curl.log)" = 1 ]; then pass "a failed or skipped backup posts one line to #gm-bot"; else fail "backup alert: $OUT $(cat /tmp/curl.log)"; fi
-if ! grep -q "$token" <(grep '^ARGS' /tmp/curl.log) && ! echo "$OUT" | grep -q "$token"; then pass "the backup line carries no token"; else fail "token leaked in the backup alert"; fi
+if grep -q 'alert: posted' <<<"$OUT" && grep -q "backup failed, was skipped" /tmp/curl.log && [ "$(grep -c '^ARGS' /tmp/curl.log)" = 1 ]; then pass "a failed or skipped backup posts one line to #gm-bot"; else fail "backup alert: $OUT $(cat /tmp/curl.log)"; fi
+if ! grep -q "$token" <(grep '^ARGS' /tmp/curl.log) && ! grep -q "$token" <<<"$OUT"; then pass "the backup line carries no token"; else fail "token leaked in the backup alert"; fi
 OUT="$(env -u DISCORD_TOKEN "$dest/alert.sh" unit foundry-backup.service 2>&1)"
-if echo "$OUT" | grep -q 'journal only'; then pass "without a token the backup alert writes the journal only"; else fail "backup no token: $OUT"; fi
+if grep -q 'journal only' <<<"$OUT"; then pass "without a token the backup alert writes the journal only"; else fail "backup no token: $OUT"; fi
 mv "$b" /tmp/backup-dropin.bak
 run CHECK=1
 rc=$?
 mv /tmp/backup-dropin.bak "$b"
-if [ "$rc" -eq 1 ] && echo "$OUT" | grep -q 'backup alert drop-in missing'; then pass "CHECK exits 1 when the backup drop-in is missing"; else fail "backup check missing: rc=$rc $OUT"; fi
+if [ "$rc" -eq 1 ] && grep -q 'backup alert drop-in missing' <<<"$OUT"; then pass "CHECK exits 1 when the backup drop-in is missing"; else fail "backup check missing: rc=$rc $OUT"; fi
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'backup alert drop-in in place'; then pass "CHECK passes with the backup drop-in in place"; else fail "backup check: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'backup alert drop-in in place' <<<"$OUT"; then pass "CHECK passes with the backup drop-in in place"; else fail "backup check: rc=$rc $OUT"; fi
 echo "$(date +%F)_09:00:00  Backup completed" >/tmp/stats
 run DIETPI_DIR=/tmp/fakedietpi DIETPI_BACKUP_STATS=/tmp/stats UNDO=1
 rc=$?

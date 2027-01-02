@@ -83,26 +83,26 @@ rc=$?
 if [ "$rc" -ne 0 ]; then pass "two modes are refused"; else fail "two modes: $OUT"; fi
 run UNDO=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'nothing to undo'; then pass "UNDO without a saved copy is refused"; else fail "undo without copy: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'nothing to undo' <<<"$OUT"; then pass "UNDO without a saved copy is refused"; else fail "undo without copy: rc=$rc $OUT"; fi
 mv "$env_file" "$env_file.gone"
 run DRY_RUN=1
 rc=$?
 mv "$env_file.gone" "$env_file"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'stage 8'; then pass "a missing env file points at stage 8"; else fail "missing env: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'stage 8' <<<"$OUT"; then pass "a missing env file points at stage 8"; else fail "missing env: rc=$rc $OUT"; fi
 
 mv "$unit_file" "$unit_file.gone"
 run DRY_RUN=1
 rc=$?
 mv "$unit_file.gone" "$unit_file"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'stage 8'; then pass "a missing bot service points at stage 8"; else fail "missing unit: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'stage 8' <<<"$OUT"; then pass "a missing bot service points at stage 8"; else fail "missing unit: rc=$rc $OUT"; fi
 
 # 2.
 before="$(sha256sum <"$env_file")"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(sha256sum <"$env_file")" = "$before" ] && [ ! -e "$saved" ] && echo "$OUT" | grep -q 'would set (names and ids only)'; then
+if [ "$rc" -eq 0 ] && [ "$(sha256sum <"$env_file")" = "$before" ] && [ ! -e "$saved" ] && grep -q 'would set (names and ids only)' <<<"$OUT"; then
   pass "DRY_RUN says what it would do and changes nothing"; else fail "dry run: rc=$rc $OUT"; fi
-if ! echo "$OUT" | grep -q "$token"; then pass "the dry run does not print the token"; else fail "token in dry run output"; fi
+if ! grep -q "$token" <<<"$OUT"; then pass "the dry run does not print the token"; else fail "token in dry run output"; fi
 
 # 3.
 cp -p "$env_file" /tmp/original.env
@@ -114,7 +114,7 @@ if [ "$rc" -eq 0 ] && [ "$(get DISCORD_GUILD_ID)" = "$guild" ] && [ "$(get DISCO
 if ! grep -q "$silvera" "$env_file" && [ "$(count DISCORD_GUILD_ID)" = 1 ]; then pass "the old guild is gone"; else fail "old guild left"; fi
 if [ "$(get DISCORD_TOKEN)" = "$token" ] && grep -q '^FVTT_SESSIONS_DIR=/var/lib/foundry-ai-tool/recordings$' "$env_file" && grep -q '^# The recorder' "$env_file"; then
   pass "the token, the comment and other lines stay"; else fail "other lines changed"; fi
-if ! echo "$OUT" | grep -q "$token"; then pass "the token is never printed"; else fail "token printed"; fi
+if ! grep -q "$token" <<<"$OUT"; then pass "the token is never printed"; else fail "token printed"; fi
 if cmp -s "$saved" /tmp/original.env; then pass "the old file is saved unchanged"; else fail "saved copy differs"; fi
 if [ "$(stat -c '%a %U:%G' "$env_file")" = "640 root:$FOUNDRY_USER" ] && [ "$(stat -c '%a %U:%G' "$saved")" = "640 root:$FOUNDRY_USER" ]; then
   pass "both files are 0640 root:$FOUNDRY_USER"; else fail "modes: $(stat -c '%a %U:%G' "$env_file") / $(stat -c '%a %U:%G' "$saved")"; fi
@@ -125,7 +125,7 @@ before="$(sha256sum <"$env_file")"
 saved_before="$(sha256sum <"$saved")"
 run
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(sha256sum <"$env_file")" = "$before" ] && [ "$(sha256sum <"$saved")" = "$saved_before" ] && echo "$OUT" | grep -q 'needs no change'; then
+if [ "$rc" -eq 0 ] && [ "$(sha256sum <"$env_file")" = "$before" ] && [ "$(sha256sum <"$saved")" = "$saved_before" ] && grep -q 'needs no change' <<<"$OUT"; then
   pass "a rerun changes nothing and keeps the saved copy"; else fail "rerun: rc=$rc $OUT"; fi
 
 # 5.
@@ -176,15 +176,15 @@ rc=$?
 if [ "$rc" -ne 0 ] && [ "$(get DISCORD_GUILD_ID)" = "$silvera" ]; then pass "a page link with a query is refused, nothing written"; else fail "query url: rc=$rc $OUT"; fi
 run
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'will NOT post the session-over link'; then pass "no page link: the stage warns the post is off"; else fail "no-link warning: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'will NOT post the session-over link' <<<"$OUT"; then pass "no page link: the stage warns the post is off"; else fail "no-link warning: rc=$rc $OUT"; fi
 run PLAYER_PAGE_URL=https://cogm.example.com/player
 rc=$?
 if [ "$rc" -eq 0 ] && [ "$(get FOUNDRY_AI_PLAYER_PAGE_URL)" = "https://cogm.example.com/player" ] && [ "$(get FOUNDRY_AI_DASHBOARD_URL)" = "http://127.0.0.1:3000" ] &&
-  ! echo "$OUT" | grep -q 'cogm.example.com' && ! echo "$OUT" | grep -q 'will NOT post'; then
+  ! grep -q 'cogm.example.com' <<<"$OUT" && ! grep -q 'will NOT post' <<<"$OUT"; then
   pass "the page link and the dashboard address are set, the link is not printed"; else fail "page url: rc=$rc $OUT"; fi
 run
 rc=$?
-if [ "$rc" -eq 0 ] && [ "$(get FOUNDRY_AI_PLAYER_PAGE_URL)" = "https://cogm.example.com/player" ] && ! echo "$OUT" | grep -q 'will NOT post'; then
+if [ "$rc" -eq 0 ] && [ "$(get FOUNDRY_AI_PLAYER_PAGE_URL)" = "https://cogm.example.com/player" ] && ! grep -q 'will NOT post' <<<"$OUT"; then
   pass "a rerun without the link keeps it"; else fail "keep link: rc=$rc $OUT"; fi
 
 # 10. A run cut off before the restart: a rerun restarts a bot older than the file (stand-in systemd).
@@ -216,7 +216,7 @@ echo "2020-01-01 00:00:00 UTC" >/tmp/sd/ts
 sdrun() { run PATH="/tmp/sd/bin:$PATH" "$@"; }
 sdrun
 rc=$?
-if [ "$rc" -eq 0 ] && grep -q '^restart' /tmp/sd/calls && echo "$OUT" | grep -q "Registered /record in server $guild"; then
+if [ "$rc" -eq 0 ] && grep -q '^restart' /tmp/sd/calls && grep -q "Registered /record in server $guild" <<<"$OUT"; then
   pass "a real run restarts the bot and sees /record registered"; else fail "restart: rc=$rc $OUT; $(cat /tmp/sd/calls)"; fi
 : >/tmp/sd/calls
 date -d '+1 hour' '+%F %T' >/tmp/sd/ts
@@ -238,7 +238,7 @@ echo "2020-01-01 00:00:00 UTC" >/tmp/sd/ts
 : >/tmp/sd/calls
 sdrun
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'player(s) are online' && ! grep -q '^restart' /tmp/sd/calls; then pass "a rerun that needs the restart is refused while players are online"; else fail "refused rerun: rc=$rc $OUT; $(cat /tmp/sd/calls)"; fi
+if [ "$rc" -ne 0 ] && grep -q 'player(s) are online' <<<"$OUT" && ! grep -q '^restart' /tmp/sd/calls; then pass "a rerun that needs the restart is refused while players are online"; else fail "refused rerun: rc=$rc $OUT; $(cat /tmp/sd/calls)"; fi
 rm -f /tmp/sd/foundry /opt/node24/bin/node /tmp/sd/bin/curl
 echo "2020-01-01 00:00:00 UTC" >/tmp/sd/ts
 : >/tmp/sd/calls
@@ -249,7 +249,7 @@ echo "2020-01-01 00:00:00 UTC" >/tmp/sd/ts
 : >/tmp/sd/calls
 sdrun
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q "Registered /record in server $guild"; then
+if [ "$rc" -eq 0 ] && grep -q "Registered /record in server $guild" <<<"$OUT"; then
   pass "a rerun that restarts the bot checks /record again"; else fail "rerun check: rc=$rc $OUT"; fi
 rm -rf /run/systemd/system /tmp/sd
 
@@ -266,7 +266,7 @@ run UNDO=1
 rc=$?
 if [ "$rc" -eq 0 ] && grep -q "^DISCORD_TOKEN=$new_token$" "$env_file" && grep -q '^EXTRA_SETTING=added-later$' "$env_file" &&
   [ "$(get DISCORD_GUILD_ID)" = "$silvera" ] && [ -z "$(get DISCORD_SESSION_POST_CHANNEL_ID)" ] && [ -z "$(get FOUNDRY_AI_PLAYER_PAGE_URL)" ] &&
-  ! echo "$OUT" | grep -q "$new_token"; then
+  ! grep -q "$new_token" <<<"$OUT"; then
   pass "UNDO puts back only the stage's keys: a token changed since stays"; else fail "partial undo: rc=$rc $OUT"; fi
 
 # 13. A saved copy grep cannot read: the stand-in exits 2 for that file only (root can read any file, so a real unreadable
@@ -284,7 +284,7 @@ chmod +x /tmp/gs/bin/grep
 before="$(sha256sum <"$env_file")"
 run PATH="/tmp/gs/bin:$PATH" UNDO=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'cannot be read by grep' && [ "$(sha256sum <"$env_file")" = "$before" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'cannot be read by grep' <<<"$OUT" && [ "$(sha256sum <"$env_file")" = "$before" ] &&
   [ -z "$(find "$TOOL_ETC" -maxdepth 1 -name '.discord-bot.env.*' 2>/dev/null)" ]; then
   pass "an unreadable saved copy stops UNDO: env file unchanged, no temp file"; else fail "unreadable saved copy: rc=$rc $OUT"; fi
 rm -rf /tmp/gs

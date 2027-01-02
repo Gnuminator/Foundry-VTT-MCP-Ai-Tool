@@ -131,7 +131,7 @@ fi
 # 2. the same run again
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(changes)" ] && echo "$out" | grep -q 'unchanged'; then
+if [ "$rc" -eq 0 ] && [ -z "$(changes)" ] && grep -q 'unchanged' <<<"$out"; then
   pass "a rerun changes and recreates nothing"
 else
   fail "rerun (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -150,7 +150,7 @@ fi
 new_pi
 : >"$SB/quiet-refuse"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ -z "$(changes)" ] && [ ! -f "$ETC/bridge.env" ] && [ ! -f "$ETC/dashboard.env" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ -z "$(changes)" ] && [ ! -f "$ETC/bridge.env" ] && [ ! -f "$ETC/dashboard.env" ]; then
   pass "a quiet refusal leaves every container and both env files as they were"
 else
   fail "refusal (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -170,7 +170,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/startfail-bridge"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'bridge container did not come up' && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'bridge container did not come up' <<<"$out" && [ -z "$(changes)" ]; then
   pass "a bridge that cannot be recreated fails the run and leaves the dashboard alone"
 else
   fail "failing recreate (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -190,7 +190,7 @@ fi
 new_pi
 for bad in 'http://pi.example.test #old' 'http://pi.example.test/$X' 'http://pi.example.test"'; do
   out="$(run_stage "OPEN_BASE=$bad")"; rc=$?
-  if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'plain address' && [ ! -f "$ETC/bridge.env" ] && [ -z "$(changes)" ]; then
+  if [ "$rc" -ne 0 ] && grep -q 'plain address' <<<"$out" && [ ! -f "$ETC/bridge.env" ] && [ -z "$(changes)" ]; then
     pass "refused OPEN_BASE '$bad'"
   else
     fail "OPEN_BASE '$bad' (exit $rc): $out"
@@ -201,7 +201,7 @@ done
 new_pi
 rm -f "$FAKE_DOCKER_DIR/c/bridge" "$FAKE_DOCKER_DIR/env-bridge"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'no bridge container yet' && [ "$(changes | tr '\n' ';')" = "recreate dashboard;" ]; then
+if [ "$rc" -eq 0 ] && grep -q 'no bridge container yet' <<<"$out" && [ "$(changes | tr '\n' ';')" = "recreate dashboard;" ]; then
   pass "a missing bridge container is a warning; the dashboard is still recreated"
 else
   fail "no bridge (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -211,7 +211,7 @@ fi
 new_pi
 : >"$SB/dockerdown"
 out="$(run_stage DASHBOARD_FOUNDRY_URL=$URL)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ ! -f "$ETC/bridge.env" ] && [ ! -f "$ETC/dashboard.env" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Docker daemon does not answer' <<<"$out" && [ ! -f "$ETC/bridge.env" ] && [ ! -f "$ETC/dashboard.env" ]; then
   pass "a silent Docker daemon is refused before any file is written"
 else
   fail "daemon down (exit $rc): $out"

@@ -104,8 +104,8 @@ events() { cat "$FAKE_DOCKER_DIR/events"; }
 count() { grep -c -- "$1" "$FAKE_DOCKER_DIR/events" || true; }
 tokfile() { tr -d '[:space:]' <"$ETC/cloudflared-token"; }
 no_unit_calls() { ! grep -qE "^systemctl (start|stop|restart|try-restart|enable|disable|daemon-reload) .*cloudflared" "$SB/calls"; }
-no_secret() { ! printf '%s' "$1" | grep -qE 'SECRET-VALUE|'"$NEW"; }
-others_untouched() { ! events | grep -qE ' (foundry|bridge|dashboard|gm-browser)$'; }
+no_secret() { ! grep -qE 'SECRET-VALUE|'"$NEW" <<<"$1"; }
+others_untouched() { ! events | grep_all -E ' (foundry|bridge|dashboard|gm-browser)$'; }
 
 # 1. a run with the tunnel container
 new_pi
@@ -116,7 +116,7 @@ else
   fail "run 1 (exit $rc), token file: $(tokfile | cut -c1-20): $out"
 fi
 if [ "$(count '^recreate tunnel$')" = 1 ] && others_untouched && no_unit_calls && grep -q 'compose.* up -d --no-build --no-deps --force-recreate tunnel' "$SB/calls" &&
-  echo "$out" | grep -q 'the tunnel container runs'; then
+  grep -q 'the tunnel container runs' <<<"$out"; then
   pass "only the tunnel container was recreated, once, by force; no systemctl call on the cloudflared unit"
 else
   fail "recreate: events $(events | tr '\n' ';'); calls $(tr '\n' ';' <"$SB/calls"); out: $out"
@@ -126,7 +126,7 @@ fi
 new_pi
 : >"$SB/quiet-refuse"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ "$(tokfile)" = "$OLD" ] && [ -z "$(events)" ] && ! echo "$out" | grep -q 'Paste the token'; then
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ "$(tokfile)" = "$OLD" ] && [ -z "$(events)" ] && ! grep -q 'Paste the token' <<<"$out"; then
   pass "players online: refused before anything is asked, the token file as it was, no container touched"
 else
   fail "quiet refusal (exit $rc): $out"
@@ -136,7 +136,7 @@ fi
 new_pi
 touch "$SB/unit-active"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'two connectors on one token' && [ "$(tokfile)" = "$OLD" ] && [ -z "$(events)" ] && no_unit_calls; then
+if [ "$rc" -ne 0 ] && grep -q 'two connectors on one token' <<<"$out" && [ "$(tokfile)" = "$OLD" ] && [ -z "$(events)" ] && no_unit_calls; then
   pass "the cloudflared unit next to the tunnel container is refused, nothing changed"
 else
   fail "unit next to container (exit $rc): $out"
@@ -146,7 +146,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/badhealth-tunnel"
 out="$(run_helper TUNNEL_WAIT=2)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'was not healthy and connected' && echo "$out" | grep -q 'docker logs' && ! echo "$out" | grep -q 'journalctl' && no_unit_calls && no_secret "$out"; then
+if [ "$rc" -ne 0 ] && grep -q 'was not healthy and connected' <<<"$out" && grep -q 'docker logs' <<<"$out" && ! grep -q 'journalctl' <<<"$out" && no_unit_calls && no_secret "$out"; then
   pass "a tunnel container that does not become healthy fails the run; the hint names docker logs; no unit touched"
 else
   fail "unhealthy (exit $rc): $out"
@@ -157,7 +157,7 @@ new_pi
 rm -f "$FAKE_DOCKER_DIR/c/tunnel"
 echo "$unit" >"$SB/tool/compose-tunnel.state"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'did not finish' && [ "$(tokfile)" = "$OLD" ] && no_unit_calls; then
+if [ "$rc" -ne 0 ] && grep -q 'did not finish' <<<"$out" && [ "$(tokfile)" = "$OLD" ] && no_unit_calls; then
   pass "a cut-off MODE=tunnel (record, no container) is refused"
 else
   fail "cut-off (exit $rc): $out"
@@ -167,7 +167,7 @@ fi
 new_pi
 : >"$SB/switches/dockerdown"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ "$(tokfile)" = "$OLD" ] && no_unit_calls; then
+if [ "$rc" -ne 0 ] && grep -q 'Docker daemon does not answer' <<<"$out" && [ "$(tokfile)" = "$OLD" ] && no_unit_calls; then
   pass "a silent Docker daemon is refused as unknown, nothing changed"
 else
   fail "daemon down (exit $rc): $out"
@@ -197,7 +197,7 @@ fi
 new_pi
 rm -f "$SB/lib-stack.sh"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'lib-stack.sh is missing' && [ "$(tokfile)" = "$OLD" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'lib-stack.sh is missing' <<<"$out" && [ "$(tokfile)" = "$OLD" ]; then
   pass "without lib-stack.sh beside it the helper says so and changes nothing"
 else
   fail "no lib-stack (exit $rc): $out"

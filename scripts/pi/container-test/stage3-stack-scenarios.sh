@@ -106,12 +106,12 @@ if [ "$(events)" = "stop foundry,start foundry," ] && no_unit_calls && [ "$(coun
 else
   fail "events: $(events); calls: $(tr '\n' ';' <"$SB/calls")"
 fi
-if echo "$out" | grep -q 'Foundry answers on port'; then pass "the answer on the port was checked"; else fail "check: $out"; fi
+if grep -q 'Foundry answers on port' <<<"$out"; then pass "the answer on the port was checked"; else fail "check: $out"; fi
 
 # 2. the same again, without a zip
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(events)" ] && echo "$out" | grep -q 'already installed'; then
+if [ "$rc" -eq 0 ] && [ -z "$(events)" ] && grep -q 'already installed' <<<"$out"; then
   pass "a second run with no zip changes nothing and stops nothing"
 else
   fail "rerun (exit $rc): events $(events); out: $out"
@@ -122,7 +122,7 @@ new_pi
 touch "$SB/newfails"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -ne 0 ] && [ "$(app)" = old ] && [ ! -e "$SB/foundry.failed" ] && [ -e "$SB/foundryvtt.zip" ] && [ "$(cstate foundry)" = running ] &&
-  echo "$out" | grep -q 'the old Foundry program is back' && no_unit_calls; then
+  grep -q 'the old Foundry program is back' <<<"$out" && no_unit_calls; then
   pass "a new program that does not come up is replaced by the old one, Foundry runs again, the zip stays"
 else
   fail "new fails (exit $rc): events $(events); app $(app); out: $out"
@@ -152,7 +152,7 @@ fi
 new_pi
 touch "$SB/unit-active"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'mixed state' && [ "$(app)" = old ] && [ -z "$(events)" ] && [ -e "$SB/foundryvtt.zip" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'mixed state' <<<"$out" && [ "$(app)" = old ] && [ -z "$(events)" ] && [ -e "$SB/foundryvtt.zip" ]; then
   pass "a unit running next to the containers is refused before anything changes"
 else
   fail "mixed (exit $rc): events $(events); out: $out"
@@ -162,7 +162,7 @@ fi
 new_pi
 touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'unknown' && [ "$(app)" = old ] && [ -z "$(events)" ] && [ -e "$SB/foundryvtt.zip" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'unknown' <<<"$out" && [ "$(app)" = old ] && [ -z "$(events)" ] && [ -e "$SB/foundryvtt.zip" ]; then
   pass "a silent Docker daemon is refused before anything changes"
 else
   fail "dockerdown (exit $rc): out: $out"
@@ -171,7 +171,7 @@ fi
 # 8. the wrong version
 new_pi
 out="$(run_stage FOUNDRY_EXPECT_VERSION=14.369)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Nothing was changed' && [ "$(app)" = old ] && [ -z "$(events)" ] && [ -e "$SB/foundryvtt.zip" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Nothing was changed' <<<"$out" && [ "$(app)" = old ] && [ -z "$(events)" ] && [ -e "$SB/foundryvtt.zip" ]; then
   pass "a zip of another version is refused before the container stops"
 else
   fail "version (exit $rc): events $(events); out: $out"
@@ -208,7 +208,7 @@ exec "$BIN/docker-real" "\$@"
 EOF
 chmod +x "$BIN/docker"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'whether the foundry container runs is unknown. Nothing was changed' && ! echo "$out" | grep -q 'putting the old program back' &&
+if [ "$rc" -ne 0 ] && grep -q 'whether the foundry container runs is unknown. Nothing was changed' <<<"$out" && ! grep -q 'putting the old program back' <<<"$out" &&
   [ "$(app)" = old ] && [ ! -e "$SB/foundry.prev" ] && [ -e "$SB/foundryvtt.zip" ]; then
   pass "a daemon that goes silent before the stop leaves the program alone"
 else

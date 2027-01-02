@@ -91,55 +91,55 @@ run() {
   code=$?
   return "$code"
 }
-no_secret() { ! echo "$OUT" | grep -q "$token" && ! echo "$OUT" | grep -q "$cfsecret"; }
+no_secret() { ! grep -q "$token" <<<"$OUT" && ! grep -q "$cfsecret" <<<"$OUT"; }
 
 # 1.
 fresh
 run DRY_RUN=1 UNDO=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'one of'; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'one of' <<<"$OUT"; then pass "two modes are refused"; else fail "two modes: rc=$rc $OUT"; fi
 mv "$src/who-uses-what-push.sh" "$src/x"
 run DRY_RUN=1
 rc=$?
 mv "$src/x" "$src/who-uses-what-push.sh"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'scp scripts/who-uses-what.mjs'; then pass "a missing source file says what to copy"; else fail "missing source: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'scp scripts/who-uses-what.mjs' <<<"$OUT"; then pass "a missing source file says what to copy"; else fail "missing source: rc=$rc $OUT"; fi
 mv "$access_env" "$access_env.gone"
 run DRY_RUN=1
 rc=$?
 mv "$access_env.gone" "$access_env"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'GM_DASHBOARD_TOKEN'; then pass "a missing access file is refused"; else fail "missing access env: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'GM_DASHBOARD_TOKEN' <<<"$OUT"; then pass "a missing access file is refused"; else fail "missing access env: rc=$rc $OUT"; fi
 grep -v '^GM_DASHBOARD_TOKEN=' "$access_env" >"$access_env.tmp" && cat "$access_env.tmp" >"$access_env" && rm "$access_env.tmp"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'no GM_DASHBOARD_TOKEN'; then pass "no GM token is refused"; else fail "no token: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'no GM_DASHBOARD_TOKEN' <<<"$OUT"; then pass "no GM token is refused"; else fail "no token: rc=$rc $OUT"; fi
 fresh
 rm -f "$board_conf"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'run stage 16 first'; then pass "no board token file says to run stage 16 first"; else fail "no board conf: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'run stage 16 first' <<<"$OUT"; then pass "no board token file says to run stage 16 first"; else fail "no board conf: rc=$rc $OUT"; fi
 fresh
 chmod 0640 "$board_conf"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'mode 0600'; then pass "a board token file with the wrong mode is refused"; else fail "board conf mode: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'mode 0600' <<<"$OUT"; then pass "a board token file with the wrong mode is refused"; else fail "board conf mode: rc=$rc $OUT"; fi
 fresh
 printf 'output = "/etc/shadow"\n' >>"$board_conf"
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'not a header line' && ! echo "$OUT" | grep -q '/etc/shadow'; then pass "a token file with another curl option is refused, the line not shown"; else fail "board conf line: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'not a header line' <<<"$OUT" && ! grep -q '/etc/shadow' <<<"$OUT"; then pass "a token file with another curl option is refused, the line not shown"; else fail "board conf line: rc=$rc $OUT"; fi
 fresh
 mv "$board_conf" /tmp/real-board.conf
 ln -s /tmp/real-board.conf "$board_conf"
 run DRY_RUN=1
 rc=$?
 rm -f "$board_conf" /tmp/real-board.conf
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'run stage 16 first'; then pass "a board token file that is a link is refused"; else fail "board conf link: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'run stage 16 first' <<<"$OUT"; then pass "a board token file that is a link is refused"; else fail "board conf link: rc=$rc $OUT"; fi
 
 # 2.
 fresh
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && [ ! -e "$dest" ] && [ ! -e "$state" ] && [ ! -e "$service_file" ] && [ ! -e "$timer_file" ] && echo "$OUT" | grep -q 'DRY_RUN=1: nothing changed'; then
+if [ "$rc" -eq 0 ] && [ ! -e "$dest" ] && [ ! -e "$state" ] && [ ! -e "$service_file" ] && [ ! -e "$timer_file" ] && grep -q 'DRY_RUN=1: nothing changed' <<<"$OUT"; then
   pass "DRY_RUN says what it would do and changes nothing"; else fail "dry run: rc=$rc $OUT"; fi
 if no_secret; then pass "the dry run prints no secret"; else fail "secret in dry run output"; fi
 
@@ -149,7 +149,7 @@ rc=$?
 if [ "$rc" -eq 0 ] && cmp -s "$src/who-uses-what.mjs" "$dest/who-uses-what.mjs" && cmp -s "$src/who-uses-what-push.sh" "$dest/who-uses-what-push.sh"; then
   pass "both files are installed"; else fail "install: rc=$rc $OUT"; fi
 if [ "$(stat -c '%a' "$dest")" = 755 ] && [ "$(stat -c '%a %U' "$dest/who-uses-what-push.sh")" = "644 root" ]; then pass "folder 0755, files 0644 root"; else fail "modes"; fi
-if [ ! -e "$state" ] && ! find / -xdev \( -name 'id_ed25519*' -o -name known_hosts \) -newer "$access_env" 2>/dev/null | grep -q .; then
+if [ ! -e "$state" ] && ! find / -xdev \( -name 'id_ed25519*' -o -name known_hosts \) -newer "$access_env" 2>/dev/null | grep_all .; then
   pass "no state folder, no key and no known_hosts are made"; else fail "a key or state folder exists: $(ls -la "$state" 2>&1)"; fi
 if no_secret; then pass "no secret in the output"; else fail "secret printed"; fi
 if grep -q "EnvironmentFile=-$access_env" "$service_file" && grep -q "^Type=oneshot$" "$service_file" && ! grep -q '^User=' "$service_file" &&
@@ -175,13 +175,13 @@ if [ "$rc" -eq 0 ] && grep -q 'v2' "$dest/who-uses-what.mjs"; then pass "a chang
 # 5. The job reads the stand-in report; nothing is posted (CHECK).
 run CHECK=1
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$OUT" | grep -q 'nothing posted' && echo "$OUT" | grep -q 'stage 35 check: ok'; then pass "CHECK passes when the report is readable and the token file is in order"; else fail "check clean: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && grep -q 'nothing posted' <<<"$OUT" && grep -q 'stage 35 check: ok' <<<"$OUT"; then pass "CHECK passes when the report is readable and the token file is in order"; else fail "check clean: rc=$rc $OUT"; fi
 if no_secret; then pass "CHECK prints no secret"; else fail "secret in check output"; fi
 mv "$board_conf" "$board_conf.gone"
 run CHECK=1
 rc=$?
 mv "$board_conf.gone" "$board_conf"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'run stage 16 first'; then pass "CHECK exits non-zero when the board token file is gone"; else fail "check no conf: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'run stage 16 first' <<<"$OUT"; then pass "CHECK exits non-zero when the board token file is gone"; else fail "check no conf: rc=$rc $OUT"; fi
 
 # 6.
 fresh
@@ -218,15 +218,15 @@ run
 legacy_make
 run DRY_RUN=1
 rc=$?
-if [ "$rc" -eq 0 ] && [ -f "$state/id_ed25519" ] && echo "$OUT" | grep -q "remove $state"; then pass "DRY_RUN names the old deploy key folder and leaves it"; else fail "legacy dry run: rc=$rc $OUT"; fi
+if [ "$rc" -eq 0 ] && [ -f "$state/id_ed25519" ] && grep -q "remove $state" <<<"$OUT"; then pass "DRY_RUN names the old deploy key folder and leaves it"; else fail "legacy dry run: rc=$rc $OUT"; fi
 run CHECK=1
 rc=$?
-if echo "$OUT" | grep -q 'still there' && [ -f "$state/id_ed25519" ]; then pass "CHECK warns about the old deploy key folder and leaves it"; else fail "legacy check: rc=$rc $OUT"; fi
+if grep -q 'still there' <<<"$OUT" && [ -f "$state/id_ed25519" ]; then pass "CHECK warns about the old deploy key folder and leaves it"; else fail "legacy check: rc=$rc $OUT"; fi
 printf 'ROOTONLY\n' >/tmp/rootonly
 ln -s /tmp/rootonly "$state/planted"
 run
 rc=$?
-if [ "$rc" -eq 0 ] && [ ! -e "$state" ] && [ -f /tmp/rootonly ] && echo "$OUT" | grep -q 'delete the deploy key on GitHub'; then
+if [ "$rc" -eq 0 ] && [ ! -e "$state" ] && [ -f /tmp/rootonly ] && grep -q 'delete the deploy key on GitHub' <<<"$OUT"; then
   pass "a real run removes the old deploy key folder, does not follow a link inside it and says to delete the key on GitHub"; else fail "legacy removal: rc=$rc $OUT"; fi
 rm -f /tmp/rootonly
 fresh
@@ -235,7 +235,7 @@ ln -s /tmp/linkdest "$state"
 run
 rc=$?
 rm -f "$state"
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'symbolic link' && [ -d /tmp/linkdest ] && [ ! -e "$dest" ]; then pass "a state folder that is a link is refused before anything is written"; else fail "state link: rc=$rc $OUT"; fi
+if [ "$rc" -ne 0 ] && grep -q 'symbolic link' <<<"$OUT" && [ -d /tmp/linkdest ] && [ ! -e "$dest" ]; then pass "a state folder that is a link is refused before anything is written"; else fail "state link: rc=$rc $OUT"; fi
 rm -rf /tmp/linkdest
 
 # 9. A stand-in systemd: the first reading fails until the board "accepts".
@@ -258,7 +258,7 @@ rm -f /tmp/systemctl.log /tmp/fake-board-ok
 fresh
 run
 rc=$?
-if [ "$rc" -ne 0 ] && echo "$OUT" | grep -q 'timer is NOT enabled' && echo "$OUT" | grep -q 'endpoint is not deployed' && ! grep -q 'enable' /tmp/systemctl.log && no_secret &&
+if [ "$rc" -ne 0 ] && grep -q 'timer is NOT enabled' <<<"$OUT" && grep -q 'endpoint is not deployed' <<<"$OUT" && ! grep -q 'enable' /tmp/systemctl.log && no_secret &&
   [ "$(grep -n '^disable --now foundry-ai-tool-who-uses-what.timer' /tmp/systemctl.log | head -n 1 | cut -d: -f1)" -lt "$(grep -n '^start foundry-ai-tool-who-uses-what.service' /tmp/systemctl.log | head -n 1 | cut -d: -f1)" ]; then
   pass "a refused first reading dies and leaves the timer off, turned off before the start (an earlier version's timer too)"; else fail "board refuses: rc=$rc log=$(cat /tmp/systemctl.log) $OUT"; fi
 : >/tmp/systemctl.log
@@ -269,7 +269,7 @@ start_line="$(grep -n '^start foundry-ai-tool-who-uses-what.service' /tmp/system
 enable_line="$(grep -n '^enable --now foundry-ai-tool-who-uses-what.timer' /tmp/systemctl.log | head -n 1 | cut -d: -f1)"
 if [ "$rc" -eq 0 ] && [ -n "$start_line" ] && [ -n "$enable_line" ] && [ "$start_line" -lt "$enable_line" ]; then
   pass "with the board accepting, the reading is sent first and the timer is enabled after it"; else fail "board ok: rc=$rc log=$(cat /tmp/systemctl.log) $OUT"; fi
-if ! grep -E '^(restart|stop) ' /tmp/systemctl.log | grep -qv 'foundry-ai-tool-who-uses-what' && ! grep -v 'who-uses-what' /tmp/systemctl.log | grep -qE '^(start|restart|stop|enable|disable)'; then
+if ! grep -E '^(restart|stop) ' /tmp/systemctl.log | grep_all -v 'foundry-ai-tool-who-uses-what' && ! grep -v 'who-uses-what' /tmp/systemctl.log | grep_all -E '^(start|restart|stop|enable|disable)'; then
   pass "no other unit is started, stopped or restarted"; else fail "other units touched: $(cat /tmp/systemctl.log)"; fi
 rm -rf /run/systemd/system /tmp/fakebin/systemctl /tmp/fakebin/journalctl /tmp/fake-board-ok /tmp/systemctl.log
 

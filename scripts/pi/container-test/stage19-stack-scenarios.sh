@@ -122,12 +122,12 @@ if [ "$ev" = "stop gm-browser,stop foundry,start foundry,start gm-browser," ] &&
 else
   fail "events: $ev; calls: $(tr '\n' ';' <"$SB/calls")"
 fi
-if echo "$out" | grep -q '/join names'; then pass "the join page and the picture were checked"; else fail "check: $out"; fi
+if grep -q '/join names' <<<"$out"; then pass "the join page and the picture were checked"; else fail "check: $out"; fi
 
 # 2. the same again
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(events)" ] && echo "$out" | grep -q 'nothing to change'; then
+if [ "$rc" -eq 0 ] && [ -z "$(events)" ] && grep -q 'nothing to change' <<<"$out"; then
   pass "a second run changes nothing and stops nothing"
 else
   fail "rerun (exit $rc): events $(events | tr '\n' ,); out: $out"
@@ -136,7 +136,7 @@ fi
 # 3. a dry run
 new_pi
 out="$(run_stage DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(events)" ] && [ ! -e "$(picture)" ] && [ "$(field description)" = '<p>old</p>' ] && echo "$out" | grep -q 'dry run: would stop Foundry'; then
+if [ "$rc" -eq 0 ] && [ -z "$(events)" ] && [ ! -e "$(picture)" ] && [ "$(field description)" = '<p>old</p>' ] && grep -q 'dry run: would stop Foundry' <<<"$out"; then
   pass "a dry run stops nothing and writes nothing"
 else
   fail "dry run (exit $rc): events $(events | tr '\n' ,); out: $out"
@@ -146,7 +146,7 @@ fi
 new_pi
 touch "$FAKE_DOCKER_SWITCHES/stopfail"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Foundry did not stop' && [ ! -e "$(picture)" ] && [ "$(field description)" = '<p>old</p>' ] &&
+if [ "$rc" -ne 0 ] && grep -q 'Foundry did not stop' <<<"$out" && [ ! -e "$(picture)" ] && [ "$(field description)" = '<p>old</p>' ] &&
   [ -z "$(field background)" ] && all_run && no_unit_calls; then
   pass "a Foundry that does not stop leaves the world as it was, and both containers run again"
 else
@@ -157,7 +157,7 @@ fi
 new_pi
 out="$(run_stage JOIN_DOWN=1)"; rc=$?
 ev="$(events | tr '\n' ',')"
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'world.json is put back' && [ "$(field description)" = '<p>old</p>' ] && [ -z "$(field background)" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'world.json is put back' <<<"$out" && [ "$(field description)" = '<p>old</p>' ] && [ -z "$(field background)" ] &&
   all_run && [ "$ev" = "stop gm-browser,stop foundry,start foundry,stop foundry,start foundry,start gm-browser," ]; then
   pass "a join page that never answers: world.json is put back with Foundry stopped, then Foundry and the Assistant GM run again"
 else
@@ -169,7 +169,7 @@ new_pi
 : >"$FAKE_DOCKER_DIR/stopfail-2nd-foundry"
 out="$(run_stage JOIN_DOWN=1)"; rc=$?
 before_json="$(ls "$SB"/tool-data/join-page-look/*-before.json 2>/dev/null | wc -l)"
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'could not be put back' && echo "$out" | grep -q 'UNDO=1' && [ "$(field background)" = "$bg" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'could not be put back' <<<"$out" && grep -q 'UNDO=1' <<<"$out" && [ "$(field background)" = "$bg" ] &&
   [ "$before_json" = 1 ] && [ -z "$(ls "$SB"/tool-data/join-page-look/*-failed.json 2>/dev/null)" ] && all_run; then
   pass "a Foundry that does not stop during the put-back leaves the edit live and keeps its undo record"
 else
@@ -186,7 +186,7 @@ fi
 # 5c. a join page that never answers and a put-back of world.json that fails: same rule, the undo record stays
 new_pi
 out="$(run_stage JOIN_DOWN=1 COPYFAIL=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'could not put' && [ "$(field background)" = "$bg" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'could not put' <<<"$out" && [ "$(field background)" = "$bg" ] &&
   [ "$(ls "$SB"/tool-data/join-page-look/*-before.json 2>/dev/null | wc -l)" = 1 ] && [ -z "$(ls "$SB"/tool-data/join-page-look/*-failed.json 2>/dev/null)" ]; then
   pass "a put-back that fails keeps the undo record"
 else
@@ -199,7 +199,7 @@ if [ "$rc" -eq 0 ] && [ "$(field description)" = '<p>old</p>' ] && [ -z "$(field
 new_pi
 echo running >"$FAKE_DOCKER_DIR/c/kit-gm-browser"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'a kit session is running' && [ -z "$(events)" ] && [ ! -e "$(picture)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'a kit session is running' <<<"$out" && [ -z "$(events)" ] && [ ! -e "$(picture)" ]; then
   pass "a kit session (the Kit GM container) is refused before anything is stopped"
 else
   fail "kit (exit $rc): events $(events | tr '\n' ,); out: $out"
@@ -232,7 +232,7 @@ new_pi
 echo exited >"$FAKE_DOCKER_DIR/c/foundry"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(field background)" = "$bg" ] && [ "$(cstate foundry)" = exited ] && [ "$(count '^start foundry')" = 0 ] &&
-  echo "$out" | grep -q 'left stopped'; then
+  grep -q 'left stopped' <<<"$out"; then
   pass "a Foundry that was stopped before the run stays stopped"
 else
   fail "foundry down (exit $rc): events $(events | tr '\n' ,); out: $out"

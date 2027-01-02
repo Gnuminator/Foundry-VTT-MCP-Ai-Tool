@@ -10,6 +10,15 @@ fails=0
 pass() { echo "ok: $*"; }
 fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
 
+# The scripts run with pipefail, so never pipe into `grep -q`: it stops reading at the first match, the writer is then
+# killed by the closed pipe, and the pipeline reports failure although the text is there (a negated check passes wrongly).
+# For a variable use a here-string: grep -q 'x' <<<"$OUT". For a command's output use `cmd | grep_all 'x'`, which takes
+# grep's options and arguments, reads all of its input and keeps both exit codes.
+grep_all() {
+  grep "$@" | cat >/dev/null
+  return "${PIPESTATUS[0]}"
+}
+
 # Scenario scripts that wipe folders or add users call this first; they run only in the test container.
 require_test_container() {
   [ -f /.dockerenv ] || [ -n "${container:-}" ] || {

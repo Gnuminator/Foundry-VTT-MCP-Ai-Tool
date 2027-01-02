@@ -192,27 +192,27 @@ no_scratch() { [ -z "$(find "$IMPORT" -mindepth 1 -maxdepth 1 -name 'restore-2*'
 stops() { grep -E '^(stop|start|restart) ' /tmp/calls | tr '\n' ';'; }
 events() { tr '\n' ';' </tmp/dk/events; }
 untouched() { [ "$(mark curse-of-strahd)" = the-broken-night ] && [ -z "$(prev_dir)" ] && no_scratch && [ -z "$(stops)" ]; }
-secrets_shown() { echo "$out" | grep -qE "$GM_PASS|$AGM_PASS|repo-password|gsecret-now"; }
+secrets_shown() { grep -qE "$GM_PASS|$AGM_PASS|repo-password|gsecret-now" <<<"$out"; }
 
 # 1. list: read only, newest first
 fresh_pi
 run
 if [ "$rc" = 0 ] && [ "$(echo "$out" | grep -oE '(aaaa1111|bbbb2222|cccc3333)  ' | tr -d ' \n')" = cccc3333bbbb2222aaaa1111 ] && untouched &&
-  ! grep -v -- '--no-lock' "$S/restic-calls" | grep -q .; then
+  ! grep -v -- '--no-lock' "$S/restic-calls" | grep_all .; then
   pass "list: the three snapshots newest first, every restic call with --no-lock, nothing changed"
 else fail "list (rc $rc): $out; $(cat "$S/restic-calls")"; fi
 
 fresh_pi
 run WORLD=curse-of-strahd
-if [ "$rc" = 0 ] && echo "$out" | grep -q 'cccc3333 .*no curse-of-strahd' && echo "$out" | grep -q 'bbbb2222 .*holds curse-of-strahd' && untouched; then
+if [ "$rc" = 0 ] && grep -q 'cccc3333 .*no curse-of-strahd' <<<"$out" && grep -q 'bbbb2222 .*holds curse-of-strahd' <<<"$out" && untouched; then
   pass "list with WORLD: says which snapshots hold it"
 else fail "list WORLD (rc $rc): $out"; fi
 
 # 2. dry run
 fresh_pi
 run MODE=restore WORLD=curse-of-strahd CHECK=1
-if [ "$rc" = 0 ] && echo "$out" | grep -q 'snapshot bbbb2222' && echo "$out" | grep -q 'dry run: no service stopped' &&
-  echo "$out" | grep -q '2 databases open' && echo "$out" | grep -q 'the login of "Gamemaster".*opens' && untouched && ! secrets_shown; then
+if [ "$rc" = 0 ] && grep -q 'snapshot bbbb2222' <<<"$out" && grep -q 'dry run: no service stopped' <<<"$out" &&
+  grep -q '2 databases open' <<<"$out" && grep -q 'the login of "Gamemaster".*opens' <<<"$out" && untouched && ! secrets_shown; then
   pass "dry run: newest snapshot that holds the world, checked in the scratch folder, nothing stopped or changed"
 else fail "dry run (rc $rc): $out; calls $(stops)"; fi
 
@@ -224,7 +224,7 @@ if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && [ "$(cat "$p/wor
   pass "restore: the newest snapshot's world installed, the old one kept in prev, no scratch left"
 else fail "restore (rc $rc): $out"; fi
 if [ "$(stops)" = "stop foundry-ai-tool-gm-browser.service;stop foundry.service;start foundry.service;start foundry-ai-tool-gm-browser.service;" ] &&
-  echo "$out" | grep -q 'both read back stopped' && echo "$out" | grep -q 'Foundry is up and runs curse-of-strahd' && echo "$out" | grep -q 'the Assistant GM joined the world'; then
+  grep -q 'both read back stopped' <<<"$out" && grep -q 'Foundry is up and runs curse-of-strahd' <<<"$out" && grep -q 'the Assistant GM joined the world' <<<"$out"; then
   pass "restore: Assistant GM and Foundry stopped, then started and read back"
 else fail "restore order: $(stops); $out"; fi
 if [ "$(stat -c '%U:%G %a' "$data/worlds/curse-of-strahd")" = "foundry:foundry 755" ] &&
@@ -232,8 +232,8 @@ if [ "$(stat -c '%U:%G %a' "$data/worlds/curse-of-strahd")" = "foundry:foundry 7
   pass "restore: owner foundry, folders 755, files 644"
 else fail "restore modes: $(stat -c '%U:%G %a' "$data/worlds/curse-of-strahd" "$data/worlds/curse-of-strahd/data/users/CURRENT")"; fi
 stamp="${p##*/}"
-if echo "$out" | grep -q "MODE=undo WORLD=curse-of-strahd PREV=$stamp" && ls "$IMPORT"/restore-run-*.log >/dev/null 2>&1 &&
-  [ "$(mark other-world)" = the-pi ] && echo "$out" | grep -q 'do not use Undo on entries from before this run'; then
+if grep -q "MODE=undo WORLD=curse-of-strahd PREV=$stamp" <<<"$out" && ls "$IMPORT"/restore-run-*.log >/dev/null 2>&1 &&
+  [ "$(mark other-world)" = the-pi ] && grep -q 'do not use Undo on entries from before this run' <<<"$out"; then
   pass "restore: prints the undo, logs the run, leaves other worlds alone"
 else fail "restore summary: $out"; fi
 
@@ -262,7 +262,7 @@ else fail "gone world (rc $rc): $out"; fi
 fresh_pi
 echo '{"world":"other-world"}' >"$FOUNDRY_DATA/Config/options.json"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && echo "$out" | grep -q 'the restored curse-of-strahd was not opened' &&
+if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && grep -q 'the restored curse-of-strahd was not opened' <<<"$out" &&
   grep -q '"world":"other-world"' "$FOUNDRY_DATA/Config/options.json"; then
   pass "Foundry launches another world: said, and options.json is not touched"
 else fail "other launch (rc $rc): $out"; fi
@@ -272,7 +272,7 @@ fresh_pi
 cut_over_pi
 run MODE=restore WORLD=curse-of-strahd
 if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && [ "$(events)" = "stop gm-browser;stop foundry;start foundry;start gm-browser;" ] &&
-  [ -z "$(stops)" ] && echo "$out" | grep -q 'the Assistant GM joined the world'; then
+  [ -z "$(stops)" ] && grep -q 'the Assistant GM joined the world' <<<"$out"; then
   pass "containers: only foundry and gm-browser stopped and started, no unit touched"
 else fail "containers (rc $rc): $out; events $(events); units $(stops)"; fi
 
@@ -280,7 +280,7 @@ else fail "containers (rc $rc): $out; events $(events); units $(stops)"; fi
 fresh_pi
 echo 2 >"$S/users"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'player(s) are online' && untouched; then
+if [ "$rc" != 0 ] && grep -q 'player(s) are online' <<<"$out" && untouched; then
   pass "players online: refused, nothing stopped or changed"
 else fail "online (rc $rc): $out; $(stops)"; fi
 
@@ -299,7 +299,7 @@ fresh_pi
 touch "$S/snaps/bbbb2222$data/worlds/curse-of-strahd/BROKEN" "$S/mv-fail"
 run MODE=restore WORLD=curse-of-strahd
 p="$(prev_dir)"
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'could NOT be moved aside' && ! echo "$out" | grep -q 'is back in' &&
+if [ "$rc" != 0 ] && grep -q 'could NOT be moved aside' <<<"$out" && ! grep -q 'is back in' <<<"$out" &&
   [ "$(mark curse-of-strahd)" = bbbb2222 ] && [ ! -e "$data/worlds/curse-of-strahd/curse-of-strahd" ] &&
   [ "$(cat "$p/worlds/curse-of-strahd/MARK")" = the-broken-night ] && [ -f /tmp/stopped-foundry.service ] && no_scratch; then
   pass "the restored copy cannot be moved aside: said, the old world stays in prev, nothing nested, Foundry left stopped"
@@ -336,7 +336,7 @@ for case in no-current bad-db wrong-id no-users bad-json; do
     bad-json) echo '{' >"$w/world.json" ;;
   esac
   run MODE=restore WORLD=curse-of-strahd
-  if [ "$rc" != 0 ] && echo "$out" | grep -q 'did not pass the check' && untouched; then
+  if [ "$rc" != 0 ] && grep -q 'did not pass the check' <<<"$out" && untouched; then
     pass "check: $case is refused before anything stops"
   else fail "check $case (rc $rc): $out; $(stops)"; fi
 done
@@ -345,7 +345,7 @@ done
 fresh_pi
 touch "$S/restore-fail"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'restic could not restore' && untouched; then
+if [ "$rc" != 0 ] && grep -q 'restic could not restore' <<<"$out" && untouched; then
   pass "a failing restic restore: nothing stopped or changed"
 else fail "restic fails (rc $rc): $out"; fi
 
@@ -353,8 +353,8 @@ else fail "restic fails (rc $rc): $out"; fi
 fresh_pi
 printf 'GM_USER="Gamemaster"\nGM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/world-curse-of-strahd.env"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && echo "$out" | grep -q 'DIFFERS: "Gamemaster" in world-curse-of-strahd.env' &&
-  echo "$out" | grep -q 'REMEMBER' && ! secrets_shown; then
+if [ "$rc" = 0 ] && [ "$(mark curse-of-strahd)" = bbbb2222 ] && grep -q 'DIFFERS: "Gamemaster" in world-curse-of-strahd.env' <<<"$out" &&
+  grep -q 'REMEMBER' <<<"$out" && ! secrets_shown; then
   pass "another GM password: restored, and said which login no longer matches, no password printed"
 else fail "login differs (rc $rc): $out"; fi
 
@@ -362,7 +362,7 @@ else fail "login differs (rc $rc): $out"; fi
 fresh_pi
 printf 'TEST_GM_WORLD=curse-of-strahd\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
 run MODE=restore WORLD=curse-of-strahd CHECK=1
-if [ "$rc" = 0 ] && echo "$out" | grep -q 'DIFFERS: "Gamemaster" in test-gm.env' && ! secrets_shown; then
+if [ "$rc" = 0 ] && grep -q 'DIFFERS: "Gamemaster" in test-gm.env' <<<"$out" && ! secrets_shown; then
   pass "a stale TestGM login is named"
 else fail "test-gm login (rc $rc): $out"; fi
 fresh_pi
@@ -370,13 +370,13 @@ cut_over_pi
 touch /tmp/dk/startfail-gm-browser
 printf 'TEST_GM_WORLD=curse-of-strahd\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" != 0 ] && [ "$(mark curse-of-strahd)" = the-broken-night ] && echo "$out" | grep -q 'run set-user-password.sh again' && ! secrets_shown; then
+if [ "$rc" != 0 ] && [ "$(mark curse-of-strahd)" = the-broken-night ] && grep -q 'run set-user-password.sh again' <<<"$out" && ! secrets_shown; then
   pass "a stale TestGM login keeps the way back: the Assistant GM does not start, the old world returns"
 else fail "test-gm rollback (rc $rc): $out; events $(events)"; fi
 fresh_pi
 printf 'TEST_GM_WORLD=another-world\nTEST_GM_USER="Gamemaster"\nTEST_GM_PASSWORD="gsecret-now"\n' >"$TOOL_ETC/test-gm.env"
 run MODE=restore WORLD=curse-of-strahd CHECK=1
-if [ "$rc" = 0 ] && ! echo "$out" | grep -q 'test-gm.env'; then
+if [ "$rc" = 0 ] && ! grep -q 'test-gm.env' <<<"$out"; then
   pass "another world's TestGM login is not tried"
 else fail "test-gm other world (rc $rc): $out"; fi
 
@@ -384,7 +384,7 @@ else fail "test-gm other world (rc $rc): $out"; fi
 fresh_pi
 printf 'ASSISTANT_GM_USER=Assistant GM\nASSISTANT_GM_PASSWORD=%s\n' "$AGM_PASS" >"$TOOL_ETC/assistant-gm.env"
 run MODE=restore WORLD=curse-of-strahd CHECK=1
-if [ "$rc" = 0 ] && echo "$out" | grep -q 'the login of "Assistant GM" in assistant-gm.env opens' && ! echo "$out" | grep -q 'not found' && ! secrets_shown; then
+if [ "$rc" = 0 ] && grep -q 'the login of "Assistant GM" in assistant-gm.env opens' <<<"$out" && ! grep -q 'not found' <<<"$out" && ! secrets_shown; then
   pass "an unquoted 'Assistant GM' is read, not run"
 else fail "unquoted env (rc $rc): $out"; fi
 
@@ -394,7 +394,7 @@ refuse() { # refuse TEXT VAR=value...
   shift
   fresh_pi
   run "$@"
-  if [ "$rc" != 0 ] && echo "$out" | grep -qF "$want" && untouched; then pass "refused: $*"; else fail "refusal $* (rc $rc): $out"; fi
+  if [ "$rc" != 0 ] && grep -qF "$want" <<<"$out" && untouched; then pass "refused: $*"; else fail "refusal $* (rc $rc): $out"; fi
 }
 refuse 'needs WORLD=' MODE=restore
 refuse 'is not a world id' MODE=restore WORLD='../x'
@@ -410,23 +410,23 @@ refuse 'there is no world in' MODE=undo WORLD=curse-of-strahd PREV=prev-20260101
 fresh_pi
 touch "$S/backup-running"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'backup is running' && untouched; then pass "refused while the nightly backup runs"; else fail "backup running (rc $rc): $out"; fi
+if [ "$rc" != 0 ] && grep -q 'backup is running' <<<"$out" && untouched; then pass "refused while the nightly backup runs"; else fail "backup running (rc $rc): $out"; fi
 fresh_pi
 touch "$S/backup-starts"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'checking the restored' && echo "$out" | grep -q 'backup is running' && untouched; then
+if [ "$rc" != 0 ] && grep -q 'checking the restored' <<<"$out" && grep -q 'backup is running' <<<"$out" && untouched; then
   pass "a backup that starts during the restore from restic: refused before anything stops"
 else fail "backup starts (rc $rc): $out; $(stops)"; fi
 fresh_pi
 : >"$TOOL_DATA/kit-session.env"
 run MODE=restore WORLD=curse-of-strahd
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'kit session is up' && untouched; then pass "refused while a kit session is up"; else fail "kit session (rc $rc): $out"; fi
+if [ "$rc" != 0 ] && grep -q 'kit session is up' <<<"$out" && untouched; then pass "refused while a kit session is up"; else fail "kit session (rc $rc): $out"; fi
 
 # 16. the snapshot rule: the real run needs today's dietpi-backup snapshot (NO_SNAPSHOT=1 lifts it), the dry run does not
 mkdir -p /tmp/dietpi
 fresh_pi
 run MODE=restore WORLD=curse-of-strahd DIETPI_DIR=/tmp/dietpi DIETPI_BACKUP_STATS=/tmp/nostats FORCE=1
-if [ "$rc" != 0 ] && echo "$out" | grep -q 'no dietpi-backup snapshot completed today' && untouched; then
+if [ "$rc" != 0 ] && grep -q 'no dietpi-backup snapshot completed today' <<<"$out" && untouched; then
   pass "no snapshot today: refused, also with FORCE=1"
 else fail "snapshot (rc $rc): $out"; fi
 fresh_pi

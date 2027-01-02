@@ -54,7 +54,7 @@ rm -f "$env_file"
 out="$(run_step)"
 if [ -f "$env_file" ] && ! grep -q '^DASHBOARD_FOUNDRY_URL=' "$env_file" && grep -q '^OBSIDIAN_VAULT_NAME="Foundry GM vault"$' "$env_file"; then
   pass "no value, no line"; else fail "no value: $(cat "$env_file" 2>&1)"; fi
-if echo "$out" | grep -q 'initials'; then pass "the missing address is warned about"; else fail "no warning: $out"; fi
+if grep -q 'initials' <<<"$out"; then pass "the missing address is warned about"; else fail "no warning: $out"; fi
 
 # 2.
 run_step https://play.example.com >/dev/null
@@ -69,13 +69,13 @@ if grep -qx 'DASHBOARD_FOUNDRY_URL=https://play.example.com' "$env_file"; then p
 before="$(cat "$env_file")"
 for bad in 'https://play.example.com/' 'https://play.example.com/foundry' 'play.example.com' 'https://play.example.com"x' 'https://u:p@play.example.com'; do
   if out="$(run_step "$bad")"; then fail "accepted '$bad'"; else
-    if echo "$out" | grep -q 'plain address'; then pass "refused '$bad'"; else fail "wrong refusal for '$bad': $out"; fi
-    if echo "$out" | grep -q 'p@'; then fail "the refusal for '$bad' echoes the value"; fi
+    if grep -q 'plain address' <<<"$out"; then pass "refused '$bad'"; else fail "wrong refusal for '$bad': $out"; fi
+    if grep -q 'p@' <<<"$out"; then fail "the refusal for '$bad' echoes the value"; fi
   fi
 done
 # A second line must not slip through on the strength of a valid first line.
 if out="$(run_step $'https://play.example.com\nGM_EMAILS=x@y.z')"; then fail "accepted a value with a second line"; else
-  if echo "$out" | grep -q 'plain address'; then pass "refused a value with a second line"; else fail "wrong refusal for two lines: $out"; fi
+  if grep -q 'plain address' <<<"$out"; then pass "refused a value with a second line"; else fail "wrong refusal for two lines: $out"; fi
 fi
 if [ "$(cat "$env_file")" = "$before" ]; then pass "a refused value leaves the file alone"; else fail "file changed after refusals"; fi
 

@@ -229,11 +229,11 @@ run_stage() {
   CALLS="$(cat "$FAKE/calls")"
 }
 
-calls_have() { echo "$CALLS" | grep -qE "$1"; }
+calls_have() { grep -qE "$1" <<<"$CALLS"; }
 no_unit_changes() { ! calls_have '^systemctl .*(start|stop|restart|enable|disable|daemon-reload)'; }
 no_container_moves() { ! calls_have '^docker (stop|start|restart|rm|kill|compose .* down)'; }
 app_mark() { cat "$APP/MARK"; }
-out_has() { echo "$OUT" | grep -qE "$1"; }
+out_has() { grep -qE "$1" <<<"$OUT"; }
 unchanged_checkout() { [ "$(app_mark)" = old ] && [ ! -d "$APP.prev" ] && [ ! -d "$SB/tool/build" ]; }
 
 # 1. a new ref, every image changed: built before the swap, .env carried over, all four recreated, no unit touched

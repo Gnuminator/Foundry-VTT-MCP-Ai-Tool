@@ -153,20 +153,20 @@ n=0
 # 1. dry run
 new_pi
 run_stage DRY_RUN=1
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'dry run' && echo "$OUT" | grep -q 'docker.io' && [ ! -e "$(envf)" ] &&
-  ! echo "$CALLS" | grep -qE 'apt-get (install|update)|compose.* build'; then pass "dry run prints the plan and changes nothing"; else fail "dry run (rc $RC): $OUT"; fi
-if echo "$OUT" | grep -q 'would write .*docker-daemon.json: live-restore true' && [ ! -e "$SB/etc/docker-daemon.json" ]; then pass "dry run names the daemon.json it would write"; else fail "dry run daemon.json line: $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -q 'dry run' <<<"$OUT" && grep -q 'docker.io' <<<"$OUT" && [ ! -e "$(envf)" ] &&
+  ! grep -qE 'apt-get (install|update)|compose.* build' <<<"$CALLS"; then pass "dry run prints the plan and changes nothing"; else fail "dry run (rc $RC): $OUT"; fi
+if grep -q 'would write .*docker-daemon.json: live-restore true' <<<"$OUT" && [ ! -e "$SB/etc/docker-daemon.json" ]; then pass "dry run names the daemon.json it would write"; else fail "dry run daemon.json line: $OUT"; fi
 
 # 2. refusals
 new_pi nocompose
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'compose.yml is missing' && ! echo "$CALLS" | grep -q apt-get; then pass "no compose.yml in the checkout is refused"; else fail "nocompose (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'compose.yml is missing' <<<"$OUT" && ! grep -q apt-get <<<"$CALLS"; then pass "no compose.yml in the checkout is refused"; else fail "nocompose (rc $RC): $OUT"; fi
 new_pi nosnapshot
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'no dietpi-backup snapshot' && ! echo "$CALLS" | grep -q apt-get && [ ! -e "$(envf)" ]; then pass "no snapshot from today: nothing installed or written"; else fail "nosnapshot (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'no dietpi-backup snapshot' <<<"$OUT" && ! grep -q apt-get <<<"$CALLS" && [ ! -e "$(envf)" ]; then pass "no snapshot from today: nothing installed or written"; else fail "nosnapshot (rc $RC): $OUT"; fi
 new_pi nouser
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'foundry user does not exist' && ! echo "$CALLS" | grep -q apt-get; then pass "no foundry user is refused"; else fail "nouser (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'foundry user does not exist' <<<"$OUT" && ! grep -q apt-get <<<"$CALLS"; then pass "no foundry user is refused"; else fail "nouser (rc $RC): $OUT"; fi
 
 # 3. first run on trixie names
 new_pi
@@ -177,15 +177,15 @@ if [ -f "$FAKE/pkgs/docker.io" ] && [ -f "$FAKE/pkgs/docker-cli" ] && [ -f "$FAK
 else
   fail "packages: $(ls "$FAKE/pkgs")"
 fi
-if ! echo "$CALLS" | grep -q 'apt-get update'; then pass "no apt-get update when the candidates are known"; else fail "apt-get update ran: $CALLS"; fi
+if ! grep -q 'apt-get update' <<<"$CALLS"; then pass "no apt-get update when the candidates are known"; else fail "apt-get update ran: $CALLS"; fi
 if grep -qx 'FOUNDRY_UID=996' "$(envf)" && grep -qx 'FOUNDRY_GID=996' "$(envf)" && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net' "$(envf)"; then
   pass ".env has the foundry ids and the tailnet name (Self, not the peer)"
 else
   fail ".env: $(cat "$(envf)")"
 fi
-if echo "$CALLS" | grep -q 'docker compose -f deploy/pi/compose.yml build' && ! echo "$CALLS" | grep -qE 'STARTED|compose.* (up|down|start)'; then pass "builds the images and starts nothing"; else fail "calls: $CALLS"; fi
-if echo "$CALLS" | grep -q 'systemctl enable docker.service' && ! echo "$CALLS" | grep -qE 'usermod|adduser|gpasswd|groupadd'; then pass "enables docker.service, changes no user"; else fail "calls: $CALLS"; fi
-if echo "$OUT" | grep -q 'image foundry-ai-tool-pi/app:local'; then pass "reports each built image"; else fail "images: $OUT"; fi
+if grep -q 'docker compose -f deploy/pi/compose.yml build' <<<"$CALLS" && ! grep -qE 'STARTED|compose.* (up|down|start)' <<<"$CALLS"; then pass "builds the images and starts nothing"; else fail "calls: $CALLS"; fi
+if grep -q 'systemctl enable docker.service' <<<"$CALLS" && ! grep -qE 'usermod|adduser|gpasswd|groupadd' <<<"$CALLS"; then pass "enables docker.service, changes no user"; else fail "calls: $CALLS"; fi
+if grep -q 'image foundry-ai-tool-pi/app:local' <<<"$OUT"; then pass "reports each built image"; else fail "images: $OUT"; fi
 
 if grep -q '"live-restore": true' "$SB/etc/docker-daemon.json" 2>/dev/null; then pass "a missing daemon.json gets live-restore"; else fail "daemon.json: $(cat "$SB/etc/docker-daemon.json" 2>&1)"; fi
 # the file goes in through a .new file, so no .new is left behind
@@ -195,29 +195,29 @@ new_pi
 printf '#!/usr/bin/env bash\nlast="${@: -1}"\nrm -f "${@: -2:1}"\nprintf "{\\n" >"$last"\nexit 0\n' >"$BIN/mv"
 chmod +x "$BIN/mv"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'incomplete after the move' && [ ! -e "$SB/etc/docker-daemon.json" ] && [ ! -e "$SB/etc/docker-daemon.json.new" ]; then pass "a daemon.json that is broken after the move is removed and the stage stops"; else fail "daemon.json broken (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'incomplete after the move' <<<"$OUT" && [ ! -e "$SB/etc/docker-daemon.json" ] && [ ! -e "$SB/etc/docker-daemon.json.new" ]; then pass "a daemon.json that is broken after the move is removed and the stage stops"; else fail "daemon.json broken (rc $RC): $OUT"; fi
 # a .new file that cannot be written completely: the stage stops before anything is moved
 new_pi
 mkdir -p "$SB/etc/docker-daemon.json.new"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'could not be written completely' && [ ! -e "$SB/etc/docker-daemon.json" ]; then pass "a daemon.json.new that cannot be written stops the stage with no daemon.json"; else fail "daemon.json.new blocked (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'could not be written completely' <<<"$OUT" && [ ! -e "$SB/etc/docker-daemon.json" ]; then pass "a daemon.json.new that cannot be written stops the stage with no daemon.json"; else fail "daemon.json.new blocked (rc $RC): $OUT"; fi
 # the reload is read back a few times: LiveRestoreEnabled turns true on the third ask
 new_pi
 echo 3 >"$FAKE/live-restore-after"
 run_stage
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'live-restore is on (docker info)' && [ "$(cat "$FAKE/live-restore-count")" = 3 ]; then pass "docker info is asked again until live-restore reads true"; else fail "live-restore retry (rc $RC, asks $(cat "$FAKE/live-restore-count" 2>/dev/null)): $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -q 'live-restore is on (docker info)' <<<"$OUT" && [ "$(cat "$FAKE/live-restore-count")" = 3 ]; then pass "docker info is asked again until live-restore reads true"; else fail "live-restore retry (rc $RC, asks $(cat "$FAKE/live-restore-count" 2>/dev/null)): $OUT"; fi
 # an existing daemon.json is never rewritten: with live-restore it is accepted, without it only a warning
 new_pi
 printf '{"log-level": "warn"}\n' >"$SB/etc/docker-daemon.json"
 run_stage
-if [ "$RC" -eq 0 ] && [ "$(cat "$SB/etc/docker-daemon.json")" = '{"log-level": "warn"}' ] && echo "$OUT" | grep -q 'exists without "live-restore": true'; then pass "an existing daemon.json is kept and the missing live-restore is a warning"; else fail "daemon.json kept (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && [ "$(cat "$SB/etc/docker-daemon.json")" = '{"log-level": "warn"}' ] && grep -q 'exists without "live-restore": true' <<<"$OUT"; then pass "an existing daemon.json is kept and the missing live-restore is a warning"; else fail "daemon.json kept (rc $RC): $OUT"; fi
 
 # 3b. Debian 13 splits the command into docker-cli: without that package there is no docker and the stage says so;
 # an archive without docker-cli (Debian 12) gets the command from docker.io
 new_pi
 printf '%s\n' docker.io docker-compose docker-buildx >"$FAKE/candidates"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'docker is not on PATH after the install' && [ ! -f "$FAKE/pkgs/docker-cli" ]; then pass "no docker-cli candidate and no docker command: the stage stops with the reason"; else fail "nocli (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'docker is not on PATH after the install' <<<"$OUT" && [ ! -f "$FAKE/pkgs/docker-cli" ]; then pass "no docker-cli candidate and no docker command: the stage stops with the reason"; else fail "nocli (rc $RC): $OUT"; fi
 new_pi
 printf '%s\n' docker.io docker-compose docker-buildx >"$FAKE/candidates"
 touch "$FAKE/cli-bundled"
@@ -228,7 +228,7 @@ if [ "$RC" -eq 0 ] && [ ! -f "$FAKE/pkgs/docker-cli" ]; then pass "an archive wi
 before="$(cat "$(envf)")"
 : >"$FAKE/calls"
 run_stage
-if [ "$RC" -eq 0 ] && ! echo "$CALLS" | grep -qE 'apt-get (install|update)' && echo "$OUT" | grep -q 'unchanged' && [ "$(cat "$(envf)")" = "$before" ]; then
+if [ "$RC" -eq 0 ] && ! grep -qE 'apt-get (install|update)' <<<"$CALLS" && grep -q 'unchanged' <<<"$OUT" && [ "$(cat "$(envf)")" = "$before" ]; then
   pass "a second run installs nothing and leaves the .env alone"
 else
   fail "rerun (rc $RC): $OUT"
@@ -274,7 +274,7 @@ $fns
 build_env_content "pi.tail1234.ts.net"
 EOF
 )"
-if echo "$out" | grep -qx 'FOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults' && echo "$out" | grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,only-env.example'; then
+if grep -qx 'FOUNDRY_AI_PLAYER_VAULTS_DIR=/srv/player-vaults' <<<"$out" && grep -qx 'DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,only-env.example' <<<"$out"; then
   pass "with a silent Docker daemon the .env content keeps the vaults folder and the hosts"
 else
   fail "daemon down content: $out"
@@ -337,7 +337,7 @@ if [ "$RC" -eq 0 ] && [ -f "$FAKE/pkgs/docker-cli" ] && [ -f "$FAKE/pkgs/docker-
 new_pi
 printf '%s\n' docker.io docker-compose >"$FAKE/candidates"
 run_stage DRY_RUN=1
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'installs when missing.*: docker.io docker-compose$'; then pass "dry run leaves out docker-cli and docker-buildx without a candidate"; else fail "dry candidates (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -q 'installs when missing.*: docker.io docker-compose$' <<<"$OUT"; then pass "dry run leaves out docker-cli and docker-buildx without a candidate"; else fail "dry candidates (rc $RC): $OUT"; fi
 
 # 6. compose-v2 name preferred; apt-get update only without candidates
 new_pi v2
@@ -347,24 +347,24 @@ new_pi
 : >"$FAKE/candidates"
 printf '%s\n' docker.io docker-cli docker-compose >"$FAKE/candidates_after_update"
 run_stage
-if [ "$RC" -eq 0 ] && echo "$CALLS" | grep -q 'apt-get update' && [ -f "$FAKE/pkgs/docker-compose" ]; then pass "apt-get update runs when no candidate is known"; else fail "update (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -q 'apt-get update' <<<"$CALLS" && [ -f "$FAKE/pkgs/docker-compose" ]; then pass "apt-get update runs when no candidate is known"; else fail "update (rc $RC): $OUT"; fi
 new_pi
 : >"$FAKE/candidates"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'has an install candidate'; then pass "no candidate even after update is an error"; else fail "nocand (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'has an install candidate' <<<"$OUT"; then pass "no candidate even after update is an error"; else fail "nocand (rc $RC): $OUT"; fi
 
 # 7. Compose too old, failing build, SKIP_BUILD
 new_pi
 echo 2.20.1 >"$FAKE/compose_version"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q '2.24.0 or newer'; then pass "Compose older than 2.24 is refused"; else fail "old (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q '2.24.0 or newer' <<<"$OUT"; then pass "Compose older than 2.24 is refused"; else fail "old (rc $RC): $OUT"; fi
 new_pi
 touch "$FAKE/build-fail"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'image build failed' && echo "$OUT" | grep -q 'build error' && echo "$OUT" | grep -q 'Nothing was started'; then pass "a failing build stops with the log tail"; else fail "buildfail (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'image build failed' <<<"$OUT" && grep -q 'build error' <<<"$OUT" && grep -q 'Nothing was started' <<<"$OUT"; then pass "a failing build stops with the log tail"; else fail "buildfail (rc $RC): $OUT"; fi
 new_pi
 run_stage SKIP_BUILD=1
-if [ "$RC" -eq 0 ] && ! echo "$CALLS" | grep -q ' build' && [ -f "$(envf)" ]; then pass "SKIP_BUILD=1 builds nothing"; else fail "skip (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && ! grep -q ' build' <<<"$CALLS" && [ -f "$(envf)" ]; then pass "SKIP_BUILD=1 builds nothing"; else fail "skip (rc $RC): $OUT"; fi
 
 # 8. tailnet name sources: node snippet (a stand-in node), the dashboard unit, none
 new_pi
@@ -381,7 +381,7 @@ if grep -qx 'DASHBOARD_ALLOWED_HOSTS=unit-name.ts.net' "$(envf)"; then pass "wit
 new_pi
 touch "$FAKE/no-tailscale"
 run_stage
-if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=' "$(envf)" && echo "$OUT" | grep -q 'WARNING: no tailnet name'; then pass "no name anywhere: empty value and a warning"; else fail "none (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -qx 'DASHBOARD_ALLOWED_HOSTS=' "$(envf)" && grep -q 'WARNING: no tailnet name' <<<"$OUT"; then pass "no name anywhere: empty value and a warning"; else fail "none (rc $RC): $OUT"; fi
 
 # 9. the Syncthing image (compose profile syncthing): pulled by its pinned digest, the digest checked, nothing started
 st_digest=sha256:1914deddb3be7808579f3ce0eb4a1c493daa2f01e8953c2d73ba52ee2b1b418a
@@ -390,7 +390,7 @@ st_compose() { printf '  syncthing:\n    image: %s\n' "$st_ref" >"$SB/tool/app/d
 new_pi
 st_compose
 run_stage
-if [ "$RC" -eq 0 ] && echo "$CALLS" | grep -qxF "docker pull $st_ref" && echo "$OUT" | grep -q "image $st_ref (digest checked)" && ! echo "$CALLS" | grep -qE 'STARTED|compose.* (up|down|start)'; then
+if [ "$RC" -eq 0 ] && grep -qxF "docker pull $st_ref" <<<"$CALLS" && grep -q "image $st_ref (digest checked)" <<<"$OUT" && ! grep -qE 'STARTED|compose.* (up|down|start)' <<<"$CALLS"; then
   pass "pulls the pinned Syncthing image, checks the digest and starts nothing"
 else fail "st pull (rc $RC): $OUT; calls: $CALLS"; fi
 run_stage
@@ -399,18 +399,18 @@ new_pi
 st_compose
 touch "$FAKE/pull-wrong-digest"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'recorded digest is not' && echo "$OUT" | grep -q 'nothing was started'; then pass "an image with another digest is refused"; else fail "st wrong digest (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'recorded digest is not' <<<"$OUT" && grep -q 'nothing was started' <<<"$OUT"; then pass "an image with another digest is refused"; else fail "st wrong digest (rc $RC): $OUT"; fi
 new_pi
 st_compose
 touch "$FAKE/pull-fail"
 run_stage
-if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'pulling .* failed' && echo "$OUT" | grep -q 'Nothing was started'; then pass "a failing pull stops with a clear line"; else fail "st pull fail (rc $RC): $OUT"; fi
+if [ "$RC" -eq 1 ] && grep -q 'pulling .* failed' <<<"$OUT" && grep -q 'Nothing was started' <<<"$OUT"; then pass "a failing pull stops with a clear line"; else fail "st pull fail (rc $RC): $OUT"; fi
 new_pi
 run_stage
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'no pinned Syncthing image' && ! echo "$CALLS" | grep -qF 'docker pull'; then pass "a checkout from before the service warns and pulls nothing"; else fail "st old checkout (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -q 'no pinned Syncthing image' <<<"$OUT" && ! grep -qF 'docker pull' <<<"$CALLS"; then pass "a checkout from before the service warns and pulls nothing"; else fail "st old checkout (rc $RC): $OUT"; fi
 new_pi
 st_compose
 run_stage DRY_RUN=1
-if [ "$RC" -eq 0 ] && echo "$OUT" | grep -q 'would pull the pinned Syncthing image' && ! echo "$CALLS" | grep -qF 'docker pull'; then pass "dry run names the pull and pulls nothing"; else fail "st dry (rc $RC): $OUT"; fi
+if [ "$RC" -eq 0 ] && grep -q 'would pull the pinned Syncthing image' <<<"$OUT" && ! grep -qF 'docker pull' <<<"$CALLS"; then pass "dry run names the pull and pulls nothing"; else fail "st dry (rc $RC): $OUT"; fi
 
 if [ "$fails" -eq 0 ]; then echo "ALL SCENARIOS OK"; else echo "$fails scenario check(s) FAILED"; exit 1; fi

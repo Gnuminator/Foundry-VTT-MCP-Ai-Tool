@@ -169,9 +169,9 @@ changes() { events | grep -v '^exec ' || true; } # the checks exec into the cont
 count() { grep -c -- "$1" "$FAKE_DOCKER_DIR/events" || true; }
 cenv() { sed -n "s/^$2=//p" "$FAKE_DOCKER_DIR/env-$1" | tail -n 1; }
 envf="" # set per Pi below
-others_untouched() { ! events | grep -qE ' (foundry|gm-browser)$'; }
+others_untouched() { ! events | grep_all -E ' (foundry|gm-browser)$'; }
 no_unit_starts() { ! grep -qE '^systemctl (start|restart|enable|try-restart|daemon-reload)' "$SB/calls"; }
-no_secret() { ! printf '%s' "$1" | grep -qE 'SECRET(one|two|three|four)|cid[1-4]\.access'; }
+no_secret() { ! grep -qE 'SECRET(one|two|three|four)|cid[1-4]\.access' <<<"$1"; }
 cfg() { echo "$ETC/player-connector.json"; }
 copy() { echo "$DATA/player-connector/player-connector.json"; }
 env_hosts() { sed -n 's/^DASHBOARD_ALLOWED_HOSTS=//p' "$APP/.env" | tail -n 1; }
@@ -194,7 +194,7 @@ else
 fi
 if [ "$(count '^recreate bridge$')" = 1 ] && [ "$(count '^recreate dashboard$')" = 1 ] && others_untouched && no_unit_starts &&
   [ "$(cenv dashboard FOUNDRY_AI_PLAYER_CONNECTOR)" = on ] && [ "$(cenv bridge FOUNDRY_AI_PLAYER_CONNECTOR_CONFIG)" = "$(copy)" ] &&
-  echo "$out" | grep -q '/mcp/player with no token: 401' && echo "$out" | grep -q 'an unlisted name: 421'; then
+  grep -q '/mcp/player with no token: 401' <<<"$out" && grep -q 'an unlisted name: 421' <<<"$out"; then
   pass "only the bridge and the dashboard container were recreated, once, with the switch; the checks give 401 and 421"
 else
   fail "recreate: events $(events | tr '\n' ';'); out: $out"
@@ -243,14 +243,14 @@ fi
 new_pi
 echo 'services: {}' >"$APP/compose.yml"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not read player-connector.env' && [ ! -f "$(cfg)" ] && [ ! -f "$ETC/player-connector.env" ] && [ -f "$SB/new.json" ] && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'does not read player-connector.env' <<<"$out" && [ ! -f "$(cfg)" ] && [ ! -f "$ETC/player-connector.env" ] && [ -f "$SB/new.json" ] && [ -z "$(events)" ]; then
   pass "a compose.yml that does not read player-connector.env is refused before anything is written"
 else
   fail "old compose.yml (exit $rc): $out"
 fi
 new_pi
 out="$(run_stage FAKE_FOUNDRY_UID=1001)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'FOUNDRY_UID in .* is not the id of foundry' && [ ! -f "$(cfg)" ] && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'FOUNDRY_UID in .* is not the id of foundry' <<<"$out" && [ ! -f "$(cfg)" ] && [ -z "$(events)" ]; then
   pass "a FOUNDRY_UID that is not the foundry user is refused (the containers could not read the table)"
 else
   fail "uid mismatch (exit $rc): $out"
@@ -258,7 +258,7 @@ fi
 new_pi
 rm -f "$APP/.env"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '.env is missing' && [ ! -f "$(cfg)" ]; then
+if [ "$rc" -ne 0 ] && grep -q '.env is missing' <<<"$out" && [ ! -f "$(cfg)" ]; then
   pass "a missing deploy/pi/.env is refused (stage 23 has not run)"
 else
   fail "no .env (exit $rc): $out"
@@ -269,7 +269,7 @@ new_pi
 touch "$SB/quiet-refuse"
 envbefore="$(cat "$APP/.env")"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ ! -f "$(cfg)" ] && [ ! -f "$(copy)" ] && [ ! -f "$ETC/player-connector.env" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ ! -f "$(cfg)" ] && [ ! -f "$(copy)" ] && [ ! -f "$ETC/player-connector.env" ] &&
   [ "$(cat "$APP/.env")" = "$envbefore" ] && [ -z "$(events)" ] && [ -f "$SB/new.json" ]; then
   pass "a quiet refusal leaves the table source, the files, .env and the containers as they were"
 else
@@ -281,29 +281,29 @@ if [ "$rc" -eq 0 ] && [ "$(count '^recreate dashboard$')" = 1 ]; then pass "the 
 
 # 6. CHECK
 out="$(run_stage CHECK=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'stage 30 check: ok' && echo "$out" | grep -q 'the dashboard container can read the table' && no_secret "$out"; then
+if [ "$rc" -eq 0 ] && grep -q 'stage 30 check: ok' <<<"$out" && grep -q 'the dashboard container can read the table' <<<"$out" && no_secret "$out"; then
   pass "CHECK passes after a run on Compose and prints no secret"
 else
   fail "check (exit $rc): $out"
 fi
 echo '{"tampered":true}' >"$(copy)"
 out="$(run_stage CHECK=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q "differs from"; then pass "CHECK fails when the containers' copy differs from the table"; else fail "check, copy differs (exit $rc): $out"; fi
+if [ "$rc" -ne 0 ] && grep -q "differs from" <<<"$out"; then pass "CHECK fails when the containers' copy differs from the table"; else fail "check, copy differs (exit $rc): $out"; fi
 cp "$(cfg)" "$(copy)"
 echo "NODE_ENV=production" >"$FAKE_DOCKER_DIR/env-dashboard"
 echo "DASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net,cogm.example.org,$host" >>"$FAKE_DOCKER_DIR/env-dashboard"
 out="$(run_stage CHECK=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'dashboard container does not have the connector settings'; then pass "CHECK fails when a container lacks the switch"; else fail "check, no switch (exit $rc): $out"; fi
+if [ "$rc" -ne 0 ] && grep -q 'dashboard container does not have the connector settings' <<<"$out"; then pass "CHECK fails when a container lacks the switch"; else fail "check, no switch (exit $rc): $out"; fi
 run_stage >/dev/null
 printf 'FOUNDRY_UID=996\nDASHBOARD_ALLOWED_HOSTS=pi.tail1234.ts.net\n' >"$APP/.env"
 out="$(run_stage CHECK=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'is not in DASHBOARD_ALLOWED_HOSTS of'; then pass "CHECK fails when deploy/pi/.env lacks the player host"; else fail "check, .env hosts (exit $rc): $out"; fi
+if [ "$rc" -ne 0 ] && grep -q 'is not in DASHBOARD_ALLOWED_HOSTS of' <<<"$out"; then pass "CHECK fails when deploy/pi/.env lacks the player host"; else fail "check, .env hosts (exit $rc): $out"; fi
 
 # 7. DRY_RUN
 new_pi
 envbefore="$(cat "$APP/.env")"
 out="$(run_stage DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'recreate the bridge and the dashboard container' && echo "$out" | grep -q "copy the table to" && no_secret "$out" &&
+if [ "$rc" -eq 0 ] && grep -q 'recreate the bridge and the dashboard container' <<<"$out" && grep -q "copy the table to" <<<"$out" && no_secret "$out" &&
   [ ! -f "$(cfg)" ] && [ ! -f "$(copy)" ] && [ ! -f "$ETC/player-connector.env" ] && [ "$(cat "$APP/.env")" = "$envbefore" ] && [ -z "$(events)" ] && [ -f "$SB/new.json" ]; then
   pass "DRY_RUN says what it would do and changes nothing"
 else
@@ -345,7 +345,7 @@ out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ ! -d "$DATA/player-connector" ] && grep -q "FOUNDRY_AI_PLAYER_CONNECTOR_CONFIG=$ETC/player-connector.json" "$ETC/player-connector.env" &&
   grep -qx "EnvironmentFile=-$ETC/player-connector.env" "$UNITS/foundry-ai-tool-dashboard.service.d/player-connector.conf" &&
   grep -qx "EnvironmentFile=-$ETC/player-connector.env" "$UNITS/foundry-ai-tool-bridge.service.d/player-connector.conf" &&
-  ! grep -qE '^docker (compose|restart|stop|start)' "$FAKE_DOCKER_CALLS" && [ "$(env_hosts)" = "pi.tail1234.ts.net" ] && echo "$(acc_hosts)" | grep -q "$host"; then
+  ! grep -qE '^docker (compose|restart|stop|start)' "$FAKE_DOCKER_CALLS" && [ "$(env_hosts)" = "pi.tail1234.ts.net" ] && grep -q "$host" <<<"$(acc_hosts)"; then
   pass "on units: drop-ins on both units, the env file points at the /etc table, no copy, no container call, .env untouched"
 else
   fail "units run (exit $rc): $out"
@@ -361,7 +361,7 @@ fi
 new_pi
 touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ ! -f "$(cfg)" ] && [ ! -f "$ETC/player-connector.env" ] && [ -f "$SB/new.json" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Docker daemon does not answer' <<<"$out" && [ ! -f "$(cfg)" ] && [ ! -f "$ETC/player-connector.env" ] && [ -f "$SB/new.json" ]; then
   pass "a silent Docker daemon is refused as unknown, nothing written"
 else
   fail "daemon down (exit $rc): $out"

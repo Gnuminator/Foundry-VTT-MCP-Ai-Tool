@@ -182,8 +182,8 @@ no_unit_starts() { ! grep -qE '^systemctl (start|restart|enable|try-restart)' "$
 # 1. report on a cut-over Pi
 new_pi
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'does not write player vaults yet' && ! echo "$out" | grep -q WARNING &&
-  echo "$out" | grep -q 'report done: 0 thing'; then
+if [ "$rc" -eq 0 ] && grep -q 'does not write player vaults yet' <<<"$out" && ! grep -q WARNING <<<"$out" &&
+  grep -q 'report done: 0 thing' <<<"$out"; then
   pass "the report works on a cut-over Pi (switch not set)"
 else
   fail "report (exit $rc): $out"
@@ -212,7 +212,7 @@ fi
 : >"$FAKE/calls"
 before="$(cat "$envf")"
 out="$(run_stage SETUP=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'not restarted: nothing it uses changed' && [ "$(cat "$envf")" = "$before" ] &&
+if [ "$rc" -eq 0 ] && grep -q 'not restarted: nothing it uses changed' <<<"$out" && [ "$(cat "$envf")" = "$before" ] &&
   [ "$(recreates)" = 1 ] && ! grep -qE '^docker (compose|start|stop|restart)' "$FAKE/calls"; then
   pass "SETUP=1 twice changes nothing and recreates nothing"
 else
@@ -221,15 +221,15 @@ fi
 
 # 4. report after SETUP, and drift
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q "sets FOUNDRY_AI_PLAYER_VAULTS_DIR=$players" && echo "$out" | grep -q 'matches .env' &&
-  ! echo "$out" | grep -q WARNING; then
+if [ "$rc" -eq 0 ] && grep -q "sets FOUNDRY_AI_PLAYER_VAULTS_DIR=$players" <<<"$out" && grep -q 'matches .env' <<<"$out" &&
+  ! grep -q WARNING <<<"$out"; then
   pass "the report after SETUP matches .env and the container"
 else
   fail "report after setup (exit $rc): $out"
 fi
 echo "NODE_ENV=production" >"$FAKE/env-dashboard"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'does not have it yet'; then
+if [ "$rc" -eq 0 ] && grep -q 'does not have it yet' <<<"$out"; then
   pass "the report warns when .env is set but the running container lacks it"
 else
   fail "drift 1 (exit $rc): $out"
@@ -237,7 +237,7 @@ fi
 echo "FOUNDRY_AI_PLAYER_VAULTS_DIR=$players" >>"$FAKE/env-dashboard"
 printf 'FOUNDRY_UID=996\n' >"$envf"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'still writes player vaults'; then
+if [ "$rc" -eq 0 ] && grep -q 'still writes player vaults' <<<"$out"; then
   pass "the report warns when .env is unset but the container still has it"
 else
   fail "drift 2 (exit $rc): $out"
@@ -246,7 +246,7 @@ out="$(run_stage STRICT=1)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "STRICT=1 fails on it"; else fail "strict (exit $rc): $out"; fi
 echo exited >"$FAKE/state-dashboard"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dashboard container: stopped'; then
+if [ "$rc" -eq 0 ] && grep -q 'dashboard container: stopped' <<<"$out"; then
   pass "the report says a stopped dashboard container is stopped"
 else
   fail "stopped report (exit $rc): $out"
@@ -281,7 +281,7 @@ fi
 : >"$FAKE/calls"
 before="$(cat "$envf")"
 out="$(run_stage OFF=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'does not have the setting' && [ "$(cat "$envf")" = "$before" ] && [ "$(recreates)" = 1 ] &&
+if [ "$rc" -eq 0 ] && grep -q 'does not have the setting' <<<"$out" && [ "$(cat "$envf")" = "$before" ] && [ "$(recreates)" = 1 ] &&
   ! grep -qE '^docker (compose|start|stop|restart)' "$FAKE/calls"; then
   pass "OFF=1 twice changes nothing and recreates nothing"
 else
@@ -310,7 +310,7 @@ touch "$SB/quiet-refuse"
 before="$(cat "$envf")"
 : >"$FAKE/calls"
 out="$(run_stage SETUP=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'players are online' && [ "$(cat "$envf")" = "$before" ] && [ -z "$(cenv)" ] &&
+if [ "$rc" -eq 1 ] && grep -q 'players are online' <<<"$out" && [ "$(cat "$envf")" = "$before" ] && [ -z "$(cenv)" ] &&
   [ ! -d "$players" ] && ! grep -qE '^docker compose' "$FAKE/calls"; then
   pass "SETUP=1 refused by the quiet check leaves .env, the folder and the container as they were"
 else
@@ -324,7 +324,7 @@ before="$(cat "$envf")"
 folders_before="$(cat "$FAKE/folders")"
 : >"$FAKE/calls"
 out="$(run_stage OFF=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'players are online' && [ "$(cat "$envf")" = "$before" ] && [ "$(cenv)" = "$players" ] &&
+if [ "$rc" -eq 1 ] && grep -q 'players are online' <<<"$out" && [ "$(cat "$envf")" = "$before" ] && [ "$(cenv)" = "$players" ] &&
   [ "$(cat "$FAKE/folders")" = "$folders_before" ] && ! grep -qE '^docker compose' "$FAKE/calls"; then
   pass "OFF=1 refused by the quiet check leaves .env, the container and Syncthing as they were"
 else
@@ -334,14 +334,14 @@ fi
 # 9. REMOVE and add are not refused; no unit was started, restarted or enabled in any scenario
 new_pi
 out="$(run_stage REMOVE=1 PLAYER=Ghost)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'nothing to remove' && ! echo "$out" | grep -q 'stack runs as containers'; then
+if [ "$rc" -eq 1 ] && grep -q 'nothing to remove' <<<"$out" && ! grep -q 'stack runs as containers' <<<"$out"; then
   pass "REMOVE is not refused on a cut-over Pi"
 else
   fail "remove (exit $rc): $out"
 fi
 mkdir -p "$players/Mira"
 out="$(run_stage PLAYER=Mira DEVICE_ID=BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB-BBBBBBB)"; rc=$?
-if echo "$out" | grep -q 'no dashboard marker' && ! echo "$out" | grep -q 'stack runs as containers' && [ "$(recreates)" = 0 ]; then
+if grep -q 'no dashboard marker' <<<"$out" && ! grep -q 'stack runs as containers' <<<"$out" && [ "$(recreates)" = 0 ]; then
   pass "add is checked before the stack is touched, and not refused on a cut-over Pi"
 else
   fail "add (exit $rc): $out"
@@ -350,7 +350,7 @@ fi
 new_pi
 touch "$FAKE/upfail"
 out="$(run_stage SETUP=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the dashboard container did not come up'; then
+if [ "$rc" -ne 0 ] && grep -q 'the dashboard container did not come up' <<<"$out"; then
   pass "SETUP=1 fails when docker cannot recreate the dashboard"
 else
   fail "failing docker (exit $rc): $out"
@@ -358,7 +358,7 @@ fi
 new_pi
 touch "$FAKE/badhealth-dashboard"
 out="$(run_stage SETUP=1 DASH_WAIT=2)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'not up after the recreate'; then
+if [ "$rc" -ne 0 ] && grep -q 'not up after the recreate' <<<"$out"; then
   pass "SETUP=1 fails when the new dashboard container stays unhealthy"
 else
   fail "unhealthy recreate (exit $rc): $out"

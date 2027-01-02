@@ -126,15 +126,15 @@ jens="Jens Æble"
 
 # 1.
 out="$(run_stage DEVICE_ID=notanid PLAYER="$mira")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'not a Syncthing device ID'; then pass "a bad DEVICE_ID is refused"; else fail "bad id (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'not a Syncthing device ID' <<<"$out"; then pass "a bad DEVICE_ID is refused"; else fail "bad id (exit $rc): $out"; fi
 for bad in '../x' 'a/b' '.hidden' 'a"b'; do
   out="$(run_stage PLAYER="$bad" DEVICE_ID="$a_id")"; rc=$?
-  if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'PLAYER must be a folder name'; then pass "PLAYER '$bad' is refused"; else fail "PLAYER '$bad' (exit $rc): $out"; fi
+  if [ "$rc" -eq 1 ] && grep -q 'PLAYER must be a folder name' <<<"$out"; then pass "PLAYER '$bad' is refused"; else fail "PLAYER '$bad' (exit $rc): $out"; fi
 done
 out="$(run_stage PLAYER="$mira")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'needs both'; then pass "add without a device is refused"; else fail "add without device (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'needs both' <<<"$out"; then pass "add without a device is refused"; else fail "add without device (exit $rc): $out"; fi
 out="$(run_stage REMOVE=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'needs PLAYER'; then pass "REMOVE without PLAYER is refused"; else fail "remove without player (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'needs PLAYER' <<<"$out"; then pass "REMOVE without PLAYER is refused"; else fail "remove without player (exit $rc): $out"; fi
 if [ ! -e "$dropin" ] && [ -z "$(pi config folders list | grep foundry-player-)" ]; then pass "the refusals changed nothing"; else fail "something was written by a refusal"; fi
 
 # 1b. The report with Syncthing reached the Compose way (lib-stack.sh st_use / st_cli): the fake docker execs into the real one.
@@ -159,16 +159,16 @@ else
   fail "setup (exit $rc): $out"
 fi
 out="$(run_stage SETUP=1)"
-if echo "$out" | grep -q "$dropin unchanged"; then pass "SETUP=1 twice writes the drop-in once"; else fail "setup rerun: $out"; fi
+if grep -q "$dropin unchanged" <<<"$out"; then pass "SETUP=1 twice writes the drop-in once"; else fail "setup rerun: $out"; fi
 # A folder without the marker, and a link, are never shared.
 install -d -o "$FOUNDRY_USER" -g "$FOUNDRY_USER" "$players/NoMarker"
 out="$(run_stage PLAYER=NoMarker DEVICE_ID="$a_id")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'no dashboard marker'; then pass "a folder without the marker is refused"; else fail "no marker (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'no dashboard marker' <<<"$out"; then pass "a folder without the marker is refused"; else fail "no marker (exit $rc): $out"; fi
 ln -s "$gm_dir" "$players/LinkToGm"
 out="$(run_stage PLAYER=LinkToGm DEVICE_ID="$a_id")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'is a link'; then pass "a link to the GM vault is refused"; else fail "link (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'is a link' <<<"$out"; then pass "a link to the GM vault is refused"; else fail "link (exit $rc): $out"; fi
 out="$(run_stage PLAYER=Ghost DEVICE_ID="$a_id")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q "no player folder 'Ghost'"; then pass "an unknown player is refused"; else fail "ghost (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q "no player folder 'Ghost'" <<<"$out"; then pass "an unknown player is refused"; else fail "ghost (exit $rc): $out"; fi
 rmdir "$players/NoMarker"
 rm -f "$players/LinkToGm"
 
@@ -179,7 +179,7 @@ out="$(run_stage PLAYER="$mira" DEVICE_ID="$a_id" DEVICE_NAME=mira-pc)"; rc=$?
 mira_fid="$(pi config folders list | grep '^foundry-player-mira-')"
 if [ "$rc" -eq 0 ] && [ -n "$mira_fid" ] && [ "$(pi config folders "$mira_fid" type get)" = sendonly ] &&
   [ "$(pi config folders "$mira_fid" path get)" = "$players/$mira" ] &&
-  pi config folders "$mira_fid" devices list | grep -qx "$a_id"; then
+  pi config folders "$mira_fid" devices list | grep_all -x "$a_id"; then
   pass "add Mira: a Send Only folder shared with her device"
 else
   fail "add Mira (exit $rc, folder '$mira_fid'): $out"
@@ -229,32 +229,32 @@ sb config folders "$mira_fid" devices add --device-id "$pi_id"
 sb config folders add --id foundry-gm-vault --label NopeGm --path /tmp/b-nogm --type receiveonly
 sb config folders foundry-gm-vault devices add --device-id "$pi_id"
 sleep 12
-if ! find /tmp/b-nope /tmp/b-nogm -type f -name '*.md' 2>/dev/null | grep -q . && ! grep -rq "letter for $mira" "$b_vault"; then
+if ! find /tmp/b-nope /tmp/b-nogm -type f -name '*.md' 2>/dev/null | grep_all . && ! grep -rq "letter for $mira" "$b_vault"; then
   pass "B never receives Mira's notes or the GM vault"
 else
   fail "B received something it should not: $(find /tmp/b-nope /tmp/b-nogm "$b_vault" -type f)"
 fi
-if ! pi config folders foundry-gm-vault devices list | grep -vx "$pi_id" | grep -q .; then pass "the GM vault has no new device"; else fail "the GM vault is shared with a device"; fi
+if ! pi config folders foundry-gm-vault devices list | grep -vx "$pi_id" | grep_all .; then pass "the GM vault has no new device"; else fail "the GM vault is shared with a device"; fi
 
 # 6.
 out="$(run_stage PLAYER="$jens" DEVICE_ID="$a_id")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'already on the folder'; then pass "one device cannot serve two players"; else fail "second player on a device (exit $rc): $out"; fi
-if ! pi config folders "$jens_fid" devices list | grep -qx "$a_id"; then pass "nothing was added for the refused device"; else fail "A was added to Jens' folder"; fi
+if [ "$rc" -eq 1 ] && grep -q 'already on the folder' <<<"$out"; then pass "one device cannot serve two players"; else fail "second player on a device (exit $rc): $out"; fi
+if ! pi config folders "$jens_fid" devices list | grep_all -x "$a_id"; then pass "nothing was added for the refused device"; else fail "A was added to Jens' folder"; fi
 out="$(run_stage PLAYER="$mira" DEVICE_ID="$a_id")"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'already shared'; then pass "adding the same device again is fine"; else fail "re-add (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'already shared' <<<"$out"; then pass "adding the same device again is fine"; else fail "re-add (exit $rc): $out"; fi
 out="$(run_stage PLAYER="$mira" DEVICE_ID="$pi_id")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q "this Pi's own ID"; then pass "the Pi's own ID is refused"; else fail "own id (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q "this Pi's own ID" <<<"$out"; then pass "the Pi's own ID is refused"; else fail "own id (exit $rc): $out"; fi
 
 # 7.
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'mira-pc is connected' && echo "$out" | grep -q "$mira: 2 notes" && ! echo "$out" | grep -q WARNING; then
+if [ "$rc" -eq 0 ] && grep -q 'mira-pc is connected' <<<"$out" && grep -q "$mira: 2 notes" <<<"$out" && ! grep -q WARNING <<<"$out"; then
   pass "the report on a clean setup"
 else
   fail "clean report (exit $rc): $out"
 fi
 pi config folders "$mira_fid" type set sendreceive
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'is not Send Only'; then pass "the report warns about a folder that is not Send Only"; else fail "warn (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'is not Send Only' <<<"$out"; then pass "the report warns about a folder that is not Send Only"; else fail "warn (exit $rc): $out"; fi
 out="$(run_stage STRICT=1)"; rc=$?
 if [ "$rc" -eq 1 ]; then pass "STRICT=1 fails on it"; else fail "strict (exit $rc): $out"; fi
 out="$(run_stage PLAYER="$mira" DEVICE_ID="$a_id")"
@@ -262,41 +262,41 @@ if [ "$(pi config folders "$mira_fid" type get)" = sendonly ]; then pass "adding
 
 # 8.
 out="$(run_stage REMOVE=1 PLAYER="$jens" DEVICE_ID="$b_id")"; rc=$?
-if [ "$rc" -eq 0 ] && ! pi config folders "$jens_fid" devices list | grep -qx "$b_id" && ! pi config devices list | grep -qx "$b_id"; then
+if [ "$rc" -eq 0 ] && ! pi config folders "$jens_fid" devices list | grep_all -x "$b_id" && ! pi config devices list | grep_all -x "$b_id"; then
   pass "REMOVE with a device unshares and forgets it"
 else
   fail "remove device (exit $rc): $out"
 fi
 out="$(run_stage REMOVE=1 PLAYER="$mira")"; rc=$?
-if [ "$rc" -eq 0 ] && ! pi config folders list | grep -qx "$mira_fid" && [ -f "$players/$mira/Handouts/Letter.md" ]; then
+if [ "$rc" -eq 0 ] && ! pi config folders list | grep_all -x "$mira_fid" && [ -f "$players/$mira/Handouts/Letter.md" ]; then
   pass "REMOVE without a device drops the folder and keeps the files"
 else
   fail "remove folder (exit $rc): $out"
 fi
 out="$(run_stage REMOVE=1 PLAYER="$mira")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'nothing to remove'; then pass "removing twice says so"; else fail "second remove (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'nothing to remove' <<<"$out"; then pass "removing twice says so"; else fail "second remove (exit $rc): $out"; fi
 
 # 8b. A device that is on the GM vault is refused for a player (B is a stand-in GM PC here).
 pi config devices add --device-id "$b_id" --name gm-pc
 pi config folders foundry-gm-vault devices add --device-id "$b_id"
 out="$(run_stage PLAYER="$mira" DEVICE_ID="$b_id")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'already on the folder foundry-gm-vault'; then pass "a GM vault device is refused for a player"; else fail "gm device (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'already on the folder foundry-gm-vault' <<<"$out"; then pass "a GM vault device is refused for a player"; else fail "gm device (exit $rc): $out"; fi
 pi config folders foundry-gm-vault devices "$b_id" delete
 # B stays paired but on no folder: a player-vault switch-off must not forget it.
 
 # 9. Conflicting modes are refused; OFF removes the shares and the drop-in, forgets only player devices.
 out="$(run_stage OFF=1 PLAYER="$mira")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'OFF=1 takes every player out'; then pass "OFF with PLAYER is refused"; else fail "off+player (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'OFF=1 takes every player out' <<<"$out"; then pass "OFF with PLAYER is refused"; else fail "off+player (exit $rc): $out"; fi
 out="$(run_stage OFF=1 SETUP=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'only one of'; then pass "two switches are refused"; else fail "two switches (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'only one of' <<<"$out"; then pass "two switches are refused"; else fail "two switches (exit $rc): $out"; fi
 out="$(run_stage PLAYER="$mira" DEVICE_ID="$a_id")"
 out="$(run_stage OFF=1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ -z "$(pi config folders list | grep foundry-player-)" ] && [ ! -e "$dropin" ] &&
-  [ -f "$players/$mira/Handouts/Letter.md" ] && [ -f "$players/$jens/Handouts/Letter.md" ] && ! pi config devices list | grep -qx "$a_id"; then
+  [ -f "$players/$mira/Handouts/Letter.md" ] && [ -f "$players/$jens/Handouts/Letter.md" ] && ! pi config devices list | grep_all -x "$a_id"; then
   pass "OFF=1 removes the shares and the drop-in, keeps the files"
 else
   fail "off (exit $rc): $out"
 fi
-if pi config devices list | grep -qx "$b_id"; then pass "OFF=1 leaves a device that was on no player folder"; else fail "OFF forgot an unrelated device"; fi
+if pi config devices list | grep_all -x "$b_id"; then pass "OFF=1 leaves a device that was on no player folder"; else fail "OFF forgot an unrelated device"; fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

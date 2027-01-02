@@ -2,6 +2,9 @@
 // PostToolUse hook for Edit, Write and MultiEdit (insights report 2026-10-31): runs the repo's
 // prettier on the file that was just edited, so format-only CI failures and format-fix commits stop.
 //
+// A lane edits files in a worktree under .claude/worktrees, which the main checkout ignores, so
+// prettier runs from the checkout that holds the file.
+//
 // Only .ts .tsx .js .mjs .json .md files inside this repo that are new or prettier-clean at HEAD
 // (see cleanAtHead); no eslint (too slow for a hook, the
 // quick checks and CI do that). One prettier call on one file takes well under a second. Prettier
@@ -40,6 +43,17 @@ export function targetOf(input, repoRoot = REPO_ROOT) {
   return t;
 }
 
+/** The checkout that holds the file: the nearest folder up to repoRoot with a .git (a worktree has a file there). */
+export function checkoutOf(file, repoRoot = REPO_ROOT) {
+  const top = normalize(repoRoot).replace(/\/+$/, '').toLowerCase();
+  let dir = path.posix.dirname(normalize(file));
+  while (dir.toLowerCase().startsWith(`${top}/`)) {
+    if (existsSync(path.join(dir, '.git'))) return dir;
+    dir = path.posix.dirname(dir);
+  }
+  return repoRoot;
+}
+
 // A file that git has and that prettier would change at HEAD is left alone: formatting it would put
 // a whole-file reformat in the diff (about 60 of the .mjs and .tsx files are not prettier-clean, and
 // lint-staged only holds .ts, .js, .json and .md). Only a file git positively says is not in HEAD
@@ -76,15 +90,19 @@ function cleanAtHead(file, repoRoot, bin) {
 }
 
 /** Formats the edited file; returns true when prettier ran and exited 0. */
-export function formatEdited(input, repoRoot = REPO_ROOT, prettierRoot = repoRoot) {
+export function formatEdited(input, repoRoot = REPO_ROOT, prettierRoot) {
   try {
     const file = targetOf(input, repoRoot);
     if (!file || !existsSync(file)) return false;
-    const bin = path.join(prettierRoot, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
-    if (!existsSync(bin)) return false;
-    if (!cleanAtHead(file, repoRoot, bin)) return false;
+    const checkout = checkoutOf(file, repoRoot);
+    const binIn = root => path.join(root, 'node_modules', 'prettier', 'bin', 'prettier.cjs');
+    // a fresh worktree has no node_modules yet: use the main checkout's prettier
+    const bin = [prettierRoot ?? checkout, ...(prettierRoot ? [] : [repoRoot])]
+      .map(binIn)
+      .find(existsSync);
+    if (!bin || !cleanAtHead(file, checkout, bin)) return false;
     const r = spawnSync(process.execPath, [bin, '--write', '--log-level', 'silent', file], {
-      cwd: repoRoot,
+      cwd: checkout,
       timeout: 4000,
       stdio: 'ignore',
     });

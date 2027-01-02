@@ -16,7 +16,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { REPO_ROOT, formatEdited, targetOf } from './format-on-edit.mjs';
+import { REPO_ROOT, checkoutOf, formatEdited, targetOf } from './format-on-edit.mjs';
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'format-on-edit.mjs');
 const hasPrettier = existsSync(
@@ -148,3 +148,31 @@ test('the hook process: exits 0 and prints nothing, also on garbage stdin', () =
     cleanup();
   }
 });
+
+// the main checkout ignores .claude/worktrees/, so prettier has to run from the worktree itself
+test(
+  'formatEdited: a file in a worktree under the main checkout is formatted',
+  { skip: !hasPrettier },
+  () => {
+    const { root, cleanup } = fixture();
+    try {
+      const git = (cwd, ...a) => spawnSync('git', ['-C', cwd, ...a], { stdio: 'ignore' });
+      git(root, 'init', '-q');
+      writeFileSync(path.join(root, '.gitignore'), '.claude/worktrees/\n');
+      writeFileSync(path.join(root, 'a.mjs'), 'const a = 1;\n');
+      git(root, 'add', '-A');
+      git(root, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'x');
+      const wt = path.join(root, '.claude', 'worktrees', 'brave-x');
+      git(root, 'worktree', 'add', '-q', wt);
+      assert.ok(existsSync(path.join(wt, '.git')), 'worktree made');
+      const file = path.join(wt, 'a.mjs');
+      writeFileSync(file, 'const  a=2\n');
+      assert.equal(formatEdited(edit(root, file), root, REPO_ROOT), true);
+      assert.equal(readFileSync(file, 'utf8'), 'const a = 2;\n');
+      assert.equal(checkoutOf(file, root).replace(/\\/g, '/'), wt.replace(/\\/g, '/'));
+      assert.equal(checkoutOf(path.join(root, 'a.mjs'), root), root);
+    } finally {
+      cleanup();
+    }
+  }
+);

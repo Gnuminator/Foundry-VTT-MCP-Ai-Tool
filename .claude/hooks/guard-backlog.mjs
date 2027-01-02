@@ -31,6 +31,16 @@ const NAMES = /backlog( done)?\.md/i;
 const REDIRECTS = />>?\s*((?:"[^"]*"|'[^']*'|\\ |[^\s"'|;&<>])+)/g;
 const redirectsToBacklog = (/** @type {string} */ cmd) =>
   [...cmd.matchAll(REDIRECTS)].some(m => NAMES.test(m[1].replace(/["']/g, '')));
+/**
+ * A redirect to a variable whose value could not be followed, assigned from text that names one of
+ * the files (`F="$(find "$V" -name Backlog.md)"`).
+ */
+const redirectsToUnknown = (/** @type {string} */ body, /** @type {string} */ cmd) =>
+  [...body.matchAll(REDIRECTS)].some(m =>
+    [...m[1].matchAll(/\$\{?([A-Za-z_]\w*)/g)].some(([, name]) =>
+      new RegExp(`\\b${name}\\s*=[^;\\n]*backlog( done)?\\.md`, 'i').test(cmd)
+    )
+  );
 /** Code that writes, looked for in the whole command: a script spans lines and pipes. */
 const SCRIPT_WRITES = [
   /\b(writeFileSync|appendFileSync|writeFile|appendFile|createWriteStream)\b/,
@@ -150,7 +160,12 @@ function writesBacklog(/** @type {string} */ raw) {
   // a substitution runs even inside a message, which is otherwise only text
   if ([...substitutions(cmd), ...shellStrings(cmd)].some(writesBacklog)) return true;
   const body = expandVars(stripMessages(cmd));
-  if (redirectsToBacklog(body) || SCRIPT_WRITES.some(re => re.test(body))) return true;
+  if (
+    redirectsToBacklog(body) ||
+    redirectsToUnknown(body, cmd) ||
+    SCRIPT_WRITES.some(re => re.test(body))
+  )
+    return true;
   // a redirect into a substitution can name anything
   if (/>>?\s*["']?(\$\(|\x60)/.test(body)) return true;
   for (const pipeline of splitOutside(body, ';|&&|\\|\\||\\n|(?<!>)&(?![>\\d])')) {
@@ -217,6 +232,7 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
       /^["']/.test(q) ? q : q.replace(/\*?\d*>&\d+|\*?\d*>>?\s*[^\s;&|]+|<\s*[^\s;&|]+/g, ' ')
     );
   for (const seg of splitSegments(body)) {
+    const before = dir; // a shell string applies its own cd to this
     let gitC = false; // `git -C <path>` applies to this command only
     for (const m of seg.matchAll(CD)) {
       if (/^\s-C/.test(m[0])) gitC = VAULT_PATH.test(unquote(m[1]));
@@ -231,7 +247,7 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
       }
     }
     // a git command inside a substitution or a shell's -c string runs in the folder reached so far
-    if ([...substitutions(seg), ...shellStrings(seg)].some(inner => sweepsVault(inner, dir)))
+    if ([...substitutions(seg), ...shellStrings(seg)].some(inner => sweepsVault(inner, before)))
       return true;
     const words = (seg.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
     const g = words.findIndex(w => /^git(\.exe)?$/i.test(w.replace(/^.*[\\/]/, '')));

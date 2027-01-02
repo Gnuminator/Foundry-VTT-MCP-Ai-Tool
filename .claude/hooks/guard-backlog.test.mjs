@@ -315,6 +315,18 @@ test('quotes, line continuations, part-quoted redirects, placeholders and shell 
     `bash -c "cp /tmp/x.md Backlog.md"`,
   ];
   for (const command of denied) assert.ok(call('Bash', { command }), command);
+  // round 2: a quoted substitution variable as redirect target, and a relative cd in a shell string
+  for (const command of [
+    `F="$(find "$V" -name Backlog.md)"; echo x >> "$F"`,
+    `F="$(cd "$V" && pwd)/Backlog.md"; echo x >> "$F"`,
+    `F="$(cygpath -u "$V")/Backlog.md"; echo x >> "$F"`,
+    `cd vault/Dev && bash -c "cd .. && git add -A"`,
+  ])
+    assert.ok(call('Bash', { command }), command);
+  assert.equal(
+    call('Bash', { command: `OUT=$(mktemp); grep x "${VAULT}/Backlog.md" > "$OUT"` }),
+    null
+  );
 });
 
 test('run prints a PreToolUse deny; the hook fails open on junk input', () => {

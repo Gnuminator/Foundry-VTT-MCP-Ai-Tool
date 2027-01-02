@@ -148,7 +148,7 @@ run_stage() { # run_stage VAR=value ...
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }
 only_two() { # every container event is on the foundry or gm-browser container, and none recreates, removes or runs compose
-  ! events | grep -qE '^(recreate|create|rm) ' && ! events | grep -qE ' (bridge|dashboard)$' && ! grep -q '^docker compose' "$FAKE_DOCKER_CALLS"
+  ! events | grep_all -E '^(recreate|create|rm) ' && ! events | grep_all -E ' (bridge|dashboard)$' && ! grep -q '^docker compose' "$FAKE_DOCKER_CALLS"
 }
 no_unit_changes() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable)' "$SB/calls"; }
 both_run() { [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ] && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ]; }
@@ -164,7 +164,7 @@ open_trial() { # $1 phase, $2 the world options.json launches
 # 1. dry run
 new_pi
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dry run: nothing was changed' && echo "$out" | grep -q 'alpha: 1.0.0 -> 1.1.0' && untouched && [ -z "$(events)" ] && no_unit_changes; then
+if [ "$rc" -eq 0 ] && grep -q 'dry run: nothing was changed' <<<"$out" && grep -q 'alpha: 1.0.0 -> 1.1.0' <<<"$out" && untouched && [ -z "$(events)" ] && no_unit_changes; then
   pass "dry run on Compose: reads the pins, changes no folder, touches no container"
 else
   fail "dry run (exit $rc): $out"
@@ -175,7 +175,7 @@ new_pi
 touch "$FAKE_DOCKER_DIR/badline"
 out="$(run_stage APPLY=1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && [ "$(marker)" = "new 1.1.0" ] && ls "$IMPORT"/prev-*-modules/alpha/marker.txt >/dev/null 2>&1 && both_run &&
-  echo "$out" | grep -q 'the Assistant GM browser joined the world' && echo "$out" | grep -q 'mentions a module problem'; then
+  grep -q 'the Assistant GM browser joined the world' <<<"$out" && grep -q 'mentions a module problem' <<<"$out"; then
   pass "APPLY on Compose: alpha 1.1.0 in, the old folder kept, both containers run, the module problem in Foundry's log is reported"
 else
   fail "apply (exit $rc): $out"
@@ -202,7 +202,7 @@ new_pi
 open_trial trial strahd-kit
 printf 'alpha\t1.0.0\n' >"$TRIAL/modules.list"
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && only_two && echo "$out" | grep -q 'stage 14 MODE=rollback puts the module set from before the trial back'; then
+if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && only_two && grep -q 'stage 14 MODE=rollback puts the module set from before the trial back' <<<"$out"; then
   pass "a trial in phase trial with strahd-kit launched: the stage installs the modules (PHB 3.0.0 on the kit world)"
 else
   fail "trial + kit (exit $rc): $out"
@@ -212,7 +212,7 @@ fi
 new_pi
 open_trial trial strahd-kit
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'kept no copy of the module set.*run this stage with UNDO=1 BEFORE MODE=rollback'; then
+if [ "$rc" -eq 0 ] && grep -q 'kept no copy of the module set.*run this stage with UNDO=1 BEFORE MODE=rollback' <<<"$out"; then
   pass "a trial with no module copy: the stage warns that UNDO=1 comes before MODE=rollback"
 else
   fail "trial without a module copy (exit $rc): $out"
@@ -222,7 +222,7 @@ fi
 new_pi
 open_trial trial curse-of-strahd
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'a dnd5e system trial is open' && untouched && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'a dnd5e system trial is open' <<<"$out" && untouched && [ -z "$(events)" ]; then
   pass "a trial open with the campaign launched: refused, nothing changed, no container touched"
 else
   fail "trial + campaign (exit $rc): $out"
@@ -233,7 +233,7 @@ for ph in installing switching rolling-back; do
   new_pi
   open_trial "$ph" strahd-kit
   out="$(run_stage APPLY=1)"; rc=$?
-  if [ "$rc" -ne 0 ] && echo "$out" | grep -q "phase $ph" && untouched && [ -z "$(events)" ]; then
+  if [ "$rc" -ne 0 ] && grep -q "phase $ph" <<<"$out" && untouched && [ -z "$(events)" ]; then
     pass "a trial in phase $ph: refused even with the kit world launched"
   else
     fail "phase $ph (exit $rc): $out"
@@ -244,7 +244,7 @@ done
 new_pi
 open_trial switched curse-of-strahd
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && ! echo "$out" | grep -q 'BEFORE MODE=rollback'; then
+if [ "$rc" -eq 0 ] && [ "$(alpha)" = 1.1.0 ] && both_run && ! grep -q 'BEFORE MODE=rollback' <<<"$out"; then
   pass "a switched trial no longer blocks the stage and gives no rollback warning"
 else
   fail "switched (exit $rc): $out"
@@ -255,7 +255,7 @@ new_pi
 touch "$FAKE_DOCKER_DIR/startfail-foundry"
 out="$(run_stage APPLY=1)"; rc=$?
 rm -f "$FAKE_DOCKER_DIR/startfail-foundry"
-if [ "$rc" -ne 0 ] && [ "$(alpha)" = 1.0.0 ] && [ "$(marker)" = "old 1.0.0" ] && echo "$out" | grep -q 'the run did not finish' && only_two && no_unit_changes; then
+if [ "$rc" -ne 0 ] && [ "$(alpha)" = 1.0.0 ] && [ "$(marker)" = "old 1.0.0" ] && grep -q 'the run did not finish' <<<"$out" && only_two && no_unit_changes; then
   pass "a docker restart of foundry that fails: the old folder is back, only the two containers touched, the run says it did not finish"
 else
   fail "restart fails (exit $rc): $out; events $(events | tr '\n' ';')"
@@ -265,7 +265,7 @@ fi
 new_pi
 echo exited >"$FAKE_DOCKER_DIR/c/foundry"
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the foundry container is not running' && untouched && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'the foundry container is not running' <<<"$out" && untouched && [ -z "$(events)" ]; then
   pass "Foundry's container stopped: refused with the container named, nothing changed"
 else
   fail "foundry stopped (exit $rc): $out"
@@ -275,7 +275,7 @@ fi
 new_pi
 : >"$SB/state/active-foundry.service"
 out="$(run_stage APPLY=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'a mixed state' && untouched && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'a mixed state' <<<"$out" && untouched && [ -z "$(events)" ]; then
   pass "a unit running next to the containers: refused, nothing changed"
 else
   fail "mixed (exit $rc): $out"
@@ -284,7 +284,7 @@ new_pi
 touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_stage APPLY=1)"; rc=$?
 rm -f "$FAKE_DOCKER_SWITCHES/dockerdown"
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && untouched && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'the Docker daemon does not answer' <<<"$out" && untouched && [ -z "$(events)" ]; then
   pass "a Docker daemon that does not answer: refused, nothing changed"
 else
   fail "daemon down (exit $rc): $out"

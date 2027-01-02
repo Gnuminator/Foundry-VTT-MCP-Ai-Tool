@@ -135,13 +135,13 @@ script_unit_stopped() { grep -qE '^systemctl stop foundry-ai-tool-gm-script-[0-9
 new_pi
 out="$(run_gm DRY_RUN=1)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && [ "$(cat "$SB/gm-state-at-run")" = exited ] && [ "$(gm_state)" = running ] &&
-  runs | grep -q -- "script .*-$SHA-dry-run\.js --dry-run" && ls "$SB/data/gm-scripts" | grep -q -- "-$SHA-dry-run.ok" && no_unit_changes &&
+  runs | grep_all -- "script .*-$SHA-dry-run\.js --dry-run" && ls "$SB/data/gm-scripts" | grep_all -- "-$SHA-dry-run.ok" && no_unit_changes &&
   grep -q "start .* sha256 .* (dry run)" "$SB/journal" && grep -q "end .* (dry run) exit 0" "$SB/journal"; then
   pass "a dry run: the gm-browser container is stopped while the script runs and started again, the marker and the journal record are written, no unit is touched"
 else
   fail "dry run (exit $rc): events $(events | tr '\n' ';'); state at run: $(cat "$SB/gm-state-at-run" 2>/dev/null); out: $out"
 fi
-if ! grep -qE '^docker (compose|rm|kill)' "$FAKE_DOCKER_CALLS" && ! events | grep -qE '^(recreate|create) ' && only_gm; then
+if ! grep -qE '^docker (compose|rm|kill)' "$FAKE_DOCKER_CALLS" && ! events | grep_all -E '^(recreate|create) ' && only_gm; then
   pass "nothing was recreated or removed, and foundry, bridge and dashboard were not touched"
 else
   fail "other containers touched: events $(events | tr '\n' ';'); calls: $(cat "$FAKE_DOCKER_CALLS" | tr '\n' ';')"
@@ -150,14 +150,14 @@ fi
 rm -f "$SB/gm-state-at-run" "$SB/runs"
 out="$(run_gm)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && [ "$(cat "$SB/gm-state-at-run")" = exited ] && [ "$(gm_state)" = running ] &&
-  echo "$out" | grep -q 'a dry run of this script .* passed before' && ! runs | grep -q -- '--dry-run' && script_unit_stopped; then
+  grep -q 'a dry run of this script .* passed before' <<<"$out" && ! runs | grep_all -- '--dry-run' && script_unit_stopped; then
   pass "the real run of the same file goes ahead after the dry run, with the container stopped for the run and started after it"
 else
   fail "real run (exit $rc): events $(events | tr '\n' ';'); out: $out"
 fi
 new_pi
 out="$(run_gm)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'no passed dry run of this script' && [ -z "$(changes)" ] && [ -z "$(runs)" ] && [ "$(gm_state)" = running ]; then
+if [ "$rc" -eq 1 ] && grep -q 'no passed dry run of this script' <<<"$out" && [ -z "$(changes)" ] && [ -z "$(runs)" ] && [ "$(gm_state)" = running ]; then
   pass "a real run without a passed dry run stops nothing and runs nothing"
 else
   fail "real run without dry run (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -167,8 +167,8 @@ fi
 new_pi
 echo 3 >"$SB/run-exit"
 out="$(run_gm DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the GM script failed (exit 3)' && [ "$(gm_state)" = running ] && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] &&
-  ! ls "$SB/data/gm-scripts" 2>/dev/null | grep -q '\.ok$'; then
+if [ "$rc" -eq 1 ] && grep -q 'the GM script failed (exit 3)' <<<"$out" && [ "$(gm_state)" = running ] && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] &&
+  ! ls "$SB/data/gm-scripts" 2>/dev/null | grep_all '\.ok$'; then
   pass "a failing script: the Assistant GM container is started again, the stage exits 1, no dry-run marker"
 else
   fail "failing script (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -204,7 +204,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/stopfail-gm-browser"
 out="$(run_gm DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the Assistant GM did not stop' && [ -z "$(runs)" ] && [ "$(gm_state)" = running ]; then
+if [ "$rc" -eq 1 ] && grep -q 'the Assistant GM did not stop' <<<"$out" && [ -z "$(runs)" ] && [ "$(gm_state)" = running ]; then
   pass "a stop that does not take: the script is not run beside a second browser"
 else
   fail "stop fails (exit $rc): runs $(runs); state $(gm_state); out: $out"
@@ -212,7 +212,7 @@ fi
 new_pi
 : >"$SB/tmp/dockerdown"
 out="$(run_gm DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && [ -z "$(changes)" ] && [ -z "$(runs)" ] && [ ! -d "$SB/data/gm-scripts" ]; then
+if [ "$rc" -eq 1 ] && grep -q 'the Docker daemon does not answer' <<<"$out" && [ -z "$(changes)" ] && [ -z "$(runs)" ] && [ ! -d "$SB/data/gm-scripts" ]; then
   pass "a silent Docker daemon refuses before anything is copied, stopped or run"
 else
   fail "daemon down (exit $rc): out: $out"
@@ -220,7 +220,7 @@ fi
 new_pi
 : >"$SB/state/active-foundry-ai-tool-gm-browser.service"
 out="$(run_gm DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'runs next to the containers' && [ -z "$(changes)" ] && [ -z "$(runs)" ]; then
+if [ "$rc" -eq 1 ] && grep -q 'runs next to the containers' <<<"$out" && [ -z "$(changes)" ] && [ -z "$(runs)" ]; then
   pass "a unit running next to the containers refuses: nothing stopped, nothing run"
 else
   fail "mixed state (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -230,8 +230,8 @@ fi
 new_pi
 cp "$R/seven-books-trim.js" "$R/seven-books-baseline.js" "$SB/root/"
 out="$(run_with 22-seven-books.sh)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dry run of .*seven-books-trim.js' && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && [ "$(cat "$SB/gm-state-at-run")" = exited ] &&
-  runs | grep -q -- '--dry-run'; then
+if [ "$rc" -eq 0 ] && grep -q 'dry run of .*seven-books-trim.js' <<<"$out" && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && [ "$(cat "$SB/gm-state-at-run")" = exited ] &&
+  runs | grep_all -- '--dry-run'; then
   pass "stage 22 MODE=trim dry run: the container is stopped for the GM script and started again"
 else
   fail "stage 22 trim dry run (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -239,7 +239,7 @@ fi
 : >"$FAKE_DOCKER_DIR/events"
 rm -f "$SB/runs"
 out="$(run_with 22-seven-books.sh APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'REAL run of .*seven-books-trim.js' && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && ! runs | grep -q -- '--dry-run' &&
+if [ "$rc" -eq 0 ] && grep -q 'REAL run of .*seven-books-trim.js' <<<"$out" && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && ! runs | grep_all -- '--dry-run' &&
   [ "$(gm_state)" = running ]; then
   pass "stage 22 MODE=trim APPLY=1 after its dry run: the real run goes through, the container is back"
 else
@@ -247,14 +247,14 @@ else
 fi
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_with 22-seven-books.sh MODE=check)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dry run of .*seven-books-check.js' && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ]; then
+if [ "$rc" -eq 0 ] && grep -q 'dry run of .*seven-books-check.js' <<<"$out" && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ]; then
   pass "stage 22 MODE=check (read-only) runs through it"
 else
   fail "stage 22 check (exit $rc): events $(events | tr '\n' ';'); out: $out"
 fi
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_with 22-seven-books.sh MODE=baseline)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dry run of .*seven-books-baseline.js' && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ]; then
+if [ "$rc" -eq 0 ] && grep -q 'dry run of .*seven-books-baseline.js' <<<"$out" && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ]; then
   pass "stage 22 MODE=baseline dry run runs through it"
 else
   fail "stage 22 baseline (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -264,7 +264,7 @@ mkdir -p "$SB/root/map-upscale"
 printf 'const DATA = { "switch": { "ddb-images/adv/orig-a.jpg": "assets/strahd-maps-2x/map-a.jpg" }, "size": [], "grid": [] };\n' >"$SB/root/map-upscale/data.js"
 cp "$R/map-upscale-scenes.js" "$SB/root/map-upscale/"
 out="$(run_with 34-map-upscale.sh MODE=scale)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'dry run of the scale script' && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && runs | grep -q -- '--dry-run'; then
+if [ "$rc" -eq 0 ] && grep -q 'dry run of the scale script' <<<"$out" && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && runs | grep_all -- '--dry-run'; then
   pass "stage 34 MODE=scale dry run: the container is stopped for the GM script and started again"
 else
   fail "stage 34 scale dry run (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -272,7 +272,7 @@ fi
 : >"$FAKE_DOCKER_DIR/events"
 rm -f "$SB/runs"
 out="$(run_with 34-map-upscale.sh MODE=scale APPLY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'REAL run of the scale script' && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && ! runs | grep -q -- '--dry-run'; then
+if [ "$rc" -eq 0 ] && grep -q 'REAL run of the scale script' <<<"$out" && [ "$(changes | tr '\n' ' ')" = "stop gm-browser start gm-browser " ] && ! runs | grep_all -- '--dry-run'; then
   pass "stage 34 MODE=scale APPLY=1 after its dry run: the real run goes through"
 else
   fail "stage 34 scale real run (exit $rc): events $(events | tr '\n' ';'); out: $out"

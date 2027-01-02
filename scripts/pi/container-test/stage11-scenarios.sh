@@ -170,7 +170,7 @@ leak_check() {
   done
   for p in $pws; do
     [ -n "$p" ] || continue
-    if cat "$@" | grep -qF -e "$p"; then leak=yes; fi
+    if cat "$@" | grep_all -F -e "$p"; then leak=yes; fi
   done
   echo "$leak"
 }

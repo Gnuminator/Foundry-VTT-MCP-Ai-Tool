@@ -190,8 +190,8 @@ container_up() { [ "$(cat /tmp/dk/c/foundry)" = running ] && [ ! -f /tmp/foundry
 reset
 run_night
 [ "$rc" = 0 ] && pass "1 clean run exits 0" || fail "1 clean run exit $rc: $out"
-echo "$out" | grep -q 'backup done' && pass "1 backup done" || fail "1 no 'backup done': $out"
-echo "$out" | grep -q "restic made snapshot ${SNAP:0:8}" && pass "1 the snapshot id is read from restic's summary" || fail "1 snapshot id: $out"
+grep -q 'backup done' <<<"$out" && pass "1 backup done" || fail "1 no 'backup done': $out"
+grep -q "restic made snapshot ${SNAP:0:8}" <<<"$out" && pass "1 the snapshot id is read from restic's summary" || fail "1 snapshot id: $out"
 grep -q 'restic backup (foundry down: yes)' "$S/calls" && pass "1 restic ran while Foundry was down" || fail "1 copy while Foundry ran: $(cat "$S/calls")"
 stop_n="$(first_line 'systemctl stop foundry.service')"
 start_n="$(first_line 'systemctl start foundry.service')"
@@ -210,7 +210,7 @@ printf '1\n0\n' >"$S/users-seq"
 run_night
 [ "$rc" = 0 ] && pass "2 exits 0 once the player has left" || fail "2 exit $rc: $out"
 [ "$(sleeps)" = 2 ] && pass "2 two waits of 30 minutes" || fail "2 sleeps: $(sleeps)"
-echo "$out" | grep -q '2 player(s) online in Foundry: not stopping it for the backup; trying again in 30 minutes (1 of 6)' && pass "2 the wait is explained" || fail "2 message: $out"
+grep -q '2 player(s) online in Foundry: not stopping it for the backup; trying again in 30 minutes (1 of 6)' <<<"$out" && pass "2 the wait is explained" || fail "2 message: $out"
 sleep_n="$(grep -n 'sleep 1800' "$S/calls" | tail -n 1 | cut -d: -f1)"
 stop_n="$(first_line 'systemctl stop foundry.service')"
 if [ -n "$sleep_n" ] && [ -n "$stop_n" ] && [ "$sleep_n" -lt "$stop_n" ]; then pass "2 Foundry is stopped only after the waiting"; else fail "2 order: $(cat "$S/calls")"; fi
@@ -253,7 +253,7 @@ echo 1 >"$S/users"
 run_night
 [ "$rc" = 1 ] && pass "4 a night with players online all night exits 1" || fail "4 exit $rc: $out"
 [ "$(sleeps)" = 6 ] && pass "4 six waits" || fail "4 sleeps: $(sleeps)"
-echo "$out" | grep -q 'ERROR: backup skipped for tonight' && pass "4 the skip is an ERROR line" || fail "4 message: $out"
+grep -q 'ERROR: backup skipped for tonight' <<<"$out" && pass "4 the skip is an ERROR line" || fail "4 message: $out"
 [ "$(head -n 1 "$S/marker/skipped-last-night" 2>/dev/null)" = "$(date +%F)" ] && pass "4 the marker holds today's date" || fail "4 marker: $(cat "$S/marker/skipped-last-night" 2>&1)"
 if ! grep -q 'systemctl stop foundry.service' "$S/calls" && systemd_up; then pass "4 Foundry was never stopped and runs"; else fail "4 Foundry was touched: $(cat "$S/calls")"; fi
 # the night after: the marker says yesterday, so it backs up anyway
@@ -261,7 +261,7 @@ if ! grep -q 'systemctl stop foundry.service' "$S/calls" && systemd_up; then pas
 date -d yesterday +%F >"$S/marker/skipped-last-night"
 run_night
 [ "$rc" = 0 ] && pass "4 the next night backs up anyway: exit 0" || fail "4 next night exit $rc: $out"
-echo "$out" | grep -q "last night's backup was skipped too: backing up anyway" && pass "4 it says why" || fail "4 message: $out"
+grep -q "last night's backup was skipped too: backing up anyway" <<<"$out" && pass "4 it says why" || fail "4 message: $out"
 [ ! -e "$S/marker/skipped-last-night" ] && pass "4 the marker is removed after a backup" || fail "4 marker kept"
 systemd_up && pass "4 Foundry is running afterwards" || fail "4 Foundry is down afterwards"
 
@@ -270,16 +270,16 @@ reset
 echo 3 >"$S/restic-fail"
 run_night
 [ "$rc" = 3 ] && pass "5 restic failing fails the night with restic's code" || fail "5 exit $rc: $out"
-systemd_up && echo "$out" | grep -q 'foundry.service started again' && pass "5 the trap started Foundry again" || fail "5 Foundry is down: $out"
+systemd_up && grep -q 'foundry.service started again' <<<"$out" && pass "5 the trap started Foundry again" || fail "5 Foundry is down: $out"
 grep -q 'restic forget' "$S/calls" && fail "5 the clean-up ran after a failed copy" || pass "5 no clean-up after a failed copy"
-echo "$out" | grep -q 'backup done' && fail "5 reported 'backup done'" || pass "5 no 'backup done'"
+grep -q 'backup done' <<<"$out" && fail "5 reported 'backup done'" || pass "5 no 'backup done'"
 
 # 6. Foundry does not come back
 reset
 touch "$S/startfail"
 run_night
 [ "$rc" = 1 ] && pass "6 a Foundry that stays down fails the night" || fail "6 exit $rc: $out"
-echo "$out" | grep -q 'ERROR: the backup is done, but foundry.service is not active' && pass "6 the ERROR line says what to do" || fail "6 message: $out"
+grep -q 'ERROR: the backup is done, but foundry.service is not active' <<<"$out" && pass "6 the ERROR line says what to do" || fail "6 message: $out"
 grep -q 'restic forget' "$S/calls" && fail "6 the clean-up ran" || pass "6 no clean-up"
 
 # 7. the container stack
@@ -301,8 +301,8 @@ EOF
 chmod +x "$S/restic-hook"
 run_night
 [ "$rc" = 1 ] && pass "8 a container that restarts during the copy fails the night" || fail "8 exit $rc: $out"
-echo "$out" | grep -q 'started again while the worlds were being copied' && pass "8 the ERROR line names it" || fail "8 message: $out"
-grep -q "restic forget $SNAP" "$S/calls" && echo "$out" | grep -q "the torn snapshot ${SNAP:0:8} was removed" && pass "8 the torn snapshot is forgotten" || fail "8 torn snapshot: $out"
+grep -q 'started again while the worlds were being copied' <<<"$out" && pass "8 the ERROR line names it" || fail "8 message: $out"
+grep -q "restic forget $SNAP" "$S/calls" && grep -q "the torn snapshot ${SNAP:0:8} was removed" <<<"$out" && pass "8 the torn snapshot is forgotten" || fail "8 torn snapshot: $out"
 container_up && pass "8 the container is running afterwards" || fail "8 the container is down"
 # A container that restarted and was stopped again during the copy: only its new start time gives it away.
 reset containers
@@ -313,13 +313,13 @@ docker stop cid-foundry
 EOF
 chmod +x "$S/restic-hook"
 run_night
-[ "$rc" = 1 ] && echo "$out" | grep -q 'started again while the worlds were being copied' && pass "8 a restart that stopped again is caught by its start time" || fail "8 restart and stop: rc $rc: $out"
+[ "$rc" = 1 ] && grep -q 'started again while the worlds were being copied' <<<"$out" && pass "8 a restart that stopped again is caught by its start time" || fail "8 restart and stop: rc $rc: $out"
 container_up && pass "8 the container is running afterwards (restart and stop)" || fail "8 the container is down (restart and stop)"
 
 # 6b. Foundry answers but is back on the setup screen
 reset
 touch "$S/setup-screen"
 run_night
-[ "$rc" = 1 ] && echo "$out" | grep -q 'Foundry may be on the setup screen' && pass "6 a Foundry back on the setup screen fails the night" || fail "6 setup screen: rc $rc: $out"
+[ "$rc" = 1 ] && grep -q 'Foundry may be on the setup screen' <<<"$out" && pass "6 a Foundry back on the setup screen fails the night" || fail "6 setup screen: rc $rc: $out"
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

@@ -95,8 +95,8 @@ tree_sum() { find "$unit_dir" "$SB/tool" -type f -exec sha256sum {} + 2>/dev/nul
 # 1. dry run on a Compose Pi
 new_pi
 out="$(run_stage DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'would write foundry-ai-tool-container-guard.service' && [ ! -e "$dest" ] && [ -z "$(ls "$unit_dir")" ] &&
-  ! echo "$out" | grep -q "$token"; then
+if [ "$rc" -eq 0 ] && grep -q 'would write foundry-ai-tool-container-guard.service' <<<"$out" && [ ! -e "$dest" ] && [ -z "$(ls "$unit_dir")" ] &&
+  ! grep -q "$token" <<<"$out"; then
   pass "dry run on Compose: names the container guard, writes nothing, prints no token"
 else
   fail "dry run (exit $rc): $out"
@@ -112,8 +112,8 @@ else
 fi
 svc="$unit_dir/foundry-ai-tool-container-guard.service"
 if grep -q '^ExecStart=.*/container-guard.sh$' "$svc" && grep -q '^ProtectSystem=strict$' "$svc" && grep -q '^NoNewPrivileges=true$' "$svc" &&
-  grep -q '^OnUnitActiveSec=1min$' "$unit_dir/foundry-ai-tool-container-guard.timer" && ! grep -rq "$token" "$unit_dir" "$dest" && ! echo "$out" | grep -q "$token" &&
-  ! ls "$unit_dir" | grep -q '\.service\.d$'; then
+  grep -q '^OnUnitActiveSec=1min$' "$unit_dir/foundry-ai-tool-container-guard.timer" && ! grep -rq "$token" "$unit_dir" "$dest" && ! grep -q "$token" <<<"$out" &&
+  ! ls "$unit_dir" | grep_all '\.service\.d$'; then
   pass "the guard unit is hardened, runs every minute, holds no token; no unit drop-in is written for the disabled units"
 else
   fail "guard unit text"
@@ -122,7 +122,7 @@ sum="$(tree_sum)"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(tree_sum)" = "$sum" ]; then pass "a rerun changes nothing"; else fail "rerun (exit $rc): $out"; fi
 out="$(run_stage CHECK=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'the container guard is installed' && echo "$out" | grep -q 'foundry status=running' && echo "$out" | grep -q 'stage 32 check: ok'; then
+if [ "$rc" -eq 0 ] && grep -q 'the container guard is installed' <<<"$out" && grep -q 'foundry status=running' <<<"$out" && grep -q 'stage 32 check: ok' <<<"$out"; then
   pass "CHECK reads the container guard back and sees all four containers"
 else
   fail "check (exit $rc): $out"
@@ -132,15 +132,15 @@ fi
 mv "$dest/container-guard.sh" "$SB/guard.bak"
 out="$(run_stage CHECK=1)"; rc=$?
 mv "$SB/guard.bak" "$dest/container-guard.sh"
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'container guard is missing or changed'; then pass "CHECK exits 1 on a cut-over Pi with no container guard"; else fail "check missing (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'container guard is missing or changed' <<<"$out"; then pass "CHECK exits 1 on a cut-over Pi with no container guard"; else fail "check missing (exit $rc): $out"; fi
 dstate restarting foundry
 out="$(run_stage CHECK=1)"; rc=$?
 dstate running foundry
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'foundry status=restarting' && echo "$out" | grep -q 'restarting or unhealthy now'; then pass "CHECK exits 1 while a container is restarting"; else fail "check restarting (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'foundry status=restarting' <<<"$out" && grep -q 'restarting or unhealthy now' <<<"$out"; then pass "CHECK exits 1 while a container is restarting"; else fail "check restarting (exit $rc): $out"; fi
 touch "$SB/t/dockerdown"
 out="$(run_stage CHECK=1)"; rc=$?
 rm -f "$SB/t/dockerdown"
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'the Docker daemon does not answer'; then pass "CHECK exits 1 when the Docker daemon does not answer"; else fail "check daemon (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'the Docker daemon does not answer' <<<"$out"; then pass "CHECK exits 1 when the Docker daemon does not answer"; else fail "check daemon (exit $rc): $out"; fi
 
 # 4. no containers: the units path only
 new_pi nocontainers
@@ -152,19 +152,19 @@ else
   fail "units run (exit $rc): $out"
 fi
 out="$(run_stage CHECK=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'the container guard is not needed'; then pass "CHECK on a Pi without containers asks for no container guard"; else fail "units check (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'the container guard is not needed' <<<"$out"; then pass "CHECK on a Pi without containers asks for no container guard"; else fail "units check (exit $rc): $out"; fi
 
 # 5. a restarting container
 new_pi
 run_stage >/dev/null
 dstate restarting foundry
 out="$(guard)"
-echo "$out" | grep -q 'foundry status=restarting.*-> restarting' || fail "restarting not seen: $out"
+grep -q 'foundry status=restarting.*-> restarting' <<<"$out" || fail "restarting not seen: $out"
 for _ in 1 2 3; do guard >/dev/null; done
 if [ "$(posts)" -eq 0 ]; then pass "four bad minutes post nothing"; else fail "posted early: $(cat "$SB/curl.log")"; fi
 guard >/dev/null
 if [ "$(posts)" -eq 1 ] && grep -q 'foundry container is not steady' "$SB/curl.log" && grep -q 'keeps restarting' "$SB/curl.log" && grep -q "channels/$channel/messages" "$SB/curl.log" &&
-  ! grep -v '^STDIN' "$SB/curl.log" | grep -q "$token"; then
+  ! grep -v '^STDIN' "$SB/curl.log" | grep_all "$token"; then
   pass "the fifth bad minute posts one line naming the container, token on stdin only"
 else
   fail "post: $(cat "$SB/curl.log")"
@@ -230,13 +230,13 @@ chmod +x "$BIN/systemctl"
 : >"$FAKE_DOCKER_CALLS"
 dstate restarting foundry
 for _ in 1 2 3 4 5 6; do out="$(guard GUARD_SYSTEMD_DIR="$SB/sysd")"; rc=$?; done
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'docker.service is not running' && [ ! -s "$FAKE_DOCKER_CALLS" ] && [ "$(posts)" -eq 0 ]; then
+if [ "$rc" -eq 0 ] && grep -q 'docker.service is not running' <<<"$out" && [ ! -s "$FAKE_DOCKER_CALLS" ] && [ "$(posts)" -eq 0 ]; then
   pass "docker.service stopped: the minute run makes no docker call and posts nothing"
 else
   fail "docker stopped (exit $rc): $out; calls: $(cat "$FAKE_DOCKER_CALLS")"
 fi
 out="$(guard GUARD_SYSTEMD_DIR="$SB/sysd" DRY=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'docker.service is not running'; then pass "DRY=1 with docker.service stopped exits 1"; else fail "dry docker stopped (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'docker.service is not running' <<<"$out"; then pass "DRY=1 with docker.service stopped exits 1"; else fail "dry docker stopped (exit $rc): $out"; fi
 
 # 7d. Docker off for good (stage 24 FORCE=1 rollback): the units path, no container guard wanted, no CHECK failure
 new_pi nocontainers
@@ -246,7 +246,7 @@ printf '%s\n' '#!/usr/bin/env bash' 'exit 1' >"$BIN/pgrep"
 chmod +x "$BIN/systemctl" "$BIN/pgrep"
 printf '%s\n' 'have_systemd() { return 0; }' >>"$SB/override.sh"
 out="$(run_stage DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'no container guard' && ! echo "$out" | grep -q 'would write foundry-ai-tool-container-guard'; then
+if [ "$rc" -eq 0 ] && grep -q 'no container guard' <<<"$out" && ! grep -q 'would write foundry-ai-tool-container-guard' <<<"$out"; then
   pass "Docker off for good (rollback with FORCE=1): no container guard wanted"
 else
   fail "forced rollback (exit $rc): $out"
@@ -258,23 +258,23 @@ run_stage >/dev/null
 dstate restarting gm-browser
 rm -rf "$SB/gstate"
 out="$(guard DRY=1)"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'gm-browser status=restarting' && [ "$(posts)" -eq 0 ] && [ ! -e "$SB/gstate" ]; then
+if [ "$rc" -eq 1 ] && grep -q 'gm-browser status=restarting' <<<"$out" && [ "$(posts)" -eq 0 ] && [ ! -e "$SB/gstate" ]; then
   pass "DRY=1: exit 1 on a bad container, no post, no state kept"
 else
   fail "dry guard (exit $rc): $out"
 fi
 dstate running gm-browser
 out="$(guard DRY=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'containers: checked 4'; then pass "DRY=1: exit 0 when all four are fine"; else fail "dry guard ok (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'containers: checked 4' <<<"$out"; then pass "DRY=1: exit 0 when all four are fine"; else fail "dry guard ok (exit $rc): $out"; fi
 
 # 8b. the Discord bot container: present is watched like the other four, absent is skipped
 new_pi
 run_stage >/dev/null
 out="$(guard DRY=1)"
-if echo "$out" | grep -q 'containers: checked 4' && ! echo "$out" | grep -q 'discord-bot'; then pass "no bot container: the guard checks four and says nothing about the bot"; else fail "bot absent: $out"; fi
+if grep -q 'containers: checked 4' <<<"$out" && ! grep -q 'discord-bot' <<<"$out"; then pass "no bot container: the guard checks four and says nothing about the bot"; else fail "bot absent: $out"; fi
 dstate running discord-bot
 out="$(guard DRY=1)"
-if echo "$out" | grep -q 'containers: checked 5' && echo "$out" | grep -q 'discord-bot status=running'; then pass "bot container present: the guard checks five"; else fail "bot present: $out"; fi
+if grep -q 'containers: checked 5' <<<"$out" && grep -q 'discord-bot status=running' <<<"$out"; then pass "bot container present: the guard checks five"; else fail "bot present: $out"; fi
 dstate restarting discord-bot
 for _ in 1 2 3 4; do guard >/dev/null; done
 if [ "$(posts)" -eq 0 ]; then pass "four bad bot minutes post nothing"; else fail "bot posted early: $(cat "$SB/curl.log")"; fi
@@ -297,7 +297,7 @@ guard GUARD_GM_PROFILE="$gm" >/dev/null
 if [ "$(posts)" -eq 0 ]; then pass "no cap marker: nothing about the GM link is posted"; else fail "gm link posted without a marker: $(cat "$SB/curl.log")"; fi
 echo '{"at":"2026-12-05T20:00:00.000Z"}' >"$gm/link-cap-alert.json"
 out="$(guard DRY=1 GUARD_GM_PROFILE="$gm")"; rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'cap marker present' && [ "$(posts)" -eq 0 ]; then pass "DRY=1: the marker makes the check exit 1 and posts nothing"; else fail "dry marker (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'cap marker present' <<<"$out" && [ "$(posts)" -eq 0 ]; then pass "DRY=1: the marker makes the check exit 1 and posts nothing"; else fail "dry marker (exit $rc): $out"; fi
 guard GUARD_GM_PROFILE="$gm" >/dev/null
 guard GUARD_GM_PROFILE="$gm" >/dev/null
 if [ "$(posts)" -eq 1 ] && grep -q 'no GM connection' "$SB/curl.log" && grep -q 'AI tools will not work' "$SB/curl.log" && grep -q 'gm-browser' "$SB/curl.log"; then
@@ -325,7 +325,7 @@ echo '{}' >"$gm/page-cap-alert.json"
 dstate running gm-browser
 echo unhealthy >"$FAKE_DOCKER_DIR/health-gm-browser"
 out="$(guard DRY=1 GUARD_GM_PROFILE="$gm")"
-echo "$out" | grep -q 'gm-browser status=running.*health=unhealthy -> ok' || fail "marker should hide the unhealthy line: $out"
+grep -q 'gm-browser status=running.*health=unhealthy -> ok' <<<"$out" || fail "marker should hide the unhealthy line: $out"
 for _ in 1 2 3 4 5 6; do guard GUARD_GM_PROFILE="$gm" >/dev/null; done
 if [ "$(posts)" -eq 1 ] && grep -q 'GM browser of the AI tools is frozen' "$SB/curl.log" && ! grep -q 'not steady' "$SB/curl.log"; then
   pass "the page cap posts its own line once, and an unhealthy gm-browser adds no second line"
@@ -340,10 +340,10 @@ if [ "$(posts)" -eq 2 ] && grep -q 'GM browser of the AI tools answers again' "$
 new_pi
 run_stage >/dev/null
 out="$(guard DRY=1)"
-if echo "$out" | grep -q 'containers: checked 4' && ! echo "$out" | grep -q 'tunnel'; then pass "no tunnel container: the guard checks four and says nothing about the tunnel"; else fail "tunnel absent: $out"; fi
+if grep -q 'containers: checked 4' <<<"$out" && ! grep -q 'tunnel' <<<"$out"; then pass "no tunnel container: the guard checks four and says nothing about the tunnel"; else fail "tunnel absent: $out"; fi
 dstate running tunnel
 out="$(guard DRY=1)"
-if echo "$out" | grep -q 'containers: checked 5' && echo "$out" | grep -q 'tunnel status=running'; then pass "tunnel container present: the guard checks it"; else fail "tunnel present: $out"; fi
+if grep -q 'containers: checked 5' <<<"$out" && grep -q 'tunnel status=running' <<<"$out"; then pass "tunnel container present: the guard checks it"; else fail "tunnel present: $out"; fi
 dstate restarting tunnel
 for _ in 1 2 3 4; do guard >/dev/null; done
 if [ "$(posts)" -eq 0 ]; then pass "four bad tunnel minutes post nothing"; else fail "tunnel posted early: $(cat "$SB/curl.log")"; fi
@@ -364,7 +364,7 @@ dstate restarting foundry
 touch "$SB/t/dockerdown"
 for _ in 1 2 3 4 5 6; do out="$(guard)"; rc=$?; done
 rm -f "$SB/t/dockerdown"
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && [ "$(posts)" -eq 0 ]; then pass "a silent daemon: the run says so and posts nothing"; else fail "daemon down (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'the Docker daemon does not answer' <<<"$out" && [ "$(posts)" -eq 0 ]; then pass "a silent daemon: the run says so and posts nothing"; else fail "daemon down (exit $rc): $out"; fi
 
 # 10. alert.sh limits
 : >"$SB/curl.log"

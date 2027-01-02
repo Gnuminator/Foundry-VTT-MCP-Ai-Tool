@@ -118,13 +118,13 @@ echo Europe/Copenhagen >/etc/timezone
 ln -sf /usr/share/zoneinfo/Europe/Copenhagen /etc/localtime
 out="$(run_stage)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'no .sync-conflict-\* files' && echo "$out" | grep -q 'test-pc is connected' &&
-  echo "$out" | grep -q 'the Pi is on Europe/Copenhagen' && echo "$out" | grep -q 'inside the tool.s data folder'; then
+if [ "$rc" -eq 0 ] && grep -q 'no .sync-conflict-\* files' <<<"$out" && grep -q 'test-pc is connected' <<<"$out" &&
+  grep -q 'the Pi is on Europe/Copenhagen' <<<"$out" && grep -q 'inside the tool.s data folder' <<<"$out"; then
   pass "the report on a clean vault"
 else
   fail "clean report (exit $rc): $out"
 fi
-if echo "$out" | grep -q 'WARNING'; then fail "warnings on a clean vault: $out"; else pass "no warning on a clean vault"; fi
+if grep -q 'WARNING' <<<"$out"; then fail "warnings on a clean vault: $out"; else pass "no warning on a clean vault"; fi
 
 # 2b. The same stage, and sync-check.sh, with Syncthing reached the Compose way: the fake docker execs into the real Syncthing
 # (lib-stack.sh st_use finds a syncthing container, st_cli goes through docker exec). Same exit codes and lines as the unit way.
@@ -135,8 +135,8 @@ chmod +x "$stbin/docker"
 rm -f /tmp/st-docker-calls
 out="$(run_stage PATH="$stbin:$PATH")"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'Syncthing runs as the container' && echo "$out" | grep -q 'test-pc is connected' &&
-  echo "$out" | grep -q 'no .sync-conflict-\* files' && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+if [ "$rc" -eq 0 ] && grep -q 'Syncthing runs as the container' <<<"$out" && grep -q 'test-pc is connected' <<<"$out" &&
+  grep -q 'no .sync-conflict-\* files' <<<"$out" && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
   pass "stage 20 through the Syncthing container (docker exec)"
 else
   fail "stage 20 container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
@@ -149,11 +149,11 @@ run_sync_check() { # env assignments first
 }
 out="$(run_sync_check STRICT=1)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'test-pc: connected now, holds 100'; then pass "sync-check.sh through the unit way"; else fail "sync-check unit (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'test-pc: connected now, holds 100' <<<"$out"; then pass "sync-check.sh through the unit way"; else fail "sync-check unit (exit $rc): $out"; fi
 rm -f /tmp/st-docker-calls
 out="$(run_sync_check STRICT=1 PATH="$stbin:$PATH")"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'test-pc: connected now, holds 100' && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
+if [ "$rc" -eq 0 ] && grep -q 'test-pc: connected now, holds 100' <<<"$out" && grep -q 'docker exec -i cid-syncthing' /tmp/st-docker-calls; then
   pass "sync-check.sh through the Syncthing container (docker exec)"
 else
   fail "sync-check container (exit $rc): $out; calls: $(cat /tmp/st-docker-calls 2>/dev/null)"
@@ -171,19 +171,19 @@ printf 'pi edit\n' | runuser -u "$FOUNDRY_USER" -- tee "$gm_dir/shared.md" >/dev
 sleep 2
 printf 'pc edit\n' >"$pc_vault/shared.md"
 start_pc
-has_conflict() { find "$gm_dir" -name '*.sync-conflict-*' | grep -q .; }
+has_conflict() { find "$gm_dir" -name '*.sync-conflict-*' | grep_all .; }
 if wait_for 120 has_conflict; then pass "a conflict file appears in the Pi's vault"; else fail "no conflict file: $(ls -A "$gm_dir")"; fi
 before="$(find "$gm_dir" -type f -not -path '*/.stfolder/*' | sort | xargs sha256sum)"
 out="$(run_stage)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'WARNING: 1 conflict file' && echo "$out" | grep -q 'shared\.sync-conflict-'; then
+if [ "$rc" -eq 0 ] && grep -q 'WARNING: 1 conflict file' <<<"$out" && grep -q 'shared\.sync-conflict-' <<<"$out"; then
   pass "the report lists the conflict (exit 0)"
 else
   fail "conflict report (exit $rc): $out"
 fi
 out="$(run_stage STRICT=1)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'thing(s) to look at'; then pass "STRICT=1 fails on a conflict"; else fail "strict (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'thing(s) to look at' <<<"$out"; then pass "STRICT=1 fails on a conflict"; else fail "strict (exit $rc): $out"; fi
 after="$(find "$gm_dir" -type f -not -path '*/.stfolder/*' | sort | xargs sha256sum)"
 if [ "$before" = "$after" ]; then pass "the stage changed nothing in the vault"; else fail "the vault changed during the report"; fi
 
@@ -192,10 +192,10 @@ echo UTC >/etc/timezone
 ln -sf /usr/share/zoneinfo/UTC /etc/localtime
 out="$(run_stage)"
 rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'WARNING: the Pi is on UTC, not Europe/Copenhagen'; then pass "a wrong zone warns (exit 0)"; else fail "zone warn (exit $rc): $out"; fi
+if [ "$rc" -eq 0 ] && grep -q 'WARNING: the Pi is on UTC, not Europe/Copenhagen' <<<"$out"; then pass "a wrong zone warns (exit 0)"; else fail "zone warn (exit $rc): $out"; fi
 out="$(run_stage SET_TIMEZONE=1)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'no systemd here' && [ "$(readlink /etc/localtime)" = /usr/share/zoneinfo/UTC ]; then
+if [ "$rc" -eq 1 ] && grep -q 'no systemd here' <<<"$out" && [ "$(readlink /etc/localtime)" = /usr/share/zoneinfo/UTC ]; then
   pass "SET_TIMEZONE=1 without systemd stops and changes nothing"
 else
   fail "set tz (exit $rc): $out"
@@ -203,13 +203,13 @@ fi
 for bad in '../etc/passwd' '/etc/passwd' 'Europe/Nowhere' 'UTC;id'; do
   out="$(run_stage TIMEZONE="$bad")"
   rc=$?
-  if [ "$rc" -eq 1 ] && echo "$out" | grep -Eq 'not a zone|is not a zone'; then pass "refused TIMEZONE '$bad'"; else fail "TIMEZONE '$bad' (exit $rc): $out"; fi
+  if [ "$rc" -eq 1 ] && grep -Eq 'not a zone|is not a zone' <<<"$out"; then pass "refused TIMEZONE '$bad'"; else fail "TIMEZONE '$bad' (exit $rc): $out"; fi
 done
 
 # 5.
 pi config folders foundry-gm-vault delete || fail "could not delete the folder for scenario 5"
 out="$(run_stage)"
 rc=$?
-if [ "$rc" -eq 1 ] && echo "$out" | grep -q 'run stage 7 first'; then pass "a missing folder stops the stage"; else fail "missing folder (exit $rc): $out"; fi
+if [ "$rc" -eq 1 ] && grep -q 'run stage 7 first' <<<"$out"; then pass "a missing folder stops the stage"; else fail "missing folder (exit $rc): $out"; fi
 
 [ "$fails" -eq 0 ] && echo "ALL SCENARIOS OK" || exit 1

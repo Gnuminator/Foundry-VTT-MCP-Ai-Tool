@@ -121,7 +121,7 @@ cenv() { sed -n "s/^$2=//p" "$FAKE_DOCKER_DIR/env-$1" | tail -n 1; }
 no_unit_starts() { ! grep -qE '^systemctl (start|stop|restart|try-restart) (foundry.service|foundry-ai-tool-(bridge|dashboard|gm-browser).service)' "$SB/calls"; }
 env_url() { sed -n 's/^DASHBOARD_BOT_STATUS_URL=//p' "$APP/.env" | tail -n 1; }
 bot_line() { sed -n 's/^FOUNDRY_AI_BOT_STATUS_PORT=//p' "$ETC/discord-bot.env" | tail -n 1; }
-no_secret() { ! printf '%s' "$1" | grep -q "$SECRET"; }
+no_secret() { ! grep -q "$SECRET" <<<"$1"; }
 dropin() { echo "$SB/systemd/foundry-ai-tool-dashboard.service.d/bot-status.conf"; }
 
 # 1. a real run, the bot still a unit
@@ -139,7 +139,7 @@ if [ "$(count '^recreate dashboard$')" = 1 ] && [ -z "$(changes | grep -v '^recr
 else
   fail "recreate: events $(events | tr '\n' ';'); calls: $(cat "$SB/calls" | tr '\n' ';'); out: $out"
 fi
-if echo "$out" | grep -q 'the bot answers with JSON; keys: recording, problems'; then pass "the check reads the endpoint and shows the keys only"; else fail "check: $out"; fi
+if grep -q 'the bot answers with JSON; keys: recording, problems' <<<"$out"; then pass "the check reads the endpoint and shows the keys only"; else fail "check: $out"; fi
 
 # 2. the same again
 : >"$FAKE_DOCKER_CALLS"
@@ -159,7 +159,7 @@ new_pi container
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(bot_line)" = 3110 ] && [ "$(env_url)" = "$url" ] && [ "$(count '^recreate dashboard$')" = 1 ] &&
   [ -z "$(changes | grep -v '^recreate dashboard$')" ] && ! grep -qE '^systemctl (start|stop|restart)' "$SB/calls" && no_secret "$out" &&
-  echo "$out" | grep -q 'MODE=bot-restart' && echo "$out" | grep -q 'the endpoint was not checked'; then
+  grep -q 'MODE=bot-restart' <<<"$out" && grep -q 'the endpoint was not checked' <<<"$out"; then
   pass "with a bot container: the setting is written, only the dashboard is recreated, the bot container and unit are untouched, the stage says MODE=bot-restart and skips the check"
 else
   fail "bot container run (exit $rc): events $(events | tr '\n' ';'); calls: $(cat "$SB/calls" | tr '\n' ';'); out: $out"
@@ -167,7 +167,7 @@ fi
 echo "FOUNDRY_AI_BOT_STATUS_PORT=3110" >>"$FAKE_DOCKER_DIR/env-discord-bot" # what stage 24 MODE=bot-restart leaves
 : >"$FAKE_DOCKER_DIR/events"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && [ -z "$(changes)" ] && echo "$out" | grep -q 'the bot answers with JSON' && echo "$out" | grep -q 'the bot container already runs with this setting'; then
+if [ "$rc" -eq 0 ] && [ -z "$(changes)" ] && grep -q 'the bot answers with JSON' <<<"$out" && grep -q 'the bot container already runs with this setting' <<<"$out"; then
   pass "once the bot container has the port a rerun changes nothing and checks the endpoint"
 else
   fail "bot container rerun (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -178,7 +178,7 @@ new_pi unit
 echo 'services: {}' >"$APP/compose.yml"
 sed -i 's/ the dashboard gets DASHBOARD_BOT_STATUS_URL from .env//' "$APP/compose.yml"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not pass DASHBOARD_BOT_STATUS_URL' && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'does not pass DASHBOARD_BOT_STATUS_URL' <<<"$out" && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
   pass "a compose.yml that does not pass the key is refused, nothing written"
 else
   fail "old compose.yml (exit $rc): $out"
@@ -186,7 +186,7 @@ fi
 new_pi unit
 rm -f "$APP/.env"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'run stage 23 first' && [ -z "$(bot_line)" ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'run stage 23 first' <<<"$out" && [ -z "$(bot_line)" ] && [ -z "$(changes)" ]; then
   pass "no deploy/pi/.env: refused, nothing written"
 else
   fail "no .env (exit $rc): $out"
@@ -194,7 +194,7 @@ fi
 new_pi unit
 echo x >"$SB/dist/config.js"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q "dashboard container's build does not know" && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q "dashboard container's build does not know" <<<"$out" && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
   pass "a dashboard image that does not know the setting is refused (asked inside the container), nothing written"
 else
   fail "old dashboard build (exit $rc): $out"
@@ -202,7 +202,7 @@ fi
 new_pi container
 echo x >"$SB/dist/config.js"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not know' && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'does not know' <<<"$out" && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
   pass "a bot container that does not know the port is refused, nothing written"
 else
   fail "old bot build (exit $rc): $out"
@@ -212,7 +212,7 @@ fi
 new_pi unit
 touch "$SB/quiet-refuse"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ] && ! grep -q '^systemctl restart' "$SB/calls"; then
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ] && ! grep -q '^systemctl restart' "$SB/calls"; then
   pass "players online: nothing is written, nothing is restarted or recreated"
 else
   fail "quiet refusal (exit $rc): $out"
@@ -221,13 +221,13 @@ fi
 # 6. DRY_RUN
 new_pi unit
 out="$(run_stage DRY_RUN=1)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'plan: bot env: set FOUNDRY_AI_BOT_STATUS_PORT=3110; deploy/pi/.env setting: set DASHBOARD_BOT_STATUS_URL=' &&
+if [ "$rc" -eq 0 ] && grep -q 'plan: bot env: set FOUNDRY_AI_BOT_STATUS_PORT=3110; deploy/pi/.env setting: set DASHBOARD_BOT_STATUS_URL=' <<<"$out" &&
   [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ] && ! grep -q '^systemctl restart' "$SB/calls"; then
   pass "DRY_RUN says what it would do and changes nothing"
 else
   fail "dry run (exit $rc): $out"
 fi
-if echo "$out" | grep -q 'plan: units drop-in .*: write the file' && [ ! -f "$(dropin)" ]; then
+if grep -q 'plan: units drop-in .*: write the file' <<<"$out" && [ ! -f "$(dropin)" ]; then
   pass "the plan shows the drop-in write, and the dry run writes none"
 else
   fail "dry run drop-in plan: $out"
@@ -236,7 +236,7 @@ fi
 run_stage >/dev/null
 printf '[Service]\nEnvironment=DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3199/status\n' >"$(dropin)"
 out="$(run_stage DRY_RUN=1)"
-if echo "$out" | grep -q 'deploy/pi/.env setting: nothing to do' && echo "$out" | grep -q 'plan: units drop-in .*: write the file'; then
+if grep -q 'deploy/pi/.env setting: nothing to do' <<<"$out" && grep -q 'plan: units drop-in .*: write the file' <<<"$out"; then
   pass "a stale drop-in shows in the plan even when .env is right"
 else
   fail "stale drop-in plan: $out"
@@ -309,7 +309,7 @@ $build
 build_env_content "pi.tail1234.ts.net"
 EOF
 )"
-if echo "$out" | grep -qx "DASHBOARD_BOT_STATUS_URL=$url" && [ "$(echo "$out" | grep -c '^DASHBOARD_BOT_STATUS_URL=')" = 1 ] && echo "$out" | grep -qx 'OTHER_SWITCH=keep'; then
+if grep -qx "DASHBOARD_BOT_STATUS_URL=$url" <<<"$out" && [ "$(echo "$out" | grep -c '^DASHBOARD_BOT_STATUS_URL=')" = 1 ] && grep -qx 'OTHER_SWITCH=keep' <<<"$out"; then
   pass "stage 23 keeps the .env key stage 27 wrote (one line), and the other lines"
 else
   fail "stage 23 content: $out"
@@ -328,7 +328,7 @@ $build
 build_env_content "pi.tail1234.ts.net"
 EOF
 )"
-if echo "$out" | grep -qx 'DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3199/status'; then
+if grep -qx 'DASHBOARD_BOT_STATUS_URL=http://127.0.0.1:3199/status' <<<"$out"; then
   pass "stage 23 copies the URL from the units drop-in"
 else
   fail "stage 23 from drop-in: $out"
@@ -338,7 +338,7 @@ fi
 new_pi unit
 touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Docker daemon does not answer' <<<"$out" && [ -z "$(bot_line)" ] && [ -z "$(env_url)" ] && [ -z "$(changes)" ]; then
   pass "a silent Docker daemon is refused as unknown, nothing written"
 else
   fail "daemon down (exit $rc): $out"

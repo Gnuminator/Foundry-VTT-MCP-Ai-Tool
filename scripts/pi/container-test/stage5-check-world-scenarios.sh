@@ -160,7 +160,7 @@ no_password() { # the stage output carries no password of the two env files
   for f in "$ETC/assistant-gm.env" "$ETC/check-world.env"; do
     [ -f "$f" ] || continue
     pw="$(sed -n 's/^[A-Z_]*PASSWORD="\(.*\)"$/\1/p' "$f" | head -n 1)"
-    [ -z "$pw" ] || ! printf '%s' "$1" | grep -qF -- "$pw" || return 1
+    [ -z "$pw" ] || ! grep -qF -- "$pw" <<<"$1" || return 1
   done
 }
 
@@ -183,7 +183,7 @@ if grep -q '^provision Gamemaster has-password$' "$SB/provision.log" 2>/dev/null
 else
   fail "provision log: $(cat "$SB/provision.log" 2>/dev/null)"
 fi
-if echo "$out" | grep -q 'the bridge reports a Foundry connection' && echo "$out" | grep -q 'check world ready' && echo "$out" | grep -q '\[assistant-gm\] joined world'; then
+if grep -q 'the bridge reports a Foundry connection' <<<"$out" && grep -q 'check world ready' <<<"$out" && grep -q '\[assistant-gm\] joined world' <<<"$out"; then
   pass "the join and the bridge connection were read from docker logs"
 else
   fail "join/bridge lines: $out"
@@ -194,7 +194,7 @@ fi
 : >"$SB/calls"
 rm -f "$SB/provision.log"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q "$WORLD exists" && echo "$out" | grep -q "options.json already launches $WORLD" && [ "$(count '^stop foundry$')" = 0 ] &&
+if [ "$rc" -eq 0 ] && grep -q "$WORLD exists" <<<"$out" && grep -q "options.json already launches $WORLD" <<<"$out" && [ "$(count '^stop foundry$')" = 0 ] &&
   [ "$(count '^stop gm-browser$')" = 1 ] && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ] && [ -z "$(changes | grep -E ' (bridge|dashboard|foundry)$')" ] && no_stack_unit_calls; then
   pass "a second run keeps the world, leaves Foundry alone, and the Assistant GM comes back after provisioning"
 else
@@ -205,7 +205,7 @@ fi
 new_pi
 : >"$SB/quiet-refuse"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ "$(launched)" = null ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ "$(launched)" = null ] && [ -z "$(changes)" ]; then
   pass "players online: refused before the options.json switch, nothing stopped, nothing edited"
 else
   fail "quiet refusal (exit $rc), launches $(launched): events $(events | tr '\n' ';'); out: $out"
@@ -215,7 +215,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/stopfail-foundry"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Foundry did not stop' && echo "$out" | grep -q 'docker logs' && [ "$(launched)" = null ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Foundry did not stop' <<<"$out" && grep -q 'docker logs' <<<"$out" && [ "$(launched)" = null ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
   pass "a Foundry that cannot be stopped fails the run: options.json as it was, Foundry running, the hint names docker logs"
 else
   fail "stop failure (exit $rc), launches $(launched): events $(events | tr '\n' ';'); out: $out"
@@ -225,7 +225,7 @@ fi
 new_pi
 : >"$SB/edit-fail"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Foundry was started again' && [ "$(launched)" = null ] && [ "$(count '^stop foundry$')" = 1 ] && [ "$(count '^start foundry$')" = 1 ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Foundry was started again' <<<"$out" && [ "$(launched)" = null ] && [ "$(count '^stop foundry$')" = 1 ] && [ "$(count '^start foundry$')" = 1 ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
   pass "a failed options.json edit starts Foundry again and stops the stage"
 else
   fail "edit failure (exit $rc), launches $(launched): events $(events | tr '\n' ';'); out: $out"
@@ -235,7 +235,7 @@ fi
 new_pi
 echo '{"world":"curse-of-strahd"}' >"$DATA/Config/options.json"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q "launches 'curse-of-strahd'" && [ "$(launched)" = curse-of-strahd ] && [ -z "$(changes)" ]; then
+if [ "$rc" -ne 0 ] && grep -q "launches 'curse-of-strahd'" <<<"$out" && [ "$(launched)" = curse-of-strahd ] && [ -z "$(changes)" ]; then
   pass "another launched world is refused without FORCE_WORLD=1, nothing stopped"
 else
   fail "other world (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -245,7 +245,7 @@ fi
 new_pi
 : >"$SB/dockerdown"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ "$(launched)" = null ] && [ ! -d "$DATA/Data/worlds/$WORLD" ] && [ ! -f "$ETC/assistant-gm.env" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Docker daemon does not answer' <<<"$out" && [ "$(launched)" = null ] && [ ! -d "$DATA/Data/worlds/$WORLD" ] && [ ! -f "$ETC/assistant-gm.env" ]; then
   pass "a silent Docker daemon is refused before anything is written"
 else
   fail "daemon down (exit $rc): $out"
@@ -255,7 +255,7 @@ fi
 new_pi
 : >"$SB/state/bridge"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'mixed state' && [ "$(launched)" = null ] && [ -z "$(changes)" ] && [ ! -d "$DATA/Data/worlds/$WORLD" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'mixed state' <<<"$out" && [ "$(launched)" = null ] && [ -z "$(changes)" ] && [ ! -d "$DATA/Data/worlds/$WORLD" ]; then
   pass "a unit running next to the containers is refused, nothing changed"
 else
   fail "mixed state (exit $rc): $out"
@@ -266,7 +266,7 @@ new_pi units
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(launched)" = "$WORLD" ] && grep -q '^systemctl stop foundry.service' "$SB/calls" && grep -q '^systemctl start foundry.service' "$SB/calls" &&
   grep -q '^systemctl enable foundry-ai-tool-gm-browser.service' "$SB/calls" && grep -q '^systemctl start foundry-ai-tool-gm-browser.service' "$SB/calls" &&
-  [ -z "$(changes)" ] && echo "$out" | grep -q 'the bridge reports a Foundry connection'; then
+  [ -z "$(changes)" ] && grep -q 'the bridge reports a Foundry connection' <<<"$out"; then
   pass "units path unchanged: foundry.service stopped and started, the Assistant GM unit enabled and started, no container touched"
 else
   fail "units (exit $rc), launches $(launched): calls $(tr '\n' ';' <"$SB/calls"); events $(events | tr '\n' ';'); out: $out"
@@ -277,7 +277,7 @@ new_pi
 echo exited >"$FAKE_DOCKER_DIR/c/gm-browser"
 : >"$SB/provision-fail"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && ! echo "$out" | grep -q 'check world ready' &&
+if [ "$rc" -ne 0 ] && grep -q 'provisioning failed' <<<"$out" && ! grep -q 'check world ready' <<<"$out" &&
   [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = exited ] && [ "$(count '^start gm-browser$')" = 0 ]; then
   pass "a failed provisioning stops the stage; the Assistant GM container stays stopped"
 else
@@ -289,7 +289,7 @@ new_pi
 echo running >"$FAKE_DOCKER_DIR/c/gm-browser"
 : >"$SB/provision-fail"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ] &&
+if [ "$rc" -ne 0 ] && grep -q 'provisioning failed' <<<"$out" && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ] &&
   [ "$(count '^stop gm-browser$')" = 1 ] && [ "$(count '^start gm-browser$')" = 1 ]; then
   pass "a failed provisioning starts the Assistant GM again when it was running"
 else
@@ -300,7 +300,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/startinghealth-gm-browser"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'check world ready' && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ]; then
+if [ "$rc" -eq 0 ] && grep -q 'check world ready' <<<"$out" && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ]; then
   pass "a gm-browser container still 'starting' is waited for by the join loop, not failed by a health wait"
 else
   fail "starting health (exit $rc): $out"
@@ -314,7 +314,7 @@ printf '%s
 ' "CHECK_WORLD=$WORLD" 'PROVISION_GM_USER=Gamemaster' 'PROVISION_GM_NEW_PASSWORD=new secret # comment' >"$ETC/check-world.env"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && grep -qxF '[Assistant GM] [new secret]' "$SB/gmuser.log" 2>/dev/null && grep -q '^provision Gamemaster has-password$' "$SB/provision.log" &&
-  ! echo "$out" | grep -qE 'GM: command not found|unbound variable|secret'; then
+  ! grep -qE 'GM: command not found|unbound variable|secret' <<<"$out"; then
   pass "unquoted Compose-style env values (a space, a trailing comment) are read whole, not sourced; no password printed"
 else
   fail "unquoted env (exit $rc): gmuser $(cat "$SB/gmuser.log" 2>/dev/null); out: $out"
@@ -325,7 +325,7 @@ new_pi
 echo '{"world":"curse-of-strahd"}' >"$DATA/Config/options.json"
 echo 'ASSISTANT_GM_PASSWORD=x' >"$ETC/assistant-gm.env"
 out="$(run_stage FORCE_WORLD=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'gives no ASSISTANT_GM_USER' && [ -z "$(changes)" ] && [ "$(launched)" = curse-of-strahd ] && [ ! -f "$SB/provision.log" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'gives no ASSISTANT_GM_USER' <<<"$out" && [ -z "$(changes)" ] && [ "$(launched)" = curse-of-strahd ] && [ ! -f "$SB/provision.log" ]; then
   pass "an assistant-gm.env without the user is refused even under FORCE_WORLD=1: nothing stopped, the other world still launched"
 else
   fail "missing user (exit $rc): events $(events | tr '
@@ -337,7 +337,7 @@ new_pi
 echo '{"world":"curse-of-strahd"}' >"$DATA/Config/options.json"
 : >"$SB/provision-fail"
 out="$(run_stage FORCE_WORLD=1)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'provisioning failed' && [ "$(launched)" = curse-of-strahd ] && [ "$(count '^stop foundry$')" = 2 ] &&
+if [ "$rc" -ne 0 ] && grep -q 'provisioning failed' <<<"$out" && [ "$(launched)" = curse-of-strahd ] && [ "$(count '^stop foundry$')" = 2 ] &&
   [ "$(count '^start foundry$')" = 2 ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
   pass "a failed provisioning after a FORCE_WORLD switch puts the other world back and starts Foundry again"
 else

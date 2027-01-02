@@ -167,7 +167,7 @@ run_stage() { # env assignments: run_stage VAR=value ...
 }
 events() { cat "$FAKE_DOCKER_DIR/events"; }
 only_two() { # every container event is on the foundry or gm-browser container, and none recreates, removes or runs compose
-  ! events | grep -qE '^(recreate|create|rm) ' && ! events | grep -qE ' (bridge|dashboard)$' && ! grep -q '^docker compose' "$FAKE_DOCKER_CALLS"
+  ! events | grep_all -E '^(recreate|create|rm) ' && ! events | grep_all -E ' (bridge|dashboard)$' && ! grep -q '^docker compose' "$FAKE_DOCKER_CALLS"
 }
 no_unit_changes() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable)' "$SB/calls"; }
 both_run() { [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ] && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = running ]; }
@@ -180,7 +180,7 @@ out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two && no_unit_changes &&
   [ "$(tr '\n' ' ' <"$SB/driver")" = "strahd-kit curse-of-strahd " ] &&
   [ "$(flat)" = "stop gm-browser;stop foundry;start foundry;stop foundry;start foundry;stop foundry;restart foundry;restart gm-browser;" ] &&
-  echo "$out" | grep -q 'the Assistant GM browser joined the world'; then
+  grep -q 'the Assistant GM browser joined the world' <<<"$out"; then
   pass "full run: only the two containers stopped and started, the driver ran for the kit world and the campaign, options.json launches the campaign again, both run, the join is read from the container log"
 else
   fail "full run (exit $rc): $out; events $(flat); calls $(tr '\n' ';' <"$FAKE_DOCKER_CALLS")"
@@ -190,7 +190,7 @@ fi
 new_pi
 echo 2 >"$SB/users"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'user(s) are online' && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two && no_unit_changes &&
+if [ "$rc" -ne 0 ] && grep -q 'user(s) are online' <<<"$out" && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two && no_unit_changes &&
   [ ! -e "$SB/driver" ] && [ "$(flat)" = "stop gm-browser;start gm-browser;" ]; then
   pass "somebody is online: refused, nothing changed, the Assistant GM container started again"
 else
@@ -201,8 +201,8 @@ fi
 new_pi
 touch "$SB/driverfail-curse-of-strahd"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the settings for curse-of-strahd failed' && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two &&
-  no_unit_changes && echo "$out" | grep -q 'the run did not finish'; then
+if [ "$rc" -ne 0 ] && grep -q 'the settings for curse-of-strahd failed' <<<"$out" && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two &&
+  no_unit_changes && grep -q 'the run did not finish' <<<"$out"; then
   pass "a driver that fails in the campaign: options.json is back, Foundry and the Assistant GM container run again"
 else
   fail "driver fails (exit $rc): $out; events $(flat)"
@@ -212,7 +212,7 @@ fi
 new_pi
 touch "$FAKE_DOCKER_DIR/stopfail-foundry" # per sandbox: the shared /tmp/stopfail is read by every lane's scenarios at once
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two && [ ! -e "$SB/driver" ] && echo "$out" | grep -q 'the run did not finish'; then
+if [ "$rc" -ne 0 ] && [ "$(opt_world)" = curse-of-strahd ] && both_run && only_two && [ ! -e "$SB/driver" ] && grep -q 'the run did not finish' <<<"$out"; then
   pass "a docker stop of foundry that fails: options.json untouched, no driver run, both containers run"
 else
   fail "stop fails (exit $rc): $out; events $(flat)"
@@ -235,7 +235,7 @@ echo exited >"$FAKE_DOCKER_DIR/c/foundry"
 echo exited >"$FAKE_DOCKER_DIR/c/gm-browser"
 out="$(run_stage)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = exited ] && [ "$(cat "$FAKE_DOCKER_DIR/c/gm-browser")" = exited ] &&
-  only_two && no_unit_changes && echo "$out" | grep -q 'left stopped' && [ "$(tr '\n' ' ' <"$SB/driver")" = "strahd-kit curse-of-strahd " ]; then
+  only_two && no_unit_changes && grep -q 'left stopped' <<<"$out" && [ "$(tr '\n' ' ' <"$SB/driver")" = "strahd-kit curse-of-strahd " ]; then
   pass "Foundry and the Assistant GM browser stopped before the run: both left stopped, options.json launches the campaign"
 else
   fail "services off (exit $rc): $out; events $(flat)"
@@ -245,7 +245,7 @@ fi
 new_pi
 echo 1 >"$SB/psquiet-after"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'whether foundry runs is unknown' && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ] && both_run; then
+if [ "$rc" -ne 0 ] && grep -q 'whether foundry runs is unknown' <<<"$out" && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ] && both_run; then
   pass "a daemon that goes quiet after the start check: refused before anything changed (no stop of a Foundry that may have players in it)"
 else
   fail "quiet daemon (exit $rc): $out; events $(flat); ps calls $(cat "$SB/pscount" 2>/dev/null)"
@@ -255,7 +255,7 @@ fi
 new_pi
 touch "$FAKE_DOCKER_DIR/crashloop-gm-browser"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'did not stay up' && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ] && only_two && no_unit_changes; then
+if [ "$rc" -ne 0 ] && grep -q 'did not stay up' <<<"$out" && [ "$(opt_world)" = curse-of-strahd ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ] && only_two && no_unit_changes; then
   pass "an Assistant GM container that restarts in a loop after its start: the run fails (svc_stays_up), options.json launches the campaign"
 else
   fail "crash loop (exit $rc): $out; events $(flat)"
@@ -265,7 +265,7 @@ fi
 new_pi
 touch "$SB/state/active-foundry.service"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'a mixed state' && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ] && no_unit_changes; then
+if [ "$rc" -ne 0 ] && grep -q 'a mixed state' <<<"$out" && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ] && no_unit_changes; then
   pass "a unit running next to the containers: refused, nothing changed"
 else
   fail "mixed (exit $rc): $out"
@@ -273,7 +273,7 @@ fi
 new_pi
 touch "$SB/sw/dockerdown"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'the Docker daemon does not answer' && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'the Docker daemon does not answer' <<<"$out" && [ "$(opt_world)" = curse-of-strahd ] && [ -z "$(events)" ] && [ ! -e "$SB/driver" ]; then
   pass "a Docker daemon that does not answer: refused, nothing changed"
 else
   fail "daemon down (exit $rc): $out"

@@ -125,7 +125,7 @@ changes() { events | grep -v '^exec ' || true; }
 count() { grep -c -- "$1" "$FAKE_DOCKER_DIR/events" || true; }
 opts() { "$REAL_NODE" -e 'const o=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write([o.hostname,o.proxySSL,o.proxyPort].join(" "))' "$DATA/Config/options.json"; }
 no_stack_unit_calls() { ! grep -qE '^systemctl (start|stop|restart|try-restart|enable|disable) .*(foundry.service|foundry-ai-tool-(bridge|dashboard|gm-browser).service)' "$SB/calls"; }
-no_secret() { ! printf '%s' "$1" | grep -q 'SECRET-VALUE'; }
+no_secret() { ! grep -q 'SECRET-VALUE' <<<"$1"; }
 
 # 1. a real run with the public name
 new_pi
@@ -141,7 +141,7 @@ if [ "$(count '^stop foundry$')" = 1 ] && [ "$(count '^start foundry$')" = 1 ] &
 else
   fail "containers: events $(events | tr '\n' ';'); calls: $(tr '\n' ';' <"$SB/calls"); out: $out"
 fi
-if grep -q "^systemctl enable $unit" "$SB/calls" && [ -f "$SB/systemd/$unit" ] && echo "$out" | grep -q "$unit is active"; then
+if grep -q "^systemctl enable $unit" "$SB/calls" && [ -f "$SB/systemd/$unit" ] && grep -q "$unit is active" <<<"$out"; then
   pass "the cloudflared host unit was written and enabled as before, and the check read it"
 else
   fail "cloudflared unit: calls $(tr '\n' ';' <"$SB/calls"); out: $out"
@@ -160,7 +160,7 @@ fi
 # 3. no public name
 new_pi
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && echo "$out" | grep -q 'FOUNDRY_PUBLIC_HOST not given'; then
+if [ "$rc" -eq 0 ] && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && grep -q 'FOUNDRY_PUBLIC_HOST not given' <<<"$out"; then
   pass "without FOUNDRY_PUBLIC_HOST options.json and the containers are left as they are"
 else
   fail "no host (exit $rc), options $(opts): events $(events | tr '\n' ';'); out: $out"
@@ -170,7 +170,7 @@ fi
 new_pi
 : >"$SB/quiet-refuse"
 out="$(run_stage FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] &&
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] &&
   ! ls "$DATA"/Config/options.json.before-tunnel.* >/dev/null 2>&1; then
   pass "players online: refused before any write, options.json as it was, no container touched"
 else
@@ -181,7 +181,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/stopfail-foundry"
 out="$(run_stage FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Foundry could not be stopped' && [ "$(opts)" = " false " ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Foundry could not be stopped' <<<"$out" && [ "$(opts)" = " false " ] && [ "$(cat "$FAKE_DOCKER_DIR/c/foundry")" = running ]; then
   pass "a Foundry that cannot be stopped fails the run with options.json as it was and Foundry running"
 else
   fail "stop failure (exit $rc), options $(opts): events $(events | tr '\n' ';'); out: $out"
@@ -191,7 +191,7 @@ fi
 new_pi
 : >"$FAKE_DOCKER_DIR/crashloop-foundry"
 out="$(run_stage FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'did not stay up' && echo "$out" | grep -q 'put back from' && echo "$out" | grep -q 'docker logs' && [ "$(opts)" = " false " ] && [ "$(count '^start foundry$')" = 2 ] && echo "$out" | grep -q 'did NOT come back'; then
+if [ "$rc" -ne 0 ] && grep -q 'did not stay up' <<<"$out" && grep -q 'put back from' <<<"$out" && grep -q 'docker logs' <<<"$out" && [ "$(opts)" = " false " ] && [ "$(count '^start foundry$')" = 2 ] && grep -q 'did NOT come back' <<<"$out"; then
   pass "a Foundry that does not stay up fails the run: options.json is put back, Foundry started again, the hint names docker logs"
 else
   fail "crash after start (exit $rc), options $(opts): events $(events | tr '\n' ';'); out: $out"
@@ -201,7 +201,7 @@ fi
 new_pi
 : >"$SB/gm-nopassword"
 out="$(run_stage FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'no password' && echo "$out" | grep -q 'Nothing was changed' && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'no password' <<<"$out" && grep -q 'Nothing was changed' <<<"$out" && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ]; then
   pass "a GM with no password is still refused on the stack: nothing written, no container touched"
 else
   fail "gm password refusal (exit $rc): events $(events | tr '\n' ';'); out: $out"
@@ -211,7 +211,7 @@ fi
 new_pi
 : >"$SB/control-dead"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'does not answer a ping' && echo "$out" | grep -q 'docker logs' && ! echo "$out" | grep -q 'journalctl -u foundry-ai-tool-bridge'; then
+if [ "$rc" -eq 0 ] && grep -q 'does not answer a ping' <<<"$out" && grep -q 'docker logs' <<<"$out" && ! grep -q 'journalctl -u foundry-ai-tool-bridge' <<<"$out"; then
   pass "a dead bridge control port is a warning that names docker logs"
 else
   fail "control port (exit $rc): $out"
@@ -221,7 +221,7 @@ fi
 new_pi
 : >"$SB/dockerdown"
 out="$(run_stage FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'Docker daemon does not answer' && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'Docker daemon does not answer' <<<"$out" && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ]; then
   pass "a silent Docker daemon is refused before anything is written"
 else
   fail "daemon down (exit $rc): $out"
@@ -250,7 +250,7 @@ else
   fail "tunnel container run (exit $rc): calls $(tr '
 ' ';' <"$SB/calls"); out: $out"
 fi
-if echo "$out" | grep -q 'the tunnel container is healthy and cloudflared reports a connection' && ! echo "$out" | grep -q "$unit is active" &&
+if grep -q 'the tunnel container is healthy and cloudflared reports a connection' <<<"$out" && ! grep -q "$unit is active" <<<"$out" &&
   [ -z "$(changes | grep -vE '^(stop|start) foundry$')" ] && [ "$(cat "$FAKE_DOCKER_DIR/c/tunnel")" = running ]; then
   pass "the check reads the container's health and /ready; the tunnel container is untouched (only Foundry was stopped and started)"
 else
@@ -267,7 +267,7 @@ if [ "$rc" -eq 0 ] && [ -z "$(changes)" ] && no_unit_calls; then pass "a second 
 new_tunnel_pi
 echo unhealthy >"$FAKE_DOCKER_DIR/health-tunnel"
 out="$(run_stage TUNNEL_WAIT=2)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'tunnel container is not healthy and connected' && echo "$out" | grep -q 'docker logs' && ! echo "$out" | grep -q 'journalctl -u foundry-ai-tool-cloudflared' && no_unit_calls; then
+if [ "$rc" -eq 0 ] && grep -q 'tunnel container is not healthy and connected' <<<"$out" && grep -q 'docker logs' <<<"$out" && ! grep -q 'journalctl -u foundry-ai-tool-cloudflared' <<<"$out" && no_unit_calls; then
   pass "an unhealthy tunnel container is a warning that names docker logs, never a unit restart"
 else
   fail "unhealthy tunnel (exit $rc): $out"
@@ -277,7 +277,7 @@ fi
 new_tunnel_pi
 rm -f "$SB/unit-off"
 out="$(run_stage FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'two connectors on one token' && echo "$out" | grep -q 'Nothing was changed' && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ] && no_unit_calls; then
+if [ "$rc" -ne 0 ] && grep -q 'two connectors on one token' <<<"$out" && grep -q 'Nothing was changed' <<<"$out" && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ] && no_unit_calls; then
   pass "the cloudflared unit active next to the tunnel container is refused, nothing changed"
 else
   fail "unit next to container (exit $rc): $out"
@@ -289,7 +289,7 @@ new_pi
 mkdir -p "$SB/tool"
 echo "$unit" >"$SB/tool/compose-tunnel.state"
 out="$(run_stage TUNNEL_STATE="$SB/tool/compose-tunnel.state" FOUNDRY_PUBLIC_HOST=$HOST)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'did not finish' && echo "$out" | grep -q 'Nothing was changed' && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ] && no_unit_calls; then
+if [ "$rc" -ne 0 ] && grep -q 'did not finish' <<<"$out" && grep -q 'Nothing was changed' <<<"$out" && [ "$(opts)" = " false " ] && [ -z "$(changes)" ] && [ ! -f "$SB/systemd/$unit" ] && no_unit_calls; then
   pass "a cut-off MODE=tunnel (record, no container) is refused: the unit is off on purpose"
 else
   fail "cut-off tunnel (exit $rc): $out"
@@ -299,7 +299,7 @@ fi
 new_tunnel_pi
 echo not-a-token >"$ETC/cloudflared-token"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -eq 0 ] && echo "$out" | grep -q 'no usable tunnel token' && echo "$out" | grep -q 'cannot connect' && no_unit_calls && [ -z "$(changes)" ]; then
+if [ "$rc" -eq 0 ] && grep -q 'no usable tunnel token' <<<"$out" && grep -q 'cannot connect' <<<"$out" && no_unit_calls && [ -z "$(changes)" ]; then
   pass "no usable token with the tunnel container: warnings, nothing started or stopped"
 else
   fail "no token with container (exit $rc): $out"
@@ -309,7 +309,7 @@ fi
 new_tunnel_pi
 : >"$SB/gm-nopassword"
 out="$(run_stage)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'no password' && [ -z "$(changes)" ] && no_unit_calls; then
+if [ "$rc" -ne 0 ] && grep -q 'no password' <<<"$out" && [ -z "$(changes)" ] && no_unit_calls; then
   pass "a GM with no password is refused with the tunnel container too"
 else
   fail "gm password with container (exit $rc): $out"

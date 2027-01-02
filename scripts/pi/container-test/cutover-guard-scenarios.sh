@@ -106,7 +106,7 @@ for s in $STAGES; do
   for mode in running stopped; do
     new_box "$mode"
     run_stage "$s"
-    if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'the stack runs as containers' && ! mutating; then
+    if [ "$RC" -eq 1 ] && grep -q 'the stack runs as containers' <<<"$OUT" && ! mutating; then
       pass "$s: refused with a $mode container, nothing changed"
     else
       fail "$s ($mode container, rc $RC): $OUT"
@@ -116,7 +116,7 @@ for s in $STAGES; do
   # FORCE=1 never overrides the guard
   new_box running
   run_stage "$s" FORCE=1
-  if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'the stack runs as containers' && ! mutating; then
+  if [ "$RC" -eq 1 ] && grep -q 'the stack runs as containers' <<<"$OUT" && ! mutating; then
     pass "$s: FORCE=1 does not override the guard"
   else
     fail "$s (FORCE=1, rc $RC): $OUT"
@@ -125,7 +125,7 @@ for s in $STAGES; do
   # docker installed, daemon silent, and nothing says systemd will not bring it back (have_systemd is false here): unknown
   new_box down
   run_stage "$s"
-  if [ "$RC" -eq 1 ] && echo "$OUT" | grep -q 'whether the stack runs as containers is unknown' && ! mutating; then
+  if [ "$RC" -eq 1 ] && grep -q 'whether the stack runs as containers is unknown' <<<"$OUT" && ! mutating; then
     pass "$s: a silent Docker daemon refuses (unknown)"
   else
     fail "$s (daemon down, rc $RC): $OUT"
@@ -135,7 +135,7 @@ for s in $STAGES; do
   if [ "$in_container" = 1 ]; then
     new_box none
     run_stage "$s" DRY_RUN=1
-    if ! echo "$OUT" | grep -q 'the stack runs as containers\|whether the stack runs as containers is unknown'; then
+    if ! grep -q 'the stack runs as containers\|whether the stack runs as containers is unknown' <<<"$OUT"; then
       pass "$s: no docker, no refusal from the guard"
     else
       fail "$s (no docker, rc $RC): $OUT"

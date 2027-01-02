@@ -129,7 +129,7 @@ count() { grep -c -- "$1" "$FAKE_DOCKER_DIR/events" || true; }
 cenv() { sed -n "s/^$2=//p" "$FAKE_DOCKER_DIR/env-$1" | tail -n 1; }
 access() { sed -n "s/^$1=//p" "$ETC/dashboard-access.env" | tail -n 1; }
 env_hosts() { sed -n 's/^DASHBOARD_ALLOWED_HOSTS=//p' "$APP/.env" | tail -n 1; }
-others_untouched() { ! events | grep -qE ' (foundry|bridge|gm-browser)$'; }
+others_untouched() { ! events | grep_all -E ' (foundry|bridge|gm-browser)$'; }
 no_unit_starts() { ! grep -qE '^systemctl (start|restart|enable|try-restart|daemon-reload)' "$SB/calls"; }
 
 # 1. a first run
@@ -143,8 +143,8 @@ else
   fail "run 1 (exit $rc): $out"
 fi
 if [ "$(count '^recreate dashboard$')" = 1 ] && others_untouched && no_unit_starts && [ "$(cenv dashboard DASHBOARD_ALLOWED_HOSTS)" = "$ts,$host" ] &&
-  [ "$(cenv dashboard GM_DASHBOARD_TOKEN)" = "$tok" ] && echo "$out" | grep -q 'the dashboard answers to' &&
-  ! printf '%s' "$out" | grep -qF "$tok"; then
+  [ "$(cenv dashboard GM_DASHBOARD_TOKEN)" = "$tok" ] && grep -q 'the dashboard answers to' <<<"$out" &&
+  ! grep -qF "$tok" <<<"$out"; then
   pass "only the dashboard container was recreated, once, with the new values; no unit started; the token is not in the output"
 else
   fail "recreate: events $(events | tr '\n' ';'); out: $out"
@@ -178,7 +178,7 @@ touch "$SB/quiet-refuse"
 echo "x" >"$SB/unit-active"
 envbefore="$(cat "$APP/.env")"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'players are online' && [ ! -f "$ETC/dashboard-access.env" ] && [ "$(cat "$APP/.env")" = "$envbefore" ] && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'players are online' <<<"$out" && [ ! -f "$ETC/dashboard-access.env" ] && [ "$(cat "$APP/.env")" = "$envbefore" ] && [ -z "$(events)" ]; then
   pass "a quiet refusal writes nothing and touches no container"
 else
   fail "quiet refusal (exit $rc): $out"
@@ -188,7 +188,7 @@ fi
 new_pi
 echo 'services: {}' >"$APP/compose.yml"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not read dashboard-access.env' && [ ! -f "$ETC/dashboard-access.env" ] && [ -z "$(events)" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'does not read dashboard-access.env' <<<"$out" && [ ! -f "$ETC/dashboard-access.env" ] && [ -z "$(events)" ]; then
   pass "a compose.yml that does not read dashboard-access.env is refused before anything is written"
 else
   fail "old compose.yml (exit $rc): $out"
@@ -196,7 +196,7 @@ fi
 new_pi
 rm -f "$APP/.env"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q '.env is missing' && [ ! -f "$ETC/dashboard-access.env" ]; then
+if [ "$rc" -ne 0 ] && grep -q '.env is missing' <<<"$out" && [ ! -f "$ETC/dashboard-access.env" ]; then
   pass "a missing deploy/pi/.env is refused (stage 23 has not run)"
 else
   fail "no .env (exit $rc): $out"
@@ -217,7 +217,7 @@ fi
 new_pi
 touch "$FAKE_DOCKER_SWITCHES/dockerdown"
 out="$(run_helper)"; rc=$?
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'unknown' && [ ! -f "$ETC/dashboard-access.env" ]; then
+if [ "$rc" -ne 0 ] && grep -q 'unknown' <<<"$out" && [ ! -f "$ETC/dashboard-access.env" ]; then
   pass "a silent Docker daemon is refused as unknown, nothing written"
 else
   fail "daemon down (exit $rc): $out"
@@ -239,7 +239,7 @@ fi
 new_pi units
 out="$(run_helper)"; rc=$?
 if [ "$rc" -eq 0 ] && [ "$(access DASHBOARD_ALLOWED_HOSTS)" = "$ts,$host" ] && grep -q '^systemctl restart foundry-ai-tool-dashboard.service' "$SB/calls" &&
-  ! grep -qE '^docker (compose|restart|stop|start)' "$FAKE_DOCKER_CALLS" && [ "$(env_hosts)" = "$ts" ] && echo "$out" | grep -q 'the dashboard answers to'; then
+  ! grep -qE '^docker (compose|restart|stop|start)' "$FAKE_DOCKER_CALLS" && [ "$(env_hosts)" = "$ts" ] && grep -q 'the dashboard answers to' <<<"$out"; then
   pass "on units: the unit is restarted, no compose call, deploy/pi/.env untouched"
 else
   fail "units run (exit $rc): $out"
@@ -250,7 +250,7 @@ new_pi
 rm -f "$FAKE_DOCKER_DIR/files-dashboard" # the container is created without the access file's lines
 out="$(run_helper)"; rc=$?
 tok="$(access GM_DASHBOARD_TOKEN)"
-if [ "$rc" -ne 0 ] && echo "$out" | grep -q 'does not have the new CF_ACCESS_TEAM_DOMAIN' && echo "$out" | grep -q 'does not show the link again' && ! printf '%s' "$out" | grep -qF "$tok"; then
+if [ "$rc" -ne 0 ] && grep -q 'does not have the new CF_ACCESS_TEAM_DOMAIN' <<<"$out" && grep -q 'does not show the link again' <<<"$out" && ! grep -qF "$tok" <<<"$out"; then
   pass "a container that did not pick up the access file fails the readback, without printing the token"
 else
   fail "access file not picked up (exit $rc): $out"

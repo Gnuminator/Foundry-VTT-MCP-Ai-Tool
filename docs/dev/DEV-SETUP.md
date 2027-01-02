@@ -102,15 +102,19 @@ _playing_** (its `foundry-mcp` AI-GM tools); do development here.
 
 **Start alerts.** A project hook (`.claude/hooks/start-alerts.mjs`, in `.claude/settings.json`)
 runs when a session starts, resumes or clears. It prints nothing when all is fine, and otherwise
-up to ten short lines: the main checkout's `CLAUDE.md` differs from the vault master
-(`Dev/Foundry AI Tool/repo-docs/CLAUDE.md`), the due items in the vault's `Waiting.md`, who holds
-the test server lock, a missed or paused session-notes run, and `main CI red since <sha> (<step>)`
-when the newest finished push run of `ci.yml` on main failed (it needs a logged-in `gh`, stays
-silent without one, and `START_ALERTS_MAIN_CI=off` turns it off). The session notes come from the
-control center on `127.0.0.1:3200` (or its `snapshot.json` when that
-is under 30 minutes old); when neither answers on a PC that has the control center, one line says
-so. Check it by hand with `node .claude/hooks/start-alerts.mjs` (the `START_ALERTS_*` variables
-in its header point it at other folders).
+up to ten short lines: the main checkout's `CLAUDE.md` (or a worktree's own copy) differs from the
+vault master (`Dev/Foundry AI Tool/repo-docs/CLAUDE.md`), the due items in the vault's
+`Waiting.md`, who holds the test server lock, a missed or paused session-notes run, and
+`main CI red since <sha> (<step>)` when the newest finished push run of `ci.yml` on main failed (it
+needs a logged-in `gh`, stays silent without one, and `START_ALERTS_MAIN_CI=off` turns it off). The
+hook reads the recordings folder itself for the session notes (`FVTT_SESSIONS_DIR`, else
+`FoundrySessions` in the data folder or in Documents); recordings finished over 14 days ago are
+left out. Each start also saves the plan's weekly percent (from the `plan-meter` plugin's
+`plan.json` in `~/.foundry-ai-tool/project-dashboard`) to `plan-readings.jsonl`, which
+`npm run usage:week` and `usage:now` count the weekly points from, together with the older rows in
+the vault note `Usage log (measured).md`. Check the hook by hand with
+`node .claude/hooks/start-alerts.mjs` (the `START_ALERTS_*` variables in its header point it at
+other folders).
 
 ## 5. (Later) running the bridge + dashboard from VS Code
 

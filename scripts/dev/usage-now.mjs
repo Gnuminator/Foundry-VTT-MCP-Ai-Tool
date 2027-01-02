@@ -15,8 +15,15 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildReport, fetchMergedPrs, usageLogFile, vaultDirFor, windowDays } from './usage-week.mjs';
+import {
+  buildReport,
+  fetchMergedPrs,
+  usageLogFile,
+  vaultDirFor,
+  windowDays,
+} from './usage-week.mjs';
 import { paceNow, weekStartFor } from './usage-pace.mjs';
+import { planDataDir, recordPlan, saveReading } from './plan-readings.mjs';
 import { noteFile as weeklyNoteFile, splitSections, upsert } from './weekly-check-note.mjs';
 
 const OFFSET_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -93,9 +100,18 @@ export function checkLines(report) {
     ['check-from', report.window.from],
     ['check-to', report.window.to],
     ['check-startup', value('startup') == null ? null : Math.round(value('startup'))],
-    ['check-m-tokens-per-pr', value('M tokens per PR') == null ? null : round1(value('M tokens per PR'))],
-    ['check-sessions-a-day', value('sessions a day') == null ? null : round1(value('sessions a day'))],
-    ['check-weekly-points-a-day', value('weekly % a day') == null ? null : round1(value('weekly % a day'))],
+    [
+      'check-m-tokens-per-pr',
+      value('M tokens per PR') == null ? null : round1(value('M tokens per PR')),
+    ],
+    [
+      'check-sessions-a-day',
+      value('sessions a day') == null ? null : round1(value('sessions a day')),
+    ],
+    [
+      'check-weekly-points-a-day',
+      value('weekly % a day') == null ? null : round1(value('weekly % a day')),
+    ],
     [
       'check-weekly-points-per-pr',
       value('weekly points per PR') == null ? null : round1(value('weekly points per PR')),
@@ -142,7 +158,7 @@ export function renderNote(lines) {
 // The closed week's section for `Weekly check.md`: written once, by the first run after the reset.
 // The week that ended at the reset is the 7 days before it; a section for its first day already in
 // the note means a later run has nothing to do. Returns the heading date written, or null.
-export async function writeClosedWeek({ weeklyResets, root, prs, usageLog, vaultDir }) {
+export async function writeClosedWeek({ weeklyResets, root, prs, usageLog, saved, vaultDir }) {
   if (weeklyResets === undefined) return null;
   const startMs = weekStartFor(0, weeklyResets);
   // The window is calendar days (Sunday to the reset's Saturday), as in a hand-run usage:week.
@@ -156,6 +172,7 @@ export async function writeClosedWeek({ weeklyResets, root, prs, usageLog, vault
     days: 7,
     prs,
     usageLog,
+    saved,
     weeklyResets: new Date(startMs).toISOString(),
   });
   mkdirSync(path.dirname(file), { recursive: true });
@@ -167,6 +184,14 @@ export async function main(argv = process.argv.slice(2), env = process.env, out 
   const opts = parseArgs(argv);
   const now = env.USAGE_WEEK_NOW ? new Date(env.USAGE_WEEK_NOW) : new Date();
   const lines = planLines(opts, now);
+  // The percent passed in is a plan reading too: keep it for the weekly points.
+  const dataDir = planDataDir(env);
+  let saved = recordPlan(dataDir);
+  if (!opts.stdout) {
+    const v = percent(opts.weekly, '--weekly');
+    saveReading(dataDir, { t: now.getTime(), v, r: opts.weeklyResets ?? null });
+    saved = recordPlan(dataDir);
+  }
   if (opts.check) {
     let prs = null;
     if (env.USAGE_WEEK_GH !== 'off') {
@@ -179,7 +204,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, out 
     const logFile = usageLogFile(vaultDirFor(env));
     const usageLog = existsSync(logFile) ? readFileSync(logFile, 'utf8') : null;
     const root = env.USAGE_WEEK_ROOT || path.join(os.homedir(), '.claude', 'projects');
-    const report = await buildReport({ root, now, days: opts.days, prs, usageLog, weeklyResets: opts.weeklyResets });
+    const report = await buildReport({
+      root,
+      now,
+      days: opts.days,
+      prs,
+      usageLog,
+      saved,
+      weeklyResets: opts.weeklyResets,
+    });
     lines.push(...checkLines(report), ...paceLines(report, opts, now));
     if (!opts.stdout) {
       // a failure here never stops the Usage now.md write below
@@ -189,6 +222,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, out 
           root,
           prs,
           usageLog,
+          saved,
           vaultDir: vaultDirFor(env),
         });
         if (written) out.write(`usage:now wrote the closed week ${written} to Weekly check.md\n`);

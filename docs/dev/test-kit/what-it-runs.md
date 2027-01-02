@@ -250,7 +250,7 @@ server B unless `--server A` (every step below acts on that server):
 5. stops the test environment again and releases the lock (also after a failure; Ctrl+C,
    Ctrl+Break, a closed console or a kill signal stops the current step and cleans up the same way,
    a second Ctrl+C exits at once and may leave the lock held),
-6. records the result in `<kit home>/last-run.json` (the control center's versions panel shows it)
+6. records the result in `<kit home>/last-run.json`
    and as a row in the vault note `Dev/Foundry AI Tool/Test kit runs.md`, through the vault
    wrapper. Only counts, failing scenario ids and the local report folder go there.
 

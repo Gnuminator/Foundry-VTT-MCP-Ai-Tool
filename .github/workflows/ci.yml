@@ -327,7 +327,10 @@ jobs:
         # The base (on a pull request the merge commit's first parent, in the merge queue the
         # queue's base) and the head are both rendered in this container and compared; nothing is
         # committed. Every step of this render is continue-on-error: it reports and never turns the
-        # check red (the merge gate asks for the accept line).
+        # check red (the merge gate asks for the accept line). Not on a push to main: only a pull
+        # request's report is read, and the render costs each shard minutes (the two steps after
+        # this one run only when it succeeded, so they are skipped with it).
+        if: github.event_name != 'push'
         id: base
         continue-on-error: true
         timeout-minutes: 10
@@ -428,9 +431,10 @@ jobs:
     # (visual-diff.json, index.html with before / after / diff, the PNGs) and a job summary. It
     # reports and never fails: every step is continue-on-error, and the job is not in ci-all-green.
     # A difference blocks nothing here; the merge gate (scripts/lane-merge.mjs) asks for the
-    # `visual: accepted <n> <hash>` line in the review note.
+    # `visual: accepted <n> <hash>` line in the review note. Skipped on a push to main, where no
+    # shard renders a comparison.
     needs: [visual-changes, dashboard-visual-shard]
-    if: ${{ !cancelled() && needs.visual-changes.outputs.run == 'true' }}
+    if: ${{ !cancelled() && needs.visual-changes.outputs.run == 'true' && github.event_name != 'push' }}
     runs-on: ubuntu-latest
     name: dashboard-visual-diff (report)${{ github.event_name == 'workflow_dispatch' && ' [dispatch]' || '' }}
     steps:
@@ -660,13 +664,21 @@ jobs:
 
   pi-changes:
     # Decides whether the Pi container tests are worth their minutes: only when something they mount
-    # or read changed. Same plain-git filter as visual-changes (on a pull request the checkout is the
-    # merge commit, its first parent is the base). A push to main and a manual run always run them.
+    # or read changed. Same plain-git filter as visual-changes. On a pull request the checkout is the
+    # merge commit and its first parent is the base; on a push to main the base is the commit of
+    # main's last green run, and everything runs when main's last finished run is not green, so a
+    # red Pi run stays red until a run that ran the containers is green. A manual run, a merge queue run and the weekly run (pi-weekly.yml, which
+    # dispatches this workflow) always run them, so a change the filter misses, or a changed base
+    # image, shows within a week.
     # The patterns are pinned by scripts/pi/ci-pi-filter.test.mjs: every path the container tests
     # mount or read must match one, so a new input cannot slip past the filter.
     runs-on: ubuntu-latest
     name: pi-changes (path filter)${{ github.event_name == 'workflow_dispatch' && ' [dispatch]' || '' }}
     timeout-minutes: 10
+    # actions: read for the list of main's runs (a push to main).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       run: ${{ steps.filter.outputs.run }}
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -683,13 +695,32 @@ jobs:
 
       - name: Did a Pi input change?
         id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "Not a pull request: run the Pi container tests."
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+          case "$EVENT" in
+            pull_request) base=HEAD^1 ;;
+            push)
+              # Not the commit before the push: a red run must not be cleared by the next merge. The
+              # newest finished run of main (push or dispatched) has to be green, and the diff starts
+              # at its commit. A red one, no answer or an unreadable commit runs everything.
+              last=$(gh run list --workflow ci.yml --branch main --status completed --limit 30 \
+                --json conclusion,headSha,event --jq '[.[] | select((.event == "push" or .event == "workflow_dispatch") and (.conclusion | IN("cancelled", "skipped", "neutral", "stale") | not))] | first | "\(.conclusion) \(.headSha)"' || true)
+              echo "Newest finished run on main: ${last:-none}"
+              if [ "${last%% *}" != "success" ] || ! git fetch --no-tags --depth=1 origin "${last#* }"; then
+                echo "No green run of main to compare with: run the Pi container tests."
+                echo "run=true" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              base="${last#* }" ;;
+            *)
+              echo "Neither a pull request nor a push: run the Pi container tests."
+              echo "run=true" >> "$GITHUB_OUTPUT"
+              exit 0 ;;
+          esac
+          changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base" HEAD)
           echo "Changed files against the base:"
           echo "$changed"
           if echo "$changed" | grep -qE '^(scripts/pi/|scripts/plan-b/|scripts/gamenight-watch|scripts/who-uses-what\.mjs$|scripts/checks\.mjs$|deploy/|package-lock\.json$|\.github/workflows/ci\.yml$)'; then

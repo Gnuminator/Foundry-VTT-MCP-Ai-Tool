@@ -224,14 +224,13 @@ function recursiveModeOnSystem(text) {
 }
 
 /**
- * A small shell splitter, one pass. It finds what runs where, so that local work beside an ssh
- * (a scratch `rm -rf`, a `grep` of a stage script, notes in a here-document) is not judged as work
- * on the Pi. It returns `ok: false` whenever it is not sure (an open quote or here-document,
- * unbalanced brackets), and then the whole command is judged as before.
+ * A small shell splitter, one pass, used only to find the repo scripts a command runs
+ * (piScriptsRun): it can add a prompt, never take one away. It returns `ok: false` whenever it is
+ * not sure (an open quote or here-document, unbalanced brackets), and then naming the script is
+ * enough.
  *
  * A unit is one pipeline or group at top level: { start, end, cmds, docs, writes }. A command is
- * { words: [{ a, b, quotes: [{ a, b, q }] }], sub } with offsets into the text; `sub` means it runs
- * inside `$(...)`, `<(...)` or parentheses given as an argument, so its output is used.
+ * { words: [{ a, b, quotes: [{ a, b, q }] }] } with offsets into the text.
  */
 function parseShell(text) {
   const units = [];
@@ -246,9 +245,6 @@ function parseShell(text) {
   let depth = 0;
   let ok = true;
   let redirect = false;
-  // The last operator was a pipe with no command after it yet: the next line goes on with it.
-  let piped = false;
-  const parens = [];
 
   const endWord = at => {
     if (!word) return;
@@ -263,7 +259,7 @@ function parseShell(text) {
   };
   const endCmd = at => {
     endWord(at);
-    if (words.length) cmds.push({ words, sub: parens.includes(true) });
+    if (words.length) cmds.push({ words });
     words = [];
   };
   const endUnit = (at, next) => {
@@ -314,8 +310,6 @@ function parseShell(text) {
   let i = 0;
   while (i < n && ok) {
     const c = text[i];
-    // A word that has started ends the wait for the command after a pipe.
-    if (word) piped = false;
     if (c === '"' || c === "'" || c === '`') {
       const ansi = c === "'" && text[i - 1] === '$';
       const end = closeQuote(i, c, c !== "'" || ansi);
@@ -362,7 +356,7 @@ function parseShell(text) {
         }
       }
       pending = [];
-      if (depth === 0 && !piped) endUnit(i, next);
+      if (depth === 0) endUnit(i, next);
       else endCmd(i);
       i = next;
     } else if (c === '<' && text[i + 1] === '<' && text[i + 2] === '<') {
@@ -399,28 +393,16 @@ function parseShell(text) {
       i++;
     } else if (c === ';' || c === '&' || c === '|') {
       const two = text[i + 1] === c;
-      const pipe = c === '|' && !two;
-      const len = two || (pipe && text[i + 1] === '&') ? 2 : 1;
-      // PowerShell takes a pipe at the start of the next line: join the line before it.
-      const last = units.at(-1);
-      if (pipe && last && depth === 0 && !word && !words.length && !cmds.length) {
-        if (/^(?:\s|#[^\n]*\n)*$/.test(text.slice(last.end, i))) {
-          units.pop();
-          ({ cmds, docs, writes, start: unitStart } = last);
-        }
-      }
+      const len = two ? 2 : 1;
       endCmd(i);
-      if (depth === 0 && !pipe) endUnit(i, i + len);
-      piped = pipe;
+      if (depth === 0 && !(c === '|' && !two)) endUnit(i, i + len);
       i += len;
     } else if (c === '(') {
-      parens.push(Boolean(word || words.length) || /[$<>@]/.test(text[i - 1] ?? ''));
       endCmd(i);
       depth++;
       i++;
     } else if (c === ')') {
       endCmd(i);
-      parens.pop();
       depth--;
       if (depth < 0) ok = false;
       i++;
@@ -452,230 +434,12 @@ const commandName = (text, cmd) => {
   return i < 0 ? '' : baseName(text.slice(cmd.words[i].a, cmd.words[i].b)).replace(/\.exe$/i, '');
 };
 
-const SEARCHERS = new Set(['grep', 'egrep', 'fgrep', 'rg']);
-const SHELL_RUNNERS = new Set(['ssh', 'plink', 'bash', 'sh', 'dash', 'zsh', 'su']);
-
-/**
- * The command with the search patterns of grep and rg blanked out (`grep -E "reboot|ifup"` looks a
- * word up, it does not run it), also inside the command strings given to ssh and `bash -c`. Same
- * length as the input, so offsets stay valid. A pattern holding `$(` or a backtick runs something
- * and stays, and so does every pattern of a search whose output is used (`$(...)`, backticks, a
- * file, a later command in the pipe).
- */
-function maskSearchPatterns(text, level = 0, used = false) {
-  const parsed = parseShell(text);
-  if (!parsed.ok) return text;
-  const out = text.split('');
-  const blank = (a, b) => {
-    for (let i = a; i < b; i++) if (out[i] !== '\n') out[i] = 'x';
-  };
-  const recurse = (a, b, unescape, runs) => {
-    if (level >= 2) return;
-    // Inside a double-quoted string \" is a quote of the inner command; inside single quotes the
-    // backslash is real.
-    const source = text.slice(a, b);
-    const inner = unescape ? source.replace(/\\(["$`\\])/g, ' $1') : source;
-    const masked = maskSearchPatterns(inner, level + 1, used || runs);
-    for (let i = 0; i < masked.length; i++) if (masked[i] !== inner[i]) out[a + i] = masked[i];
-  };
-  for (const unit of parsed.units) {
-    const names = unit.cmds.map(c => commandName(text, c));
-    // The first command from which only readers follow: before it a match may be run.
-    let readersFrom = names.length;
-    const runsInput = n =>
-      names[n] === 'awk' &&
-      unit.cmds[n].words.some(w => /system|\||getline|>/.test(text.slice(w.a, w.b)));
-    while (readersFrom > 0 && READERS.has(names[readersFrom - 1]) && !runsInput(readersFrom - 1))
-      readersFrom--;
-    const toFile = unit.writes.some(w => baseName(w) !== 'null');
-    for (const [n, cmd] of unit.cmds.entries()) {
-      const at = commandIndex(text, cmd);
-      if (at < 0) continue;
-      const name = names[n];
-      const args = cmd.words.slice(at + 1);
-      // A search whose output is run (`grep '^rm' x | ssh`) is not only a search.
-      if (SEARCHERS.has(name) && n + 1 >= readersFrom && !used && !toFile && !cmd.sub) {
-        const raw = args.map(w => text.slice(w.a, w.b));
-        if (raw.some(r => r.startsWith('--pre'))) continue;
-        const explicit = raw.flatMap((r, i) => (r === '-e' ? [i + 1] : []));
-        const first = raw.findIndex(r => !r.startsWith('-'));
-        for (const i of explicit.length ? explicit : first < 0 ? [] : [first]) {
-          for (const q of args[i]?.quotes ?? []) {
-            if (q.q === "'" || (q.q !== '`' && !/\$\(|`/.test(text.slice(q.a, q.b))))
-              blank(q.a, q.b);
-          }
-        }
-      } else if (SHELL_RUNNERS.has(name)) {
-        for (const w of args)
-          for (const q of w.quotes) {
-            // The inner command's output is this one's: used if this one's is.
-            const runs = cmd.sub || q.q === '`' || toFile || n + 1 < readersFrom;
-            recurse(q.a, q.b, q.q === '"', runs);
-          }
-      }
-    }
-    if (names.some(name => SHELL_RUNNERS.has(name))) {
-      for (const d of unit.docs) recurse(d.a, d.b, !d.raw, false);
-    }
-  }
-  return out.join('');
-}
-
-/** Names of the Pi: a command that mentions one is judged even without an ssh word of its own. */
-const PI_NAMES = /foundry-pi|192\.168\.1\.191|\.ts\.net\b/;
 /** Commands that only read the files they name. */
 const READERS = new Set(
   'grep egrep fgrep rg cat head tail ls wc sed awk diff stat git echo printf cut sort uniq tr'.split(
     ' '
   )
 );
-/**
- * Commands that write no file content, so no later command can run something they made. `sed`,
- * `awk`, `sort` and `git` can edit files.
- */
-const NO_CONTENT = new Set(
-  [...READERS, 'rm', 'rmdir', 'mkdir', 'cd', 'pushd', 'popd'].filter(
-    name => !['sed', 'awk', 'sort', 'git'].includes(name)
-  )
-);
-/** Commands that run a file they name, so a file written in the same command may reach the Pi. */
-const RUNS_FILES = new Set(
-  'node python python3 py deno bun ruby perl bash sh dash zsh su pwsh powershell source . start start-process'.split(
-    ' '
-  )
-);
-/** Commands that set a variable or run a file: what they take in can reach a later ssh. */
-const FEEDERS = new Set(
-  'read mapfile readarray typeset set source . bash sh dash zsh su pwsh powershell'.split(' ')
-);
-/** The file names in a piece of a command: the last part of each path-like word. */
-const fileNames = (text, out = new Set()) => {
-  for (const [token] of text.matchAll(/[^\s'"`;&|()<>=:,{}]+/g)) {
-    if (token.includes('/') || token.includes('.') || token.includes('\\') || token.startsWith('$'))
-      out.add(baseName(token));
-  }
-  return out;
-};
-
-/** The plain arguments of a command: a file it names needs no dot or slash. */
-const argWords = (text, cmd) =>
-  cmd.words
-    .slice(commandIndex(text, cmd) + 1)
-    .map(w => text.slice(w.a, w.b))
-    .filter(w => !w.startsWith('-'));
-
-/**
- * The parts of the command that can reach the Pi, and the whole command when that cannot be told.
- * Dropped: a pipeline with no ssh, scp, sftp, rsync or plink in it and no Pi name. Kept anyway:
- * assignments and loops (their values go into a later remote command), `cd` (it says where fed
- * files are), a command named by a variable, and one that writes a file another part may run.
- */
-function remoteParts(command) {
-  const masked = maskSearchPatterns(command);
-  const parsed = parseShell(masked);
-  const whole = { text: masked, units: parsed.ok ? parsed.units : [] };
-  if (
-    !parsed.ok ||
-    /\w\s*\(\)\s*\{|\bfunction\s+\w|\balias\s|\beval\b|(?:\bdone|\bfi|\besac)\b[^\n;]{0,80}\||@["'][ \t]*\r?\n/.test(
-      masked
-    )
-  ) {
-    return whole;
-  }
-  const { units } = parsed;
-  const isData = u =>
-    u.docs.length > 0 &&
-    u.cmds.every(c => ['cat', 'tee'].includes(commandName(masked, c))) &&
-    (u.writes.length > 0 || u.cmds.some(c => commandName(masked, c) === 'tee'));
-  const textOf = u => {
-    const head = masked.slice(u.start, u.end);
-    return [head, ...u.docs.filter(d => d.a >= u.end).map(d => masked.slice(d.a, d.b))].join('\n');
-  };
-  const keep = units.map(u => {
-    const data = isData(u);
-    const own = data ? masked.slice(u.start, u.end) : textOf(u);
-    if (REMOTE.test(own) || PI_NAMES.test(own)) return true;
-    return u.cmds.some(c => {
-      const words = c.words.map(w => masked.slice(w.a, w.b));
-      const name = words[commandIndex(masked, c)] ?? '';
-      const short = commandName(masked, c);
-      return (
-        /^["']?\$/.test(name) ||
-        /^(?:\w+\+?=|(?:export|local|declare|readonly|for|while|until|if|case|select|do|then|done|fi|esac)$)/.test(
-          words[0]
-        ) ||
-        /^(?:cd|pushd|popd)$/.test(name) ||
-        FEEDERS.has(short) ||
-        /\.(?:sh|ps1)$/i.test(short) ||
-        (short === 'printf' && words.includes('-v'))
-      );
-    });
-  });
-  // A dropped part that can make a file a kept part names is kept too (`echo x > f; cat f | ssh`),
-  // and so on down the chain.
-  const makers = units.map(u => {
-    const writes = u.writes.filter(w => baseName(w) !== 'null');
-    if (!writes.length && u.cmds.every(c => NO_CONTENT.has(commandName(masked, c)))) return null;
-    const names = fileNames(isData(u) ? masked.slice(u.start, u.end) : textOf(u));
-    for (const w of writes) names.add(baseName(w));
-    for (const c of u.cmds) {
-      if (NO_CONTENT.has(commandName(masked, c))) continue;
-      for (const arg of argWords(masked, c)) names.add(baseName(arg));
-    }
-    return names;
-  });
-  const wanted = new Set();
-  // A glob read here (`cat dir/*.sh | ssh`) may name any file made before it.
-  let anyFile = false;
-  const read = arg => {
-    const name = baseName(arg);
-    // A glob, or an unquoted brace list (`x{1,2}.sh`).
-    if (/[*?[]/.test(name) || (!/["']/.test(arg) && /\{[^}]*(?:,|\.\.)/.test(arg))) anyFile = true;
-    wanted.add(name);
-  };
-  const want = i => {
-    const u = units[i];
-    fileNames(textOf(u), wanted);
-    // A local command's arguments, and `< f`, name files even without a dot or a slash. The
-    // words of ssh are the remote command: its `ls /tmp/*` is no local glob.
-    for (const c of u.cmds) {
-      const words = c.words.map(w => masked.slice(w.a, w.b));
-      words.forEach((w, n) => {
-        if (/^<[^<(]/.test(w)) read(w.slice(1));
-        if (words[n - 1] === '<' && !w.startsWith('-')) read(w);
-      });
-      if (!/^(?:ssh|plink)$/.test(commandName(masked, c))) argWords(masked, c).forEach(read);
-    }
-  };
-  keep.forEach((k, i) => k && want(i));
-  for (const u of units) {
-    for (const c of u.cmds) {
-      const first = masked.slice(
-        c.words[commandIndex(masked, c)]?.a,
-        c.words[commandIndex(masked, c)]?.b
-      );
-      // `node x.mjs`, `bash x.sh` or `./x`.
-      if (RUNS_FILES.has(commandName(masked, c).toLowerCase()) || first.includes('/')) {
-        fileNames(c.words.map(w => masked.slice(w.a, w.b)).join(' '), wanted);
-        argWords(masked, c).forEach(read);
-      }
-    }
-  }
-  for (let round = 0; ; round++) {
-    let changed = false;
-    makers.forEach((names, i) => {
-      if (keep[i] || !names || !(anyFile || [...names].some(n => n && wanted.has(n)))) return;
-      keep[i] = true;
-      changed = true;
-      want(i);
-    });
-    if (!changed) break;
-    if (round > 5) return whole;
-  }
-  const kept = units.filter((_, i) => keep[i]);
-  return { text: kept.map(textOf).join('\n'), units };
-}
-
 /** A path as Node on Windows reads it: Git Bash writes C:/Users as /c/Users. */
 const nativePath = p =>
   process.platform === 'win32' ? p.replace(/^\/([a-zA-Z])\//, (_, d) => `${d.toUpperCase()}:/`) : p;
@@ -810,22 +574,45 @@ function readsRules(args) {
   }
   return lists;
 }
-const maskReads = text =>
-  text
+/** Whether the quote at `at` opens a string: an even number of its kind comes before it. */
+function quoteOpens(text) {
+  const count = { '"': 0, "'": 0, '`': 0 };
+  let seen = 0;
+  // Asked at growing positions, so the text is walked once.
+  return at => {
+    for (; seen < at; seen++) if (text[seen] in count) count[text[seen]]++;
+    return text[at] in count && count[text[at]] % 2 === 0;
+  };
+}
+
+/**
+ * The firewall and passwd reads blanked out, same length as the input. `strict` is off for the
+ * unquoted copy of a remote command, which keeps its closing quote and so has no parity.
+ */
+const maskReads = (text, strict = true) => {
+  const opens = strict ? quoteOpens(text) : () => false;
+  return text
     .replace(
       /\b(iptables|ip6tables|nft|ufw|firewall-cmd)\b([^\n;&|()<>'"`]*)/g,
-      (all, tool, rest) => {
+      (all, tool, rest, at) => {
         const args = rest
           .replace(/(?<=\s)\d$/, '')
           .trim()
           .split(/\s+/)
           .filter(Boolean);
-        // `nft list ruleset \; flush ruleset`: nft joins its arguments, so a backslash is unsure.
-        const plain = !args.some(a => a.includes('\\'));
-        return plain && FIREWALL_READS[tool](args) ? `_${rest}` : all;
+        // nft joins its arguments (`nft list ruleset \; flush ruleset`, `nft list "x; flush
+        // ruleset"`): a backslash, a variable or a quote that opens right here is unsure.
+        const end = at + all.length;
+        const quoted = /["'`]/.test(text[end] ?? '') && (/\s$/.test(rest) || opens(end));
+        const plain = !quoted && !args.some(a => /[\\$]/.test(a));
+        return plain && FIREWALL_READS[tool](args) ? '_'.repeat(tool.length) + rest : all;
       }
     )
-    .replace(/\bpasswd(?=[^\S\n]+(?:-S|--status)\b(?![^\n;&|]{0,80}[^\S\n]-[a-zA-RT-Z]))/g, '_');
+    .replace(
+      /\bpasswd(?=[^\S\n]+(?:-S|--status)\b(?![^\n;&|]{0,80}[^\S\n]-[a-zA-RT-Z]))/g,
+      '______'
+    );
+};
 
 /** apt that installs or upgrades (not a simulation), dpkg -i, pip, npm and friends. */
 const APT_OPTIONS =
@@ -1144,10 +931,17 @@ const ASK = [
   ],
   [/\bTEST_ALLOW_CUTOVER=[^\s=]/, 'forcing the stage 24 cutover test switch on a real host'],
   [
-    // /etc/passwd is a file, not the passwd command (writing it asks as a critical file).
+    // /etc/passwd read by a plain reader is a file, not the passwd command. Anything else that
+    // names it (an editor, a redirect) still asks.
     (
       run => text =>
-        run(text.replaceAll('/etc/passwd', '/etc/_'))
+        run(
+          text.replace(
+            // The words in between may be quoted strings, such as an awk program.
+            /(?<=(?:^|[\s;&|('"])(?:cat|grep|egrep|cut|head|tail|wc|ls|stat|awk(?![ \t]+-i))\b(?:'[^'\n]{0,160}'|"[^"\n]{0,160}"|[^\n;&|<>'"]){0,40})\/etc\/passwd\b/g,
+            '/etc/_'
+          )
+        )
     )(
       word(
         'useradd|adduser|userdel|deluser|usermod|groupadd|addgroup|groupdel|delgroup|groupmod|chpasswd|passwd'
@@ -1198,7 +992,8 @@ const ASK = [
       followedInCommand(
         text,
         [
-          { re: /\b(?:rm|mv|rsync|truncate|cp|tee)\b/g },
+          { re: /\b(?:rm|mv|rsync|truncate|cp|tee|dd|install|ln|unlink|shred|chmod|chown)\b/g },
+          { re: /\bsed\b[^\n;&|]{0,80}?[ \t](?:-[a-zA-Z]*i|--in-place)/g, run: true },
           // The tool itself, not the word inside the snapshot folder's path.
           { re: /(?<!\/mnt\/)(?<![\w.])dietpi-backup(?=[ \t])/g },
         ],
@@ -1689,15 +1484,18 @@ const STACK_WRAPPER_DESTROYS =
 
 function decideRemote(command, cwd) {
   if (!REMOTE.test(command)) return null;
-  // Only the parts that reach the other machine, with search patterns blanked (remoteParts).
-  const kept = remoteParts(command).text;
-  if (!REMOTE.test(kept)) return null;
-  const hosts = remoteHosts(kept);
+  const hosts = remoteHosts(command);
   if (hosts && hosts.every(h => LOCAL_HOSTS.has(h.toLowerCase()))) return null;
   const dirs = commandDirs(command, cwd);
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
-  const parts = [kept, ...unquotedRemoteCommands(kept), ...fedFiles(kept, cwd, false, dirs)]
+  const copies = unquotedRemoteCommands(command);
+  const masked = own => [
+    maskReads(command),
+    ...copies.map(p => maskReads(p, false)),
+    ...fedFiles(command, cwd, own, dirs).map(p => maskReads(p)),
+  ];
+  const parts = masked(false)
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)
     .map(lines => lines.join('\n'));
@@ -1707,7 +1505,7 @@ function decideRemote(command, cwd) {
     starts.push(offset);
     offset += p.length + 1;
   }
-  const text = maskReads(parts.join('\n'));
+  const text = parts.join('\n');
   const removal = deletes(text, starts);
   const modes = modeChanges(text);
   const deny = [
@@ -1718,13 +1516,11 @@ function decideRemote(command, cwd) {
   if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
   // lib.sh's stack_docker and stack_compose wrap the container verbs for the reviewed stage scripts (so the 20 bundles that
   // carry lib.sh do not ask). Written in the command itself or in a file that is not a stage script they ask like plain docker.
-  const direct = maskReads(
-    [kept, ...unquotedRemoteCommands(kept), ...fedFiles(kept, cwd, true, dirs)]
-      .flatMap(p => p.split('\n').filter(notComment))
-      .join('\n')
-      // A continued line is one command (`docker compose -f x \` then `up -d`).
-      .replace(/\\\r?\n/g, ' ')
-  );
+  const direct = masked(true)
+    .flatMap(p => p.split('\n').filter(notComment))
+    .join('\n')
+    // A continued line is one command (`docker compose -f x \` then `up -d`).
+    .replace(/\\\r?\n/g, ' ');
   const wrapperAsk = STACK_WRAPPER_DESTROYS.test(direct)
     ? [
         'stopping, restarting or removing containers (stack_docker, stack_compose: the wrappers of lib.sh)',

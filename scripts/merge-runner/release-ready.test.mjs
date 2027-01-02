@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { makeReleaseDeps, makeReleaseRun, releaseItems, stillWaiting } from './release-ready.mjs';
 import { run } from '../backlog.mjs';
 import { waitingEdit } from '../backlog-waiting.mjs';
+import { MODEL_IDS } from '../../.claude/hooks/model-ids.mjs';
 
 const TIP = 'c'.repeat(40);
 const ok = { status: 0, stdout: '', stderr: '' };
@@ -228,7 +229,7 @@ test('real deps: the session is off by default and its command stops short of th
   assert.ok(r.id && !r.error);
   const [cmd, args] = spawned.at(-1);
   assert.equal(cmd, 'claude');
-  assert.ok(args.includes('claude-sonnet-5-5'));
+  assert.ok(args.includes(MODEL_IDS.sonnet));
   assert.match(args[1], /STOP before step 5: do not tag/);
   d.waiting('k', 't', 'x');
   assert.deepEqual(spawned.at(-1).slice(0, 2), ['waiting', 'k']);

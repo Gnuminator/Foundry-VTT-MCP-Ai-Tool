@@ -23,7 +23,11 @@
 //   - start_session with a `preset`: a preset may not set a model.
 //
 // The two tools take different forms: Agent takes the aliases "sonnet", "haiku", "opus"; start_session
-// takes a model id ("claude-sonnet-5-5"), so an alias there is denied (it may be ignored by the app).
+// takes a model id (MODEL_IDS in model-ids.mjs), so an alias there is denied (it may be ignored by
+// the app). An id of an older model is denied on both.
+//
+// A search agent (SEARCH_AGENTS) on opus or fable is denied: searching and reading run on sonnet or
+// haiku (the user, 2026-12-25). Other agent types may use opus, for design and risky reviews.
 //
 // Reads the hook payload (JSON) on stdin; prints a deny decision or nothing. Like the sibling
 // hooks it fails open on an unparseable payload; a matched tool without `tool_input` is denied.
@@ -31,9 +35,17 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { MODEL_IDS, isCurrentModel } from './model-ids.mjs';
 
 const AGENT_TOOLS = new Set(['Agent', 'Task']);
 const SESSION_TOOLS = new Set(['mcp__ccd_session__start_session']);
+export const SEARCH_AGENTS = new Set(['Explore', 'note-reader', 'web-fetch', 'claude-code-guide']);
+const EXPENSIVE = /^(opus|fable)$|^claude-(opus|fable)-/;
+
+const older = (/** @type {string} */ model) =>
+  /^claude-/.test(model) && !isCurrentModel(model)
+    ? `\`model: "${model}"\` is not a current model id (.claude/hooks/model-ids.mjs). Use "${MODEL_IDS.sonnet}", "${MODEL_IDS.haiku}" or "${MODEL_IDS.opus}".`
+    : null;
 
 const blank = v => typeof v !== 'string' || v.trim() === '';
 
@@ -41,8 +53,15 @@ const blank = v => typeof v !== 'string' || v.trim() === '';
 export function decide(toolName, input) {
   const args = input && typeof input === 'object' ? input : {};
   if (AGENT_TOOLS.has(toolName)) {
-    if (!blank(args.model)) return null;
-    if (String(args.subagent_type ?? '').trim() === 'fork') return null;
+    const kind = String(args.subagent_type ?? '').trim();
+    if (kind === 'fork') return null;
+    if (!blank(args.model)) {
+      const model = args.model.trim();
+      if (SEARCH_AGENTS.has(kind) && EXPENSIVE.test(model)) {
+        return `a "${kind}" agent searches and reads, so it runs on "sonnet" or "haiku", not "${model}". Opus is for design and risky reviews.`;
+      }
+      return older(model);
+    }
     return 'this Agent call has no `model`, so it inherits the caller\'s (an Opus session starts Opus workers). Set `model` ("sonnet" for code, "haiku" for reading and simple edits, "opus" only for design and risky reviews).';
   }
   if (SESSION_TOOLS.has(toolName)) {
@@ -52,11 +71,13 @@ export function decide(toolName, input) {
     if (noPrompt && !blank(args.proposal_id)) return null;
     if (noPrompt && String(args.initiation ?? '').trim() === 'offer') return null;
     if (blank(args.model)) {
-      return 'this start_session call has no `model`, so the new session inherits the caller\'s (an Opus session starts Opus lanes). Set `model` to a full model id: "claude-sonnet-5-5" for coding lanes, "claude-haiku-5-5" for reading and mechanical work, "claude-opus-5-5" only for the planner, design and risky reviews.';
+      return `this start_session call has no \`model\`, so the new session inherits the caller's (an Opus session starts Opus lanes). Set \`model\` to a full model id: "${MODEL_IDS.sonnet}" for coding lanes, "${MODEL_IDS.haiku}" for reading and mechanical work, "${MODEL_IDS.opus}" only for the planner, design and risky reviews.`;
     }
     if (!/^claude-/.test(args.model.trim())) {
-      return `this start_session call sets \`model: "${args.model.trim()}"\`, but the tool takes a model id, and an alias it does not know may be ignored (the session then inherits the caller's). Use "claude-sonnet-5-5", "claude-haiku-5-5" or "claude-opus-5-5".`;
+      return `this start_session call sets \`model: "${args.model.trim()}"\`, but the tool takes a model id, and an alias it does not know may be ignored (the session then inherits the caller's). Use "${MODEL_IDS.sonnet}", "${MODEL_IDS.haiku}" or "${MODEL_IDS.opus}".`;
     }
+    const stale = older(args.model.trim());
+    if (stale) return stale;
     if (String(args.effort ?? '').trim() !== 'medium') {
       return 'this start_session call does not set `effort: "medium"`, so the new session inherits the caller\'s effort. Every session here runs at medium (the user, 2026-12-23); if the user asks for more on one session, they raise it with the effort picker after the start.';
     }

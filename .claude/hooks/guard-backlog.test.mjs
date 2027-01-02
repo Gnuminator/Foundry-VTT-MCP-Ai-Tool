@@ -231,6 +231,104 @@ test('a planner whose cwd is inside a worktree is not a lane', () => {
   assert.equal(r, null);
 });
 
+test('a commit message is text, also behind a combined flag like -qm', () => {
+  const allowed = [
+    `cd vault && git add Waiting.md && git commit -qm "Handover: a lane" && git push -q`,
+    `git -C C:/Users/me/Documents/Obsidian/vault commit -qm "Backlog.md note" -- Waiting.md`,
+    `cd vault && git commit -sqm"x" Waiting.md`,
+    `cd vault && git commit -q -m "x" -- Waiting.md 2>/dev/null; git -C vault push -q; git -C vault log -1`,
+    `cd vault && git add -A Waiting.md`,
+  ];
+  for (const command of allowed) assert.equal(call('Bash', { command }), null, command);
+  for (const command of [
+    `cd vault && git commit -qam "x"`,
+    `cd vault && git commit -qm x "Dev/Foundry AI Tool"`,
+    `cd vault && git add -A`,
+    `cd vault && git add -u -- .`,
+  ])
+    assert.ok(call('Bash', { command }), command);
+});
+
+test('a variable path is followed to its value', () => {
+  const allowed = [
+    `cd vault && F="Dev/Foundry AI Tool/Handoff/a b.md" && git add -- "$F" && git commit -qm x -- "$F"`,
+    `D="Dev/Foundry AI Tool"; N="$D/Handoff/a.md"; cd vault && git add "$N"`,
+    `$a="Dev\\Foundry AI Tool\\Archive\\Waiting done.md"; cd vault; git add -- $a`,
+    `V=vault; git -C $V commit -qm x -- Waiting.md`,
+  ];
+  for (const command of allowed) assert.equal(call('Bash', { command }), null, command);
+  for (const command of [
+    `cd vault && F="Dev/Foundry AI Tool/Backlog.md" && git add "$F"`,
+    `cd vault && F="Dev/Foundry AI Tool" && git add "$F"`,
+    `cd vault && git add "$UNKNOWN"`,
+    `F="${VAULT}/Backlog.md"; cp /tmp/x.md "$F"`,
+    `F="${VAULT}/Backlog.md"; echo x >> $F`,
+  ])
+    assert.ok(call('Bash', { command }), command);
+});
+
+test('heredoc text that only gets stored is not a command', () => {
+  const doc = 'cat > notes.md <<EOF\ngit add -A\ngit commit -a\nEOF';
+  assert.equal(call('Bash', { command: `cd vault && ${doc}` }), null);
+  assert.ok(call('Bash', { command: 'cd vault && bash <<EOF\ngit add -A\nEOF' }), 'fed to a shell');
+});
+
+test('a read of the Backlog is not refused because something else is copied or teed', () => {
+  const allowed = [
+    `grep -c x "${VAULT}/Backlog.md" && cp a.md b.md`,
+    `cat "${VAULT}/Backlog.md" | head -5; ls | tee /tmp/out.txt`,
+    `cp /tmp/a /tmp/b; grep id: "${VAULT}/Backlog.md" 2>/dev/null`,
+    `n=$(grep -c "^- id:" "${VAULT}/Backlog.md"); echo $n`,
+    `rm /tmp/x && sed -n 1,9p "${VAULT}/Backlog.md" > /tmp/part.md`,
+  ];
+  for (const command of allowed) assert.equal(call('Bash', { command }), null, command);
+  for (const command of [
+    `find vault -name Backlog.md | xargs rm`,
+    `Get-Item "${VAULT}\\Backlog.md" | Remove-Item`,
+    `cat "${VAULT}/Backlog.md"; cp /tmp/x "$(ls vault)"`,
+    `cd "${VAULT}" && cat Backlog.md && rm *.md`,
+    `echo x > "$(echo Backlog.md)"`,
+  ])
+    assert.ok(call('Bash', { command }), command);
+});
+
+// the five gaps the Opus review of PR 1603 found in the loosened matching
+test('quotes, line continuations, part-quoted redirects, placeholders and shell strings hide nothing', () => {
+  const denied = [
+    `sed -i 's|old|new|' "${VAULT}/Backlog.md"`,
+    `sed -i 's/x/& y/' "${VAULT}/Backlog.md"`,
+    `perl -i -pe 's/a/b/; s/c/d/' "${VAULT}/Backlog.md"`,
+    `cp /tmp/new.md \\\n  "$VAULT/Backlog.md"`,
+    `cd vault && git commit -m "x" \\\n  -- "Dev/Foundry AI Tool/Backlog.md"`,
+    `echo x >> "$VAULT"/Backlog.md`,
+    `echo x >> $HOME/"Documents/vault/Dev/Foundry AI Tool/Backlog.md"`,
+    `D="${VAULT}"; echo x >> $D/Backlog.md`,
+    `F=$(find vault -name Backlog.md); echo x >> "$F"`,
+    `cd vault && git commit -qm "msg" .`,
+    `cd vault && git commit -qm "msg" -a`,
+    `cd vault && git commit -qm "msg" "Dev/Foundry AI Tool"`,
+    `cd vault && git commit -m "msg" .`,
+    `bash -c "cd vault && git add -A"`,
+    `powershell -Command "Set-Location vault; git add -A"`,
+    `OUT="$(cd vault && git add -A)"`,
+    `cd vault && bash -c 'git add -A'`,
+    `bash -c "cp /tmp/x.md Backlog.md"`,
+  ];
+  for (const command of denied) assert.ok(call('Bash', { command }), command);
+  // round 2: a quoted substitution variable as redirect target, and a relative cd in a shell string
+  for (const command of [
+    `F="$(find "$V" -name Backlog.md)"; echo x >> "$F"`,
+    `F="$(cd "$V" && pwd)/Backlog.md"; echo x >> "$F"`,
+    `F="$(cygpath -u "$V")/Backlog.md"; echo x >> "$F"`,
+    `cd vault/Dev && bash -c "cd .. && git add -A"`,
+  ])
+    assert.ok(call('Bash', { command }), command);
+  assert.equal(
+    call('Bash', { command: `OUT=$(mktemp); grep x "${VAULT}/Backlog.md" > "$OUT"` }),
+    null
+  );
+});
+
 test('run prints a PreToolUse deny; the hook fails open on junk input', () => {
   const out = JSON.parse(
     run(

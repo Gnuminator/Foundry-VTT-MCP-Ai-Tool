@@ -27,9 +27,10 @@ const FILE_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const BACKLOG_PATH = /(^|\/)dev\/foundry ai tool\/backlog( done)?\.md$/;
 const NAMES = /backlog( done)?\.md/i;
-/** A redirect whose target word is one of the files (a quoted target may hold spaces). */
-const REDIRECT =
-  />>?\s*("[^"]*backlog( done)?\.md"|'[^']*backlog( done)?\.md'|(?:\\ |[^\s"'|;&<>])*backlog( done)?\.md)/i;
+/** A redirect and its target as one shell word, which may be partly quoted (`"$D"/Backlog.md`). */
+const REDIRECTS = />>?\s*((?:"[^"]*"|'[^']*'|\\ |[^\s"'|;&<>])+)/g;
+const redirectsToBacklog = (/** @type {string} */ cmd) =>
+  [...cmd.matchAll(REDIRECTS)].some(m => NAMES.test(m[1].replace(/["']/g, '')));
 /** Code that writes, looked for in the whole command: a script spans lines and pipes. */
 const SCRIPT_WRITES = [
   /\b(writeFileSync|appendFileSync|writeFile|appendFile|createWriteStream)\b/,
@@ -44,23 +45,53 @@ const SCRIPT_WRITES = [
 const SHELL_WRITES = [
   /\b(Set-Content|Add-Content|Out-File|Move-Item|Copy-Item|Remove-Item)\b/i,
   /\btee\b/,
-  /\b(sed|perl)\b[^|;&]*\s-i/,
+  /\b(sed|perl)\b[\s\S]*\s-i/,
   /(^|[\s;&|(`])(mv|cp|rm)(\s|$)/,
 ];
-const GIT_WRITE = /\bgit\b[^|;&]*\b(add|commit|checkout|restore)\b[^|;&]*backlog( done)?\.md/i;
+// run on one segment, so a `|` or `;` here is inside quotes
+const GIT_WRITE = /\bgit\b[\s\S]*\b(add|commit|checkout|restore)\b[\s\S]*backlog( done)?\.md/i;
 /** These take their files from the pipe, so a piped segment names them for the next one. */
 const PIPE_FED = /\b(xargs|Move-Item|Copy-Item|Remove-Item)\b/i;
-/** A segment whose files this hook cannot see: a substitution, an unknown variable, a glob. */
-const HIDDEN = /\$\(|`|\$\{?[A-Za-z_]|\bxargs\b|[*?]/;
+/**
+ * A segment whose files this hook cannot see: a substitution, an unknown variable, a glob. The shell
+ * does not expand single-quoted text, or a glob in any quotes (a PowerShell cmdlet does).
+ */
+const hidesFiles = (/** @type {string} */ seg) => {
+  const quoted = /"(?:\\.|[^"\\])*"|'[^']*'/g;
+  const expanded = seg.replace(quoted, q => (q.startsWith('"') ? q : "''"));
+  if (/\$\(|`|\$\{?[A-Za-z_]|\bxargs\b/.test(expanded)) return true;
+  const cmdlet = /\b(Move-Item|Copy-Item|Remove-Item|Set-Content|Add-Content|Out-File)\b/i.test(
+    seg
+  );
+  return /[*?]/.test(cmdlet ? seg : seg.replace(quoted, '""'));
+};
 
 /** A message is text, never a path: `-m x`, `--message x` and, on a commit, `-qm x` or `-am x`. */
-const stripMessages = (/** @type {string} */ cmd) =>
-  cmd
-    .replace(/(\s(?:-m|--message)[\s=]*)("[^"]*"|'[^']*')/g, '$1')
+const stripMessages = (/** @type {string} */ cmd) => {
+  // a word stays where the message was, so the flag does not take the next path as its value
+  const put = (/** @type {string} */ _m, /** @type {string} */ flag) =>
+    flag.endsWith('=') ? `${flag}MSG` : `${flag.trimEnd()} MSG`;
+  return cmd
+    .replace(/(\s(?:-m|--message)[\s=]*)("(?:\\.|[^"\\])*"|'[^']*')/g, put)
     .replace(
-      /(\bcommit\b(?:[^;&|\n"']|"[^"]*"|'[^']*')*?\s-[a-zA-Z]*m\s*)("[^"]*"|'[^']*')/g,
-      '$1'
+      /(\bcommit\b(?:[^;&|\n"']|"[^"]*"|'[^']*')*?\s-[a-zA-Z]*m\s*)("(?:\\.|[^"\\])*"|'[^']*')/g,
+      put
     );
+};
+
+/** A backslash at the end of a line joins it with the next one. */
+const joinLines = (/** @type {string} */ cmd) => cmd.replace(/\\\r?\n/g, ' ');
+
+/** The command cut at `separator`, but only where it stands outside quotes. */
+const splitOutside = (/** @type {string} */ cmd, /** @type {string} */ separator) => {
+  const parts = [''];
+  const token = new RegExp(`"(?:\\\\.|[^"\\\\])*"|'[^']*'|(${separator})|[\\s\\S]`, 'g');
+  for (const m of cmd.matchAll(token)) {
+    if (m[1] !== undefined) parts.push('');
+    else parts[parts.length - 1] += m[0];
+  }
+  return parts;
+};
 
 /**
  * Put the value of a plain assignment (`F="x"`, `$p = 'x'`) in place of `$F` in what follows.
@@ -82,13 +113,15 @@ export function expandVars(/** @type {string} */ cmd) {
     .map(part => {
       const seg = use(part);
       const m =
-        /^\s*(?:export\s+|local\s+)?\$?([A-Za-z_]\w*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"';&|]*))\s*$/.exec(
+        /^\s*(?:export\s+|local\s+)?\$?([A-Za-z_]\w*)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`|[^\s"';&|]*))\s*$/.exec(
           seg
         );
       if (m) {
         const value = m[2] ?? m[3] ?? m[4] ?? '';
-        if (/\$\(|\x60/.test(value)) vars.delete(m[1]);
-        else vars.set(m[1], value);
+        // what a substitution answers is unknown; one that names the Backlog may answer with it
+        if (!/\$\(|\x60/.test(value)) vars.set(m[1], value);
+        else if (NAMES.test(value)) vars.set(m[1], 'Backlog.md');
+        else vars.delete(m[1]);
       }
       return seg;
     })
@@ -103,20 +136,29 @@ const substitutions = (/** @type {string} */ cmd) =>
       .matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`/g),
   ].map(m => m[1] ?? m[2]);
 
+/** The command line a shell is handed with `-c` or `-Command`: it runs, quoted as it is. */
+const shellStrings = (/** @type {string} */ cmd) =>
+  [
+    ...cmd.matchAll(
+      /\b(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?\b[^"'\n;&|]*?\s-(?:c|lc|command)\s+("(?:\\.|[^"\\])*"|'[^']*')/gi
+    ),
+  ].map(m => m[1].slice(1, -1));
+
 /** A shell command that writes one of the files. */
-function writesBacklog(/** @type {string} */ cmd) {
+function writesBacklog(/** @type {string} */ raw) {
+  const cmd = joinLines(raw);
   // a substitution runs even inside a message, which is otherwise only text
-  if (substitutions(cmd).some(writesBacklog)) return true;
+  if ([...substitutions(cmd), ...shellStrings(cmd)].some(writesBacklog)) return true;
   const body = expandVars(stripMessages(cmd));
-  if (REDIRECT.test(body) || SCRIPT_WRITES.some(re => re.test(body))) return true;
+  if (redirectsToBacklog(body) || SCRIPT_WRITES.some(re => re.test(body))) return true;
   // a redirect into a substitution can name anything
   if (/>>?\s*["']?(\$\(|\x60)/.test(body)) return true;
-  for (const pipeline of body.split(/;|&&|\|\||\n|(?<!>)&(?![>\d])/)) {
+  for (const pipeline of splitOutside(body, ';|&&|\\|\\||\\n|(?<!>)&(?![>\\d])')) {
     let fed = false;
-    for (const seg of pipeline.split('|')) {
+    for (const seg of splitOutside(pipeline, '\\|')) {
       if (GIT_WRITE.test(seg)) return true;
       if (SHELL_WRITES.some(re => re.test(seg))) {
-        if (NAMES.test(seg) || HIDDEN.test(seg) || (fed && PIPE_FED.test(seg))) return true;
+        if (NAMES.test(seg) || hidesFiles(seg) || (fed && PIPE_FED.test(seg))) return true;
       }
       fed ||= NAMES.test(seg);
     }
@@ -169,7 +211,7 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
   let dir = norm(cwd).replace(/\/+$/, '');
   let inVault = VAULT_PATH.test(dir);
   // a commit message and a redirect are not arguments
-  const body = expandVars(stripMessages(dropHeredocData(cmd)))
+  const body = expandVars(stripMessages(joinLines(dropHeredocData(cmd))))
     // redirects only outside quotes: a quoted `<b@x>` is a value
     .replace(/"[^"]*"|'[^']*'|[^"']+/g, q =>
       /^["']/.test(q) ? q : q.replace(/\*?\d*>&\d+|\*?\d*>>?\s*[^\s;&|]+|<\s*[^\s;&|]+/g, ' ')
@@ -188,6 +230,9 @@ export function sweepsVault(/** @type {string} */ cmd, /** @type {string} */ cwd
         inVault = VAULT_PATH.test(dir);
       }
     }
+    // a git command inside a substitution or a shell's -c string runs in the folder reached so far
+    if ([...substitutions(seg), ...shellStrings(seg)].some(inner => sweepsVault(inner, dir)))
+      return true;
     const words = (seg.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map(unquote);
     const g = words.findIndex(w => /^git(\.exe)?$/i.test(w.replace(/^.*[\\/]/, '')));
     if (g < 0) continue;

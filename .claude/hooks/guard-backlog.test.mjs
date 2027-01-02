@@ -292,6 +292,31 @@ test('a read of the Backlog is not refused because something else is copied or t
     assert.ok(call('Bash', { command }), command);
 });
 
+// the five gaps the Opus review of PR 1603 found in the loosened matching
+test('quotes, line continuations, part-quoted redirects, placeholders and shell strings hide nothing', () => {
+  const denied = [
+    `sed -i 's|old|new|' "${VAULT}/Backlog.md"`,
+    `sed -i 's/x/& y/' "${VAULT}/Backlog.md"`,
+    `perl -i -pe 's/a/b/; s/c/d/' "${VAULT}/Backlog.md"`,
+    `cp /tmp/new.md \\\n  "$VAULT/Backlog.md"`,
+    `cd vault && git commit -m "x" \\\n  -- "Dev/Foundry AI Tool/Backlog.md"`,
+    `echo x >> "$VAULT"/Backlog.md`,
+    `echo x >> $HOME/"Documents/vault/Dev/Foundry AI Tool/Backlog.md"`,
+    `D="${VAULT}"; echo x >> $D/Backlog.md`,
+    `F=$(find vault -name Backlog.md); echo x >> "$F"`,
+    `cd vault && git commit -qm "msg" .`,
+    `cd vault && git commit -qm "msg" -a`,
+    `cd vault && git commit -qm "msg" "Dev/Foundry AI Tool"`,
+    `cd vault && git commit -m "msg" .`,
+    `bash -c "cd vault && git add -A"`,
+    `powershell -Command "Set-Location vault; git add -A"`,
+    `OUT="$(cd vault && git add -A)"`,
+    `cd vault && bash -c 'git add -A'`,
+    `bash -c "cp /tmp/x.md Backlog.md"`,
+  ];
+  for (const command of denied) assert.ok(call('Bash', { command }), command);
+});
+
 test('run prints a PreToolUse deny; the hook fails open on junk input', () => {
   const out = JSON.parse(
     run(

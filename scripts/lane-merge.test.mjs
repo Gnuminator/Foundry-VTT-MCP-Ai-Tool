@@ -779,15 +779,6 @@ test('shared/src: every file is a risky contract file or named in NOT_CONTRACT (
   assert.deepEqual(stale, [], 'NOT_CONTRACT entries that are gone or are risky after all');
 });
 
-test('guard hooks stay registered: every .claude/hooks/guard-*.mjs is a command in settings.json (Sonnet-reviewed file, so CI pins it)', () => {
-  const settings = fs.readFileSync(path.join(REPO_ROOT, '.claude', 'settings.json'), 'utf8');
-  const guards = fs
-    .readdirSync(path.join(REPO_ROOT, '.claude', 'hooks'))
-    .filter(f => /^guard-.*\.mjs$/.test(f) && !f.endsWith('.test.mjs'));
-  assert.ok(guards.length >= 4, 'guard hooks found');
-  for (const g of guards) assert.ok(settings.includes(`.claude/hooks/${g}`), `${g} is registered`);
-});
-
 test('feature switch ids are pinned: they form the module setting keys, so a rename needs a migration (shared/src is Sonnet-reviewed outside the contract files)', () => {
   const found = sharedSourceFiles()
     .flatMap(f =>

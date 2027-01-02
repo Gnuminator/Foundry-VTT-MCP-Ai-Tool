@@ -1,7 +1,7 @@
 {
   "limit": 1000,
   "files": {
-    ".claude/hooks/guard-remote-commands.mjs": 1795,
+    ".claude/hooks/guard-remote-commands.mjs": 1796,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1413,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1099,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1217,
@@ -474,6 +474,12 @@
       "file": ".claude/hooks/guard-remote-commands.mjs",
       "lines": 1795,
       "reason": "Fixes for the third Opus review of PR 1604 (bare names read by any local command; a search one quoting level down); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1796,
+      "reason": "Brace lists count as globs (PR 1604 review, round 4); the guard stays one file so it keeps the guard name and the Opus review list.",
       "pr": ""
     }
   ]

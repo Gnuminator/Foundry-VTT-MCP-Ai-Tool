@@ -629,7 +629,8 @@ function remoteParts(command) {
   let anyFile = false;
   const read = arg => {
     const name = baseName(arg);
-    if (/[*?[]/.test(name)) anyFile = true;
+    // A glob, or an unquoted brace list (`x{1,2}.sh`).
+    if (/[*?[]/.test(name) || (!/["']/.test(arg) && /\{[^}]*(?:,|\.\.)/.test(arg))) anyFile = true;
     wanted.add(name);
   };
   const want = i => {

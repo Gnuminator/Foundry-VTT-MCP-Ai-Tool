@@ -824,6 +824,9 @@ test('the gaps the third review of PR 1604 found stay closed', () => {
     'ssh foundry-pi "grep \'reboot\' cmds.txt" > x.sh; ssh foundry-pi bash < x.sh',
   ]);
   all('allow', ['ssh foundry-pi "grep \'reboot\' /var/log/syslog" | head -n 5']);
+  // A brace list names files too.
+  all('deny', ["echo 'rm -rf /etc' > x1.sh; cat x{1,2}.sh | ssh foundry-pi bash"]);
+  all('ask', ["echo 'reboot' > x1.sh; cat x{1..2}.sh | ssh foundry-pi bash"]);
 });
 
 test('every repo script that opens ssh is listed as a change or as a look', () => {

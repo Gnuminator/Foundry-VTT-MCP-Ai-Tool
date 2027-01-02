@@ -27,7 +27,7 @@ None. The module registers no settings and has no menu.
 ## Gotchas on Foundry 14 / dnd5e 6
 
 - Verified on Foundry 14; Scene packs in the usual LevelDB format.
-- Imported scenes use image paths inside `modules/racoozes-free-battlemaps/assets/` (234 webp files on 1.2.24). If the module is disabled or removed, those scenes lose their backgrounds. To keep a scene on its own, move the image into the world first.
+- Imported scenes use image paths inside `modules/racoozes-free-battlemaps/assets/` (233 webp files under `assets/` on 1.2.24). If the module is disabled or removed, those scenes lose their backgrounds. To keep a scene on its own, move the image into the world first.
 - Players have observer access to the whole pack, so they can browse every map. The maps hold no story text, so no spoiler risk (not verified).
 - Not connected to `racooze-map-library`: this one needs no login or key.
 - Free maps: still keep the images out of the repo and the vault.

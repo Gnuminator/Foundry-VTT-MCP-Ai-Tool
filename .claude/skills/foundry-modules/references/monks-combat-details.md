@@ -53,4 +53,4 @@ Key prefix `monks-combat-details.`.
 
 ## Sources
 
-- <https://github.com/ironmonk88/monks-combat-details> (our fork: Gnuminator); `settings.js`, `AITOOL-FORK.md` in the module folder; our `scripts/test-kit/lib/gm-actions.mjs`.
+- <https://github.com/ironmonk108/monks-combat-details> (our fork: Gnuminator); `settings.js`, `AITOOL-FORK.md` in the module folder; our `scripts/test-kit/lib/gm-actions.mjs`.

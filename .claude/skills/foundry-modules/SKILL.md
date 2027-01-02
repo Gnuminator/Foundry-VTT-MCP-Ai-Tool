@@ -62,14 +62,14 @@ the first GM load: delete the cards before players join.
 
 ### Dropped modules (no page; git history has them)
 
-- `ddb-importer`: dropped 2026-11-20. Its settings can hold the D&D Beyond login cookie: never push them. Imported documents keep `flags.ddb`.
+- `ddb-importer`: dropped 2026-11-20. Its settings can hold the D&D Beyond login cookie: never push them, and use only our patched proxy (the upstream one logs the cookie). Imported documents keep `flags.ddb`.
 - `tarokka-reading`: dropped (D-130); our own Tarokka table in `foundry-mcp-bridge` replaced it, and the tool has no import of it.
 - `monks-player-settings`: dropped 2026-11-04. A player drop-down in Game Settings; leaves a user flag behind.
 - `combat-spell-timer`: dropped. It sends an install ping that cannot be turned off.
 - `healthEstimate`: dropped; enemy health stays hidden from players.
 - `quick-insert`: dropped. If it is ever added, turn on "GMs only" first, or players can search hidden names.
-- `tokenmagic` (Token Magic FX): dropped. Removing it leaves `flags.tokenmagic` on tokens and tiles.
-- `fxbus` (FX Bus): dropped; it leaves no data.
+- `tokenmagic` (Token Magic FX): dropped. Removing it leaves `flags.tokenmagic` on tokens and tiles; if it is ever added, turn off automatic template effects (`autoTemplateEnabled`).
+- `fxbus` (FX Bus): dropped; it leaves no data. An effect run until stopped stays on every screen until Stop All.
 - `theatre` (Theatre Inserts): dropped. Its chat lines lose the speaker.
 
 Modules that were switched off in the old Frostmaiden world are all skipped for Strahd (vault

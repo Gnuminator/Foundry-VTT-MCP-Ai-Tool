@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.368 / dnd5e 6.0.6, module 5.3.1, 2026-10-28 (loaded on test server A; a calculation sent through its API; the dialog itself was not clicked through, so dialog claims are marked "(not verified)").
 
-**Verdict: keep.** The pinned 5.4.1 (checked above on 5.3.1; needs dnd5e 6.1.0 and Foundry 14) is small (a 16 KB script), has no hidden data and answers the question a Strahd table asks all the time: how long to reach the next place. It only touches world time when the GM clicks a button. Its one cost is the `3ds-atlas` dependency.
+**Verdict: keep.** The pinned 5.4.1 (checked above on 5.3.1; needs dnd5e 6.1.0 and Foundry 14) is small (an 18 KB script), has no hidden data and answers the question a Strahd table asks all the time: how long to reach the next place. It only touches world time when the GM clicks a button. Its one cost is the `3ds-atlas` dependency.
 
 **For Danni's guides:** Type in a distance and a pace and it tells you how long the trip takes, then posts it to chat; you click one button to move the clock forward.
 

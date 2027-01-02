@@ -58,4 +58,4 @@ Checked 2026-12-27 on Foundry 14.370 with a GM and a player, on the campaign cop
 
 ## Sources
 
-- <https://github.com/ironmonk88/monks-tokenbar>; `module.json`, `settings.js`, `apps/tokenbar.js` in the module folder; our `packages/foundry-module/src/play-recorder.ts`.
+- <https://github.com/ironmonk108/monks-tokenbar>; `module.json`, `settings.js`, `apps/tokenbar.js` in the module folder; our `packages/foundry-module/src/play-recorder.ts`.

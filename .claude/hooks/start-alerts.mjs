@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SessionStart hook: alerts only (D-102 line 3). Silent when all is fine; otherwise at most ten
 // short lines, one per alert:
-//   - the main checkout's CLAUDE.md differs from the vault master (repo-docs/CLAUDE.md),
+//   - the main checkout's CLAUDE.md differs from the vault master (repo-docs/CLAUDE.md), and in a
+//     worktree, its own CLAUDE.md differs from the master,
 //   - the main checkout's (or this worktree's) .claude/settings.local.json allows a connector
 //     `execute` tool without a prompt (an `__execute` or whole-connector entry in
 //     permissions.allow; the Cloudflare connector),
@@ -11,35 +12,49 @@
 //   - main CI is red: the newest finished CI run on main failed (one or two `gh` calls; silent when
 //     gh is missing, offline or answers anything unexpected).
 //
-// The watchdog comes from the control center (GET 127.0.0.1:3200/snapshot.json,
-// Gnuminator/control-center), else from a snapshot.json under 30 minutes old in its data folder.
-// When neither answers and the control center is installed on this PC, one line says so. The
-// lock is read straight from <test env root>/lock.json (written only by scripts/test-env/lock.ps1).
+// The watchdog reads the recordings folder itself (FVTT_SESSIONS_DIR, else FoundrySessions in
+// FVTT_DATA_DIR, else in Documents): only file names, modified times, the audit log's `event` key
+// and whether notes.json has a `session` object. Recordings finished over 14 days ago are left out.
+// The lock is read straight from <test env root>/lock.json (written only by
+// scripts/test-env/lock.ps1). Each run also saves the plan's weekly percent from plan.json
+// (scripts/dev/plan-readings.mjs) for `usage:week`.
 //
 // Output: JSON with `systemMessage` (shown to the user) and `additionalContext` (for Claude), or
 // nothing at all. A failure inside the hook prints nothing: a start hook must never block a start.
 //
 // Overrides (tests and checks): START_ALERTS_REPO, START_ALERTS_VAULT, START_ALERTS_TEST_ROOT
-// (and _B, _C for those servers), START_ALERTS_SNAPSHOT_URL (or "off"), START_ALERTS_SNAPSHOT_FILE, START_ALERTS_CC_DIR,
-// START_ALERTS_MAIN_CI=off (skips the main CI check; the hook tests set it).
+// (and _B, _C for those servers), START_ALERTS_SESSIONS_DIR (or "off"), PROJECT_DASHBOARD_DATA
+// (the plan figures' folder), START_ALERTS_MAIN_CI=off (skips the main CI check; the hook tests set it).
 
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  statSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveRootPath } from '../../scripts/data-folder.mjs';
+import { planDataDir, recordPlan } from '../../scripts/dev/plan-readings.mjs';
 import { runnerFiles, runnerLivenessLine } from '../../scripts/merge-runner/liveness.mjs';
 
 export const MAX_LINES = 10;
-const SNAPSHOT_MAX_AGE_MS = 30 * 60 * 1000;
+const NOTES_DUE_MS = 24 * 60 * 60 * 1000;
+export const OLD_RECORDING_MS = 14 * NOTES_DUE_MS;
+const AUDIO = /\.(ogg|oga|opus|flac|wav|mp3|m4a)$/i;
+const AUDIT_TAIL_BYTES = 64 * 1024;
 const LOCK_OLD_MS = 4 * 60 * 60 * 1000;
-const FETCH_TIMEOUT_MS = 3000;
 const WAITING_NOTE = path.join('Dev', 'Foundry AI Tool', 'Waiting.md');
 const WAITING_LEAD_DAYS = 7;
 const WAITING_SHOWN = 4;
 const CI_REPO = 'Gnuminator/Foundry-VTT-MCP-Ai-Tool';
-// Two gh calls at most, plus the 3 s snapshot fetch, stay under the hook's 10 s in settings.json.
+// Two gh calls at most stay under the hook's 10 s in settings.json.
 const GH_TIMEOUT_MS = 2500;
 const VAULT_MASTER = path.join('Dev', 'Foundry AI Tool', 'repo-docs', 'CLAUDE.md');
 
@@ -145,6 +160,18 @@ export function claudeMdAlert({ repoRoot, vaultDir }) {
   if (normalizeDoc(repoText) === normalizeDoc(vaultText)) return null;
   const newer = (mtime(master) ?? 0) > (mtime(copy) ?? 0) ? 'the vault master' : 'the repo copy';
   return `CLAUDE.md differs from the vault master (newer: ${newer}); the planner syncs them (vault repo-docs/CLAUDE.md, pull first).`;
+}
+
+// A worktree has its own copy of CLAUDE.md, made when the worktree was; the rules change in the
+// vault master, so a differing copy is an old one.
+export function worktreeClaudeMdAlert({ repoRoot, projectDir = repoRoot, vaultDir }) {
+  if (path.resolve(projectDir) === path.resolve(repoRoot)) return null;
+  const master = path.join(vaultDir, VAULT_MASTER);
+  const vaultText = readText(master);
+  const copyText = readText(path.join(projectDir, 'CLAUDE.md'));
+  if (vaultText === null || copyText === null) return null;
+  if (normalizeDoc(copyText) === normalizeDoc(vaultText)) return null;
+  return `This worktree's CLAUDE.md is not the vault master's: its rules may be old. Read ${master} and follow that.`;
 }
 
 // --- a session in the main checkout ----------------------------------------------------------
@@ -320,16 +347,88 @@ export function lockAlert(lock, now = new Date()) {
   return null;
 }
 
-// The Foundry project's part of a snapshot: control center (version 3, projects[]) or the old
-// in-repo project dashboard (version 2, top level).
-export function foundryPart(snap) {
-  if (!snap || typeof snap !== 'object') return null;
-  if (Array.isArray(snap.projects)) {
-    const p = snap.projects.find(x => x && x.pack === 'foundry');
-    return p ? { watchdog: p.panels?.watchdog } : null;
+// --- the session-notes watchdog (D-102) ------------------------------------------------------
+
+// Where the recordings are: the same rule as sessionsDirFrom() in shared/src/sessions-dir.ts
+// (which a hook cannot import: it needs a built shared package).
+export function sessionsDir(env = process.env, home = os.homedir()) {
+  if (env.FVTT_SESSIONS_DIR) return env.FVTT_SESSIONS_DIR;
+  const legacy = path.join(home, 'Documents', 'FoundrySessions');
+  if (!env.FVTT_DATA_DIR) return legacy;
+  const moved = path.join(env.FVTT_DATA_DIR, 'FoundrySessions');
+  return existsSync(moved) || !existsSync(legacy) ? moved : legacy;
+}
+
+function hasAudio(folder) {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).some(e => e.isFile() && AUDIO.test(e.name));
+  } catch {
+    return false;
   }
-  if (snap.watchdog) return { watchdog: snap.watchdog };
-  return null;
+}
+
+function notesDone(folder) {
+  try {
+    const data = JSON.parse(readText(path.join(folder, 'notes', 'notes.json')));
+    return Boolean(data) && typeof data.session === 'object' && data.session !== null;
+  } catch {
+    return false;
+  }
+}
+
+// The `event` of the last readable audit line, from the end of the file only.
+function lastAuditEvent(folder) {
+  let fd = null;
+  try {
+    fd = openSync(path.join(folder, 'notes', 'audit.jsonl'), 'r');
+    const size = fstatSync(fd).size;
+    const start = Math.max(0, size - AUDIT_TAIL_BYTES);
+    const buf = Buffer.alloc(size - start);
+    readSync(fd, buf, 0, buf.length, start);
+    const lines = buf.toString('utf8').split('\n');
+    if (start > 0) lines.shift();
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const event = JSON.parse(lines[i])?.event;
+        if (typeof event === 'string') return event;
+      } catch {
+        // a broken or cut-off line
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+// { state: 'missed'|'paused'|'ok', items: [{ name, state }] } over the `<date>_<time>-discord`
+// folders, newest first. A recording without raw/session.json is still running; one without audio
+// is empty; one finished over 14 days ago is left out. A missing folder is silent.
+export function readWatchdog({ dir, now = new Date() }) {
+  let names;
+  try {
+    names = readdirSync(dir, { withFileTypes: true })
+      .filter(e => e.isDirectory() && e.name.endsWith('-discord'))
+      .map(e => e.name)
+      .sort()
+      .reverse();
+  } catch {
+    return { state: 'ok', items: [] };
+  }
+  const items = [];
+  for (const name of names) {
+    const folder = path.join(dir, name);
+    const finished = mtime(path.join(folder, 'raw', 'session.json'));
+    if (finished === null) continue;
+    const age = now.getTime() - finished;
+    if (age > OLD_RECORDING_MS || !hasAudio(folder) || notesDone(folder)) continue;
+    if (lastAuditEvent(folder) === 'paused') items.push({ name, state: 'paused' });
+    else if (age >= NOTES_DUE_MS) items.push({ name, state: 'missed' });
+  }
+  const state = ['missed', 'paused'].find(s => items.some(i => i.state === s)) ?? 'ok';
+  return { state, items };
 }
 
 export function watchdogAlert(w) {
@@ -349,7 +448,7 @@ export function watchdogAlert(w) {
 // --- main CI (red main, planner skill) -------------------------------------------------------
 
 // gh as an async function: args in, stdout out, null on any failure (gh missing, offline, not logged
-// in, timed out). Async, so the snapshot fetch runs alongside it.
+// in, timed out). Async, so the local checks run alongside it.
 export function runGh(args) {
   return new Promise(resolve => {
     try {
@@ -423,34 +522,6 @@ export async function mainRedAlert({ gh = runGh } = {}) {
   }
 }
 
-// --- the snapshot --------------------------------------------------------------------------
-
-export async function loadSnapshot({ url, file, now = new Date(), fetchImpl = fetch } = {}) {
-  if (url) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-    try {
-      const res = await fetchImpl(url, { signal: controller.signal });
-      if (res.ok) return { snap: await res.json(), source: 'control center' };
-    } catch {
-      // not running: try the file
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  if (file) {
-    const at = mtime(file);
-    if (at !== null && now.getTime() - at <= SNAPSHOT_MAX_AGE_MS) {
-      try {
-        return { snap: JSON.parse(readFileSync(file, 'utf8')), source: 'snapshot file' };
-      } catch {
-        // a broken file counts as none
-      }
-    }
-  }
-  return { snap: null, source: null };
-}
-
 // The merge runner (D-140): one line when its lock pid is gone, its heartbeat is over 15 minutes old
 // or it last stopped on a red main. Silent on a PC where it never ran (no heartbeat file).
 export function runnerAlert({ runnerHome, nowMs = Date.now() }) {
@@ -482,11 +553,9 @@ export async function collectAlerts({
   testEnvRoot,
   testEnvRootB = null,
   testEnvRootC = null,
-  snapshotUrl,
-  snapshotFile,
-  ccDir,
+  sessionsDir = null,
+  planDataDir = null,
   now = new Date(),
-  fetchImpl = fetch,
   mainCi = null,
   projectDir = repoRoot,
   runnerHome = null,
@@ -495,9 +564,12 @@ export async function collectAlerts({
   const add = line => {
     if (line) lines.push(line);
   };
-  // started first, awaited last: the gh calls run while the local checks and the snapshot fetch do
+  // started first, awaited last: the gh calls run while the local checks do
   const mainRed = mainCi ? mainRedAlert({ gh: mainCi }) : null;
+  // Not an alert: keeps the weekly percent history for usage:week. Never throws.
+  recordPlan(planDataDir);
   add(claudeMdAlert({ repoRoot, vaultDir }));
+  add(worktreeClaudeMdAlert({ repoRoot, projectDir, vaultDir }));
   add(cloudflareAllowAlert({ repoRoot, projectDir }));
   add(waitingAlert({ vaultDir, now }));
   if (runnerHome) add(runnerAlert({ runnerHome, nowMs: now.getTime() }));
@@ -512,13 +584,7 @@ export async function collectAlerts({
         lockAlert(readLockFile(root), now)?.replace(/^Test server lock/, `Test server ${name} lock`)
       );
   }
-  const { snap } = await loadSnapshot({ url: snapshotUrl, file: snapshotFile, now, fetchImpl });
-  const part = foundryPart(snap);
-  if (part) {
-    add(watchdogAlert(part.watchdog));
-  } else if (ccDir && existsSync(ccDir)) {
-    add('Control center not answering on 127.0.0.1:3200: session notes not checked.');
-  }
+  if (sessionsDir) add(watchdogAlert(readWatchdog({ dir: sessionsDir, now })));
   const red = mainRed ? await mainRed : null;
   if (red) lines.unshift(red);
   const inMain = mainCheckoutAlert({ repoRoot, projectDir });
@@ -541,9 +607,6 @@ export function formatOutput(lines) {
 export function optionsFrom(env = process.env) {
   const projectDir = env.START_ALERTS_REPO || env.CLAUDE_PROJECT_DIR || process.cwd();
   const repoRoot = mainCheckout(projectDir);
-  const dataDir =
-    env.PROJECT_DASHBOARD_DATA || path.join(os.homedir(), '.foundry-ai-tool', 'project-dashboard');
-  const url = env.START_ALERTS_SNAPSHOT_URL ?? 'http://127.0.0.1:3200/snapshot.json';
   return {
     repoRoot,
     projectDir,
@@ -556,11 +619,11 @@ export function optionsFrom(env = process.env) {
       env.START_ALERTS_RUNNER_HOME === 'off'
         ? null
         : env.START_ALERTS_RUNNER_HOME || path.join(os.homedir(), '.foundry-ai-tool'),
-    snapshotUrl: url === 'off' ? null : url,
-    snapshotFile: env.START_ALERTS_SNAPSHOT_FILE || path.join(dataDir, 'snapshot.json'),
-    ccDir:
-      env.START_ALERTS_CC_DIR ||
-      path.join(os.homedir(), 'Documents', 'Claude Code', 'Projects', 'Control Center'),
+    sessionsDir:
+      env.START_ALERTS_SESSIONS_DIR === 'off'
+        ? null
+        : env.START_ALERTS_SESSIONS_DIR || sessionsDir(env),
+    planDataDir: planDataDir(env),
   };
 }
 

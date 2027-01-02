@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,6 @@ import {
   claudeMdAlert,
   cloudflareAllowAlert,
   collectAlerts,
-  foundryPart,
   formatOutput,
   lockAlert,
   MAIN_CHECKOUT_LINE,
@@ -19,14 +18,20 @@ import {
   mainCheckout,
   mainCheckoutAlert,
   mainRedAlert,
+  optionsFrom,
   parseWaiting,
   readLockFile,
+  readWatchdog,
   runnerAlert,
+  sessionsDir,
   testEnvRootBFor,
   testEnvRootCFor,
   waitingAlert,
   watchdogAlert,
+  worktreeClaudeMdAlert,
 } from './start-alerts.mjs';
+import { READINGS_FILE, readReadings, saveReading } from '../../scripts/dev/plan-readings.mjs';
+import { weeklyPoints } from '../../scripts/dev/usage-week.mjs';
 
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'start-alerts.mjs');
 const NOW = new Date('2026-10-08T20:00:00Z');
@@ -51,36 +56,42 @@ function fixture() {
   };
 }
 
-const MISSED = { state: 'missed', items: [{ name: 'r-discord', state: 'missed' }] };
-
-function snapshot({ watchdog = { state: 'ok', items: [] } } = {}) {
-  return {
-    version: 3,
-    projects: [
-      { pack: null, panels: { watchdog: MISSED } },
-      { pack: 'foundry', panels: { watchdog } },
-    ],
-  };
+// One recording folder finished `hoursAgo` before NOW, with audio unless `audio: false`.
+function recording(dir, name, { hoursAgo = 48, audio = true, notes = false, audit = null } = {}) {
+  const folder = path.join(dir, name);
+  mkdirSync(path.join(folder, 'raw'), { recursive: true });
+  mkdirSync(path.join(folder, 'notes'), { recursive: true });
+  const raw = path.join(folder, 'raw', 'session.json');
+  writeFileSync(raw, '{}');
+  const at = new Date(NOW.getTime() - hoursAgo * 3600 * 1000);
+  utimesSync(raw, at, at);
+  if (audio) writeFileSync(path.join(folder, 'a.ogg'), 'x');
+  if (notes) writeFileSync(path.join(folder, 'notes', 'notes.json'), '{"session":{}}');
+  if (audit) writeFileSync(path.join(folder, 'notes', 'audit.jsonl'), audit);
 }
-
-const answer = snap => async () => ({ ok: true, json: async () => snap });
-const refused = async () => {
-  throw new Error('ECONNREFUSED');
-};
 
 function opts(f, extra = {}) {
   return {
     repoRoot: f.repo,
     vaultDir: f.vault,
     testEnvRoot: f.testEnv,
-    snapshotUrl: 'http://127.0.0.1:3200/snapshot.json',
-    snapshotFile: path.join(f.root, 'snapshot.json'),
-    ccDir: path.join(f.root, 'no-control-center'),
+    sessionsDir: path.join(f.root, 'sessions'),
     now: NOW,
-    fetchImpl: answer(snapshot()),
     ...extra,
   };
 }
+
+// The environment for running the hook as a process, away from this PC's own files.
+const processEnv = (f, repo) => ({
+  ...process.env,
+  START_ALERTS_REPO: repo,
+  START_ALERTS_VAULT: f.vault,
+  START_ALERTS_TEST_ROOT: f.testEnv,
+  START_ALERTS_SESSIONS_DIR: 'off',
+  START_ALERTS_MAIN_CI: 'off',
+  START_ALERTS_RUNNER_HOME: 'off',
+  PROJECT_DASHBOARD_DATA: path.join(f.root, 'data'),
+});
 
 test('a clean start is silent', async () => {
   const f = fixture();
@@ -362,12 +373,120 @@ test('waiting: collectAlerts puts the line right after the CLAUDE.md alert', asy
   }
 });
 
-test('the Foundry part: only the foundry pack, or the old top-level snapshot', () => {
-  assert.equal(watchdogAlert(foundryPart(snapshot())?.watchdog), null);
-  assert.match(watchdogAlert(foundryPart(snapshot({ watchdog: MISSED })).watchdog), /r-discord/);
-  // The old in-repo dashboard snapshot (version 2) has the watchdog at the top level.
-  assert.ok(watchdogAlert(foundryPart({ version: 2, watchdog: MISSED }).watchdog));
-  assert.equal(foundryPart({ version: 3, projects: [] }), null);
+test('recordings: missed and paused are found; done, young, empty, running and old are not', () => {
+  const f = fixture();
+  const dir = path.join(f.root, 'sessions');
+  try {
+    assert.equal(readWatchdog({ dir, now: NOW }).state, 'ok'); // no folder
+    recording(dir, '2026-10-01_2000-discord', { notes: true });
+    recording(dir, '2026-10-02_2000-discord', { hoursAgo: 2 });
+    recording(dir, '2026-10-03_2000-discord', { audio: false });
+    recording(dir, '2026-08-01_2000-discord', { hoursAgo: 24 * 15 }); // over 14 days old
+    mkdirSync(path.join(dir, '2026-10-04_2000-discord'), { recursive: true }); // still recording
+    assert.deepEqual(readWatchdog({ dir, now: NOW }), { state: 'ok', items: [] });
+
+    recording(dir, '2026-10-05_2000-discord', {
+      hoursAgo: 2,
+      audit: '{"event":"start"}\n{"event":"paused"}\n',
+    });
+    assert.equal(readWatchdog({ dir, now: NOW }).state, 'paused');
+    recording(dir, '2026-10-06_2000-discord');
+    const w = readWatchdog({ dir, now: NOW });
+    assert.equal(w.state, 'missed');
+    assert.deepEqual(w.items, [
+      { name: '2026-10-06_2000-discord', state: 'missed' },
+      { name: '2026-10-05_2000-discord', state: 'paused' },
+    ]);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('sessions folder: FVTT_SESSIONS_DIR, else the data folder, else Documents', () => {
+  const f = fixture();
+  try {
+    const legacy = path.join(f.root, 'Documents', 'FoundrySessions');
+    assert.equal(sessionsDir({ FVTT_SESSIONS_DIR: 'x' }, f.root), 'x');
+    assert.equal(sessionsDir({}, f.root), legacy);
+    const data = path.join(f.root, 'data');
+    assert.equal(sessionsDir({ FVTT_DATA_DIR: data }, f.root), path.join(data, 'FoundrySessions'));
+    mkdirSync(legacy, { recursive: true }); // not moved yet
+    assert.equal(sessionsDir({ FVTT_DATA_DIR: data }, f.root), legacy);
+    assert.equal(optionsFrom({ START_ALERTS_SESSIONS_DIR: 'off' }).sessionsDir, null);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('saved readings: an old figure saved as new is ignored, a new week counts from zero', () => {
+  const f = fixture();
+  try {
+    const dir = path.join(f.root, 'data');
+    const at = h => NOW.getTime() + h * 3600 * 1000;
+    const R1 = '2026-10-10T05:00:00.000Z';
+    const R2 = '2026-10-17T05:00:00.111Z';
+    assert.ok(saveReading(dir, { t: at(0), v: 55, r: R1 }));
+    assert.ok(!saveReading(dir, { t: at(2), v: 40, r: R1 })); // same week, lower
+    // a stale line already on disk is ignored too, and so is a figure whose week has ended
+    appendFileSync(
+      path.join(dir, READINGS_FILE),
+      `${JSON.stringify({ t: at(2), v: 40, r: R1 })}\n`
+    );
+    assert.ok(!saveReading(dir, { t: at(40), v: 60, r: R1 }));
+    assert.ok(saveReading(dir, { t: at(41), v: 57, r: R2 }));
+    const kept = readReadings(dir);
+    assert.deepEqual(
+      kept.map(r => r.v),
+      [55, 57]
+    );
+    const points = [...weeklyPoints(kept).values()].reduce((a, b) => a + b, 0);
+    assert.equal(points, 57); // the new week, although the percent did not drop
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('worktree CLAUDE.md: a copy that differs from the master is named, the main checkout is not', () => {
+  const f = fixture();
+  try {
+    const wt = path.join(f.root, 'wt');
+    mkdirSync(wt);
+    const args = { repoRoot: f.repo, projectDir: wt, vaultDir: f.vault };
+    assert.equal(worktreeClaudeMdAlert(args), null); // no copy
+    writeFileSync(path.join(wt, 'CLAUDE.md'), DOC.replace(/\n/g, '\r\n'));
+    assert.equal(worktreeClaudeMdAlert(args), null);
+    writeFileSync(path.join(wt, 'CLAUDE.md'), 'old rules\n');
+    assert.match(worktreeClaudeMdAlert(args), /^This worktree's CLAUDE\.md .*may be old/);
+    assert.equal(worktreeClaudeMdAlert({ ...args, projectDir: f.repo }), null);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test('a start saves the plan figure for usage:week, silently', async () => {
+  const f = fixture();
+  try {
+    const planDataDir = path.join(f.root, 'data');
+    mkdirSync(planDataDir);
+    const plan = (at, percentUsed) =>
+      writeFileSync(
+        path.join(planDataDir, 'plan.json'),
+        JSON.stringify({ at, rateLimits: [{ kind: 'seven_day', percentUsed, resetsAt: 'r' }] })
+      );
+    plan('2026-10-08T10:00:00Z', 5);
+    assert.deepEqual(await collectAlerts(opts(f, { planDataDir })), []);
+    await collectAlerts(opts(f, { planDataDir })); // the same reading twice is saved once
+    plan('2026-10-08T10:10:00Z', 5); // unchanged and under an hour: not saved
+    await collectAlerts(opts(f, { planDataDir }));
+    plan('2026-10-08T10:20:00Z', 7);
+    await collectAlerts(opts(f, { planDataDir }));
+    assert.deepEqual(
+      readReadings(planDataDir).map(r => r.v),
+      [5, 7]
+    );
+  } finally {
+    f.cleanup();
+  }
 });
 
 test('watchdog: missed and paused alert, the rest is silent', () => {
@@ -396,8 +515,8 @@ test('every alert forced at once: one line each, ten lines at most', async () =>
       path.join(f.testEnv, 'lock.json'),
       JSON.stringify({ holder: 'kit run', since: NOW.toISOString() })
     );
-    const snap = snapshot({ watchdog: MISSED });
-    const lines = await collectAlerts(opts(f, { fetchImpl: answer(snap) }));
+    recording(path.join(f.root, 'sessions'), 'r-discord');
+    const lines = await collectAlerts(opts(f));
     assert.equal(lines.length, 3);
     assert.match(lines[0], /^CLAUDE\.md differs/);
     assert.match(lines[1], /^Test server lock: held by kit run/);
@@ -407,7 +526,7 @@ test('every alert forced at once: one line each, ten lines at most', async () =>
     assert.equal(out.systemMessage.split('\n').length, 4); // the heading plus three alerts
     // with the main CI line as well: it comes first and the total stays within the cap
     const { gh } = fakeGh({ list: [RUN(1, 'failure', 'abcdef123456')], view: JOBS });
-    const four = await collectAlerts(opts(f, { fetchImpl: answer(snap), mainCi: gh }));
+    const four = await collectAlerts(opts(f, { mainCi: gh }));
     assert.equal(four.length, 4);
     assert.match(four[0], /^main CI red since abcdef12/);
     assert.ok(four.length <= MAX_LINES);
@@ -492,35 +611,11 @@ test('main CI red: collectAlerts puts it first, and nothing runs without mainCi'
   const f = fixture();
   try {
     const { gh } = fakeGh({ list: [RUN(7, 'failure', 'feedface0000')], view: JOBS });
-    const lines = await collectAlerts(opts(f, { mainCi: gh, fetchImpl: answer(snapshot({})) }));
+    const lines = await collectAlerts(opts(f, { mainCi: gh }));
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^main CI red since feedface/);
     // without mainCi (the tests, START_ALERTS_MAIN_CI=off) no gh call is made and no line appears
-    assert.deepEqual(await collectAlerts(opts(f, { fetchImpl: answer(snapshot({})) })), []);
-  } finally {
-    f.cleanup();
-  }
-});
-
-test('no control center: a fresh snapshot file is used, an old one is not', async () => {
-  const f = fixture();
-  try {
-    const file = path.join(f.root, 'snapshot.json');
-    writeFileSync(file, JSON.stringify(snapshot({ watchdog: MISSED })));
-    const fresh = await collectAlerts(opts(f, { fetchImpl: refused, now: new Date() }));
-    assert.deepEqual(fresh, ['Session notes missed for r-discord (no notes run within 24 h).']);
-
-    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
-    utimesSync(file, old, old);
-    assert.deepEqual(await collectAlerts(opts(f, { fetchImpl: refused, now: new Date() })), []);
-    // Installed on this PC but not answering: one line says so.
-    mkdirSync(path.join(f.root, 'cc'));
-    const lines = await collectAlerts(
-      opts(f, { fetchImpl: refused, now: new Date(), ccDir: path.join(f.root, 'cc') })
-    );
-    assert.deepEqual(lines, [
-      'Control center not answering on 127.0.0.1:3200: session notes not checked.',
-    ]);
+    assert.deepEqual(await collectAlerts(opts(f)), []);
   } finally {
     f.cleanup();
   }
@@ -540,7 +635,7 @@ test('main checkout: the line shows only where .git is a folder and the session 
     mkdirSync(wt);
     assert.equal(mainCheckoutAlert({ repoRoot: f.repo, projectDir: wt }), null);
     // it comes first among the alerts
-    const lines = await collectAlerts(opts(f, { fetchImpl: answer(snapshot()) }));
+    const lines = await collectAlerts(opts(f));
     assert.equal(lines[0], MAIN_CHECKOUT_LINE);
     // in a worktree (.git is a file) nothing is printed
     rmSync(path.join(f.repo, '.git'), { recursive: true });
@@ -573,17 +668,7 @@ test('worktree paths map to the main checkout', () => {
 test('the hook as a process: silent when clean, JSON when an alert fires', () => {
   const f = fixture();
   try {
-    const env = {
-      ...process.env,
-      START_ALERTS_REPO: f.repo,
-      START_ALERTS_VAULT: f.vault,
-      START_ALERTS_TEST_ROOT: f.testEnv,
-      START_ALERTS_SNAPSHOT_URL: 'off',
-      START_ALERTS_MAIN_CI: 'off',
-      START_ALERTS_RUNNER_HOME: 'off',
-      START_ALERTS_SNAPSHOT_FILE: path.join(f.root, 'none.json'),
-      START_ALERTS_CC_DIR: path.join(f.root, 'none'),
-    };
+    const env = processEnv(f, f.repo);
     const run = () =>
       execFileSync(process.execPath, [HOOK], { env, encoding: 'utf8', input: '{}' });
     assert.equal(run(), '');
@@ -727,17 +812,7 @@ test('cloudflare allow entry: a lane in a worktree reads the main checkout file'
       `gitdir: ${f.repo.replaceAll('\\', '/')}/.git/worktrees/lane-a\n`
     );
     assert.match(cloudflareAllowAlert({ repoRoot: mainCheckout(wt) }), /__execute/);
-    const env = {
-      ...process.env,
-      START_ALERTS_REPO: wt,
-      START_ALERTS_VAULT: f.vault,
-      START_ALERTS_TEST_ROOT: f.testEnv,
-      START_ALERTS_SNAPSHOT_URL: 'off',
-      START_ALERTS_MAIN_CI: 'off',
-      START_ALERTS_RUNNER_HOME: 'off',
-      START_ALERTS_SNAPSHOT_FILE: path.join(f.root, 'none.json'),
-      START_ALERTS_CC_DIR: path.join(f.root, 'none'),
-    };
+    const env = processEnv(f, wt);
     const out = JSON.parse(
       execFileSync(process.execPath, [HOOK], { env, encoding: 'utf8', input: '{}' })
     );

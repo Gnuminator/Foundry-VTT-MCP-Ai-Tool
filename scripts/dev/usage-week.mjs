@@ -17,10 +17,12 @@
 //   cost           price ratio (opus 5, sonnet 3, haiku 1, fable 5, other 3) * (input + 0.1 cache
 //                  read + 2 cache creation + 5 output) / 1e6, summed; Opus% is Opus's part of it
 //   PRs, M/PR      merged PRs (gh pr list) by local merge day; tokens per merged PR
-//   weekly points  percentage points of the weekly limit used, from the vault note
-//                  "Usage log (measured).md": sum of positive deltas between consecutive readings;
-//                  a drop of more than 3 points is a weekly reset (the new value counts from 0),
-//                  a smaller drop is noise and ignored
+//   weekly points  percentage points of the weekly limit used, from the saved plan readings
+//                  (plan-readings.mjs: the session start hook and these scripts save the plan
+//                  meter's figure) and the older rows in the vault note "Usage log (measured).md":
+//                  sum of positive deltas between consecutive readings; a drop of more than 3
+//                  points is a weekly reset (the new value counts from 0), a smaller drop is
+//                  noise and ignored
 //   cost/pt        weighted cost per weekly point
 // A line after the table gives the window's figures (startup, tokens per merged PR, sessions a
 // day, weekly percent a day, weekly points per merged product PR, meaning a PR that changes a
@@ -29,7 +31,8 @@
 // per model (main-thread + subagent) with each model's share of the cost.
 //
 // Overrides (tests and checks): USAGE_WEEK_ROOT (the projects folder), USAGE_WEEK_VAULT,
-// USAGE_WEEK_NOW (ISO time), USAGE_WEEK_GH=off (skip the merged-PR lookup).
+// USAGE_WEEK_NOW (ISO time), USAGE_WEEK_GH=off (skip the merged-PR lookup), PROJECT_DASHBOARD_DATA
+// (the plan figures' folder).
 
 import { execFile } from 'node:child_process';
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -40,6 +43,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { contextOf } from '../../.claude/hooks/context-alert.mjs';
 import { buildCiHealth, fetchRuns as fetchCiRuns } from '../ci-health.mjs';
 import { noteFile, writeNote } from './weekly-check-note.mjs';
+import { planDataDir, recordPlan, SAME_RESET_MS } from './plan-readings.mjs';
 import { activeHours, buildProfile, paceNow, weekStartFor } from './usage-pace.mjs';
 import {
   BRIDGE_LOG_HINT,
@@ -275,22 +279,27 @@ export function parseUsageLog(text) {
 }
 
 // Percentage points of the weekly limit used per local day (a Map day -> points). The points of
-// a step go to the day of the later reading. A drop of more than RESET_DROP is a weekly reset
-// (the new value counts from 0); a smaller drop is noise: the old value stays the reference.
+// a step go to the day of the later reading. A later reset time (saved readings carry it) or a
+// drop of more than RESET_DROP is a weekly reset (the new value counts from 0); a smaller drop is
+// noise: the old value stays the reference.
 export function weeklyPoints(readings) {
   const byDay = new Map();
   let prev = null;
+  let reset = NaN;
   for (const r of readings) {
+    const next = Date.parse(r.r);
+    const newWeek = next - reset > SAME_RESET_MS;
+    if (Number.isFinite(next)) reset = next;
     if (prev === null) {
       prev = r.v;
       continue;
     }
     let delta = 0;
-    if (r.v >= prev) {
-      delta = r.v - prev;
-      prev = r.v;
-    } else if (prev - r.v > RESET_DROP) {
+    if (newWeek || prev - r.v > RESET_DROP) {
       delta = r.v;
+      prev = r.v;
+    } else if (r.v >= prev) {
+      delta = r.v - prev;
       prev = r.v;
     }
     if (delta > 0) {
@@ -414,7 +423,15 @@ function sessionStats(list) {
   return { startup: median(list.map(s => s.turns[0].ctx)), share: all ? base / all : null };
 }
 
-export async function buildReport({ root, now, days, prs = null, usageLog = null, weeklyResets }) {
+export async function buildReport({
+  root,
+  now,
+  days,
+  prs = null,
+  usageLog = null,
+  saved = [],
+  weeklyResets,
+}) {
   const { startMs, keys } = windowDays(now, days);
   const files = findTranscripts(root, startMs);
   const { responses, sessions } = await readTranscripts(files, startMs);
@@ -452,7 +469,9 @@ export async function buildReport({ root, now, days, prs = null, usageLog = null
       if (isProductPr(p)) productCounts.set(k, productCounts.get(k) + 1);
     }
   }
-  const readings = usageLog ? parseUsageLog(usageLog) : [];
+  const readings = [...(usageLog ? parseUsageLog(usageLog) : []), ...saved].sort(
+    (a, b) => a.t - b.t
+  );
   const points = readings.length ? weeklyPoints(readings) : null;
   // Days before the log's first reading are unknown, not zero.
   const firstLogDay = readings.length ? dayKey(new Date(readings[0].t)) : null;
@@ -679,9 +698,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, out 
   let usageLog = null;
   const logFile = usageLogFile(vaultDirFor(env));
   if (existsSync(logFile)) usageLog = readFileSync(logFile, 'utf8');
-  else notes.push(`weekly limit use unavailable (no ${logFile}).`);
+  const saved = recordPlan(planDataDir(env));
+  if (usageLog === null && !saved.length)
+    notes.push(`weekly limit use unavailable (no saved plan readings and no ${logFile}).`);
 
-  const report = await buildReport({ root, now, days: opts.days, prs, usageLog });
+  const report = await buildReport({ root, now, days: opts.days, prs, usageLog, saved });
   report.notes = notes;
   // Real tool usage (I-113): the MCP tool call log in this PC's data folder (empty when the connectors log on the Pi; USAGE_WEEK_CALLS_DIR overrides).
   const callsDir = env.USAGE_WEEK_CALLS_DIR || path.join(dataDir(env), '_usage');

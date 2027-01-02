@@ -41,7 +41,7 @@ export const DROPPED_SECTIONS = [
   'Sources',
 ];
 
-/** The one status line of a packed Foundry reference page that has no "verified on" stamp. */
+/** The status line a packed Foundry reference page gets unless it has a "verified on" stamp. */
 export const DRAFT_STATUS =
   "> Status: draft, read from Foundry's documentation and code; mostly not clicked through in a running game.";
 
@@ -139,6 +139,11 @@ export function cleanReferencePage(text) {
       continue;
     }
     out.push(line);
+  }
+  // The pages carry no status of their own: the coach still has to know they are not clicked through.
+  if (!out.some(line => line.startsWith('> Status:'))) {
+    const title = out.findIndex(line => line.startsWith('# '));
+    if (title >= 0) out.splice(title + 1, 0, '', DRAFT_STATUS);
   }
   return stripCodeNotes(out.join('\n')).replace(/\n{3,}/g, '\n\n');
 }

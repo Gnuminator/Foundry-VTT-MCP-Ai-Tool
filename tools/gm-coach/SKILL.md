@@ -86,7 +86,7 @@ Foundry and dnd5e, plain steps (start here):
 | Walls, lighting, measuring, spell areas                  | `references/foundry/walls-and-lighting.md`, `references/foundry/measuring-and-templates.md`                                      |
 | Compendiums, modules, playlists                          | `references/foundry/compendiums.md`, `references/foundry/modules.md`, `references/foundry/playlists.md`                          |
 
-Foundry and dnd5e in detail (drafts for Foundry 14.368 and dnd5e 6.0.5; see rule 4):
+Foundry and dnd5e in detail (drafts for Foundry 14.371 and dnd5e 6.1.2; see rule 4):
 
 | Question about                                                                  | Page                                                 |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------- |

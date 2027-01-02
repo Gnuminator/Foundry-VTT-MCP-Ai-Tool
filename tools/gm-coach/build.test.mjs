@@ -140,6 +140,11 @@ test('cleanReferencePage gives one status line and no marks, selectors or file p
   assert.match(out, /The panel is inside …\./);
 });
 
+test('a page without a status line gets one under its title', () => {
+  const out = cleanReferencePage('# Page\n\nText.\n');
+  assert.ok(out.startsWith(`# Page\n\n${DRAFT_STATUS}\n\nText.`));
+});
+
 test('a "verified on" status line is kept', () => {
   const stamp = '> Status: verified on Foundry 14.368 / dnd5e 6.0.5, 2026-12-01.';
   assert.ok(cleanReferencePage(`# Page\n\n${stamp}\n`).includes(stamp));

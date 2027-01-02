@@ -114,7 +114,7 @@ describe('buildUsageModel', () => {
 
   it('counts one view per page load, adding up the time of the later reports', () => {
     const view = (t: number, clientId: string): UsageEvent => ({
-      ...events()[1]!,
+      ...(events()[1] as UsageEvent),
       key: `${clientId}:${t}`,
       clientId,
       t,

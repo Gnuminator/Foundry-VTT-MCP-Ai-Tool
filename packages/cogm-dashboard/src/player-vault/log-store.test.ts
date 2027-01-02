@@ -284,7 +284,7 @@ describe('PlayerLogStore', () => {
 });
 
 describe('playedSessions', () => {
-  const log = (label: string, ...times: number[]) => ({
+  const log = (label: string, ...times: number[]): { label: string; events: PlayerEvent[] } => ({
     label,
     events: times.map(t => ev(`e${t}`, t)),
   });

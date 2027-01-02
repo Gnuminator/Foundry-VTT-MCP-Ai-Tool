@@ -64,6 +64,9 @@ secret)` callouts); creates the campaign `Home.md` (Bases tables) and `Prep/` on
     and `get-play-session`; dashboard Start/End session control) with the 3-hour-gap fallback.
     Properties: session number, started/ended at and by (`marker`, `gap`, `open`), duration, events,
     event types, actors, scenes, changes (links to `Changes/<month>.md#^<changeId>`).
+    Only played time counts: a marked session (except a closed test under 10 minutes with no player),
+    or the time two or more players were connected; play before Start joins the marked session.
+    A log with no join records that say who is a GM is grouped by the markers and gaps alone.
   - **Change history:** append-only `gm/audit-log.jsonl` (reserved; one line per apply or undo, no
     before-values) merged with the audit ring; each change block ends with a `^<changeId>` block id.
   - **Tarokka:** `Archive/<readingId>.md` per archived reading and `Spread.canvas` (cross layout,

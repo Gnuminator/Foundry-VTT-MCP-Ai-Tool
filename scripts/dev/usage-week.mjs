@@ -383,8 +383,8 @@ export function confirmedPeak(turns) {
 }
 
 // Lane sessions that started in the window: how many reached their handover line (not proof that
-// the lane then handed over), the peak they stood at afterwards, and how many reached 200k, 250k
-// and 300k whatever the line was.
+// the lane then handed over), the peak they stood at afterwards, and how many reached 200k, 250k,
+// 300k and 350k whatever the line was.
 export function laneStats(qualifying, prCount) {
   const lanes = qualifying
     .filter(s => isLaneFile(s.file))

@@ -80,7 +80,7 @@ const ALWAYS_OK =
   /^(?:git\s+(?:add|commit|push|fetch|status|diff|log|show|branch|rev-parse|ls-files|remote|config)\b|gh\b)/;
 // Handover steps: release the branch, undo a half merge. Nothing else may follow but redirects.
 const HANDOVER_GIT =
-  /^git\s+(?:checkout(?:\s+(?:-q|--quiet))?\s+--detach(?:\s+(?:-q|--quiet))?(?:\s+[\w./@^~{}][\w./@^~{}-]*)?|merge\s+--abort)(?:\s+\d?>>?&?\s*[^\s]+)*\s*$/;
+  /^git\s+(?:checkout(?:\s+(?:-q|--quiet))?\s+--detach(?:\s+(?:-q|--quiet))?(?:\s+(?:[\w./@^~{}][\w./@^~{}-]*|"[^"]*"|'[^']*'))?|merge\s+--abort)(?:\s+\d?>>?&?\s*[^\s]+)*\s*$/;
 
 const WRITE_COMMANDS = new Set([
   'tee',
@@ -121,7 +121,8 @@ function firstWord(segment) {
 
 function segmentWrites(masked, raw) {
   const { word, rest } = firstWord(masked);
-  if (ALWAYS_OK.test(rest) || HANDOVER_GIT.test(rest)) return false;
+  // `rest` comes from the quote-masked text, so a # after a space starts a comment
+  if (ALWAYS_OK.test(rest) || HANDOVER_GIT.test(rest.replace(/\s#.*$/, ''))) return false;
   if (WRITE_COMMANDS.has(word)) return true;
   if (/\b(?:sed|perl)\b[^|]*\s-[A-Za-z]*i\b/.test(rest)) return true;
   if (NPM_WRITES.test(rest) || TOOL_WRITES.test(rest) || GIT_WRITES.test(rest)) return true;
@@ -254,7 +255,7 @@ export function shellWritesRepo(command, cwd, repoRoot = REPO_ROOT) {
     let away = Boolean(cwd) && !insideRepo(cwd, '', repoRoot);
     const vars = new Map();
     for (const [maskedSeg, rawSeg] of segmentsOf(masked, outer)) {
-      assign(rawSeg.trim(), vars);
+      assign(rawSeg.replace(/(^|\s)#[^"'\n]*$/, '').trim(), vars); // without a trailing comment
       const cd = CD.exec(firstWord(rawSeg).rest);
       if (cd) {
         const target = expand(cd[1], vars).replace(/^["']+|["']+$/g, '');

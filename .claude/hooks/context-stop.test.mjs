@@ -345,6 +345,8 @@ test('shellWritesRepo: variables set in the same command are filled in, both way
     "$S = 'C:\\x\\scratchpad'\nGet-Date | Out-File $s\\a.txt",
     'F=C:/FoundryAI; rm -rf "$F/run"',
     'S=/c/x/scratchpad; cd "$S" && rm -rf old',
+    'S=/c/x/scratchpad # notes\necho x > "$S/a"',
+    '$s = "C:\\x\\scratchpad" # n\nSet-Content "$s\\a.txt" hi',
   ];
   for (const c of outsideRepo) assert.equal(shellWritesRepo(c, REPO_ROOT), false, c);
   const inside = [
@@ -384,6 +386,8 @@ test('shellWritesRepo: the two handover git commands pass, other git writes do n
     'git checkout -q --detach HEAD~1 2>&1',
     'git merge --abort',
     'git merge --abort 2>/dev/null; git status',
+    'git checkout --detach aitool/main # release the branch',
+    'git checkout --detach "aitool/main"',
   ]) {
     assert.equal(shellWritesRepo(c, REPO_ROOT), false, c);
   }

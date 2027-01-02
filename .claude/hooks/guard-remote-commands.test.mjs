@@ -1,6 +1,6 @@
 // Tests for guard-remote-commands.mjs:  node --test .claude/hooks/guard-remote-commands.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -828,6 +828,22 @@ test('the gaps the third review of PR 1604 found stay closed', () => {
   // A brace list names files too.
   all('deny', ["echo 'rm -rf /etc' > x1.sh; cat x{1,2}.sh | ssh foundry-pi bash"]);
   all('ask', ["echo 'reboot' > x1.sh; cat x{1..2}.sh | ssh foundry-pi bash"]);
+});
+
+test('the gaps the eighth review of PR 1604 found stay closed', () => {
+  // M1: no space after the separator.
+  all('ask', [
+    "ssh foundry-pi 'docker ps -q | xargs -r;sudo -u root reboot'",
+    "ssh foundry-pi 'echo a | xargs -n1|sudo -n reboot'",
+  ]);
+  // M2: only the stage folder of the call is exempt from the wrapper rule.
+  const root = mkdtempSync(path.join(tmpdir(), 'guard-stage-'));
+  for (const name of ['.claude/worktrees/lane/scripts/pi/remote', 'scripts/pi/drill']) {
+    mkdirSync(path.join(root, name), { recursive: true });
+    writeFileSync(path.join(root, name, 'x.sh'), 'stack_compose down\n');
+    const command = `ssh foundry-pi bash < ${name}/x.sh`;
+    assert.equal(decide(command, root)?.decision, 'ask', command);
+  }
 });
 
 test('every repo script that opens ssh is listed as a change or as a look', () => {

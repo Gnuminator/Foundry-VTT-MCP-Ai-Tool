@@ -79,17 +79,30 @@ const WRAPPER_ARGS = new Map(
     while: '',
     until: '',
     '!': '',
-    xargs: '-n -L -I -P -d -s -a -E',
-    command: '',
   }).map(([w, args]) => [w, new Set(args.split(' ').filter(Boolean))])
 );
-const WRAPPER = new RegExp(
-  String.raw`(?:^|[\s;&|(\`'"{])(${[...WRAPPER_ARGS.keys()]
-    .join('|')
-    // `command -v x` only looks x up.
-    .replace('command', String.raw`command(?![^\S\n]+-[a-zA-Z]*[vV]\b)`)})(?=[^\S\n])`,
-  'g'
-);
+/**
+ * The search runs once per list and either hit counts: a longer list reads words differently (the
+ * options of `sudo` in `xargs -r;sudo -u root reboot` would be taken for those of `xargs`), so the
+ * extra wrappers are never added to the first list.
+ */
+const WRAPPER_LISTS = [
+  WRAPPER_ARGS,
+  new Map([
+    ...WRAPPER_ARGS,
+    ['xargs', new Set('-n -L -I -P -d -s -a -E'.split(' '))],
+    ['command', new Set()],
+  ]),
+].map(argsOf => ({
+  argsOf,
+  re: new RegExp(
+    String.raw`(?:^|[\s;&|(\`'"{])(${[...argsOf.keys()]
+      .join('|')
+      // `command -v x` only looks x up.
+      .replace('command', String.raw`command(?![^\S\n]+-[a-zA-Z]*[vV]\b)`)})(?=[^\S\n])`,
+    'g'
+  ),
+}));
 const TOKEN = /[^\S\n]+(\S+)/y;
 
 /**
@@ -98,10 +111,14 @@ const TOKEN = /[^\S\n]+(\S+)/y;
  * next wrapper goes on after the words a wrapper already read.
  */
 function afterWrapper(text, target) {
-  WRAPPER.lastIndex = 0;
-  for (let m; (m = WRAPPER.exec(text)); ) {
-    let args = WRAPPER_ARGS.get(m[1]);
-    let p = WRAPPER.lastIndex;
+  return WRAPPER_LISTS.some(list => afterWrapperIn(list, text, target));
+}
+
+function afterWrapperIn({ argsOf, re }, text, target) {
+  re.lastIndex = 0;
+  for (let m; (m = re.exec(text)); ) {
+    let args = argsOf.get(m[1]);
+    let p = re.lastIndex;
     for (;;) {
       TOKEN.lastIndex = p;
       const t = TOKEN.exec(text);
@@ -109,14 +126,14 @@ function afterWrapper(text, target) {
       target.lastIndex = TOKEN.lastIndex - t[1].length;
       if (target.test(text)) return true;
       const w = t[1];
-      if (WRAPPER_ARGS.has(w)) args = WRAPPER_ARGS.get(w);
+      if (argsOf.has(w)) args = argsOf.get(w);
       else if (w.startsWith('-')) {
         // TOKEN.lastIndex is after the option: read its argument.
         if (args.has(w) && !TOKEN.exec(text)) break;
       } else if (!/^\w+=/.test(w) && !/^\d/.test(w)) break;
       p = TOKEN.lastIndex;
     }
-    WRAPPER.lastIndex = Math.max(WRAPPER.lastIndex, p);
+    re.lastIndex = Math.max(re.lastIndex, p);
   }
   return false;
 }
@@ -1263,7 +1280,7 @@ function isStageFile(file, cwd) {
  * Local script files the command feeds to the remote side, looked up from the call's folder and the
  * folders it moves to with `cd`.
  */
-function fedFiles(command, cwd, outsideStages = false, dirs = [cwd]) {
+function fedFiles(command, cwd, dirs, exempt = () => false) {
   const names = new Set();
   for (const m of command.matchAll(/<\s*("[^"]+"|'[^']+'|\S+)/g)) names.add(m[1]);
   for (const t of catPipeWords(command)) names.add(t);
@@ -1274,8 +1291,8 @@ function fedFiles(command, cwd, outsideStages = false, dirs = [cwd]) {
     const clean = nativePath(name.replace(/^["']|["']$/g, ''));
     for (const dir of path.isAbsolute(clean) ? [''] : dirs) {
       const full = dir ? path.join(dir, clean) : clean;
-      // outsideStages: only files that are not the reviewed stage scripts.
-      if (seen.has(full) || (outsideStages && isStageFile(full, cwd))) continue;
+      // exempt: the reviewed stage scripts, for the rules not asked of them.
+      if (seen.has(full) || exempt(full)) continue;
       seen.add(full);
       try {
         if (existsSync(full) && statSync(full).isFile() && statSync(full).size < 2_000_000) {
@@ -1409,11 +1426,7 @@ function decideRemote(command, cwd) {
   const dirs = commandDirs(command, cwd);
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
-  const parts = [
-    command,
-    ...unquotedRemoteCommands(command),
-    ...fedFiles(command, cwd, false, dirs),
-  ]
+  const parts = [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd, dirs)]
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)
     .map(lines => lines.join('\n'));
@@ -1434,16 +1447,17 @@ function decideRemote(command, cwd) {
   if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
   // lib.sh's stack_docker and stack_compose wrap the container verbs for the reviewed stage scripts (so the 20 bundles that
   // carry lib.sh do not ask). Written in the command itself or in a file that is not a stage script they ask like plain docker.
-  const direct = [
-    command,
-    ...unquotedRemoteCommands(command),
-    ...fedFiles(command, cwd, true, dirs),
-  ]
-    .flatMap(p => p.split('\n').filter(notComment))
-    .join('\n')
-    // A continued line is one command (`docker compose -f x \` then `up -d`).
-    .replace(/\\\r?\n/g, ' ');
-  const wrapperAsk = STACK_WRAPPER_DESTROYS.test(direct)
+  const writtenOut = exempt =>
+    [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd, dirs, exempt)]
+      .flatMap(p => p.split('\n').filter(notComment))
+      .join('\n')
+      // A continued line is one command (`docker compose -f x \` then `up -d`).
+      .replace(/\\\r?\n/g, ' ');
+  // The wrapper rule exempts only the stage folder of the call, narrower than DIRECT_ASK below.
+  const stageDir = path.resolve(cwd, 'scripts/pi/remote') + path.sep;
+  const wrapped = writtenOut(file => path.resolve(file).startsWith(stageDir));
+  const direct = writtenOut(file => isStageFile(file, cwd));
+  const wrapperAsk = STACK_WRAPPER_DESTROYS.test(wrapped)
     ? [
         'stopping, restarting or removing containers (stack_docker, stack_compose: the wrappers of lib.sh)',
       ]

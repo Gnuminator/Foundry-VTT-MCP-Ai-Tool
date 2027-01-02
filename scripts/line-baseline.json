@@ -1,7 +1,7 @@
 {
   "limit": 1000,
   "files": {
-    ".claude/hooks/guard-remote-commands.mjs": 1514,
+    ".claude/hooks/guard-remote-commands.mjs": 1532,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1413,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1099,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1217,
@@ -486,6 +486,12 @@
       "file": ".claude/hooks/guard-remote-commands.mjs",
       "lines": 1603,
       "reason": "Read passes made allowlist-like after PR 1604 review round 6; the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1532,
+      "reason": "Fixes for the eighth Opus review of PR 1604 (second wrapper list, main's stage exemption for the wrapper rule); the guard stays one file so it keeps the guard name and the Opus review list.",
       "pr": ""
     }
   ]

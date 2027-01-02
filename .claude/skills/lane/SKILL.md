@@ -135,9 +135,10 @@ scripts/heavy-lock.mjs status`). `SKIP_PREPUSH=1 git push ...` skips the em-dash
 
 ## Context and handover
 
-- The context hook prints a line at 250k (plan the handover) and 300k (hand over now) for a
-  lane; `get_usage "self"` gives the exact number.
-- **Hard stop:** at or above 300k `context-stop.mjs` denies Edit, Write, Agent and shell commands
+- The context hook prints a line at 300k (plan the handover) and 350k (hand over now) for a
+  lane; `get_usage "self"` gives the exact number. A 3D lane gets 400k, 450k (second warning) and
+  500k, as do main-checkout sessions.
+- **Hard stop:** at or above 350k (3D: 500k) `context-stop.mjs` denies Edit, Write, Agent and shell commands
   that write in the repo. Still allowed: reading, git, `gh`, vault and scratchpad writes. Hand over, stop.
 - **Handover:** write it once. Half a page in vault `Handoff/<lane> prompt
   <date>.md` and in the chat in a fenced block: task, state, branch, PR and head sha, done-when, the next command, "follow

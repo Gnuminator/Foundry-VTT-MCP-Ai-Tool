@@ -63,7 +63,7 @@ function payload(file, tool_name, tool_input, extra = {}) {
 test('above the out line: edits of repo files, Agent and repo-writing commands are denied', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [410_000, 415_000]);
+    const file = transcript(root, [510_000, 515_000]);
     const denied = [
       ['Edit', { file_path: inRepo('packages', 'x.ts') }],
       ['Write', { file_path: inRepo('a.md') }],
@@ -77,14 +77,14 @@ test('above the out line: edits of repo files, Agent and repo-writing commands a
       const reason = decide(payload(file, tool, args), env);
       assert.match(
         reason ?? '',
-        new RegExp(`hand-over line \\(${OUT / 1000}k\\).*Hand over now`),
+        new RegExp(`block line \\(${OUT / 1000}k\\).*Hand over now`),
         tool
       );
       assert.doesNotMatch(reason ?? '', /Planner/, tool);
     }
     const out = JSON.parse(run(payload(file, 'Edit', { file_path: inRepo('a.ts') }), env));
     assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
-    assert.match(out.hookSpecificOutput.permissionDecisionReason, /context-stop\.mjs.*410k/);
+    assert.match(out.hookSpecificOutput.permissionDecisionReason, /context-stop\.mjs.*510k/);
   } finally {
     cleanup();
   }
@@ -93,7 +93,7 @@ test('above the out line: edits of repo files, Agent and repo-writing commands a
 test('above the out line: reads, outside writes, vault and scratchpad stay allowed', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [410_000, 415_000]);
+    const file = transcript(root, [510_000, 515_000]);
     const allowed = [
       ['Read', { file_path: inRepo('a.ts') }],
       ['Grep', { pattern: 'x' }],
@@ -112,6 +112,16 @@ test('above the out line: reads, outside writes, vault and scratchpad stay allow
       ['Bash', { command: 'echo note > "C:/Users/chris/Documents/Obsidian/vault/Dev/x.md"' }],
       ['Bash', { command: 'npm run foo -- t "handed over"' }],
       ['PowerShell', { command: 'Get-Content a.ts | Select-Object -First 3' }],
+      // the block of 2027-01-02: a scratchpad path in a variable
+      [
+        'Bash',
+        {
+          command:
+            'S="C:/x/scratchpad"; cat > "$S/who.mjs" <<\'EOF\'\nconsole.log(1)\nEOF\nnode "$S/who.mjs"',
+        },
+      ],
+      ['Bash', { command: 'git checkout --detach aitool/main 2>&1' }],
+      ['Bash', { command: 'git merge --abort' }],
     ];
     for (const [tool, args] of allowed) {
       assert.equal(decide(payload(file, tool, args), env), null, `${tool} ${JSON.stringify(args)}`);
@@ -125,15 +135,16 @@ test('under the line, and after a compact, nothing is denied', () => {
   const { root, env, cleanup } = fixture();
   try {
     const args = { file_path: inRepo('a.ts') };
-    assert.equal(decide(payload(transcript(root, [230_000, 240_000]), 'Edit', args), env), null);
-    assert.ok(
-      decide(payload(transcript(root, [230_000, 255_000], 'a.jsonl'), 'Edit', args), env) === null
+    assert.equal(decide(payload(transcript(root, [480_000, 490_000]), 'Edit', args), env), null);
+    assert.equal(
+      decide(payload(transcript(root, [480_000, 505_000], 'a.jsonl'), 'Edit', args), env),
+      null
     );
-    assert.ok(decide(payload(transcript(root, [255_000, 260_000], 'b.jsonl'), 'Edit', args), env));
+    assert.ok(decide(payload(transcript(root, [505_000, 510_000], 'b.jsonl'), 'Edit', args), env));
     // after /compact the context falls and the deny lifts
     assert.equal(
       decide(
-        payload(transcript(root, [255_000, 260_000, 90_000, 95_000], 'c.jsonl'), 'Edit', args),
+        payload(transcript(root, [505_000, 510_000, 90_000, 95_000], 'c.jsonl'), 'Edit', args),
         env
       ),
       null
@@ -150,7 +161,7 @@ function laneTranscript(root, contexts, name) {
   return transcript(dir, contexts, name);
 }
 
-test('the out line is 300k for a lane (project dir or transcript folder) and 250k elsewhere', () => {
+test('the block line is 350k for a lane (project dir or transcript folder) and 500k elsewhere', () => {
   const { root, env, cleanup } = fixture();
   try {
     const lane = 'C:\\P\\Foundry\\.claude\\worktrees\\lane-a-1';
@@ -163,40 +174,39 @@ test('the out line is 300k for a lane (project dir or transcript folder) and 250
       decide(payload(transcript(root, ctxs, name), 'Agent', agent), {
         CLAUDE_PROJECT_DIR: lane,
       });
-    // 260k: out for the planner, still fine for a lane
-    assert.match(planner([260_000, 262_000], 'a.jsonl') ?? '', /hand-over line \(250k\)/);
-    assert.equal(byTranscript([260_000, 262_000], 'b.jsonl'), null);
-    assert.equal(byProjectDir([260_000, 262_000], 'b2.jsonl'), null);
-    assert.equal(byTranscript([295_000, 299_000], 'c.jsonl'), null);
-    assert.match(byTranscript([305_000, 310_000], 'd.jsonl') ?? '', /hand-over line \(300k\)/);
-    assert.match(byProjectDir([305_000, 310_000], 'd2.jsonl') ?? '', /hand-over line \(300k\)/);
-    assert.match(planner([305_000, 310_000], 'e.jsonl') ?? '', /hand-over line \(250k\)/);
+    // 360k: blocked for a lane, still fine for the planner
+    assert.equal(planner([360_000, 362_000], 'a.jsonl'), null);
+    assert.equal(byTranscript([345_000, 349_000], 'b.jsonl'), null);
+    assert.equal(byProjectDir([345_000, 349_000], 'b2.jsonl'), null);
+    assert.match(byTranscript([355_000, 360_000], 'd.jsonl') ?? '', /block line \(350k\)/);
+    assert.match(byProjectDir([355_000, 360_000], 'd2.jsonl') ?? '', /block line \(350k\)/);
+    assert.equal(planner([490_000, 495_000], 'c.jsonl'), null);
+    assert.match(planner([505_000, 510_000], 'e.jsonl') ?? '', /block line \(500k\)/);
   } finally {
     cleanup();
   }
 });
 
-test('the payload cwd does not decide lane or planner: a planner that cd-ed into a worktree is still out at 250k', () => {
+test('the payload cwd does not decide lane or planner: a planner that cd-ed into a worktree keeps 500k', () => {
   const { root, cleanup } = fixture();
   try {
     const lane = 'C:\\P\\Foundry\\.claude\\worktrees\\lane-a-1';
     const main = 'C:\\P\\Foundry';
     const agent = { model: 'sonnet', prompt: 'x' };
-    const file = transcript(root, [270_000, 272_000]);
-    const laneFile = laneTranscript(root, [270_000, 272_000], 'l.jsonl');
-    // planner in the main checkout that cd-ed into a lane worktree: still stopped at 250k
-    assert.ok(decide(payload(file, 'Agent', agent, { cwd: lane }), { CLAUDE_PROJECT_DIR: main }));
+    const file = transcript(root, [360_000, 362_000]);
+    const laneFile = laneTranscript(root, [360_000, 362_000], 'l.jsonl');
+    // planner in the main checkout that cd-ed into a lane worktree: still allowed up to 500k
+    assert.equal(
+      decide(payload(file, 'Agent', agent, { cwd: lane }), { CLAUDE_PROJECT_DIR: main }),
+      null
+    );
     // desktop-app lane: project dir is the main checkout, transcript in the worktree folder,
-    // cwd anywhere -> a lane, allowed to 300k
-    assert.equal(
-      decide(payload(laneFile, 'Agent', agent, { cwd: main }), { CLAUDE_PROJECT_DIR: main }),
-      null
+    // cwd anywhere -> a lane, blocked at 350k
+    assert.ok(
+      decide(payload(laneFile, 'Agent', agent, { cwd: main }), { CLAUDE_PROJECT_DIR: main })
     );
-    // a lane that cd-ed to the main checkout is still allowed up to 300k
-    assert.equal(
-      decide(payload(file, 'Agent', agent, { cwd: main }), { CLAUDE_PROJECT_DIR: lane }),
-      null
-    );
+    // a lane that cd-ed to the main checkout is still a lane
+    assert.ok(decide(payload(file, 'Agent', agent, { cwd: main }), { CLAUDE_PROJECT_DIR: lane }));
   } finally {
     cleanup();
   }
@@ -206,7 +216,7 @@ test('a doubled phantom reading never stops a session', () => {
   const { root, env, cleanup } = fixture();
   try {
     const args = { file_path: inRepo('a.ts') };
-    // Real triple 161,654 / 327,920 / 164,453 against the out line (250k, 300k in a lane).
+    // Real triple 161,654 / 327,920 / 164,453 against the block line.
     for (const [i, seq] of [
       [161_654, 327_920],
       [327_920, 164_453],
@@ -216,7 +226,7 @@ test('a doubled phantom reading never stops a session', () => {
     }
     // Two big responses in a row are real.
     assert.ok(
-      decide(payload(transcript(root, [255_000, 262_000], 'real.jsonl'), 'Edit', args), env)
+      decide(payload(transcript(root, [505_000, 512_000], 'real.jsonl'), 'Edit', args), env)
     );
   } finally {
     cleanup();
@@ -226,7 +236,7 @@ test('a doubled phantom reading never stops a session', () => {
 test('calls from a subagent are left alone; a missing transcript or bad input allows', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [410_000, 415_000]);
+    const file = transcript(root, [510_000, 515_000]);
     const args = { file_path: inRepo('a.ts') };
     assert.equal(
       decide(payload(file, 'Edit', args, { agent_id: 'a1', agent_type: 'Explore' }), env),
@@ -323,10 +333,76 @@ test('shellWritesRepo: writing verbs and redirects count, reading and quoted tex
   assert.equal(shellWritesRepo(`rm ${REPO_ROOT}/a`, os.tmpdir()), true);
 });
 
+test('shellWritesRepo: variables set in the same command are filled in, both ways', () => {
+  const outsideRepo = [
+    'S="C:/x/scratchpad"; cat > "$S/x.mjs" <<\'EOF\'\nconsole.log(1)\nEOF',
+    'S=/c/Users/u/scratchpad && echo x > ${S}/a.txt',
+    'export S=/c/x/scratchpad; rm -rf $S/old',
+    'A=1 S=/c/x/scratchpad; touch "$S/f"',
+    'S=/c/x/scratchpad\nT="$S/b"; echo x > "$T"',
+    'V="C:/Users/u/Obsidian/vault"; cp a.md "$V/x.md"',
+    '$s = "C:\\x\\scratchpad"; Set-Content "$s\\a.txt" hi',
+    "$S = 'C:\\x\\scratchpad'\nGet-Date | Out-File $s\\a.txt",
+    'F=C:/FoundryAI; rm -rf "$F/run"',
+    'S=/c/x/scratchpad; cd "$S" && rm -rf old',
+  ];
+  for (const c of outsideRepo) assert.equal(shellWritesRepo(c, REPO_ROOT), false, c);
+  const inside = [
+    'S=packages/shared; echo x > "$S/a.ts"',
+    'S=/c/x/scratchpad; S=src; rm $S/a',
+    'S=/c/x/scratchpad; S=$(pwd); echo x > "$S/a"', // unknown value: forgotten
+    "S=/c/x/scratchpad; echo x > '$S/a'", // single quotes: the shell keeps $S literal
+    'S=/c/x/scratchpad echo hi > "$S/a"', // env prefix: $S expands before it is set
+    '$p = "src"; Remove-Item -Recurse "$p\\x"',
+    'echo x > "$NOPE/a"',
+  ];
+  for (const c of inside) assert.equal(shellWritesRepo(c, REPO_ROOT), true, c);
+  // a variable that points into the repo, from outside it
+  const into = `R="${REPO_ROOT.replace(/\\/g, '/')}"; echo x > "$R/a.ts"`;
+  assert.equal(shellWritesRepo(into, os.tmpdir()), true, into);
+});
+
+test('shellWritesRepo: C:/FoundryAI is outside the repo', () => {
+  for (const c of [
+    'echo x > C:/FoundryAI/out.txt',
+    'mkdir -p /c/FoundryAI/logs',
+    'Set-Content C:\\FoundryAI\\x.txt hi',
+    'cp a.ts "C:/FoundryAI/a.ts"',
+    'cd /c/FoundryAI && rm -rf old',
+  ]) {
+    assert.equal(shellWritesRepo(c, REPO_ROOT), false, c);
+  }
+  for (const c of ['echo x > src/FoundryAI/a', 'echo x > FoundryAI/a', 'rm /c/FoundryAIx']) {
+    assert.equal(shellWritesRepo(c, REPO_ROOT), true, c);
+  }
+});
+
+test('shellWritesRepo: the two handover git commands pass, other git writes do not', () => {
+  for (const c of [
+    'git checkout --detach',
+    'git checkout --detach aitool/main',
+    'git checkout -q --detach HEAD~1 2>&1',
+    'git merge --abort',
+    'git merge --abort 2>/dev/null; git status',
+  ]) {
+    assert.equal(shellWritesRepo(c, REPO_ROOT), false, c);
+  }
+  for (const c of [
+    'git checkout -f --detach',
+    'git checkout --detach -- src',
+    'git checkout --detach > src/x',
+    'git checkout --detach && git checkout -- src',
+    'git merge --abort && git merge aitool/main',
+    'git merge aitool/main',
+  ]) {
+    assert.equal(shellWritesRepo(c, REPO_ROOT), true, c);
+  }
+});
+
 test('the hook process: prints a deny as JSON, nothing on garbage stdin', () => {
   const { root, env, cleanup } = fixture();
   try {
-    const file = transcript(root, [410_000, 415_000]);
+    const file = transcript(root, [510_000, 515_000]);
     const spawn = stdin =>
       spawnSync(process.execPath, [HOOK], {
         input: stdin,
@@ -346,10 +422,13 @@ test('the hook process: prints a deny as JSON, nothing on garbage stdin', () => 
   }
 });
 
-test('a 3D session is stopped at 450k, not at 250k; a planner that mentions 3D still at 250k', () => {
+test('a 3D lane is blocked at 500k, not at 350k; a lane that only mentions 3D still at 350k', () => {
   const { root, cleanup } = fixture();
   try {
-    const state = name => ({ CONTEXT_ALERT_STATE_DIR: path.join(root, name) });
+    const state = name => ({
+      CONTEXT_ALERT_STATE_DIR: path.join(root, name),
+      CLAUDE_PROJECT_DIR: 'C:\\P\\Foundry\\.claude\\worktrees\\a',
+    });
     const title = t => JSON.stringify({ type: 'custom-title', customTitle: t, sessionId: 's' });
     const file = (lines, name) => {
       const f = path.join(root, name);
@@ -358,11 +437,12 @@ test('a 3D session is stopped at 450k, not at 250k; a planner that mentions 3D s
     };
     const d3 = ctx => file([title('3D: Ebbe'), turn(ctx)], `d${ctx}.jsonl`);
     const agent = { model: 'sonnet', prompt: 'x' };
-    assert.equal(decide(payload(d3(440_000), 'Agent', agent), state('a')), null);
-    assert.match(decide(payload(d3(452_000), 'Agent', agent), state('a')) ?? '', /line \(450k\)/);
+    assert.equal(decide(payload(d3(360_000), 'Agent', agent), state('a')), null);
+    assert.equal(decide(payload(d3(498_000), 'Agent', agent), state('a')), null);
+    assert.match(decide(payload(d3(502_000), 'Agent', agent), state('a')) ?? '', /line \(500k\)/);
     const mention = JSON.stringify({ type: 'user', message: { content: 'see "3D: Ebbe"' } });
-    const planner = file([title('Planner'), mention, turn(260_000)], 'p.jsonl');
-    assert.match(decide(payload(planner, 'Agent', agent), state('b')) ?? '', /line \(250k\)/);
+    const coding = file([title('Hook lows'), mention, turn(360_000)], 'p.jsonl');
+    assert.match(decide(payload(coding, 'Agent', agent), state('b')) ?? '', /line \(350k\)/);
   } finally {
     cleanup();
   }

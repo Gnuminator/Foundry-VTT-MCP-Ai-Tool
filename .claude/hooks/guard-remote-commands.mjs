@@ -230,7 +230,8 @@ function recursiveModeOnSystem(text) {
  * unbalanced brackets), and then the whole command is judged as before.
  *
  * A unit is one pipeline or group at top level: { start, end, cmds, docs, writes }. A command is
- * { words: [{ a, b, quotes: [{ a, b, q }] }] } with offsets into the text.
+ * { words: [{ a, b, quotes: [{ a, b, q }] }], sub } with offsets into the text; `sub` means it runs
+ * inside `$(...)`, `<(...)` or parentheses given as an argument, so its output is used.
  */
 function parseShell(text) {
   const units = [];
@@ -245,6 +246,9 @@ function parseShell(text) {
   let depth = 0;
   let ok = true;
   let redirect = false;
+  // The last operator was a pipe with no command after it yet: the next line goes on with it.
+  let piped = false;
+  const parens = [];
 
   const endWord = at => {
     if (!word) return;
@@ -259,7 +263,7 @@ function parseShell(text) {
   };
   const endCmd = at => {
     endWord(at);
-    if (words.length) cmds.push({ words });
+    if (words.length) cmds.push({ words, sub: parens.includes(true) });
     words = [];
   };
   const endUnit = (at, next) => {
@@ -310,6 +314,8 @@ function parseShell(text) {
   let i = 0;
   while (i < n && ok) {
     const c = text[i];
+    // A word that has started ends the wait for the command after a pipe.
+    if (word) piped = false;
     if (c === '"' || c === "'" || c === '`') {
       const ansi = c === "'" && text[i - 1] === '$';
       const end = closeQuote(i, c, c !== "'" || ansi);
@@ -356,7 +362,7 @@ function parseShell(text) {
         }
       }
       pending = [];
-      if (depth === 0) endUnit(i, next);
+      if (depth === 0 && !piped) endUnit(i, next);
       else endCmd(i);
       i = next;
     } else if (c === '<' && text[i + 1] === '<' && text[i + 2] === '<') {
@@ -393,16 +399,28 @@ function parseShell(text) {
       i++;
     } else if (c === ';' || c === '&' || c === '|') {
       const two = text[i + 1] === c;
-      const len = two ? 2 : 1;
+      const pipe = c === '|' && !two;
+      const len = two || (pipe && text[i + 1] === '&') ? 2 : 1;
+      // PowerShell takes a pipe at the start of the next line: join the line before it.
+      const last = units.at(-1);
+      if (pipe && last && depth === 0 && !word && !words.length && !cmds.length) {
+        if (/^(?:\s|#[^\n]*\n)*$/.test(text.slice(last.end, i))) {
+          units.pop();
+          ({ cmds, docs, writes, start: unitStart } = last);
+        }
+      }
       endCmd(i);
-      if (depth === 0 && !(c === '|' && !two)) endUnit(i, i + len);
+      if (depth === 0 && !pipe) endUnit(i, i + len);
+      piped = pipe;
       i += len;
     } else if (c === '(') {
+      parens.push(Boolean(word || words.length) || /[$<>@]/.test(text[i - 1] ?? ''));
       endCmd(i);
       depth++;
       i++;
     } else if (c === ')') {
       endCmd(i);
+      parens.pop();
       depth--;
       if (depth < 0) ok = false;
       i++;
@@ -441,51 +459,59 @@ const SHELL_RUNNERS = new Set(['ssh', 'plink', 'bash', 'sh', 'dash', 'zsh', 'su'
  * The command with the search patterns of grep and rg blanked out (`grep -E "reboot|ifup"` looks a
  * word up, it does not run it), also inside the command strings given to ssh and `bash -c`. Same
  * length as the input, so offsets stay valid. A pattern holding `$(` or a backtick runs something
- * and stays.
+ * and stays, and so does every pattern of a search whose output is used (`$(...)`, backticks, a
+ * file, a later command in the pipe).
  */
-function maskSearchPatterns(text, level = 0) {
+function maskSearchPatterns(text, level = 0, used = false) {
   const parsed = parseShell(text);
   if (!parsed.ok) return text;
   const out = text.split('');
   const blank = (a, b) => {
     for (let i = a; i < b; i++) if (out[i] !== '\n') out[i] = 'x';
   };
-  const recurse = (a, b, unescape) => {
+  const recurse = (a, b, unescape, runs) => {
     if (level >= 2) return;
     // Inside a double-quoted string \" is a quote of the inner command; inside single quotes the
     // backslash is real.
     const source = text.slice(a, b);
     const inner = unescape ? source.replace(/\\(["$`\\])/g, ' $1') : source;
-    const masked = maskSearchPatterns(inner, level + 1);
+    const masked = maskSearchPatterns(inner, level + 1, used || runs);
     for (let i = 0; i < masked.length; i++) if (masked[i] !== inner[i]) out[a + i] = masked[i];
   };
   for (const unit of parsed.units) {
     const names = unit.cmds.map(c => commandName(text, c));
     // The first command from which only readers follow: before it a match may be run.
     let readersFrom = names.length;
-    while (readersFrom > 0 && READERS.has(names[readersFrom - 1])) readersFrom--;
+    const runsInput = n =>
+      names[n] === 'awk' &&
+      unit.cmds[n].words.some(w => /system|\||getline|>/.test(text.slice(w.a, w.b)));
+    while (readersFrom > 0 && READERS.has(names[readersFrom - 1]) && !runsInput(readersFrom - 1))
+      readersFrom--;
+    const toFile = unit.writes.some(w => baseName(w) !== 'null');
     for (const [n, cmd] of unit.cmds.entries()) {
       const at = commandIndex(text, cmd);
       if (at < 0) continue;
       const name = names[n];
       const args = cmd.words.slice(at + 1);
       // A search whose output is run (`grep '^rm' x | ssh`) is not only a search.
-      if (SEARCHERS.has(name) && n + 1 >= readersFrom) {
+      if (SEARCHERS.has(name) && n + 1 >= readersFrom && !used && !toFile && !cmd.sub) {
         const raw = args.map(w => text.slice(w.a, w.b));
         if (raw.some(r => r.startsWith('--pre'))) continue;
         const explicit = raw.flatMap((r, i) => (r === '-e' ? [i + 1] : []));
         const first = raw.findIndex(r => !r.startsWith('-'));
         for (const i of explicit.length ? explicit : first < 0 ? [] : [first]) {
           for (const q of args[i]?.quotes ?? []) {
-            if (q.q === "'" || !/\$\(|`/.test(text.slice(q.a, q.b))) blank(q.a, q.b);
+            if (q.q === "'" || (q.q !== '`' && !/\$\(|`/.test(text.slice(q.a, q.b))))
+              blank(q.a, q.b);
           }
         }
       } else if (SHELL_RUNNERS.has(name)) {
-        for (const w of args) for (const q of w.quotes) recurse(q.a, q.b, q.q === '"');
+        for (const w of args)
+          for (const q of w.quotes) recurse(q.a, q.b, q.q === '"', cmd.sub || q.q === '`');
       }
     }
     if (names.some(name => SHELL_RUNNERS.has(name))) {
-      for (const d of unit.docs) recurse(d.a, d.b, !d.raw);
+      for (const d of unit.docs) recurse(d.a, d.b, !d.raw, false);
     }
   }
   return out.join('');
@@ -499,8 +525,15 @@ const READERS = new Set(
     ' '
   )
 );
-/** Commands that write no file content, so no later command can run something they made. */
-const NO_CONTENT = new Set([...READERS, 'rm', 'rmdir', 'mkdir', 'cd', 'pushd', 'popd']);
+/**
+ * Commands that write no file content, so no later command can run something they made. `sed`,
+ * `awk`, `sort` and `git` can edit files.
+ */
+const NO_CONTENT = new Set(
+  [...READERS, 'rm', 'rmdir', 'mkdir', 'cd', 'pushd', 'popd'].filter(
+    name => !['sed', 'awk', 'sort', 'git'].includes(name)
+  )
+);
 /** Commands that run a file they name, so a file written in the same command may reach the Pi. */
 const RUNS_FILES = new Set(
   'node python python3 py deno bun ruby perl bash sh dash zsh su pwsh powershell source . start start-process'.split(
@@ -519,6 +552,13 @@ const fileNames = (text, out = new Set()) => {
   }
   return out;
 };
+
+/** The plain arguments of a command: a file it names needs no dot or slash. */
+const argWords = (text, cmd) =>
+  cmd.words
+    .slice(commandIndex(text, cmd) + 1)
+    .map(w => text.slice(w.a, w.b))
+    .filter(w => !w.startsWith('-'));
 
 /**
  * The parts of the command that can reach the Pi, and the whole command when that cannot be told.
@@ -572,18 +612,32 @@ function remoteParts(command) {
   const makers = units.map(u => {
     const writes = u.writes.filter(w => baseName(w) !== 'null');
     if (!writes.length && u.cmds.every(c => NO_CONTENT.has(commandName(masked, c)))) return null;
-    return fileNames(isData(u) ? masked.slice(u.start, u.end) : textOf(u));
+    const names = fileNames(isData(u) ? masked.slice(u.start, u.end) : textOf(u));
+    for (const w of writes) names.add(baseName(w));
+    for (const c of u.cmds) {
+      if (NO_CONTENT.has(commandName(masked, c))) continue;
+      for (const arg of argWords(masked, c)) names.add(baseName(arg));
+    }
+    return names;
   });
   const wanted = new Set();
+  // A glob read here (`cat dir/*.sh | ssh`) may name any file made before it.
+  let anyFile = false;
+  const read = arg => {
+    const name = baseName(arg);
+    if (/[*?[]/.test(name)) anyFile = true;
+    wanted.add(name);
+  };
   const want = i => {
     const u = units[i];
     fileNames(textOf(u), wanted);
-    // `cat f` and `< f` name a file even without a dot or a slash.
+    // `cat f`, `< f` and `<f` name a file even without a dot or a slash.
     for (const c of u.cmds) {
       const words = c.words.map(w => masked.slice(w.a, w.b));
       words.forEach((w, n) => {
+        if (/^<[^<(]/.test(w)) read(w.slice(1));
         if (/^(?:cat|head|tail)$/.test(commandName(masked, c)) || words[n - 1] === '<')
-          if (!w.startsWith('-')) wanted.add(baseName(w));
+          if (!w.startsWith('-')) read(w);
       });
     }
   };
@@ -597,13 +651,14 @@ function remoteParts(command) {
       // `node x.mjs`, `bash x.sh` or `./x`.
       if (RUNS_FILES.has(commandName(masked, c).toLowerCase()) || first.includes('/')) {
         fileNames(c.words.map(w => masked.slice(w.a, w.b)).join(' '), wanted);
+        argWords(masked, c).forEach(read);
       }
     }
   }
   for (let round = 0; ; round++) {
     let changed = false;
     makers.forEach((names, i) => {
-      if (keep[i] || !names || ![...names].some(n => n && wanted.has(n))) return;
+      if (keep[i] || !names || !(anyFile || [...names].some(n => n && wanted.has(n)))) return;
       keep[i] = true;
       changed = true;
       want(i);
@@ -827,7 +882,7 @@ const SED_SCRIPT = /\bs([|#,/])(?:(?!\1)[^\n]){0,200}\1(?:(?!\1)[^\n]){0,200}\1[
 /** The arguments of a command that are not options or redirects, the command first. */
 const plainArgs = part =>
   part
-    .replace(/\d*>[ \t]*\S+/g, ' ')
+    .replace(/\d{0,3}>[ \t]*\S+/g, ' ')
     .split(/\s+/)
     .map(a => unquote(a).replace(/[)'"]+$/, ''))
     .filter(a => a && !a.startsWith('-'));
@@ -850,7 +905,7 @@ function writesAfterCd(parts) {
 function writesUnderOpt(source) {
   if (!source.includes('/opt')) return false;
   // `2>&1` would split a command, and so would the delimiter of a sed script.
-  const text = source.replace(/\d*>&\d*-?/g, ' ').replace(SED_SCRIPT, 'S ');
+  const text = source.replace(/\d{0,3}>&\d{0,3}-?/g, ' ').replace(SED_SCRIPT, 'S ');
   if (/>>?\|?[ \t]*["']?\/opt(?=\/|["'\s;&|)]|$)/m.test(text)) return true;
   const parts = text.split(/[\n;&|]/);
   const cd = parts.findIndex(p => /\bcd[ \t]+["']?\/opt\b/.test(p));

@@ -773,6 +773,45 @@ test('the gaps the review of PR 1604 found stay closed', () => {
   ]);
 });
 
+test('the gaps the second review of PR 1604 found stay closed', () => {
+  all('deny', [
+    // H1: the pipeline goes on after the newline.
+    "echo 'rm -rf /etc' |\nssh foundry-pi bash",
+    "cat <<'EOF' |\nrm -rf /etc\nEOF\nssh foundry-pi bash",
+    // H2: names without a dot or slash.
+    "echo 'rm -rf /etc' > f; cat f | ssh foundry-pi bash",
+    // M2: an edit made by sed.
+    "sed -i 's|X|rm -rf /etc|' x.sh; ssh foundry-pi bash < x.sh",
+  ]);
+  all('ask', [
+    "printf 'apt-get purge -y docker-ce' |\n  ssh foundry-pi bash",
+    "'reboot' |\nssh foundry-pi bash",
+    "'reboot'\n| ssh foundry-pi bash",
+    "echo 'reboot' |\n\n# then send\nssh foundry-pi bash",
+    "echo 'reboot' |& ssh foundry-pi bash",
+    'ssh foundry-pi \'grep "reboot" f |\nsh\'',
+    "echo 'reboot' > cmds; ssh foundry-pi bash < cmds",
+    "echo 'reboot' > cmds; ssh foundry-pi bash <cmds",
+    "cat > run <<'EOF'\nssh foundry-pi reboot\nEOF\nbash run",
+    "echo 'reboot' > /tmp/x/a.sh; cat /tmp/x/*.sh | ssh foundry-pi bash",
+    "sed -i 's/X/apt-get purge docker-ce/' x.sh; ssh foundry-pi bash < x.sh",
+    // M1: the search result is run.
+    "ssh foundry-pi $(grep 'reboot' cmds.txt)",
+    'ssh foundry-pi "$(grep \'reboot\' cmds.txt)"',
+    "ssh foundry-pi bash < <(grep 'reboot' cmds.txt)",
+    'CMD=$(grep \'reboot\' cmds.txt); ssh foundry-pi "$CMD"',
+    "grep 'reboot' cmds.txt > x.sh; ssh foundry-pi bash < x.sh",
+    "grep 'reboot' cmds.txt | awk '{system(\"ssh foundry-pi \" $0)}'",
+    "ssh foundry-pi 'grep `reboot` x'",
+    "ssh foundry-pi `grep 'reboot' cmds.txt`",
+  ]);
+  all('allow', [
+    'ssh foundry-pi \'grep "reboot|ifup" /var/log/syslog\'',
+    "ssh foundry-pi 'docker ps' |\n  grep 'reboot'",
+    "(cd /tmp && grep 'reboot' notes.txt); ssh foundry-pi uptime",
+  ]);
+});
+
 test('every repo script that opens ssh is listed as a change or as a look', () => {
   const looks = new Set([
     'fetch-kit-login.ps1',
@@ -838,6 +877,7 @@ test('the new rules stay linear on long crafted commands', () => {
     P + rep('s|'),
     P + rep('"$('),
     P + "'" + rep('grep "') + "'",
+    P + '"ls /opt ' + rep('1') + '"',
   ]) {
     const ms = bestMs(() => decide(c, repo), 200);
     assert.ok(ms < 200, `${ms.toFixed(0)} ms for ${JSON.stringify(c.slice(0, 40))}...`);

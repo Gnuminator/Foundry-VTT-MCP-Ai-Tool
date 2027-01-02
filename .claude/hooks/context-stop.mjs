@@ -121,8 +121,8 @@ function firstWord(segment) {
 
 function segmentWrites(masked, raw) {
   const { word, rest } = firstWord(masked);
-  // `rest` comes from the quote-masked text, so a # after a space starts a comment
-  if (ALWAYS_OK.test(rest) || HANDOVER_GIT.test(rest.replace(/\s#.*$/, ''))) return false;
+  // `rest` comes from the masked text, where a trailing comment is a run of underscores
+  if (ALWAYS_OK.test(rest) || HANDOVER_GIT.test(rest.replace(/\s+_+\s*$/, ''))) return false;
   if (WRITE_COMMANDS.has(word)) return true;
   if (/\b(?:sed|perl)\b[^|]*\s-[A-Za-z]*i\b/.test(rest)) return true;
   if (NPM_WRITES.test(rest) || TOOL_WRITES.test(rest) || GIT_WRITES.test(rest)) return true;

@@ -79,13 +79,16 @@ export function conclude(outputs, failed, eventName) {
   return JSON.stringify(merged);
 }
 
+/** Never empty, so that it reads as a reason (an error may carry no message). */
+const why = err => String(err?.message || err || 'an error').slice(0, 200);
+
 async function work({ files, input }) {
   for (const [index, file] of files.entries()) {
     try {
       const hook = await import(pathToFileURL(path.resolve(file)).href);
       parentPort.postMessage({ index, out: String((await hook.run(input)) || '') });
     } catch (err) {
-      parentPort.postMessage({ index, error: String(err?.message ?? err).slice(0, 200) });
+      parentPort.postMessage({ index, error: why(err) });
     }
   }
 }
@@ -96,7 +99,7 @@ export function dispatch(files, input, done, deadlineMs = DEADLINE_MS) {
   let finished = false;
   let timer;
   let worker;
-  const finish = why => {
+  const finish = cause => {
     if (finished) return;
     finished = true;
     clearTimeout(timer);
@@ -106,8 +109,8 @@ export function dispatch(files, input, done, deadlineMs = DEADLINE_MS) {
     files.forEach((file, i) => {
       if (!isGuard(file)) return;
       const r = results[i];
-      if (r && !r.error) return;
-      failed.push(`${path.basename(file)} did not finish (${r?.error ?? why})`);
+      if (typeof r?.out === 'string') return; // it answered
+      failed.push(`${path.basename(file)} did not finish (${r?.error ?? cause})`);
     });
     done(
       conclude(
@@ -120,19 +123,21 @@ export function dispatch(files, input, done, deadlineMs = DEADLINE_MS) {
   try {
     worker = new Worker(fileURLToPath(import.meta.url), { workerData: { files, input } });
     worker.on('message', m => (results[m.index] = m));
-    worker.on('error', err => finish(String(err?.message ?? err).slice(0, 200)));
+    worker.on('error', err => finish(why(err)));
     worker.on('exit', () => finish('the check stopped'));
     timer = setTimeout(() => finish(`over ${deadlineMs} ms`), deadlineMs);
   } catch (err) {
-    finish(String(err?.message ?? err).slice(0, 200));
+    finish(why(err));
   }
 }
 
 function main() {
   const files = process.argv.slice(2);
+  // outside the try: a failed read ends the process with an error, and onFailure blocks the call
+  const raw = readFileSync(0, 'utf8');
   let input;
   try {
-    input = JSON.parse(readFileSync(0, 'utf8'));
+    input = JSON.parse(raw);
   } catch {
     return; // not a payload we understand: allow, as every hook does
   }

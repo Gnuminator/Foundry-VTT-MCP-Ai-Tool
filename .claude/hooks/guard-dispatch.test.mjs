@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DEADLINE_MS, conclude, dispatch } from './guard-dispatch.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -51,6 +51,25 @@ test('the shared shell entry blocks when it fails, and outlasts the deadline', (
     'guard-shell-edits.mjs',
   ]);
 });
+
+test('the Pi check runs first, so that its child has the whole deadline', () => {
+  assert.equal(filesOf(matching('PreToolUse', 'Bash')[0].command)[0], 'guard-remote-commands.mjs');
+});
+
+for (const [tool, wanted] of [
+  ['Edit', ['context-stop', 'guard-backlog']],
+  ['Write', ['context-stop', 'guard-backlog']],
+  ['MultiEdit', ['context-stop', 'guard-backlog']],
+  ['NotebookEdit', ['context-stop', 'guard-backlog']],
+  ['Agent', ['context-stop', 'guard-model']],
+  ['Task', ['context-stop', 'guard-model']],
+  ['Read', ['guard-big-reads']],
+]) {
+  test(`a ${tool} call still runs ${wanted.join(' and ')}`, () => {
+    const files = matching('PreToolUse', tool).flatMap(h => filesOf(h.command));
+    for (const name of wanted) assert.ok(files.includes(`${name}.mjs`), `${name}: ${files}`);
+  });
+}
 
 // --- the dispatcher answers as the single hooks did -------------------------------------------
 
@@ -126,6 +145,10 @@ const answer = (files, deadline = 5000) =>
 
 const BROKEN = {
   throws: fake('guard-throws.mjs', `export const run = () => { throw new Error('boom'); };`),
+  'throws without a message': fake(
+    'guard-mute.mjs',
+    `export const run = () => { throw new Error(); };`
+  ),
   'does not parse': fake('guard-syntax.mjs', 'export const run = () => {{{'),
   'is missing': path.join(scratch, 'guard-gone.mjs'),
   'has no run()': fake('guard-norun.mjs', 'export const x = 1;'),
@@ -173,6 +196,27 @@ test('a hook that is not a guard and hangs does not hide the guards answers', as
 test('a broken guard blocks the real command line too, with exit 0 and the JSON', () => {
   const got = runHook([DISPATCH, BROKEN['does not parse']], { hook_event_name: 'PreToolUse' });
   assert.equal(got.permissionDecision, 'deny');
+});
+
+// A thread inside a system call cannot be stopped: the answer is out at the deadline, but the
+// process ends only when the call returns. So such calls need a limit of their own under the hook's
+// timeout (the Pi check's child: 8 s), and onFailure "block" is what is left past that.
+test('a guard blocked in a system call past the deadline answers deny, and ends with the call', () => {
+  const stuck = fake(
+    'guard-stuck.mjs',
+    `import { spawnSync } from 'node:child_process';
+export const run = () => { spawnSync(process.execPath, ['-e', 'setTimeout(()=>{}, 60000)'], { timeout: 3000 }); return ''; };`
+  );
+  const script = `const { dispatch } = await import(${JSON.stringify(pathToFileURL(DISPATCH).href)});
+dispatch([${JSON.stringify(stuck)}], { hook_event_name: 'PreToolUse' }, a => { process.stdout.write(a, () => process.exit(0)); }, 500);`;
+  const started = Date.now();
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+  });
+  const took = Date.now() - started;
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision, 'deny');
+  assert.ok(took < 12_000, `${took} ms`);
 });
 
 test('a payload that is not JSON allows, as every hook does', () => {

@@ -138,6 +138,8 @@ function localPath(word, cwd) {
 /** The files a path word names; a `*` or `?` in the last part is matched against its folder. */
 function expand(word, cwd) {
   const full = localPath(word, cwd);
+  // A network share is never looked at: a dead one holds `statSync` for longer than the hook may take.
+  if (/^[\\/]{2}/.test(word) || /^[\\/]{2}/.test(full)) return [];
   const base = path.basename(full);
   if (!/[*?]/.test(base)) return [full];
   const re = new RegExp(

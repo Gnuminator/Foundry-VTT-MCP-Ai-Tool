@@ -51,8 +51,8 @@ status -Server B`, take a free one with `-Server X` and pass it to start, stop, 
 
 ## Before the PR
 
-- **CI on the PR head is the green.** Quick
-  local checks, push, fix what CI reports, also after review fixes (`npm run green -- --cloud` runs CI for the pushed head). `scripts/lane-merge.mjs --wait-ci` refuses a merge without CI green on the exact head.
+- **CI on the PR head is the green** (the gate needs it). Quick local checks, push, fix what CI
+  reports, also after review fixes (`npm run green -- --cloud`: CI for the pushed head).
   - **Quick checks:** `npm run green -- --quick`. It
     diffs your branch against `aitool/main` and runs, for what you touched: the shared build,
     typecheck and unit tests per package, ESLint, markdownlint and `docs:links`, the node tests of
@@ -69,8 +69,7 @@ scripts/heavy-lock.mjs status`). `SKIP_PREPUSH=1 git push ...` skips the em-dash
   as a Playwright bump):** no full-page shots or story baselines are committed. CI uploads the shots as
   `dashboard-page-shots-N` and renders main
   and the PR head and the artifact `dashboard-visual-diff` shows what changed. A change to a
-  component with a story needs no PNG; open the diff page and, once the changes look intended, put
-  the `visual: accepted <n> <hash>` line in the review note.
+  component with a story needs no PNG; the review note's `visual: accepted` line covers it (below).
 - `changelog.d/<topic>.md` added; `git status --short`: add explicit paths; no binaries, archives, audio, `.env`, downloads.
 - PR description = the handover: what changed, how it was verified (commands, live checks, kit
   report with its `run.gitSha`), what is open, follow-ups. Put a line `Backlog: <id>` (the item's
@@ -92,8 +91,8 @@ scripts/heavy-lock.mjs status`). `SKIP_PREPUSH=1 git push ...` skips the em-dash
   review (Merge, or fixes naming no Opus-list file; no later Opus veto; main merges and rebases don't count) gets a Sonnet review; the gate checks it.
   Everything else gets a Sonnet review plus CI. The reviewer is a read-only
   subagent; give it the PR number, the full head sha, the area, a `git diff aitool/main...HEAD`
-  file and the PR description, in a checkout at that sha. A narrow agent cannot write files: save
-  its answer as the note. A note with only lows says **Merge.**
+  file and the PR description, in a checkout at that sha. Save a narrow agent's answer as the
+  note. A note with only lows says **Merge.**
 - **Review note:** save the reviewer's text (findings as H1, M1, L1 with file:line and a fix) to a file, then
   `node scripts/review-note.mjs <PR> --verdict merge|fixes|no --model opus|sonnet --body <file> [--round N]`.
   It names the file, writes the head and verdict lines, checks them with the gate's parser and pushes the vault
@@ -131,7 +130,7 @@ scripts/heavy-lock.mjs status`). `SKIP_PREPUSH=1 git push ...` skips the em-dash
 
 - **Board repo PR** (`foundry-ai-tool-pm-board`, CI `test`): the runner never merges it. Save
   `board-<n>-review.md` with `Head reviewed: <sha>`, then run
-  `backlog.mjs progress <id> "board #<n> head <sha>, review <note>"`. `status --planner` lists it; the planner merges it.
+  `backlog.mjs progress <id> "board #<n> head <sha>, review <note>"`. `status --planner` lists it; a planner sitting merges it.
 
 ## Context and handover
 
@@ -142,6 +141,8 @@ scripts/heavy-lock.mjs status`). `SKIP_PREPUSH=1 git push ...` skips the em-dash
 - **Handover:** write it once. Half a page in vault `Handoff/<lane> prompt
   <date>.md` and in the chat in a fenced block: task, state, branch, PR and head sha, done-when, the next command, "follow
   CLAUDE.md". Findings a successor needs go in the vault, not side-session notes (archiving deletes those). No background run of yours may still go. Push the note, then `backlog.mjs progress` (`handed over at <context>, no PR
-yet` or the PR state, plus the note path). Start no successor, message nobody.
+yet` or the PR state, plus the note path).
+- **Successor, yours to start:** worktree clean and pushed, `git checkout --detach`, then `start_session` (fresh, own
+  worktree, full Sonnet id, `effort: "medium"`; brief: the note and this rule). Refused: a card. Message nobody.
 - Never leave a user to-do only in chat: add it to vault `Waiting.md` (what to do, minutes, what it
   settles, a `- due:` line).

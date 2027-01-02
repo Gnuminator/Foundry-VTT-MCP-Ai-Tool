@@ -6,18 +6,22 @@ description: Start, use and stop the local Foundry test server (localhost:30001,
 # Foundry test environment
 
 A personal-only test server (the Foundry licence allows a second instance for the licence
-owner's own testing). Everything is separate from the live campaign, which runs on a
-hosting service and is driven by Claude Desktop's bridge on 31414-31416.
+owner's own testing). Everything is separate from the live campaign, which runs on the Orange Pi
+(Claude Desktop's bridge is on 31414-31416).
+
+**Versions and folders come from `status.ps1`, never from this page or memory:** the Foundry version
+and app folder the next start runs, each server's root, the synced module version and the lock. The
+dnd5e version is in `<Root>\data\Data\systems\dnd5e\system.json`.
 
 The folders below are `C:\FoundryTest` (B: `C:\FoundryTestB`, C: `C:\FoundryTestC`) until they are moved under
 `FVTT_DATA_DIR` (`C:\FoundryData\FoundryTest...`); the scripts follow the folder (`scripts/data-folder.ps1`,
-`Resolve-RootPath`), so use `status.ps1` to see where a server is, not a path from memory.
+`Resolve-RootPath`).
 
 | Part        | Where                                                                                                                                                                                                                                                           |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Foundry 14  | `http://localhost:30001`, app `C:\FoundryTest\app`, data `C:\FoundryTest\data`                                                                                                                                                                                  |
-| Test world  | id `ai-tool-test`, title "AI Tool Test", dnd5e 6.1.1, Modern Rules (2024)                                                                                                                                                                                       |
-| Users       | `Claude` (Gamemaster, no password), `Player` (Player, no password), `Gamemaster` (the GM's)                                                                                                                                                                     |
+| Test world  | id `ai-tool-test`, title "AI Tool Test", dnd5e, Modern Rules (2024)                                                                                                                                                                                             |
+| Users       | `Claude` (Gamemaster, no password), `Player` (Player, no password), `Gamemaster` (the user's)                                                                                                                                                                   |
 | Test data   | PC `Test Hero` (level 3 Fighter, max HP 28 set by hand); world actor `Wolf` with unlinked tokens `Wolf 1`-`Wolf 3`, scene "Test Arena"; `Test Cleric` and `Test Wizard` (level 1 casters, spell save DC 13, attack +5; kept for caster checks; DESKTOP-I4QNKRH) |
 | Test bridge | control `31514`, Foundry link `31515`                                                                                                                                                                                                                           |
 | Dashboard   | `http://localhost:3100`                                                                                                                                                                                                                                         |
@@ -48,10 +52,9 @@ same system and module versions, copied from A); B also runs kit runs and soak r
 | Rest      | vault, obsidian, logs, lock under the root            | the same under `C:\FoundryTestC`                      |
 
 All use one Foundry app folder, chosen machine-wide in `C:\FoundryTest\appdir.txt` (next to A's
-`lock.json`, not in git; first line = the folder, now `C:\FoundryTest\app-14.370-official`). It wins over an
+`lock.json`, not in git; first line = the folder). It wins over an
 `AppDir` in any worktree's `local.json` (status warns if they differ), so every checkout starts the
-same Foundry version; with no file the default is `<Root>\app`. `status.ps1` prints the version it
-will start (`Foundry ver:`); change the choice with
+same Foundry version; with no file the default is `<Root>\app`. Change the choice with
 `pwsh scripts/test-env/status.ps1 -SetAppDir <folder>` (take the lock and restart the servers
 afterwards; a running server keeps its old version until then). Ports live in `scripts/test-env/servers.json`
 (read by the scripts and the kit). Every script takes `-Server A|B|C` (default A, or the
@@ -73,33 +76,32 @@ them at `http://localhost:30002` / `30003` (join as `Claude` or `Kit GM`, passwo
 see `docs/dev/test-kit/what-it-runs.md`, "Three test servers".
 
 This environment is per PC: the Foundry licence is per owner, so each PC gets its own copy set up
-separately with the GM. World data, users and test data are not shared between machines, even
+separately with the user. World data, users and test data are not shared between machines, even
 though the scripts and skills are in git.
 
 Paths and ports come from `scripts/test-env/config.ps1` (`Get-NodeExe` there picks the newest
 portable Node 24.22+ folder, `%LOCALAPPDATA%\node24\node-v24.*-win-x64`, and warns when it falls back to an older node on PATH); `scripts/test-env/local.json`
 (gitignored) overrides paths and ports. The scripts need PowerShell 7 (`pwsh`, the PowerShell tool).
-Foundry runs on the Node its `app\package.json` requires (14.368 and 14.369: >=24.13.1 <25, the
-global Node 24; 14.370: >=24.22.1 <25; 14.371: >=24.22.3 <25, found in the portable `%LOCALAPPDATA%\node24` folders by
-`Get-FoundryNodeExe`); the bridge and dashboard use the repo's portable Node 24.
+Foundry runs on the Node its `app\package.json` requires (`Get-FoundryNodeExe` finds it: the
+global Node 24 or a portable `%LOCALAPPDATA%\node24` folder); the bridge and dashboard use the
+repo's portable Node 24.
 
 ## Rules
 
 - Never use 31414, 31415 or 31416, never call `mcp__foundry-mcp__*` tools, never repoint
   Claude Desktop. The scripts refuse test ports that collide with the live ones.
-- In Foundry, join as `Claude` (or `Player` for player-view checks). Never type the GM's
+- In Foundry, join as `Claude` (or `Player` for player-view checks). Never type the user's
   own passwords, licence key or foundryvtt.com credentials anywhere.
 - Setup-screen tasks (install packages, create worlds) need the test server's admin login
   (v14's admin login form asks for both a user name and a password). Use it only from
   `scripts/test-env/local.json` (`AdminUser`, `AdminPassword`, read with
   `Get-TestAdminCredential` in `config.ps1`), only on `http://localhost:30001`, and never
-  print, log or commit it. If it is not there, ask the GM to add it (a password used for
+  print, log or commit it. If it is not there, ask the user to add it (a password used for
   nothing else) or to log in once in the browser pane.
 - Test world only: no players, no licensed adventure content copied into the repo.
 - Don't edit files under `C:\FoundryTest\data` while Foundry runs (worlds are LevelDB);
   reading is fine. Leave a world with **Return to Setup** before stopping Foundry.
-- Firewall: the GM chose not to block port 30001 (it may matter on the Orange Pi later).
-  Never change firewall or other system settings; `status.ps1` shows the optional rule.
+- Firewall: the user chose not to block port 30001. Never change firewall or other system settings; `status.ps1` shows the optional rule.
 - Stop what you started when done (`stop.ps1`).
 
 ## Daily loop
@@ -116,12 +118,12 @@ stop. `-Only foundry|bridge|dashboard` for one service; `-NoWorld` starts Foundr
 setup screen.
 
 1. Open Foundry in the browser pane: `preview_start` with name `foundry-test`.
-2. Join: go to `http://localhost:30001/join`. The v14 join form has a **text field for the
-   user name** (not a dropdown), a password field and "Join Game Session"; below it are the
-   administrator login fields. The page can look empty in a screenshot while it animates:
-   use `read_page` (filter interactive), `form_input` the name `Claude`, leave the password
-   empty, click "Join Game Session". The pane keeps the session; one session = one user per
-   origin (a second user joins on `http://127.0.0.1:30001`).
+2. Join: go to `http://localhost:30001/join`. The join form has a **drop-down for the user**,
+   a password field and "Join Game Session"; below it are the administrator login fields. The
+   page can look empty in a screenshot while it animates: use `read_page` (filter interactive),
+   `form_input` the drop-down to `Claude`, leave the password empty, click "Join Game Session".
+   The pane keeps the session; one session = one user per origin (a second user joins on
+   `http://127.0.0.1:30001`).
 3. Expect the notification **"AI Tool connected"** (bottom-left shows
    `Claude [GM]`). The module dials `ws://localhost:31515` because the test copy's
    `module.json` has `flags.foundry-mcp-bridge.defaultServerPort = 31515`.
@@ -212,11 +214,9 @@ there). Never touch `ai-tool-kit` (the hand-made licensed import world) or `curs
 - Testing the AI Tool (calling tools, guarded writes, dashboard, pickers, vault, the M0+M1 smoke
   checklist): the `foundry-ai-tool` skill.
 - Foundry's own screens (setup, join, sidebar, controls, sheets, settings, chat, combat, dnd5e
-  sheets): the `foundry-core-ui` skill and its verified reference pages.
-- Browser pane gotchas that bite here: the pane is smaller than Foundry's minimum (resize the tab
-  to 1440×900); a tab that loads while hidden renders at 0×0 and its canvas fails (reload it in
-  front); opening a second tab with `preview_start` can reload the first (use `tabs_create` +
-  `navigate`); a second user needs a second origin (`http://127.0.0.1:30001` for `Player`).
+  sheets): the `foundry-core-ui` skill and its reference pages.
+- Browser pane gotchas (pane size, hidden tab, second tab, second origin): `foundry-core-ui`,
+  "Ground rules".
 - Two test servers in one browser share the session cookie (cookies ignore the port): joining A
   at `localhost:30001` while B is open at `localhost:30002` makes B's next file upload fail with
   `User [] does not have permission to upload files` and the module's `File upload failed`
@@ -261,5 +261,3 @@ Read the data folder directly (read-only):
   "Failed to resolve module specifier "@gnuminator/shared"" means the module did not load at
   all: a module file imports a runtime value from a workspace package (only `import type` works
   in the browser; `browser-imports.test.ts` guards this).
-- Later (before the new campaign) everything moves to an Orange Pi 5 Pro; the scripts are
-  PowerShell 7 and handle Linux paths, but the Pi setup is its own task.

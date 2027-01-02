@@ -8,13 +8,15 @@ description: The on-demand planner - Backlog and Waiting notes, starting lanes, 
 The planner runs on Opus, on demand, for one outcome, then ends (D-141, see Ending). Vault paths are under
 `C:\Users\chris\Documents\Obsidian\vault\Dev\Foundry AI Tool\` (pull first, push after). History: vault `Decisions/Decisions log.md`.
 
+First turn: rename this session "Planner" (`set_session_title "self"`), then close and archive any previous planner
+(Remote Control on it: turn that off first).
+
 ## Read the state (measured)
 
 - `node scripts/backlog.mjs status --planner` (claims and progress lines, open PRs with CI and review verdict, the merge train,
   main's CI, due Waiting), then `Waiting.md` and CLAUDE.md "Holds now". Lanes message nobody and the merge runner merges, so
-  read every progress line once, inherited lanes included. Message a lane only when idle under 55 minutes. A lane
-  that stopped with a handover and no running successor gets one (Sonnet; the brief points at its `Handoff/<lane> prompt <date>.md`;
-  a card if sessions cannot start); archive it first (if the folder stays, `git checkout --detach` there once clean).
+  read every progress line once, inherited lanes included. Message a lane only when idle under 55 minutes. Lanes
+  start their own successors: never start one for them; tell the user of a stopped lane that has none.
 - Main red: see Main is red. `list_sessions` with a small `limit` shows who runs (`{"linked": true}` for your own);
   never a long list or `include_archived` (three cost 22k tokens). `get_usage` with each running lane's id (lanes
   underreport) and `"self"` for the plan percentages.
@@ -39,15 +41,15 @@ lines together. The board's Lanes zone warns on two lanes on one path or a claim
 - Each lane owns its files and test server. Respect CLAUDE.md holds.
 - Brief: the Backlog item, state, open PRs, links, done-when, "load the `lane`
   skill, follow CLAUDE.md", claim and report "ready to merge" through `backlog.mjs`, message nobody, ask the user through `AskUserQuestion`, never through the planner. Pi work carries `pi-work`.
-- `start_session` takes `model` as a full id (e.g. `claude-sonnet-5-5`): Sonnet for coding, Haiku for read-only work,
+- `start_session` takes `model` as a full id (e.g. `claude-sonnet-5-6`, `claude-opus-5-6`): Sonnet for coding, Haiku for read-only work,
   Opus only for risky design. Every start, Agent and Workflow `agent()` call sets it (unset inherits
   Opus). Every `start_session` also passes `effort: "medium"` (unset inherits yours). If the app refuses a start (automated turn, phone, session started by a session), propose a card.
 
 ## Ending
 
-The planner ends after its outcome: no successor, no handover note. Before it stops it detaches
+It ends after its outcome: no successor, no handover note. First it detaches
 every lane it started (`mcp__ccd_session_mgmt__detach_session`; irreversible; refused for one
-the user placed), pushes the vault and archives itself (see Session cleanup).
+the user placed), pushes the vault and asks (question tool) whether to archive itself; never unasked.
 
 ## Decisions and holds
 
@@ -94,8 +96,8 @@ targets. A rule or tool that moves neither is removed. **Pace** is judged by hou
 `pace-active-hours-left`. Pace is information only: it never holds or adds a lane.
 `usage:now` writes the closed week into vault `Weekly check.md` (the Week page) on its first run after the reset; push the vault.
 Monthly: list the workflow action pins (`uses:` lines in `.github/workflows`) with their age; bump or leave.
-Glance at upstream Actor Studio releases after 2.10.5: a lane rebases it onto our fork,
-the module kit passes, then stage 13 installs it.
+Glance at upstream Actor Studio releases newer than ours: a lane rebases onto our fork,
+module kit passes, stage 13 installs it.
 
 **`Usage now.md` (the board's usage card):** at each planner start and before each lane start, read
 `get_usage "self"` (windows "Weekly · all models", "5-hour limit", optionally "Weekly · <model>")

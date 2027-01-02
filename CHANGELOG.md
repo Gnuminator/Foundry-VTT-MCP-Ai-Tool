@@ -144,11 +144,17 @@
 - **The merge train waits for the map:** when another test left a different scene active on the test
   server, the merge runner looked at the map before it was drawn and stopped. It now waits until
   Test Arena is viewed and drawn.
+- **Test kit knows the new buttons:** the Foundry controls scenario accepts Notice, Fight here and Bring
+  the party here in the AI Tool group, and a player's own My turn strip setting.
 
 ### Tools
 
 - **Lane plugin refreshed:** the session-notes skill in the lane kit plugin matches the repo again.
 - **Lane plugin refreshed again before v0.39.0:** the session-notes and foundry-modules skills in the plugin match the repo.
+- **Lane plugin kept in step:** the foundry-modules skill in the plugin matches the repo after the latest module note.
+- **Release posts as cards:** `announce.mjs card` sends a Discord card from a JSON file, with pictures
+  and link buttons, and `card preview` sends it to your own DM with the bot first. The Pi's separate
+  "The server now runs" line is gone from the next release, because the card says it (discord-post-cards).
 
 ### Session notes
 
@@ -189,9 +195,10 @@
 ### Docs
 
 - **Quick card for fights:** two ways to take more than one target (Shift+T, or right-click a name in
-  the turn order), and Shield is now put on by the player with Apply on their own card; no target needs
-  removing first (quick-card-targets).
+  the turn order) (quick-card-targets).
 - The players' quick card (English and Danish) has a line on Ready.
+- **Fight card and Shield:** the quick card (English and Danish) says that casting Shield adds the +5 AC
+  at once, with no Apply.
 
 ### Bridge
 

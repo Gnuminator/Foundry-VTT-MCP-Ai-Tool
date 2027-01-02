@@ -22,8 +22,10 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           fail: true
-          # History is never rewritten; .claude holds Claude's own skills; the vault repo is private;
-          # raspberrypi.com answers link checkers with 403 (it opens fine in a browser).
+          # History is never rewritten; .claude holds Claude's own skills, and plugin/ is a generated
+          # copy of them; the vault repo is private; raspberrypi.com and claude.ai answer link
+          # checkers with 403 (they open fine in a browser); the Leipzig corpus site (the licence
+          # source of a word list) times out often.
           # docs/wiki holds only the two landing pages (index.md, index.da.md): their media and
           # page links are absolute site paths under /Foundry-VTT-MCP-Ai-Tool/ that lychee cannot
           # resolve from the checkout (--root-dir has no way to drop a prefix). The wiki build's
@@ -34,8 +36,11 @@ jobs:
             --exclude-path docs/history
             --exclude-path .claude
             --exclude-path docs/wiki
+            --exclude-path plugin/foundry-lane-kit
             --exclude 'github\.com/Gnuminator/obsidian-vault'
             --exclude 'raspberrypi\.com'
+            --exclude '^https://claude\.ai'
+            --exclude 'wortschatz\.uni-leipzig\.de'
             --accept 200,204,206,429
             --max-retries 3
             './**/*.md'

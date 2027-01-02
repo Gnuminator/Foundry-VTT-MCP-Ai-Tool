@@ -1,0 +1,48 @@
+name: Pi weekly full run
+
+# A push to main runs the Pi container tests only when a Pi input changed (ci.yml, job pi-changes).
+# Once a week this starts the whole of ci.yml on main by hand, and a dispatched run runs everything.
+#
+# How a red week is noticed: a dispatched run on main counts as main's CI for the merge gate and the
+# merge runner, so a red one stops merging until it is rerun green; and this workflow waits for that
+# run and goes red with it, which GitHub mails to whoever last changed the schedule below. Failed
+# jobs get one rerun first (main-red-revert.yml only reruns push runs).
+on:
+  schedule:
+    - cron: '41 3 * * 1' # Mondays 03:41 UTC, no game and no merging at that hour
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: pi-weekly
+  cancel-in-progress: false
+
+jobs:
+  full-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Start ci.yml on main, wait for it, rerun failed jobs once
+        run: |
+          started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          gh workflow run ci.yml --ref main
+          id=""
+          for _ in $(seq 1 30); do
+            sleep 10
+            id="$(gh run list --workflow ci.yml --branch main --event workflow_dispatch --limit 10 \
+              --json databaseId,createdAt --jq "[.[] | select(.createdAt >= \"$started\")] | last | .databaseId // empty")"
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::the dispatched CI run never showed up"; exit 1; }
+          echo "CI run: https://github.com/$GH_REPO/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
+          gh run watch "$id" --interval 60 --exit-status >/dev/null && exit 0
+          echo "The run failed: rerunning its failed jobs once."
+          gh run rerun "$id" --failed
+          sleep 30
+          gh run watch "$id" --interval 60 --exit-status >/dev/null ||
+            { echo "::error::the weekly full run is red: https://github.com/$GH_REPO/actions/runs/$id"; exit 1; }

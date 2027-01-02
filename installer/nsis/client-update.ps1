@@ -20,8 +20,9 @@
        the table for its version again every hour meanwhile. A manual run (-Now) does not wait.
     5. runs the installer silently (/S /TUNNEL= /PORT=, or /HOST= /PORT= on a direct install; no
        token argument, so the installer keeps the stored token).
-    6. if the installer fails, the files it replaced are put back, and automatic runs leave that
-       version alone for 12 hours (the hourly checks would otherwise repeat it). -Now tries at once.
+    6. if the installer fails, the files it replaced are put back. After that, or any failure that
+       is not a network error (a bad checksum, an installer that cannot start), automatic runs leave
+       the version alone for 12 hours, or the hourly checks would repeat it. -Now tries at once.
 
   Switching auto-update off, or uninstalling, ends a waiting run at its next look.
 
@@ -72,7 +73,7 @@ $logPath = Join-Path $StateDir 'update.log'
 $statusPath = Join-Path $StateDir 'update-status.json'
 $configPath = Join-Path $StateDir 'tunnel.json'
 $directPath = Join-Path $StateDir 'direct.json'
-# The version whose installer last failed, and when: hourly runs do not try it again at once.
+# The version that last failed to install, and when: hourly runs do not try it again at once.
 $failedPath = Join-Path $StateDir 'install-failed.json'
 $failedHoldHours = 12
 # An automatic run can hold its download for days, so it is kept here, where temp cleaners do not look.
@@ -232,12 +233,16 @@ function Import-Reg([string]$file) {
   & reg.exe import $file 2>&1 | Out-Null
 }
 
-# True when this version's installer failed a short while ago.
+# True when this version failed to install a short while ago.
 function Test-FailedLately([string]$version) {
   try {
     $f = Get-Content -LiteralPath $failedPath -Raw | ConvertFrom-Json
     return ([string]$f.version -eq $version -and ((Get-Date) - [datetime]$f.at).TotalHours -lt $failedHoldHours)
   } catch { return $false }
+}
+
+function Save-Failed([string]$version) {
+  try { ([ordered]@{ version = $version; at = (Get-Date -Format 's') } | ConvertTo-Json) | Set-Content -LiteralPath $failedPath -Encoding UTF8 } catch { }
 }
 
 # The version the table runs, or '' when it does not answer with one.
@@ -459,8 +464,8 @@ try {
     # left alone; an upgrade does not need them changed, they name the same files).
     if (@(0, 3, 4) -notcontains $p.ExitCode) {
       # First: restarting the tunnel below starts a check, which must already see this.
-      try { ([ordered]@{ version = $pi; at = (Get-Date -Format 's') } | ConvertTo-Json) | Set-Content -LiteralPath $failedPath -Encoding UTF8 } catch { }
-      $left =Restore-Backup $backup
+      Save-Failed $pi
+      $left = Restore-Backup $backup
       foreach ($rf in $regFiles) { Import-Reg $rf }
       if ($tunnelOk) { try { Start-ScheduledTask -TaskName 'Foundry AI Tool tunnel' -ErrorAction Stop } catch { } }
       $how = if ($left -gt 0) { "$left old files could not be put back; run the installer again" } else { 'the old files were put back' }
@@ -468,9 +473,12 @@ try {
       exit 1
     }
     Remove-Item -LiteralPath $failedPath -Force -ErrorAction SilentlyContinue
-    Set-Status 'updated'"updated $installed -> $pi (token kept); restart Claude Desktop to load it" $installed $pi
+    Set-Status 'updated' "updated $installed -> $pi (token kept); restart Claude Desktop to load it" $installed $pi
     exit 0
   } catch {
+    # A network error is worth the next hour's try, and so is another update in the way.
+    $again = $_.Exception -is [System.Net.WebException] -or $_.Exception.Message -eq 'another update is still running'
+    if (-not $again) { Save-Failed $pi }
     $state = if ($ran) { 'run the installer again' } else { 'the old install is unchanged' }
     Set-Status 'failed' "update stopped: $($_.Exception.Message); $state" $installed $pi
     exit 1

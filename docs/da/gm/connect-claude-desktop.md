@@ -1,6 +1,6 @@
 ---
 source: gm/connect-claude-desktop.md
-sourceHash: 306ca67151bd
+sourceHash: 0d3df76432b5
 title: Forbind Claude Desktop til serveren
 description: Installer den lille Windows-klient, så Claude Desktop på din PC når det Foundry AI Tool, der kører på hjemmeserveren, med en nøgle som kun du har.
 ---
@@ -69,8 +69,9 @@ hver time, så længe du er logget ind. Er din klient ældre, henter den præcis
 installerer den lydløst med din nøgle bevaret. Er Claude Desktop åben, venter den i baggrunden og
 installerer, når du afslutter Claude Desktop fra systembakken (det er ikke nok at lukke vinduet);
 giv den et halvt minut, før du starter Claude Desktop igen. Fejler hentningen eller tjekket,
-installeres intet; fejler selve installationen, lægger den de gamle filer tilbage og lader den udgave
-være i 12 timer ("Update the client now" prøver med det samme). Resultatet er
+installeres intet; fejler selve installationen, lægger den de gamle filer tilbage. Efter et
+fejlet tjek eller en fejlet installation får den udgave lov at ligge i 12 timer ("Update the client
+now" prøver med det samme); en fejlet hentning prøves igen næste time. Resultatet er
 én linje i `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; genstart Claude Desktop bagefter for
 at indlæse den nye klient. Beskeden "opdatering klar" på dashboardet forsvinder, når din klient
 svarer til bordet.

@@ -66,8 +66,9 @@ every hour while you stay signed in. If your client is older, it downloads that 
 `SHA256SUMS.txt`, and installs it silently with your key kept. If Claude Desktop is open, it waits
 in the background and installs when you quit it from the tray (closing the window is not enough);
 give it about half a minute before you start Claude Desktop again. If the download or the check
-fails, nothing is installed; if the installer itself fails, it puts the old files back and leaves
-that version alone for 12 hours ("Update the client now" tries at once). The result is one line in `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; restart
+fails, nothing is installed; if the installer itself fails, it puts the old files back. After a
+failed check or installer, that version is left alone for 12 hours ("Update the client now" tries
+at once); a failed download is tried again the next hour. The result is one line in `%LOCALAPPDATA%\FoundryMCPServer\tunnel\update.log`; restart
 Claude Desktop afterwards to load the new client. The "update available" notice on the dashboard
 goes away once your client matches the table.
 

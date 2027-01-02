@@ -131,6 +131,7 @@ const canRun = process.platform === 'win32' && existsSync(csc);
 describe('client-update.ps1 behaviour', { skip: !canRun && 'needs Windows and csc.exe' }, () => {
   let root, server, port, fakeExe, exeBytes, idleExe;
   let sumsLine = null; // what the server answers for SHA256SUMS.txt
+  let down = false; // the release page answers nothing but 404
 
   before(async () => {
     root = mkdtempSync(path.join(os.tmpdir(), 'client-update-test-'));
@@ -160,8 +161,9 @@ class P { static int Main(string[] a) {
     const i = spawnSync(csc, ['/nologo', `/out:${idleExe}`, idleCs], { encoding: 'utf8' });
     assert.equal(i.status, 0, i.stdout + i.stderr);
     server = http.createServer((req, res) => {
-      if (req.url === '/v0.29.1/FoundryMCPServer-Setup-v0.29.1.exe') return res.end(exeBytes);
-      if (req.url === '/v0.29.1/SHA256SUMS.txt') return res.end(sumsLine ?? '');
+      if (!down && req.url === '/v0.29.1/FoundryMCPServer-Setup-v0.29.1.exe')
+        return res.end(exeBytes);
+      if (!down && req.url === '/v0.29.1/SHA256SUMS.txt') return res.end(sumsLine ?? '');
       res.statusCode = 404;
       res.end();
     });
@@ -486,6 +488,24 @@ class P { static int Main(string[] a) {
     assert.equal(status(d).result, 'failed');
     assert.ok(!existsSync(path.join(d.inst, 'args.txt')));
     assert.equal(readFileSync(path.join(d.inst, 'sentinel.txt'), 'utf8'), 'old');
+    // The next hourly run does not download the same bad release again.
+    const again = await run(d, ['-ClaudeProcess', 'NoSuchProcessXyz']);
+    assert.equal(again.code, 0, again.out);
+    assert.equal(status(d).result, 'failed');
+  });
+
+  test('a download that fails is tried again the next run', async () => {
+    const d = fresh('no-download');
+    const args = ['-ClaudeProcess', 'NoSuchProcessXyz'];
+    sumsLine = goodSums();
+    down = true;
+    try {
+      assert.equal((await run(d, args)).code, 1);
+    } finally {
+      down = false;
+    }
+    assert.equal((await run(d, args)).code, 0);
+    assert.equal(status(d).result, 'updated');
   });
 
   test('good checksum: installer runs silently with tunnel and port, token untouched', async () => {
@@ -803,8 +823,13 @@ class P { static int Main(string[] a) {
       for (let i = 0; i < 400 && count() < 3; i++) await sleep(100);
       assert.ok(count() >= 3, `started ${count()} times`);
       rmSync(flag);
-      await sleep(3000); // a start already under way finishes
-      const off = count();
+      // A start already under way may take a while on a slow machine: wait for a quiet stretch.
+      let off = count();
+      for (let quiet = 0, i = 0; quiet < 60 && i < 400; i++) {
+        await sleep(100);
+        quiet = count() === off ? quiet + 1 : 0;
+        off = count();
+      }
       await sleep(5000);
       assert.equal(count(), off, 'nothing starts while switched off');
     } finally {

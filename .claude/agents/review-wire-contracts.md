@@ -47,14 +47,15 @@ Do not invent line numbers. Return the finished review note as your answer.
 
 A missing or bypassed guard, a wrong condition, or two sides of a contract that disagree about what is written, refused, shown or undone is at least Medium, however small the diff. Low stays for wording, style, text-only mismatches and hardening.
 
-## Output (the merge gate reads this)
+## Output
+
+Your answer is the note body; the caller saves it with `scripts/review-note.mjs`, which writes the
+heading and the `Head reviewed:` line and checks the verdict. Write:
 
 ```
-# PR #<N> Opus review: <title>
-Reviewer: Opus, read-only. Scope: <what you read>.
-Head reviewed: <full 40-character sha>
+Scope: <what you read>.
 ## Verdict
-**Merge after fixes.** <one or two sentences; use exactly one of the three phrases Merge. / Merge after fixes. / Do not merge., in bold>
+**Merge after fixes.** <one or two sentences; the bold phrase is Merge. / Merge after fixes. / Do not merge.>
 ## What was checked
 <checklist items with READ / INFERRED>
 ## Findings
@@ -62,5 +63,6 @@ Head reviewed: <full 40-character sha>
 file:line, what is wrong, a concrete failure, the fix.
 ```
 
-`Head reviewed:` is one line directly above `## Verdict`. The first bold text under Verdict is
-exactly one of the three phrases. A delta round (the caller sends you a new head sha) returns a full note again, with the new `Head reviewed:` line and its own `## Verdict`. Say "None" for an empty severity. Lows rule: file a low only if a user would notice it or it can give a wrong result, and name its file in the line. If the PR itself only files lows (a lows or sweep PR), report mediums and highs but file no new lows. Do not write em dashes.
+Say "None" for an empty severity. A delta round (a new head sha) returns a full body again. File a
+low only if a user would notice it or it can give a wrong result, and name its file; a PR that only
+files lows gets no new lows. Do not write em dashes.

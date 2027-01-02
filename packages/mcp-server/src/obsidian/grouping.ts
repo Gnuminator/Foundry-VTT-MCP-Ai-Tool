@@ -215,11 +215,159 @@ function isAmbientOnly(group: UnionSessionGroup): boolean {
   );
 }
 
+/** Fewest players connected at once that make an unmarked group a play session. */
+const MIN_PLAYERS = 2;
+
+/** A marked group shorter than this, with no player connected, is a test of the button. */
+const TEST_MARKER_MS = 10 * 60 * 1000;
+
+/** Kept before the second player arrives: the first one's arrival belongs to the session. */
+const ARRIVAL_MS = 10 * 60 * 1000;
+
+/** `[from, to]` in ms. */
+type Span = [number, number];
+
+/**
+ * Who was connected when, from the play records. `null` when the log has no join records that say
+ * who is a GM, so nothing can be told about players (older logs, the tests).
+ */
+interface Presence {
+  /** Times when at least one player was connected. */
+  any: Span[];
+  /** Times when at least {@link MIN_PLAYERS} players were connected at once. */
+  enough: Span[];
+}
+
+function readPresence(records: readonly PlayRecord[]): Presence | null {
+  const known = new Set<string>();
+  let told = false;
+  for (const record of records) {
+    if (record.kind !== 'user-join' || typeof record.data?.isGM !== 'boolean') continue;
+    told = true;
+    // The TV's table viewer is a screen, not a person.
+    if (!record.data.isGM && record.data.tableViewer !== true && record.userId) {
+      known.add(record.userId);
+    }
+  }
+  if (!told) return null;
+
+  const sorted = [...records].sort((a, b) => a.t - b.t);
+  const present = new Set<string>();
+  const out: Presence = { any: [], enough: [] };
+  const open: Array<number | null> = [null, null];
+  const spans = [out.any, out.enough];
+  const least = [1, MIN_PLAYERS];
+  let previous: number | null = null;
+  const settle = (t: number): void => {
+    for (let i = 0; i < spans.length; i++) {
+      const from = open[i] ?? null;
+      if (present.size >= (least[i] ?? 1)) {
+        if (from === null) open[i] = t;
+      } else if (from !== null) {
+        spans[i]?.push([from, t]);
+        open[i] = null;
+      }
+    }
+  };
+  for (const record of sorted) {
+    // After a long silence nobody is counted as still connected (a restart logs no leaves).
+    if (previous !== null && record.t - previous > SESSION_GAP_MS) {
+      present.clear();
+      settle(previous);
+    }
+    const userId = record.userId;
+    if (userId && known.has(userId)) {
+      if (record.kind === 'user-leave') present.delete(userId);
+      else present.add(userId);
+      settle(record.t);
+    }
+    previous = record.t;
+  }
+  if (previous !== null) {
+    present.clear();
+    settle(previous);
+  }
+  return out;
+}
+
+function hasMarker(events: readonly SessionEvent[], type: string): boolean {
+  return events.some(e => e.eventType === type);
+}
+
+/** The part of `spans` inside the group, as one span from the first to the last moment. */
+function overlap(group: UnionSessionGroup, spans: readonly Span[]): Span | null {
+  const from = groupStartMs(group);
+  const to = groupEndMs(group);
+  const inside = spans.filter(([a, b]) => b >= from && a <= to);
+  const first = inside[0];
+  const last = inside[inside.length - 1];
+  return first && last ? [Math.max(first[0], from), Math.min(last[1], to)] : null;
+}
+
+/** The group cut down to one span of time. */
+function trim(group: UnionSessionGroup, [from, to]: Span): UnionSessionGroup {
+  const within = (t: number): boolean => t >= from && t <= to;
+  return {
+    ...group,
+    events: group.events.filter(e => within(eventTimeMs(e))),
+    playRecords: group.playRecords.filter(r => within(r.t)),
+  };
+}
+
+/**
+ * Keep only what was played, so prep and tests take no session number:
+ * - a marked group (`mark-play-session`, Start or End) counts, except a closed one under
+ *   {@link TEST_MARKER_MS} with no player connected;
+ * - an unmarked group counts only for the time {@link MIN_PLAYERS} players were connected at once,
+ *   and is cut down to that time;
+ * - what was played just before the GM pressed Start belongs to the marked session.
+ */
+function playedOnly(groups: UnionSessionGroup[], presence: Presence): UnionSessionGroup[] {
+  const out: UnionSessionGroup[] = [];
+  let leadIn: UnionSessionGroup | null = null;
+  for (const group of groups) {
+    const marked = group.startedBy === 'marker' || hasMarker(group.events, 'session-end');
+    if (!marked) {
+      const played = overlap(group, presence.enough);
+      if (!played) continue;
+      const cut = trim(group, [played[0] - ARRIVAL_MS, played[1]]);
+      // `marker` with no End marker in it: a Start marker closed it.
+      if (group.endedBy === 'marker') leadIn = cut;
+      else out.push(cut);
+      continue;
+    }
+    const isTest =
+      group.startedBy === 'marker' &&
+      !group.paper &&
+      group.endedBy !== 'open' &&
+      groupEndMs(group) - groupStartMs(group) < TEST_MARKER_MS &&
+      !overlap(group, presence.any);
+    const before: UnionSessionGroup | null = leadIn;
+    leadIn = null;
+    if (isTest) {
+      if (before) out.push(before);
+      continue;
+    }
+    out.push(
+      before
+        ? {
+            ...group,
+            events: [...before.events, ...group.events],
+            playRecords: [...before.playRecords, ...group.playRecords],
+          }
+        : group
+    );
+  }
+  if (leadIn) out.push(leadIn);
+  return out;
+}
+
 /**
  * Group the union of session-log events and play records (shared contract 5),
  * then split each group's synthetic events back into the session-log events
- * and play records that produced them. Inferred groups with nothing but
- * ambient play records are left out (they get no session number).
+ * and play records that produced them. Only played groups are returned (see
+ * {@link playedOnly}), and inferred groups with nothing but ambient play records
+ * are left out: what is left out gets no session number.
  */
 export function groupWithPlayRecords(
   logEvents: SessionEvent[],
@@ -235,7 +383,7 @@ export function groupWithPlayRecords(
   const byEventId = new Map<string, PlayRecord>();
   for (const record of split.playRecords) byEventId.set(playRecordEventId(record), record);
   const union = [...split.logEvents, ...split.playRecords.map(playRecordAsEvent)];
-  const groups = groupSessionEvents(union)
+  const all = groupSessionEvents(union)
     .map((group): UnionSessionGroup => {
       const events: SessionEvent[] = [];
       const records: PlayRecord[] = [];
@@ -255,6 +403,8 @@ export function groupWithPlayRecords(
       };
     })
     .filter(group => !isAmbientOnly(group));
+  const presence = readPresence(split.playRecords);
+  const groups = presence ? playedOnly(all, presence).filter(group => !isAmbientOnly(group)) : all;
 
   for (const gap of gapLines) {
     const t = eventTimeMs(gap);

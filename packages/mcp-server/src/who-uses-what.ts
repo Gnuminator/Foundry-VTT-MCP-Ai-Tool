@@ -458,6 +458,8 @@ export function buildWhoUsesWhat(input: {
     }
   }
 
+  // A page reports its view again every few minutes and on close: one view per page load.
+  const viewed = new Set<string>();
   for (const e of input.usageEvents) {
     const key = e.who.role === 'gm' ? 'gm' : (e.who.userId ?? 'unknown');
     const r = row(
@@ -465,7 +467,10 @@ export function buildWhoUsesWhat(input: {
       e.who.role === 'gm' ? 'gm' : e.who.userId ? 'player' : 'unknown',
       e.who.name
     );
-    const n = e.count ?? 1;
+    const viewKey = `${e.clientId}\u0000${e.name}`;
+    const again = e.kind === 'view' && viewed.has(viewKey);
+    if (e.kind === 'view') viewed.add(viewKey);
+    const n = again ? 0 : (e.count ?? 1);
     r.controls.events += n;
     const m = perControl.get(key) ?? new Map<string, number>();
     m.set(e.name, (m.get(e.name) ?? 0) + n);

@@ -83,7 +83,9 @@ per session and to group the play log.
   again what **Turn on for tonight** turned on (see below), and GM Actions.
 - Starting a session writes a line in the tool's own log and turns GM Actions on, so tools that
   change the game can run after you confirm.
-- If you forget, the notes still split sessions at a gap of 3 hours without events.
+- If you forget, a night still counts: without **Start session**, a session is the time two or more
+  players were connected at once. Prep, tests and one player looking around get no session number.
+  A gap of 3 hours without events starts a new one.
 
 The Obsidian button next to it opens your campaign's Home note in Obsidian (see "Open in Obsidian" below).
 

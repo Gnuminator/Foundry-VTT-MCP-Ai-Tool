@@ -62,6 +62,16 @@ interface WorldState {
   lastProblems: string;
 }
 
+/** How the last renders went, for the pre-flight check. */
+export interface ExportHealth {
+  /** ISO time of the last render that wrote everything; null before the first. */
+  lastSuccessAt: string | null;
+  /** Why the last render failed (the whole run or some notes), or null when it did not. */
+  lastError: string | null;
+  /** Notes the last render could not write. */
+  failedNotes: number;
+}
+
 export class ObsidianAutoRender {
   private readonly options: ObsidianAutoRenderOptions;
   private readonly debounceMs: number;
@@ -70,6 +80,7 @@ export class ObsidianAutoRender {
   private readonly exportWorld: typeof exportWorldToObsidian;
   private readonly worlds = new Map<string, WorldState>();
   private stopped = false;
+  private exportHealth: ExportHealth = { lastSuccessAt: null, lastError: null, failedNotes: 0 };
 
   constructor(options: ObsidianAutoRenderOptions) {
     this.options = options;
@@ -77,6 +88,11 @@ export class ObsidianAutoRender {
     this.maxWaitMs = Math.max(options.maxWaitMs ?? DEFAULT_RENDER_MAX_WAIT_MS, this.debounceMs);
     this.now = options.now ?? ((): number => Date.now());
     this.exportWorld = options.exportWorld ?? exportWorldToObsidian;
+  }
+
+  /** How the last render went, over every world. */
+  health(): ExportHealth {
+    return { ...this.exportHealth };
   }
 
   /** Ask for a render of `worldId` soon. Cheap; safe to call on every change. */
@@ -166,7 +182,18 @@ export class ObsidianAutoRender {
         toolNames: this.options.toolNames?.() ?? null,
       });
       this.report(result, w);
+      const first = result.errors[0];
+      this.exportHealth = {
+        lastSuccessAt: first ? this.exportHealth.lastSuccessAt : new Date(this.now()).toISOString(),
+        lastError: first ? `${first.path}: ${first.error}` : null,
+        failedNotes: result.errors.length,
+      };
     } catch (error) {
+      this.exportHealth = {
+        ...this.exportHealth,
+        lastError: errorMessage(error),
+        failedNotes: 0,
+      };
       logger.warn('Obsidian render failed', {
         worldId,
         error: errorMessage(error),

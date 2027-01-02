@@ -14,6 +14,7 @@ export const preflightModule = defineToolModule({
       obsidianVaultDirSet: Boolean(services.obsidianVaultDir),
       pumpHealth: services.pumpHealth,
       mirrorStatus: services.mirrorStatus,
+      exportStatus: services.exportStatus,
       logger: services.logger,
     }),
   definitions: tools => tools.getToolDefinitions(),

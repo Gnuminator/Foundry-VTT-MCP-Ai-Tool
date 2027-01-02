@@ -85,7 +85,11 @@ import {
 } from './session-control.js';
 import { SessionNotesService, controlError, handleSessionNotes } from './session-notes/index.js';
 import { UsagePump } from './usage-pump.js';
-import { ObsidianAutoRender, obsidianAutoRenderSettings } from './obsidian/auto-render.js';
+import {
+  ObsidianAutoRender,
+  obsidianAutoRenderSettings,
+  type ExportHealth,
+} from './obsidian/auto-render.js';
 import { EveryoneNotes } from './obsidian/everyone-notes.js';
 import { ObsidianMirrorPump } from './obsidian/mirror-pump.js';
 import { messageOf } from './types/server-types.js';
@@ -337,6 +341,7 @@ async function startBackend(): Promise<void> {
     onPlaySessionMarked: renderObsidian,
     wrapperStatus: () => wrapperRegistry.status(),
     pumpHealth: (): PumpHealthSnapshot[] => pumpHealthSources.map(source => source()),
+    exportStatus: (): ExportHealth | null => obsidianRender?.health() ?? null,
     obsidianVaultDir,
     sessionsDir: sessionsDirFrom(process.env.FVTT_SESSIONS_DIR),
     mirrorStatus: (): ReturnType<ObsidianMirrorPump['status']> | null =>

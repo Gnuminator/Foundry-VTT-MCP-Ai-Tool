@@ -26,6 +26,7 @@ import type { ToolHintSpec } from '../tool-hints.js';
 import type { ToolCallContext, ToolDefinitionLike } from '../tool-router.js';
 import type { ToolSetName } from '../tool-sets.js';
 import type { ObsidianMirrorToolsOptions } from './obsidian-mirror.js';
+import type { ExportHealth } from '../obsidian/auto-render.js';
 import type { PlaySessionToolsOptions } from './play-session.js';
 import type { PreflightToolsOptions } from './preflight.js';
 
@@ -60,6 +61,8 @@ export interface ToolServices {
   /** Where the voice pipeline writes session folders (FVTT_SESSIONS_DIR or the default). */
   sessionsDir: string;
   mirrorStatus: ObsidianMirrorToolsOptions['status'];
+  /** How the last Obsidian render went; null when no folder is set. */
+  exportStatus?: (() => ExportHealth | null) | undefined;
   mirrorEnv: NonNullable<ObsidianMirrorToolsOptions['env']>;
   /** The player set's extra deny terms from the Pi config, read at each call. */
   playerExtraDenyTerms: () => readonly string[];

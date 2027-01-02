@@ -672,11 +672,15 @@ describe('buildStats', () => {
       sceneId: null,
       data: { name: 'Table', isGM: false, tableViewer: true },
     });
-    const stats = build([
-      roll('roll:n1', T0, PC, 'mn1', {}, { userId: 'u1', userName: 'Anna' }),
-      presence('user-join:tv:1', 'user-join', T0 + 1000),
-      presence('user-leave:tv:2', 'user-leave', T0 + 2000),
-    ]);
+    const stats = build(
+      [
+        roll('roll:n1', T0, PC, 'mn1', {}, { userId: 'u1', userName: 'Anna' }),
+        presence('user-join:tv:1', 'user-join', T0 + 1000),
+        presence('user-leave:tv:2', 'user-leave', T0 + 2000),
+      ],
+      // Marked: one roll is not a session on its own.
+      [{ id: 'start', timestampMs: T0 - 1000, eventType: 'session-start' }]
+    );
     expect(stats.sessions[0]?.users).toEqual(['Anna']);
   });
 

@@ -9,7 +9,7 @@
     "packages/foundry-module/src/npc-turn.ts": 1158,
     "packages/foundry-module/src/play-recorder.ts": 2161,
     "packages/foundry-module/src/session-events.ts": 1313,
-    "packages/mcp-server/src/backend.ts": 1034,
+    "packages/mcp-server/src/backend.ts": 1039,
     "packages/mcp-server/src/change-history.ts": 1446,
     "packages/mcp-server/src/guarded-write/service.ts": 1537,
     "packages/mcp-server/src/handouts/service.ts": 1296,
@@ -504,6 +504,12 @@
       "file": ".claude/hooks/guard-remote-commands.mjs",
       "lines": 1626,
       "reason": "Time limit for the guard's checks after the tenth Opus review of PR 1604 (fail closed); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": "packages/mcp-server/src/backend.ts",
+      "lines": 1039,
+      "reason": "wires the note export health into pre-flight",
       "pr": ""
     }
   ]

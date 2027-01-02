@@ -151,9 +151,12 @@ describe('ObsidianAutoRender', () => {
       'Obsidian render failed',
       expect.objectContaining({ worldId: 'w1', error: 'disk full' })
     );
+    expect(render.health()).toMatchObject({ lastSuccessAt: null, lastError: 'disk full' });
     render.schedule('w1');
     await vi.advanceTimersByTimeAsync(1000);
     expect(exportWorld).toHaveBeenCalledTimes(2);
+    expect(render.health().lastError).toBeNull();
+    expect(render.health().lastSuccessAt).not.toBeNull();
   });
 
   it('logs written notes, and a lasting skipped note only once', async () => {

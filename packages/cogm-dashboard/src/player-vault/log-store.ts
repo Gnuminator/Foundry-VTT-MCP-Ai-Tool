@@ -27,6 +27,57 @@ import type { VaultSession } from './types.js';
 /** Same rule as `SESSION_GAP_MS` in `packages/mcp-server/src/event-pump.ts`. */
 export const PLAYER_LOG_SESSION_GAP_MS = 3 * 60 * 60 * 1000;
 
+/** Label the sessions: the local date of the first event, then (2), (3) for more that day. */
+function labelled(groups: PlayerEvent[][]): VaultSession[] {
+  const perDay = new Map<string, number>();
+  return groups.map(events => {
+    const day = localDay(events[0].timestampMs);
+    const n = (perDay.get(day) ?? 0) + 1;
+    perDay.set(day, n);
+    return { label: n === 1 ? day : `${day} (${n})`, events };
+  });
+}
+
+/** When a counted play session ran, as `get-play-stats` reports it. */
+interface PlayedSpan {
+  from: number;
+  to: number;
+}
+
+/** The counted sessions' times in a `get-play-stats` answer, or null when it does not say. */
+export function playedSpans(rawStats: unknown): PlayedSpan[] | null {
+  const spans = (rawStats as { sessionSpans?: unknown } | null | undefined)?.sessionSpans;
+  if (!Array.isArray(spans)) return null;
+  return spans.flatMap(span => {
+    const { startedAt, endedAt } = (span ?? {}) as { startedAt?: unknown; endedAt?: unknown };
+    const from = Date.parse(String(startedAt));
+    const to = Date.parse(String(endedAt));
+    return Number.isFinite(from) && Number.isFinite(to) ? [{ from, to }] : [];
+  });
+}
+
+/**
+ * The log without prep and tests: a finished log session keeps only the events inside a counted
+ * play session, and one with none is left out. A session that can still be running (an event less
+ * than `gapMs` old) is left as it is, and so is the whole log when the bridge does not say.
+ */
+export function playedSessions(
+  sessions: VaultSession[],
+  spans: PlayedSpan[] | null,
+  now: number,
+  gapMs: number = PLAYER_LOG_SESSION_GAP_MS
+): VaultSession[] {
+  if (spans === null) return sessions;
+  const groups = sessions.map(session => {
+    const last = session.events[session.events.length - 1];
+    if (last && now - last.timestampMs <= gapMs) return session.events;
+    return session.events.filter(e =>
+      spans.some(s => e.timestampMs >= s.from && e.timestampMs <= s.to)
+    );
+  });
+  return labelled(groups.filter(events => events.length > 0));
+}
+
 /**
  * Most events kept per session. A long, busy evening has a few thousand; beyond this the oldest
  * events of that session are dropped (other sessions are never touched).
@@ -160,13 +211,7 @@ export class PlayerLogStore {
       }
       groups = this.group([...log.events].sort(compareEvents));
     }
-    const perDay = new Map<string, number>();
-    return groups.map(events => {
-      const day = localDay(events[0].timestampMs);
-      const n = (perDay.get(day) ?? 0) + 1;
-      perDay.set(day, n);
-      return { label: n === 1 ? day : `${day} (${n})`, events };
-    });
+    return labelled(groups);
   }
 
   /** A short stable hash of the world's stored events (for the service's change check). */

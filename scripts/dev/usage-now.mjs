@@ -20,6 +20,7 @@ import {
   fetchMergedPrs,
   usageLogFile,
   vaultDirFor,
+  lastFriday,
   windowDays,
 } from './usage-week.mjs';
 import { paceNow, weekStartFor } from './usage-pace.mjs';
@@ -112,10 +113,6 @@ export function checkLines(report) {
       'check-weekly-points-a-day',
       value('weekly % a day') == null ? null : round1(value('weekly % a day')),
     ],
-    [
-      'check-weekly-points-per-pr',
-      value('weekly points per PR') == null ? null : round1(value('weekly points per PR')),
-    ],
   ];
   return rows.filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${k}: ${v}`);
 }
@@ -161,14 +158,16 @@ export function renderNote(lines) {
 export async function writeClosedWeek({ weeklyResets, root, prs, usageLog, saved, vaultDir }) {
   if (weeklyResets === undefined) return null;
   const startMs = weekStartFor(0, weeklyResets);
-  // The window is calendar days (Sunday to the reset's Saturday), as in a hand-run usage:week.
+  // The window is calendar days, Saturday (the reset's day) to the Friday before the next one.
+  // The reset is on a Saturday morning, so a day before its eve is that Friday.
   const file = weeklyNoteFile(vaultDir);
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : '';
-  const first = windowDays(new Date(startMs - 1), 7).keys[0];
+  const end = lastFriday(new Date(startMs - 1));
+  const first = windowDays(end, 7).keys[0];
   if (splitSections(existing).some(([d]) => d === first)) return null;
   const report = await buildReport({
     root,
-    now: new Date(startMs - 1),
+    now: end,
     days: 7,
     prs,
     usageLog,

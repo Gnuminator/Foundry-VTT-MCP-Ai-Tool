@@ -16,9 +16,9 @@ import { projectEvent } from '../player/projection.js';
 import type { ThemeId } from '../theme.js';
 
 import { buildKeepsakeLedgers, type KeepsakeLedger, type KeepsakeStore } from './keepsake.js';
-import type { PlayerLogStore } from './log-store.js';
+import { playedSessions, playedSpans, type PlayerLogStore } from './log-store.js';
 import { renderPlayerVault } from './render.js';
-import type { PlayerVaultInput, VaultPlayer } from './types.js';
+import type { PlayerVaultInput, VaultPlayer, VaultSession } from './types.js';
 import { projectPlayStats } from './stats.js';
 import { writePlayerVault } from './writer.js';
 
@@ -181,9 +181,9 @@ export class PlayerVaultService {
 
     const theme = this.options.theme(world.id);
     const css = this.snippet(theme);
-    const sessions = this.options.store.sessions(world.id);
     const players = this.options.players();
     const rawStats = players.length > 0 ? await this.playStats(world.id) : null;
+    const sessions = this.playedSessions(world.id, rawStats);
 
     for (const player of players) {
       if (rawStats === undefined) {
@@ -290,16 +290,20 @@ export class PlayerVaultService {
     const rules = world ? (this.options.keepsakes?.list(world.id, userId) ?? []) : [];
     if (!world || rules.length === 0) return [];
     let stats = null;
+    const raw = await this.playStats(world.id);
     if (rules.some(r => r.kind === 'purse')) {
       const sheets = (await this.sheets(userId)) ?? [];
-      const raw = await this.playStats(world.id);
       stats = projectPlayStats(
         raw,
         world.id,
         sheets.map(s => ({ id: s.id, name: s.name }))
       );
     }
-    return buildKeepsakeLedgers(rules, this.options.store.sessions(world.id), stats);
+    return buildKeepsakeLedgers(rules, this.playedSessions(world.id, raw), stats);
+  }
+
+  private playedSessions(worldId: string, rawStats: unknown): VaultSession[] {
+    return playedSessions(this.options.store.sessions(worldId), playedSpans(rawStats), Date.now());
   }
 
   /** The player's own sheets, or null when the bridge could not answer. */

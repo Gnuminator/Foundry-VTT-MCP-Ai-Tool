@@ -5,7 +5,8 @@
  *
  * - a relation (`<span class="campaign-link">Ebbe</span>`) becomes `[[Ebbe]]`;
  * - a timeline source (`<a class="campaign-ref" data-ref="transcript.en#^u000556">01:42</a>`)
- *   becomes `[[transcript.en#^u000556|01:42]]`, the exact transcript line;
+ *   becomes the plain time `01:42`: the transcripts are not in the GM vault, so a link to one
+ *   would be dead (the session heading above says which night);
  * - a session block heading becomes `[[Session 00]]`.
  *
  * Wikilinks would be escaped by the converter, so they travel as placeholder words through it and
@@ -58,14 +59,7 @@ export function prepareCampaignHtml(html: string): PreparedCampaignHtml {
     .replace(/<span class="campaign-link">([^<]*)<\/span>/g, (_m, name: string) =>
       token(`[[${safeTarget(name)}]]`)
     )
-    .replace(
-      /<a class="campaign-ref" data-ref="([^"]*)">([^<]*)<\/a>/g,
-      (_m, ref: string, time: string) => {
-        const target = safeTarget(ref);
-        const label = safeTarget(time);
-        return token(label && label !== target ? `[[${target}|${label}]]` : `[[${target}]]`);
-      }
-    )
+    .replace(/<a class="campaign-ref" data-ref="[^"]*">([^<]*)<\/a>/g, '$1')
     .replace(
       /<h4>([^<]*)<\/h4>/g,
       (_m, name: string) => `<h4>${token(`[[${safeTarget(name)}]]`)}</h4>`

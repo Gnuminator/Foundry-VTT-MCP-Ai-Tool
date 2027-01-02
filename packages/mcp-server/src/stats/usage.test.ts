@@ -112,6 +112,26 @@ describe('buildUsageModel', () => {
     expect(m.mostUsed).toHaveLength(20);
   });
 
+  it('counts one view per page load, adding up the time of the later reports', () => {
+    const view = (t: number, clientId: string): UsageEvent => {
+      const event = usageEvent({
+        t,
+        name: 'dash.main.view',
+        kind: 'view',
+        who: GM,
+        durationMs: 90_000,
+      });
+      return { ...event, key: `${clientId}:${t}`, clientId };
+    };
+    const m = buildUsageModel({
+      events: [view(T, 'load1'), view(T + MIN, 'load1'), view(T + 2 * MIN, 'load2')],
+      catalog: CATALOG,
+      toolNames: null,
+      sessions: [],
+    });
+    expect(m.people[0]).toMatchObject({ views: 2, timeOnViewMs: 270_000 });
+  });
+
   it('lists catalogue controls never used by surface, and tools never run', () => {
     expect(model.neverUsed.bySurface.dashboard).toEqual([
       { name: 'dash.tarokka.reveal', kind: 'action' },

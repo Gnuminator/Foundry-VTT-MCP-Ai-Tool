@@ -38,6 +38,8 @@ export interface GetPlayStatsResult {
   campaign: StatsModel['campaign'];
   dice: DiceStats;
   sessionCount: number;
+  /** When each counted session ran (the player vault cuts its logs to these). */
+  sessionSpans: Array<{ startedAt: string; endedAt: string }>;
   /** The requested session's stats, or `null` when none match (no sessions yet). */
   session: SessionStats | null;
   /** One PC when `pcName` matched, every PC otherwise. */
@@ -129,6 +131,7 @@ export class PlayStatsTools {
         campaign: model.campaign,
         dice: model.dice,
         sessionCount: model.sessions.length,
+        sessionSpans: model.sessions.map(s => ({ startedAt: s.startedAt, endedAt: s.endedAt })),
         session,
         pcs,
         fights: buildFightsReport(model.sessions),

@@ -236,3 +236,119 @@ describe('sessionLabel', () => {
     expect(sessionLabel(101)).toBe('101');
   });
 });
+
+describe('groupWithPlayRecords: only played time is a session', () => {
+  const t0 = Date.parse('2026-12-19T09:00:00Z');
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  let seq = 0;
+
+  function rec(
+    kind: PlayRecord['kind'],
+    t: number,
+    userId: string | null = null,
+    data: PlayRecord['data'] = {}
+  ): PlayRecord {
+    seq += 1;
+    return { v: 2, key: `${kind}:${seq}`, t, seq, kind, userId, sceneId: null, data };
+  }
+  const join = (userId: string, t: number, isGM = false, tableViewer = false): PlayRecord =>
+    rec('user-join', t, userId, { isGM, ...(tableViewer ? { tableViewer: true } : {}) });
+  const leave = (userId: string, t: number): PlayRecord =>
+    rec('user-leave', t, userId, { isGM: false });
+  const roll = (t: number, userId: string): PlayRecord => rec('roll', t, userId);
+  const marker = (id: string, t: number, type: string): SessionEvent =>
+    ev(id, new Date(t).toISOString(), type);
+  const times = (g: ReturnType<typeof groupWithPlayRecords>[number] | undefined): number[] =>
+    (g?.playRecords ?? []).map(r => r.t - t0);
+
+  it('gives prep and one player testing alone no session', () => {
+    const records = [
+      join('gm', t0, true),
+      roll(t0 + MIN, 'gm'),
+      join('ann', t0 + 2 * MIN),
+      roll(t0 + 3 * MIN, 'ann'),
+    ];
+    expect(groupWithPlayRecords([], records)).toEqual([]);
+  });
+
+  it('does not count the TV as a player', () => {
+    const records = [join('ann', t0), join('tv', t0, false, true), roll(t0 + MIN, 'ann')];
+    expect(groupWithPlayRecords([], records)).toEqual([]);
+  });
+
+  it('cuts a long unmarked day down to the time two players were connected', () => {
+    const groups = groupWithPlayRecords(
+      [
+        ev('prep', new Date(t0 + 30 * MIN).toISOString()),
+        ev('play', new Date(t0 + 4 * HOUR).toISOString()),
+      ],
+      [
+        join('gm', t0, true),
+        roll(t0 + HOUR, 'gm'),
+        roll(t0 + 2 * HOUR, 'gm'),
+        join('ann', t0 + 3 * HOUR),
+        join('bo', t0 + 3 * HOUR + MIN),
+        roll(t0 + 4 * HOUR, 'ann'),
+        leave('bo', t0 + 5 * HOUR),
+        roll(t0 + 6 * HOUR, 'gm'),
+        roll(t0 + 7 * HOUR, 'gm'),
+      ]
+    );
+    expect(groups).toHaveLength(1);
+    expect(times(groups[0])).toEqual([3 * HOUR, 3 * HOUR + MIN, 4 * HOUR, 5 * HOUR]);
+    expect(groups[0]?.events.map(e => e.id)).toEqual(['play']);
+  });
+
+  it('counts a marked session with no player connected, but not a minute-long test', () => {
+    const records = [join('ann', t0 - 10 * HOUR), leave('ann', t0 - 9 * HOUR)];
+    const marked = (end: number): ReturnType<typeof groupWithPlayRecords> =>
+      groupWithPlayRecords(
+        [marker('s', t0, 'session-start'), marker('e', t0 + end, 'session-end')],
+        records
+      );
+    expect(marked(MIN)).toEqual([]);
+    expect(marked(HOUR).map(g => g.startedBy)).toEqual(['marker']);
+  });
+
+  it('keeps a session that was just started', () => {
+    const groups = groupWithPlayRecords(
+      [marker('s', t0, 'session-start')],
+      [join('gm', t0 - MIN, true)]
+    );
+    expect(groups.map(g => g.endedBy)).toEqual(['open']);
+  });
+
+  it('gives a short run with one player before Start no number of its own', () => {
+    const groups = groupWithPlayRecords(
+      [marker('s', t0 + 30 * MIN, 'session-start'), marker('e', t0 + 3 * HOUR, 'session-end')],
+      [join('ann', t0), roll(t0 + MIN, 'ann'), roll(t0 + HOUR, 'ann')]
+    );
+    expect(groups).toHaveLength(1);
+    expect(times(groups[0])).toEqual([HOUR]);
+  });
+
+  it('adds what two players did before Start to the marked session', () => {
+    const groups = groupWithPlayRecords(
+      [marker('s', t0 + 30 * MIN, 'session-start'), marker('e', t0 + 3 * HOUR, 'session-end')],
+      [join('ann', t0), join('bo', t0 + MIN), roll(t0 + 2 * MIN, 'bo'), roll(t0 + HOUR, 'ann')]
+    );
+    expect(groups).toHaveLength(1);
+    expect(times(groups[0])).toEqual([0, MIN, 2 * MIN, HOUR]);
+  });
+
+  it('forgets who was connected after a long silence', () => {
+    const groups = groupWithPlayRecords(
+      [],
+      [
+        join('ann', t0),
+        join('bo', t0 + MIN),
+        roll(t0 + 2 * MIN, 'bo'),
+        join('ann', t0 + 10 * HOUR),
+        roll(t0 + 10 * HOUR + MIN, 'ann'),
+      ]
+    );
+    expect(groups).toHaveLength(1);
+    expect(times(groups[0])).toEqual([0, MIN, 2 * MIN]);
+  });
+});

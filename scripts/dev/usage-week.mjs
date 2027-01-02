@@ -25,8 +25,7 @@
 //                  noise and ignored
 //   cost/pt        weighted cost per weekly point
 // A line after the table gives the window's figures (startup, tokens per merged PR, sessions a
-// day, weekly percent a day, weekly points per merged product PR, meaning a PR that changes a
-// file under packages/ or shared/): numbers only, no limits and no pass or
+// day and weekly percent a day): numbers only, no limits and no pass or
 // fail, because pace is information only (the user, 2026-11-11). The next line splits the turns
 // per model (main-thread + subagent) with each model's share of the cost.
 //
@@ -108,6 +107,12 @@ export function priceOf(model) {
   if (/fable/.test(m)) return 5;
   // Mythos and any unknown model are weighted 3, like Sonnet: no measured price for them.
   return 3;
+}
+
+// The latest Friday at or before `now`, at the same time of day.
+export function lastFriday(now) {
+  const back = (now.getDay() + 2) % 7;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, now.getHours());
 }
 
 export function windowDays(now, days) {
@@ -280,22 +285,32 @@ export function parseUsageLog(text) {
 
 // Percentage points of the weekly limit used per local day (a Map day -> points). The points of
 // a step go to the day of the later reading. A later reset time (saved readings carry it) or a
-// drop of more than RESET_DROP is a weekly reset (the new value counts from 0); a smaller drop is
-// noise: the old value stays the reference.
-export function weeklyPoints(readings) {
+// drop of more than RESET_DROP between two readings on either side of the scheduled reset is a
+// weekly reset (the new value counts from 0); any other drop is noise: the old value stays the
+// reference.
+export function weeklyPoints(readings, weeklyResets) {
+  // Which week of the reset schedule a time falls in (anchored to the caller's reset time if given).
+  const weekOf = t =>
+    weeklyResets === undefined
+      ? weekStartFor(t)
+      : Math.floor((t - Date.parse(weeklyResets)) / (7 * 24 * 60 * 60 * 1000));
   const byDay = new Map();
   let prev = null;
   let reset = NaN;
+  let prevAt = NaN;
   for (const r of readings) {
     const next = Date.parse(r.r);
     const newWeek = next - reset > SAME_RESET_MS;
     if (Number.isFinite(next)) reset = next;
+    const before = prevAt;
+    prevAt = r.t;
     if (prev === null) {
       prev = r.v;
       continue;
     }
     let delta = 0;
-    if (newWeek || prev - r.v > RESET_DROP) {
+    const spansReset = weekOf(before) !== weekOf(r.t);
+    if (newWeek || (spansReset && prev - r.v > RESET_DROP)) {
       delta = r.v;
       prev = r.v;
     } else if (r.v >= prev) {
@@ -311,15 +326,6 @@ export function weeklyPoints(readings) {
 }
 
 // --- merged PRs ----------------------------------------------------------------------------
-
-// A product PR changes the tool itself: a file under packages/ or shared/. A PR with no file list
-// (an old fixture, a gh without `files`) counts as product, so the figure never silently drops it.
-export function isProductPr(pr) {
-  if (!Array.isArray(pr?.files)) return true;
-  return pr.files.some(f =>
-    /^(packages|shared)\//.test(String(f?.path ?? '').replaceAll('\\', '/'))
-  );
-}
 
 export function fetchMergedPrs() {
   return new Promise((resolve, reject) => {
@@ -364,11 +370,9 @@ function newDay(day) {
     cost: 0,
     opusCost: 0,
     prs: null,
-    productPrs: null,
     tokensPerPr: null,
     weeklyPoints: null,
     costPerPoint: null,
-    pointsPerPr: null,
     coveredDays: null,
   };
 }
@@ -460,19 +464,17 @@ export async function buildReport({
   for (const s of qualifying) sessionsByDay.get(dayKey(new Date(s.turns[0].t))).push(s);
 
   const prCounts = prs ? new Map(keys.map(k => [k, 0])) : null;
-  const productCounts = prs ? new Map(keys.map(k => [k, 0])) : null;
   if (prs) {
     for (const p of prs) {
       const k = p?.mergedAt ? dayKey(new Date(p.mergedAt)) : null;
       if (!k || !prCounts.has(k)) continue;
       prCounts.set(k, prCounts.get(k) + 1);
-      if (isProductPr(p)) productCounts.set(k, productCounts.get(k) + 1);
     }
   }
   const readings = [...(usageLog ? parseUsageLog(usageLog) : []), ...saved].sort(
     (a, b) => a.t - b.t
   );
-  const points = readings.length ? weeklyPoints(readings) : null;
+  const points = readings.length ? weeklyPoints(readings, weeklyResets) : null;
   // Days before the log's first reading are unknown, not zero.
   const firstLogDay = readings.length ? dayKey(new Date(readings[0].t)) : null;
 
@@ -483,12 +485,10 @@ export async function buildReport({
     if (prCounts) {
       d.prs = prCounts.get(d.day);
       d.tokensPerPr = d.prs ? d.tokens / d.prs / 1e6 : null;
-      d.productPrs = productCounts.get(d.day);
     }
     if (points && d.day >= firstLogDay) {
       d.weeklyPoints = points.get(d.day) || 0;
       d.costPerPoint = d.weeklyPoints > 0 ? d.cost / d.weeklyPoints : null;
-      d.pointsPerPr = d.productPrs ? d.weeklyPoints / d.productPrs : null;
     }
   }
 
@@ -509,9 +509,6 @@ export async function buildReport({
     total.weeklyPoints = sum(covered, d => d.weeklyPoints);
     const coveredCost = sum(covered, d => d.cost);
     total.costPerPoint = total.weeklyPoints > 0 ? coveredCost / total.weeklyPoints : null;
-    // points over the product PRs merged on the days the Usage log covers
-    const coveredProduct = prs ? sum(covered, d => d.productPrs) : 0;
-    total.pointsPerPr = coveredProduct ? total.weeklyPoints / coveredProduct : null;
   }
   if (prs) total.productPrs = sum(rows, d => d.productPrs);
 
@@ -565,7 +562,6 @@ export function figuresFor(total, days) {
       value: total.weeklyPoints === null ? null : total.weeklyPoints / total.coveredDays,
       unit: 'points',
     },
-    { name: 'weekly points per PR', value: total.pointsPerPr ?? null, unit: 'points' },
   ];
 }
 
@@ -588,7 +584,6 @@ const COLUMNS = [
   ['PRs', 3, d => (d.prs === null ? 'n/a' : String(d.prs))],
   ['M/PR', 5, d => num(d.tokensPerPr, 1)],
   ['Wk pts', 6, d => num(d.weeklyPoints, 0, 'n/a')],
-  ['Pts/PR', 6, d => num(d.pointsPerPr, 1)],
   ['Cost/pt', 7, d => num(d.costPerPoint, 1)],
 ];
 
@@ -598,7 +593,6 @@ export function formatFigures(figures) {
     'M tokens per PR': t => `M/PR ${num(t.value, 1)}`,
     'sessions a day': t => `sessions/day ${num(t.value, 1)}`,
     'weekly % a day': t => `weekly %/day ${num(t.value, 1)}`,
-    'weekly points per PR': t => `weekly pts/PR ${num(t.value, 1)}`,
   };
   return `Window: ${figures.map(t => text[t.name](t)).join(' | ')}`;
 }
@@ -702,7 +696,9 @@ export async function main(argv = process.argv.slice(2), env = process.env, out 
   if (usageLog === null && !saved.length)
     notes.push(`weekly limit use unavailable (no saved plan readings and no ${logFile}).`);
 
-  const report = await buildReport({ root, now, days: opts.days, prs, usageLog, saved });
+  // The vault note's weeks run Saturday to Friday, so a run without --days ends on the latest Friday.
+  const end = argv.includes('--write-vault') && !argv.includes('--days') ? lastFriday(now) : now;
+  const report = await buildReport({ root, now: end, days: opts.days, prs, usageLog, saved });
   report.notes = notes;
   // Real tool usage (I-113): the MCP tool call log in this PC's data folder (empty when the connectors log on the Pi; USAGE_WEEK_CALLS_DIR overrides).
   const callsDir = env.USAGE_WEEK_CALLS_DIR || path.join(dataDir(env), '_usage');

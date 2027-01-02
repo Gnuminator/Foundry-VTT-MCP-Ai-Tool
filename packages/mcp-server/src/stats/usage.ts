@@ -209,6 +209,7 @@ export function buildUsageModel(input: {
     return entry;
   };
 
+  const viewed = new Set<string>();
   for (const event of events) {
     const n = uses(event);
     totals.events += n;
@@ -239,16 +240,21 @@ export function buildUsageModel(input: {
       persons.set(key, person);
     }
 
+    // A page reports its view again every few minutes and on close: one view per page load.
+    const viewKey = `${event.clientId}\u0000${event.name}`;
+    const again = event.kind === 'view' && viewed.has(viewKey);
+    if (event.kind === 'view') viewed.add(viewKey);
+
     const window = sessionWindows.find(s => event.t >= s.from && event.t <= s.to);
     const session = sessionRow(window?.label ?? null);
-    session.row.events += n;
+    session.row.events += again ? 0 : n;
     session.people.add(key);
 
     switch (event.kind) {
       case 'view':
-        totals.views += n;
-        person.person.views += n;
-        session.row.views += n;
+        totals.views += again ? 0 : n;
+        person.person.views += again ? 0 : n;
+        session.row.views += again ? 0 : n;
         totals.timeOnViewMs += event.durationMs ?? 0;
         person.person.timeOnViewMs += event.durationMs ?? 0;
         break;

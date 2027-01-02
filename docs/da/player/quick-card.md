@@ -1,6 +1,6 @@
 ---
 source: player/quick-card.md
-sourceHash: 0666648077b3
+sourceHash: 40161bbeac8f
 title: Hurtigkort til combat
 description: En printet side til spillet om target, Damage-knappen, saving throws, en almindelig d20, Shield og forkerte klik.
 ---
@@ -32,12 +32,11 @@ roll-knappen yderst til højre. Eller skriv `/r 1d20` i chatten og tryk **Enter*
 nederst, vælger et våben eller cantrip og skriver hvornår. Når det sker, trykker du
 **Now! Attack** (din reaction).
 
-**Shield.** At caste den ændrer **ikke** din AC af sig selv. Du apply'er den selv:
+**Shield.** Cast den, og din AC stiger med 5 med det samme. Du skal ikke trykke **Apply**.
 
 1. Cast Shield fra din sheet, og sig "Shield". Hvis den spørger, vælg **Use** (bruger en spell slot)
    eller **(free casting)**, og så **Cast Spell**.
-2. På dit kort i chatten, under **Effects**, trykker du **Apply**. Ingen knap? Spørg GM'en.
-3. Tjek din sheet: AC er 5 højere, indtil din næste turn starter.
+2. Tjek din sheet: AC er 5 højere, indtil din næste turn starter.
 
 **En buff til venner (Bless).** Target dine venner (**T**, **Shift** for flere), og cast så. De får
 den med det samme. Har du ikke targetet nogen? Dit kort i chatten viser gruppens ansigter: klik på

@@ -38,7 +38,7 @@ cat >"$dir/config.sh" <<'EOF'
 #!/usr/bin/env bash
 # Like GitHub's config.sh: a relative path to its own bin folder, then the libicu check with its message on stdout.
 [ -e ./bin/libcoreclr.so ] || { echo "ldd: ./bin/libcoreclr.so: No such file or directory" >&2; exit 1; }
-if ! ldconfig -NXv 2>/dev/null | grep_all libicu; then
+if ! ldconfig -NXv 2>/dev/null | grep -q libicu; then # a stub: no pipefail and no lib.sh here
   echo "Libicu's dependencies is missing for Dotnet Core 6.0"
   echo "debug: token was $ACTIONS_RUNNER_INPUT_TOKEN"
   echo "$ACTIONS_RUNNER_INPUT_TOKEN"

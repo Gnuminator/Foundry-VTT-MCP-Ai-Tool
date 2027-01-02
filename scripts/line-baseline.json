@@ -1,7 +1,7 @@
 {
   "limit": 1000,
   "files": {
-    ".claude/hooks/guard-remote-commands.mjs": 1603,
+    ".claude/hooks/guard-remote-commands.mjs": 1514,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1413,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1099,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1217,

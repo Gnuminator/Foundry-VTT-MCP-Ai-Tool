@@ -547,94 +547,6 @@ function piScriptsRun(command, level = 0) {
   return out;
 }
 
-/** Firewall commands that only show the rules, and `passwd -S`, are blanked before the rules run. */
-const FIREWALL_READS = {
-  iptables: args => readsRules(args),
-  ip6tables: args => readsRules(args),
-  nft: args => {
-    const rest = args.filter(
-      a => !/^(?:-[najsyT]+|--(?:handle|numeric|json|stateless|terse))$/.test(a)
-    );
-    return rest[0] === 'list' || /^(?:-v|-V|--version)$/.test(rest[0] ?? '');
-  },
-  ufw: args =>
-    /^(?:status|version|--version|show)$/.test(args[0] ?? '') ||
-    (args[0] === 'app' && /^(?:list|info)$/.test(args[1] ?? '')),
-  'firewall-cmd': args =>
-    args.some(a => /^--(?:list|get|query|info|state|version)/.test(a)) &&
-    args.every(a =>
-      /^--(?:list|get|query|info)[\w-]*(?:=\S*)?$|^--(?:state|version|permanent|zone=\S+)$/.test(a)
-    ),
-};
-function readsRules(args) {
-  if (args.length === 1 && /^(?:-V|--version)$/.test(args[0])) return true;
-  let lists = false;
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '-t' || a === '--table') i++;
-    else if (/^-[SLnvxw]+$/.test(a)) lists ||= /[SL]/.test(a);
-    else if (a === '--list' || a === '--list-rules') lists = true;
-    else if (!/^(?:--line-numbers|--numeric|--verbose|--exact|\d+|[A-Z][A-Z0-9_-]*)$/.test(a))
-      return false;
-  }
-  return lists;
-}
-/**
- * Words later on the line that may still change the firewall (`nft` joins its arguments, a
- * redirect may sit between them). The line is read for up to 2000 characters; longer is unsure.
- */
-const FIREWALL_CHANGES = {
-  nft: /(?=[^\n]{2000}|[^\n]*?\b(?:flush|delete|add|insert|replace|create|destroy|reset|rename)\b)/y,
-  'firewall-cmd':
-    /(?=[^\n]{2000}|[^\n]*?--(?!(?:list|get|query|info|state|version|permanent|zone)\b)[a-z])/y,
-};
-
-/**
- * Where a remote command starts: the line, after `;&|(`, or right after `ssh <host>` and a quote.
- * A reader elsewhere is just a word (`rm -r ls <path>`).
- */
-const READ_AT = String.raw`(?:^|[;&|({]|\b(?:do|then|else)\b|\bssh(?:[ \t]+-[a-zA-Z](?:[ \t]*[\w=./~:-]+)?){0,4}[ \t]+[\w@.-]+[ \t]+['"]?)[ \t]*(?:sudo[ \t]+)?`;
-/** The words between a reader and its path, which may be quoted (an awk program). */
-const READ_WORDS = String.raw`(?:'[^'\n]{0,160}'|"[^"\n]{0,160}"|[^\n;&|<>'"]){0,80}`;
-/** A path read by a plain reader, not edited (`awk -i inplace`). */
-const readOf = (readers, path) =>
-  new RegExp(String.raw`(?<=${READ_AT}(?:${readers})\b${READ_WORDS})${path}`, 'gm');
-const PASSWD_READ = readOf(
-  String.raw`cat|grep|egrep|cut|head|tail|wc|ls|stat|awk(?![^\n]{0,200}?(?:-i\b|--include|inplace))`,
-  String.raw`\/etc\/passwd\b`
-);
-const SNAPSHOT_READ = readOf(
-  'ls|cat|du|df|stat|diff|grep|head|tail|wc',
-  String.raw`\/mnt\/dietpi-backup`
-);
-
-/**
- * The firewall and passwd reads blanked out, same length as the input.
- */
-const maskReads = text =>
-  text
-    .replace(
-      /\b(iptables|ip6tables|nft|ufw|firewall-cmd)\b([^\n;&|()<>'"`]*)/g,
-      (all, tool, rest, at) => {
-        const args = rest
-          .replace(/(?<=\s)\d$/, '')
-          .trim()
-          .split(/\s+/)
-          .filter(Boolean);
-        const changes = FIREWALL_CHANGES[tool];
-        if (changes) {
-          changes.lastIndex = at + all.length;
-          if (changes.test(text)) return all;
-        }
-        const plain = !args.some(a => /[\\$]/.test(a));
-        return plain && FIREWALL_READS[tool](args) ? '_'.repeat(tool.length) + rest : all;
-      }
-    )
-    .replace(
-      /\bpasswd(?=[^\S\n]+(?:-S|--status)\b(?![^\n;&|]{0,80}[^\S\n]-[a-zA-RT-Z]))/g,
-      '______'
-    );
-
 /** apt that installs or upgrades (not a simulation), dpkg -i, pip, npm and friends. */
 const APT_OPTIONS =
   /(?:(?:(?:-[otc]|--option|--config-file|--target-release|--default-release)\s+(?!-)\S+\s+)|-\S+\s+)*/y;
@@ -952,15 +864,8 @@ const ASK = [
   ],
   [/\bTEST_ALLOW_CUTOVER=[^\s=]/, 'forcing the stage 24 cutover test switch on a real host'],
   [
-    // /etc/passwd read by a plain reader is a file, not the passwd command. Anything else that
-    // names it (an editor, a redirect) still asks.
-    (
-      run => text =>
-        run(text.replace(PASSWD_READ, '/etc/_'))
-    )(
-      word(
-        'useradd|adduser|userdel|deluser|usermod|groupadd|addgroup|groupdel|delgroup|groupmod|chpasswd|passwd'
-      )
+    word(
+      'useradd|adduser|userdel|deluser|usermod|groupadd|addgroup|groupdel|delgroup|groupmod|chpasswd|passwd'
     ),
     'users or groups',
   ],
@@ -1003,10 +908,10 @@ const ASK = [
   [keysPathInVariable, 'SSH login keys (path in a variable)'],
   [/\bdietpi-backup\s+-1\b/, 'restoring a system snapshot'],
   [
-    // The folder's own name counts, so two paths in one command ask; a plain reader does not.
+    // The folder's own name counts, so two paths in one command ask.
     text =>
       followedInCommand(
-        text.replace(SNAPSHOT_READ, '/mnt/_'),
+        text,
         [
           { re: /\b(?:rm|mv|rsync|truncate|cp|tee|dd|install|ln|unlink|shred|chmod|chown)\b/g },
           { re: /\bsed\b[^\n;&|]{0,80}?[ \t](?:-[a-zA-Z]*i|--in-place)/g, run: true },
@@ -1504,9 +1409,11 @@ function decideRemote(command, cwd) {
   const dirs = commandDirs(command, cwd);
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
-  const copies = unquotedRemoteCommands(command);
-  const masked = own => [command, ...copies, ...fedFiles(command, cwd, own, dirs)].map(maskReads);
-  const parts = masked(false)
+  const parts = [
+    command,
+    ...unquotedRemoteCommands(command),
+    ...fedFiles(command, cwd, false, dirs),
+  ]
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)
     .map(lines => lines.join('\n'));
@@ -1527,7 +1434,11 @@ function decideRemote(command, cwd) {
   if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
   // lib.sh's stack_docker and stack_compose wrap the container verbs for the reviewed stage scripts (so the 20 bundles that
   // carry lib.sh do not ask). Written in the command itself or in a file that is not a stage script they ask like plain docker.
-  const direct = masked(true)
+  const direct = [
+    command,
+    ...unquotedRemoteCommands(command),
+    ...fedFiles(command, cwd, true, dirs),
+  ]
     .flatMap(p => p.split('\n').filter(notComment))
     .join('\n')
     // A continued line is one command (`docker compose -f x \` then `up -d`).

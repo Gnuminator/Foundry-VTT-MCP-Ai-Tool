@@ -615,13 +615,16 @@ const all = (expected, commands) => {
   }
 };
 
-test('plain reads of the firewall, passwd and the snapshots pass', () => {
-  all('allow', [
+// Reads of these still ask, as on main: every exception for them had a way past it (PR 1604).
+test('reads and changes of the firewall, passwd and the snapshots ask', () => {
+  all('ask', [
     "ssh foundry-pi 'iptables -S 2>/dev/null | head -40; ip6tables -S INPUT; iptables -t nat -L -n -v'",
     "ssh foundry-pi 'nft list ruleset 2>/dev/null | head; nft -a list tables; (command -v nft && nft list ruleset) 2>&1'",
     "ssh foundry-pi 'ufw status verbose; ufw --version; firewall-cmd --list-all'",
     "ssh foundry-pi 'passwd -S root'",
     'ssh foundry-pi \'awk -F: "{print \\$1}" /etc/passwd\'',
+  ]);
+  all('allow', [
     "ssh foundry-pi 'ls /mnt/dietpi-backup; ls -d /mnt/dietpi-backup/data/var; cat /boot/dietpi/.dietpi-backup_inc_exc'",
   ]);
   all('ask', [
@@ -653,7 +656,7 @@ test('plain reads of the firewall, passwd and the snapshots pass', () => {
     "ssh foundry-pi 'rmdir /mnt/dietpi-backup/a /mnt/dietpi-backup/b'",
     "ssh foundry-pi 'rm -r ls /mnt/dietpi-backup/a'",
   ]);
-  all('allow', [
+  all('ask', [
     "ssh foundry-pi 'for d in a b; do ls /mnt/dietpi-backup/data /mnt/dietpi-backup/data_2; done'",
   ]);
 });
@@ -773,7 +776,6 @@ test('the gaps the review of PR 1604 found stay closed', () => {
   ]);
   all('allow', [
     'pwsh tools/session-notes/pull.ps1 -DryRun',
-    "ssh foundry-pi 'ufw app list; ufw app info OpenSSH'",
     'OUT="$(ssh foundry-pi "uptime; df -h")"; echo "$OUT"',
   ]);
 });

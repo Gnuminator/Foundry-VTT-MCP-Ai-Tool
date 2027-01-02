@@ -17,6 +17,7 @@
 import { spawn as spawnProcess } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MODEL_IDS } from '../../.claude/hooks/model-ids.mjs';
 import { isMerged, itemRefs, parseBacklog } from '../backlog-items.mjs';
 
 /** The holder name and session id for lock.ps1 (the train roundtrip uses its own). */
@@ -316,7 +317,7 @@ export function makeReleaseDeps(o) {
               '-p',
               releasePrompt(r, tip),
               '--model',
-              'claude-sonnet-5-5',
+              MODEL_IDS.sonnet,
               '--session-id',
               id,
               '-w',

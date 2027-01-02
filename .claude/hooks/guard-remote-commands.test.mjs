@@ -1,12 +1,13 @@
 // Tests for guard-remote-commands.mjs:  node --test .claude/hooks/guard-remote-commands.test.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { bestMs } from './best-ms.mjs';
-import { decide, finalDecision, PI_SCRIPTS } from './guard-remote-commands.mjs';
+import { decide, finalDecision, judgeInChild, PI_SCRIPTS } from './guard-remote-commands.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const kind = command => decide(command, repo)?.decision ?? 'allow';
@@ -855,6 +856,24 @@ test('the gaps the ninth review of PR 1604 found stay closed', () => {
   writeFileSync(path.join(root, 'sub', 'a'), 'uptime\n');
   const command = '(cd sub; ls); cat a b | ssh foundry-pi bash';
   assert.equal(decide(command, root)?.decision, 'deny', command);
+});
+
+test('a check that does not finish in time denies the command', () => {
+  assert.equal(judgeInChild('ssh foundry-pi reboot', repo).decision, 'ask');
+  assert.equal(judgeInChild('ssh foundry-pi uptime', repo), null);
+  assert.equal(judgeInChild('ssh foundry-pi uptime', repo, 1).decision, 'deny');
+});
+
+test('the hook itself answers from the child', () => {
+  const hook = fileURLToPath(new URL('./guard-remote-commands.mjs', import.meta.url));
+  const run = command =>
+    spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({ tool_input: { command }, cwd: repo, permission_mode: 'default' }),
+      encoding: 'utf8',
+    }).stdout;
+  assert.match(run('ssh foundry-pi reboot'), /"permissionDecision":"ask"/);
+  assert.equal(run('ssh foundry-pi uptime'), '');
+  assert.equal(run('git status'), '');
 });
 
 test('every repo script that opens ssh is listed as a change or as a look', () => {

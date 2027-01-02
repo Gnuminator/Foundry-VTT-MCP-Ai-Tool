@@ -1,7 +1,7 @@
 {
   "limit": 1000,
   "files": {
-    ".claude/hooks/guard-remote-commands.mjs": 1573,
+    ".claude/hooks/guard-remote-commands.mjs": 1626,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1413,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1099,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1217,
@@ -498,6 +498,12 @@
       "file": ".claude/hooks/guard-remote-commands.mjs",
       "lines": 1573,
       "reason": "Fixes for the ninth Opus review of PR 1604 (main's fed files judged alone as well as with the extra ones; linear patterns); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1626,
+      "reason": "Time limit for the guard's checks after the tenth Opus review of PR 1604 (fail closed); the guard stays one file so it keeps the guard name and the Opus review list.",
       "pr": ""
     }
   ]

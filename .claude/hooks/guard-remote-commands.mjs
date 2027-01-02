@@ -16,10 +16,12 @@
 //
 // Every check runs in linear time: a hook that passes its timeout fails open, so a long crafted
 // command must not slow it down. Where one regex would re-read the rest of the line from every
-// possible start (`rm -rm -rm ...`), the search reads each stretch once and moves on.
+// possible start (`rm -rm -rm ...`), the search reads each stretch once and moves on. Behind that,
+// the checks run in a child process with a time limit, and a check that does not finish denies.
 //
 // Reads the hook payload (JSON) on stdin; prints a decision or nothing (allow).
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1530,11 +1532,59 @@ export function finalDecision(decision, mode) {
   return decision;
 }
 
-function main() {
+/** Under the hook's timeout of 10 s (.claude/settings.json), with time left to answer. */
+const JUDGE_MS = 8000;
+
+/** Whether decide() can have anything to say (cheap tests, so other commands start no child). */
+const mayConcern = command =>
+  REMOTE.test(command) ||
+  PI_SCRIPT_NAME.test(command) ||
+  command.includes('player-connector-cloudflare');
+
+/**
+ * decide() in a child process with a time limit. A hook that passes its own timeout lets the
+ * command through, so a check that is too slow (or dies) denies it instead.
+ */
+export function judgeInChild(command, cwd, ms = JUDGE_MS) {
+  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--judge'], {
+    input: JSON.stringify({ command, cwd }),
+    encoding: 'utf8',
+    timeout: ms,
+    killSignal: 'SIGKILL',
+    windowsHide: true,
+  });
+  if (child.status === 0) {
+    try {
+      return JSON.parse(child.stdout).result;
+    } catch {
+      // an answer that cannot be read counts as a failed check
+    }
+  }
+  return {
+    decision: 'deny',
+    reasons: ['the check did not finish'],
+    message:
+      'Blocked by .claude/hooks/guard-remote-commands.mjs: the Pi safety check did not finish in time or failed, and nothing passes unchecked. Shorten the command or the files it feeds.',
+  };
+}
+
+function onInput(handle) {
   let raw = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => (raw += chunk));
-  process.stdin.on('end', () => {
+  process.stdin.on('end', () => handle(raw));
+}
+
+/** The child of judgeInChild. */
+function judgeMain() {
+  onInput(raw => {
+    const { command, cwd } = JSON.parse(raw);
+    process.stdout.write(JSON.stringify({ result: decide(command, cwd) }));
+  });
+}
+
+function main() {
+  onInput(raw => {
     let command;
     let cwd = process.cwd();
     let mode;
@@ -1546,12 +1596,14 @@ function main() {
     } catch {
       return; // not a payload we understand: allow
     }
-    const result = decide(command, cwd);
+    if (!mayConcern(command)) return;
+    const result = judgeInChild(command, cwd);
     if (!result) return;
     const decision = finalDecision(result.decision, mode);
     const list = result.reasons.join('; ');
-    const reason =
-      result.decision === 'deny'
+    const reason = result.message
+      ? result.message
+      : result.decision === 'deny'
         ? `Blocked by .claude/hooks/guard-remote-commands.mjs (the Pi safety rule): ${list}. This can make the machine unusable; the user runs it by hand if it is really needed.`
         : decision === 'deny'
           ? `Blocked by .claude/hooks/guard-remote-commands.mjs: the Pi safety rule needs the user's explicit OK for: ${list}. This session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Ask the user in chat; to approve, the user switches this session to the default permission mode and confirms the prompt.`
@@ -1569,5 +1621,6 @@ function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  if (process.argv[2] === '--judge') judgeMain();
+  else main();
 }

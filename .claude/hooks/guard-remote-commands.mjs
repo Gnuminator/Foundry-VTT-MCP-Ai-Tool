@@ -620,7 +620,7 @@ function writesAfterCd(parts) {
       /\bgit[ \t]+(?:pull|checkout|reset|clone|merge|apply)\b|\btee\b/.test(part) ||
       (/\btar\b/.test(part) && /(?:^|[ \t])(?:-[a-zA-Z]*x|x[a-zA-Z]*f\b|--extract)/.test(part)) ||
       (/\bsed\b/.test(part) && IN_PLACE.test(part)) ||
-      />>?[ \t]*["']?(?![\/&$\d'"])[\w.~-]/.test(part) ||
+      />>?[ \t]*["']?(?![/&$\d'"])[\w.~-]/.test(part) ||
       (/\b(?:cp|mv|ln|install)\b/.test(part) &&
         !plainArgs(part.slice(/\b(?:cp|mv|ln|install)\b/.exec(part).index))
           .at(-1)

@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.369 / dnd5e 6.0.6, module 3.3.4 plus the companion `itempilesdnd5e` 1.1.0, 2026-10-28 (test server B; piles, loot pick-up as a player, turning a token into a pile and back, and our tools around it were driven live; merchants, trading, vaults and the death-to-loot setting were not).
 
-**Verdict: optional.** It is the working replacement for Loot Sheet NPC 5e, which has no dnd5e 6 build, and a player can take loot from a pile with one click. It is also one more module to learn, and it puts character-type pile actors into the world that our tools list as characters. Turn it on only if Danni wants loot drops or shops.
+**Verdict: optional.** On the Strahd list and installed on the Pi (3.4.0 with `itempilesdnd5e` 1.2.0; checked above on 3.3.4). It is the working replacement for Loot Sheet NPC 5e, which has no dnd5e 6 build, and a player can take loot from a pile with one click. It is also one more module to learn, and it puts character-type pile actors into the world that our tools list as characters.
 
 **For Danni's guides:** Drop a bag on the map, put items in it, and players click an item to take it; for a monster's loot, turn its token into a pile.
 
@@ -51,6 +51,4 @@ Keys are `item-piles.<key>`.
 
 ## Sources
 
-- Repo and README: https://github.com/fantasycalendar/FoundryVTT-ItemPiles and https://github.com/fantasycalendar/FoundryVTT-ItemPilesDnD5e
-- Manifests: `C:\FoundryTestB\data\Data\modules\item-piles\module.json`, `...\itempilesdnd5e\module.json`.
-- Source read: `dist\item-piles.js` (system-support notice, plugin list), `languages\en.json`.
+- <https://github.com/fantasycalendar/FoundryVTT-ItemPiles> (and `-ItemPilesDnD5e`); both `module.json`, `dist/item-piles.js`, `languages/en.json` in the module folders.

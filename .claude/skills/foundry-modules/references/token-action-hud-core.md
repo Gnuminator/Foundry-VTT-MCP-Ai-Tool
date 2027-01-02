@@ -57,6 +57,4 @@ No interaction found. A grep of `packages/`, `docs/` and `scripts/` finds the mo
 
 ## Sources
 
-- Repo: https://github.com/Larkinabout/fvtt-token-action-hud-core ; wiki "How to Use Token Action HUD".
-- `C:\FoundryTest\data\Data\modules\token-action-hud-core\module.json`, `readme.md`, `languages\en.json`, `dist\token-action-hud-core.min.mjs` (settings registration, hooks).
-- Repo greps: `scripts/pi/world-refs.mjs`.
+- <https://github.com/Larkinabout/fvtt-token-action-hud-core>; `module.json`, `readme.md`, `dist/token-action-hud-core.min.mjs` in the module folder; our `scripts/pi/world-refs.mjs`.

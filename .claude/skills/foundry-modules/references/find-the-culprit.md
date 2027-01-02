@@ -36,5 +36,4 @@ None needed. Its settings are the hidden world-level search state (`find-the-cul
 
 ## Sources
 
-- Repo: https://github.com/esheyw/find-the-culprit
-- `C:\FoundryTestB\data\Data\modules\find-the-culprit\README.md`, `CHANGELOG.md`, `module.json`, `src\`.
+- <https://github.com/esheyw/find-the-culprit>; `README.md`, `CHANGELOG.md`, `module.json`, `src/` in the module folder (server B).

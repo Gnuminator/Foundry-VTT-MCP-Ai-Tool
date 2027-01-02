@@ -45,6 +45,4 @@ We keep defaults. These bite:
 
 ## Sources
 
-- <https://github.com/ironmonk108/monks-little-details>, `module.json` in `C:\FoundryTestC\data\Data\modules\monks-little-details`.
-- Live: `CONFIG.statusEffects`, `game.settings.settings`, the token controls and the body classes, server C.
-- Vault `Design/Module walkthrough plan.md` (group C).
+- <https://github.com/ironmonk108/monks-little-details>; `module.json` in the module folder (server C); vault `Design/Module walkthrough plan.md`.

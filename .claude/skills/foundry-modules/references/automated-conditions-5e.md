@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.368 / dnd5e 6.0.6, module 14.606.4.4 (tested; the pinned 14.606.4.5 is on server A only), 2026-10-28 (test server B). Parts not clicked through are marked "(not verified)".
 
-**Verdict: keep.** It is built for exactly this stack (module 14.606.4.5, verified Foundry 14.369, dnd5e 6.0.0 to 6.1.0, verified 6.0.6) and it loaded and changed a roll on 14.368 / dnd5e 6.0.6. Our pre-flight already warns when it is missing, and our live feed already copes with its doubled condition effects.
+**Verdict: keep.** It is built for exactly this stack (module 14.612.6, verified Foundry 14.371, dnd5e 6.0.0 to 6.2, verified 6.1.2) and it loaded and changed a roll on 14.368 / dnd5e 6.0.6. Our pre-flight already warns when it is missing, and our live feed already copes with its doubled condition effects.
 
 **For Danni's guides:** This module makes conditions like frightened, prone or poisoned change dice rolls by themselves (advantage, disadvantage, auto-fail), and shows a small tooltip saying why.
 
@@ -41,12 +41,12 @@ Keys are the strings in `scripts/ac5e-settings.mjs`, prefixed `automated-conditi
 - **Live feed and play log:** it mirrors a dnd5e condition as a second ActiveEffect, so one toggle fires two create or delete events. `packages/foundry-module/src/effect-dedupe.ts` (used by the session-events feed and the play recorder, P-026) drops the second one within 1.5 s when actor, kind and name or status match. Tests use the name "Prone (AC5e)".
 - **Our condition writes** (the Play set, `get-available-conditions`, `get-active-effects`, plan-actor-change and plan-token-change): they go through Foundry's normal effect create/delete, so its hooks (`preCreateActiveEffect`) run on them. Whether it rewrites or blocks a condition we add is (not verified).
 - **Rolls through the tool** (`request-attack-roll`, `roll-saving-throws`, `request-ability-check`, `roll-npc-check`): it hooks `dnd5e.preRollAttack`, `preRollSavingThrow`, `preRollAbilityCheck`, `preUseActivity` and the build hooks. Verified for the skill-check path: a test character with the `poisoned` status (set with `toggleStatusEffect`) rolled `actor.rollSkill({skill:'ath'})`, the same dnd5e call our roll tools use, and got `2d20dis + 3 + 2`, flavor "Strength (Athletics) Check (Disadvantage)", and the chat message carries the `automated-conditions-5e` flag namespace. So it changes rolls made through the API, not only by clicking sheets. The attack roll and saving throw paths, and the Shift bypass, were not tested (not verified).
-- **Kit scenario:** it earns one. It changes the roll results of `request-ability-check`, `request-attack-roll` and `roll-saving-throws`, so a scenario should apply a condition and compare the roll mode. Proposed for the I-117 per-module profiles, not built in this batch.
+- **Kit scenario:** `scripts/test-kit/scenarios/module-ac5e-roll-mode.scenario.mjs` applies a condition and compares the roll mode.
 - No bridge settings are needed and no AI Tool flags are touched.
 
 ## Gotchas on Foundry 14 / dnd5e 6
 
-- Tight version window: dnd5e 6.0.0 to 6.1.0. A dnd5e update past 6.1.0 may make Foundry flag it as incompatible; check before updating either one.
+- Version window: dnd5e 6.0.0 to 6.2 (verified 6.1.2), Foundry 14.367 to 14 (verified 14.371). A dnd5e update past 6.2 may make Foundry flag it as incompatible; check before updating either one.
 - An attack or save asked for with `configure: false` still opens the roll dialog when AC5E has an optional choice to offer (seen with "Cannot See Target" on an unlit scene, 14.612.6, dnd5e 6.1.2). The call waits until somebody presses a button. The world setting `keepFastForward` (`cover`, `visibility`, `dodge`, `outOfRange`; default none) keeps those rolls headless. Our attack tools (`use-npc-activity`, `roll-npc-check`, `use-item` with `rollAttack`) see the dialog and answer "waiting" (`data-access/roll-dialog.ts`); a no-canvas GM showed no dialog, and 14.612.3.1 only forces it with midi-qol or rsreforged.
 - Roll behavior changes with Midi-QOL on or off (it switches to a Midi code path). Only matters if Midi is ever added; the table runs without it.
 - The module deprecation warnings in the console are known and listed as out of scope in `docs/dev/RUNTIME-TEST-PLAN.md`.
@@ -55,6 +55,4 @@ Keys are the strings in `scripts/ac5e-settings.mjs`, prefixed `automated-conditi
 
 ## Sources
 
-- <https://github.com/thatlonelybugbear/automated-conditions-5e>, `module.json`, `Changelog.md` (14.606.4.x notes).
-- `C:\FoundryTest\data\Data\modules\automated-conditions-5e\scripts\ac5e-main.mjs` (hook list), `ac5e-settings.mjs`, `lang/en.json`.
-- Repo: `packages/foundry-module/src/preflight-scan.ts`, `effect-dedupe.ts`, `docs/dev/RUNTIME-TEST-PLAN.md`.
+- <https://github.com/thatlonelybugbear/automated-conditions-5e>; `module.json`, `scripts/ac5e-main.mjs`, `ac5e-settings.mjs` in the module folder; our `preflight-scan.ts`, `effect-dedupe.ts`.

@@ -56,6 +56,4 @@ Keys are `calendaria.<key>`. Almost all are hidden and edited in the settings pa
 
 ## Sources
 
-- Repo: https://github.com/Sayshal/calendaria
-- `C:\FoundryTest\data\Data\modules\calendaria\module.json`, `release_notes.txt`, `calendars\`, `calendaria.mjs` (searched, 1.28 MB minified), `templates\`.
-- Repo: `docs/dev/RUNTIME-TEST-PLAN.md` (third-party deprecations), `packages/foundry-module/src/` (journal and scene handlers).
+- <https://github.com/Sayshal/calendaria>; `module.json`, `release_notes.txt`, `calendaria.mjs` (minified, searched) in the module folder; our `docs/dev/RUNTIME-TEST-PLAN.md`.

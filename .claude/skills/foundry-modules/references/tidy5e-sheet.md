@@ -46,5 +46,4 @@ Keys are `tidy5e-sheet.<key>`; defaults unless noted.
 
 ## Sources
 
-- Repo: https://github.com/kgar/foundry-vtt-tidy-5e-sheets
-- `C:\FoundryTestB\data\Data\modules\tidy5e-sheet\module.json`; source read: `tidy5e-sheet.js` (the API classes, the portrait menu warning).
+- <https://github.com/kgar/foundry-vtt-tidy-5e-sheets>; `module.json`, `tidy5e-sheet.js` (API classes, portrait menu warning) in the module folder (server B).

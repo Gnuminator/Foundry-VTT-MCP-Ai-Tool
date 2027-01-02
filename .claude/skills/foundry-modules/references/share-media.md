@@ -51,5 +51,4 @@ All are `config: false` and edited in the four menus. Keys are `share-media.<key
 
 ## Sources
 
-- Repo: https://github.com/mech-tools/share-media
-- `C:\FoundryTest\data\Data\modules\share-media\module.json`, `languages\en.json`, `templates\`, `share-media.mjs` (read, about 4,300 lines).
+- <https://github.com/mech-tools/share-media>; `module.json`, `languages/en.json`, `templates/`, `share-media.mjs` in the module folder.

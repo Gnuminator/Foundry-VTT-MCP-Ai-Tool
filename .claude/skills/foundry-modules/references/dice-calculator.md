@@ -42,5 +42,4 @@ The hidden settings `hideAdv`, `compactMode`, `hideNumberInput`, `hideNumberButt
 
 ## Sources
 
-- <https://github.com/mclemente/fvtt-dice-tray>, `module.json` in `C:\FoundryTestC\data\Data\modules\dice-calculator`.
-- Live: the tray under the chat box and the settings registry on server C.
+- <https://github.com/mclemente/fvtt-dice-tray>; `module.json` in `C:\FoundryTestC\data\Data\modules\dice-calculator`.

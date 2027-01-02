@@ -41,5 +41,4 @@ Keys are `JB2A_DnD5e.<key>`, world scope.
 
 ## Sources
 
-- Patreon: https://www.patreon.com/JB2A; wiki: https://jules-bens-aa.github.io/jb2a-wiki
-- `C:\FoundryTest\data\Data\modules\JB2A_DnD5e\module.json`, `README.md`, `Library License.txt`, `scripts\`; folder structure and counts only.
+- <https://www.patreon.com/JB2A>, wiki <https://jules-bens-aa.github.io/jb2a-wiki>; `module.json`, `README.md`, `Library License.txt`, `scripts/` in the module folder.

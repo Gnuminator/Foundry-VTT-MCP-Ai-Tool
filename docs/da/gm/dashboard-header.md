@@ -1,6 +1,6 @@
 ---
 source: gm/dashboard-header.md
-sourceHash: fcc4b8a18e25
+sourceHash: 8244491e92a4
 title: 'Dashboardet: visninger og header'
 description: 'De tre visninger og headeren: forbindelsesmærke, Pre-flight, theme, session-knapper, GM Actions og Advanced-menuen.'
 ---
@@ -86,7 +86,9 @@ Obsidian-note pr. session og til at gruppere play log.
   også det fra igen, som **Turn on for tonight** slog til (se nedenfor), og GM Actions.
 - Når en session starter, skrives en linje i værktøjets egen log, og GM Actions slås til, så
   værktøjer, der ændrer spillet, kan køre, når du har bekræftet.
-- Hvis du glemmer det, deler noterne stadig sessionerne ved et hul på 3 timer uden hændelser.
+- Hvis du glemmer det, tæller aftenen stadig: uden **Start session** er en session den tid, hvor to
+  eller flere spillere var forbundet samtidig. Forberedelse, test og en enkelt spiller, der kigger
+  rundt, får intet sessionsnummer. Et hul på 3 timer uden hændelser starter en ny.
 
 Obsidian-knappen ved siden af åbner din kampagnes Home-note i Obsidian (se "Open in Obsidian" nedenfor).
 

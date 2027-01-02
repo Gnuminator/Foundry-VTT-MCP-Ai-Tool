@@ -25,6 +25,28 @@ export function infraCause(output, guards) {
     : ' [infrastructure, not the PR: gate timeout, not drift: vitest tests timed out, also on a retry]';
 }
 
+/** The CI check that stands for the jobs that run every drift guard (static, scripts, build-test). */
+export const BUILD_TEST_CHECK = 'build-test (Node 24)';
+
+/** Files that decide which guards CI or the drift check run: a PR changing one is drift-checked. */
+const GUARD_DEFINITIONS = /^(\.github\/workflows\/|scripts\/(checks|drift-check)\.mjs$)/;
+
+/**
+ * A note when the drift check would only repeat CI, else null: the PR head already contains main's
+ * tip (so CI's merge commit is the head's tree), `build-test (Node 24)` is green on it, and the PR
+ * does not change what CI runs. Needs main fetched first.
+ * @param {Run} run
+ * @param {{ head: string, paths: string[], rollup: { name?: string, conclusion?: string | null }[] }} i
+ * @returns {string | null}
+ */
+export function driftSkip(run, { head, paths, rollup }) {
+  if (paths.some(p => GUARD_DEFINITIONS.test(p))) return null;
+  const buildTest = rollup.filter(c => c.name === BUILD_TEST_CHECK);
+  if (buildTest.length === 0 || buildTest.some(c => c.conclusion !== 'SUCCESS')) return null;
+  if (run('git', ['merge-base', '--is-ancestor', MAIN, head]).status !== 0) return null;
+  return `drift-check skipped: the head contains ${MAIN}'s tip and ${BUILD_TEST_CHECK} passed on it (CI ran the same guards)`;
+}
+
 /** Does a module import another file of the repo (relative specifier)? @param {string} text */
 export function hasRelativeImports(text) {
   return (

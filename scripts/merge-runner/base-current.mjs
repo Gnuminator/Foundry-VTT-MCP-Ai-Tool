@@ -46,7 +46,11 @@ export function runningInfo(runs, run, tip) {
     );
   // A running attempt 2 or later is a rerun, usually of a red run: the gate calls that main red.
   const rerun = Number(/** @type {any} */ (run).attempt ?? 1) > 1;
-  return { running: !!tip, prevGreen: !rerun && prev?.conclusion === 'success' };
+  // A rerun of an older run counts too: the gate calls main red while it runs.
+  const olderRerun = runs.some(
+    r => r.status !== 'completed' && Number(/** @type {any} */ (r).attempt ?? 1) > 1
+  );
+  return { running: !!tip, prevGreen: !rerun && !olderRerun && prev?.conclusion === 'success' };
 }
 
 /**

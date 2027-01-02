@@ -20,7 +20,10 @@
  * (the ghost check, findGhosts). The gate's merged line below is the no-queue behaviour.
  *
  *   - main's newest CI run (push, ci.yml) is red: post one line, exit 3. Nothing is merged and the
- *     ready lines stay. A run still going, or CI that cannot be read, waits for the next round, and
+ *     ready lines stay. A red first attempt is not that yet: main-red-revert reruns it, so the
+ *     runner waits (20 minutes at most for the rerun to start) and only a red second attempt stops
+ *     it. While main's CI runs (or its rerun is due) the runner looks every 30 seconds
+ *     (merge-runner/main-wait.mjs). A run still going, or CI that cannot be read, waits for the next round, and
  *     so does a main tip with no usable CI run (none yet, or only a cancelled one: a push run on
  *     main is never cancelled by a newer push); after 16 minutes the runner starts its CI once
  *     (`gh workflow run ci.yml --ref main`) and posts one line (a failed start: asks a person).
@@ -92,7 +95,8 @@ import {
   findGhosts,
   makeQueueDeps,
 } from './merge-runner/queue.mjs';
-import { makeBaseDeps, runningInfo, skipMainWait } from './merge-runner/base-current.mjs';
+import { makeBaseDeps, skipMainWait } from './merge-runner/base-current.mjs';
+import { mainState, sleepForMain } from './merge-runner/main-wait.mjs';
 import { openLeft } from './merge-runner/open-steps.mjs';
 import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { commentRefusal, makeRefresh, refreshStep } from './merge-runner/refresh.mjs';
@@ -156,62 +160,10 @@ export { GHOST_MINUTES, enqueuedItems, enqueuedLine, findGhosts };
 /** Rounds (2 minutes each) a tip without a usable CI run waits before the runner starts its CI once. */
 export const TIP_WAIT_ROUNDS = 8;
 const TIP_WAIT_KEY = 'main-tip-wait';
+/** Gate refusals for a red main on one head before the runner stops, whatever main reads. */
+const MAX_MAIN_RED = 3;
 
-/**
- * Main's state from `gh run list --json conclusion,headSha,status,event` (newest first, push runs
- * and hand-dispatched runs of ci.yml, finished or not). Cancelled and skipped runs are passed over
- * (an older run of main is still judged by its own result). The newest run is the one for main's
- * latest push, so a run still going means "not yet known": the round waits (an earlier merge in it
- * may not have finished its CI). Only a finished red run is red. With `tip` (main's head sha) a
- * list with no run for the tip, or only cancelled or skipped ones, waits too (`tipWait`): a merge
- * GitHub has not started CI for yet (or never will) is not judged by the run before it. A push run
- * on main is never cancelled by a newer push, so a cancelled tip run means the tip was not tested.
- * @param {string} json
- * @param {string} [tip]
- * @returns {{ red: boolean, wait: boolean, sha: string, why: string, tipWait?: boolean, running?: boolean, prevGreen?: boolean }}
- */
-export function mainState(json, tip = '') {
-  /** @type {{ conclusion?: string | null, status?: string, headSha?: string, event?: string }[]} */
-  let runs;
-  try {
-    runs = JSON.parse(json);
-  } catch {
-    return { red: false, wait: true, sha: '', why: 'main CI unreadable (gh answered no JSON)' };
-  }
-  if (Array.isArray(runs)) {
-    runs = runs.filter(r => ['push', 'workflow_dispatch'].includes(String(r.event ?? 'push')));
-  }
-  if (tip && Array.isArray(runs)) {
-    const tipRuns = runs.filter(r => String(r.headSha ?? '') === tip);
-    const short = tip.slice(0, 7);
-    const none = tipRuns.length === 0;
-    if (
-      none ||
-      tipRuns.every(r => ['cancelled', 'skipped', 'neutral'].includes(String(r.conclusion)))
-    ) {
-      return {
-        red: false,
-        wait: true,
-        sha: '',
-        tipWait: true,
-        why: none
-          ? `no CI run for main's tip ${short} yet`
-          : `main's tip ${short} has only a cancelled or skipped CI run`,
-      };
-    }
-  }
-  const run = Array.isArray(runs)
-    ? runs.find(r => !['cancelled', 'skipped', 'neutral'].includes(String(r.conclusion)))
-    : undefined;
-  if (!run) return { red: false, wait: true, sha: '', why: 'no CI run on main to judge' };
-  const sha = String(run.headSha ?? '').slice(0, 7);
-  if (!run.conclusion || (run.status && run.status !== 'completed')) {
-    const why = `main's CI is still running at ${sha}`;
-    return { red: false, wait: true, sha, why, ...runningInfo(runs, run, tip) };
-  }
-  if (run.conclusion === 'success') return { red: false, wait: false, sha, why: '' };
-  return { red: true, wait: false, sha, why: `main is red at ${sha} (CI ${run.conclusion})` };
-}
+export { mainState };
 
 /**
  * Gate ends that are not the PR's fault (GitHub or git blipped, GitHub answered a 5xx such as a 502
@@ -297,14 +249,44 @@ const norm = p => {
  * findGhosts. `trainRemove`: take a PR that left the queue unmerged off the merge train.
  */
 
+/** Main's runs and tip, judged. @param {Deps} d */
+export function readMain(d) {
+  const runs = d.gh([
+    'run',
+    'list',
+    '-R',
+    REPO,
+    '--branch',
+    'main',
+    '-w',
+    'ci.yml',
+    '-L',
+    '10',
+    '--json',
+    'conclusion,headSha,status,event,attempt,updatedAt',
+  ]);
+  const tipRead = d.gh(['api', `repos/${REPO}/git/ref/heads/main`, '--jq', '.object.sha']);
+  const tip = tipRead.stdout.trim();
+  const unknown = (/** @type {string} */ why) => ({ red: false, wait: true, sha: '', why });
+  /** @type {ReturnType<typeof mainState>} */
+  const main =
+    runs.status === 0 && tipRead.status === 0 && /^[0-9a-f]{40}$/.test(tip)
+      ? mainState(runs.stdout, tip)
+      : runs.status === 0
+        ? unknown(`main's tip unreadable (${oneLine(tipRead.stderr || tipRead.stdout, 200)})`)
+        : unknown(`main CI unreadable (${oneLine(runs.stderr, 200)})`);
+  return { main, tip, tipRead };
+}
+
 /**
  * One round over the ready lines. `tried` holds `<PR>@<sha>` already handled in this run, so a
  * failed vault write cannot make the gate run twice on one head.
  * @param {Deps} d @param {Set<string>} tried @param {Map<string, number>} [attempts]
  * @param {() => { stop?: string }} [tick] the train step, called before each gate while queued
+ * @param {{ mainWait?: boolean }} [pace] set when the round waits on main's CI (a shorter sleep)
  * @returns {{ stop: string | null, merged: number[] }}
  */
-export function round(d, tried, attempts, tick) {
+export function round(d, tried, attempts, tick, pace) {
   /** @type {number[]} */
   const merged = [];
   const text = d.readBacklog();
@@ -527,38 +509,7 @@ export function round(d, tried, attempts, tick) {
     if (attempts.has(`${TRAIN_KEY}${r.pr}@${r.head}`)) continue;
 
     // Main is read before each PR: an earlier merge in this round may have turned it red.
-    const runs = d.gh([
-      'run',
-      'list',
-      '-R',
-      REPO,
-      '--branch',
-      'main',
-      '-w',
-      'ci.yml',
-      '-L',
-      '10',
-      '--json',
-      'conclusion,headSha,status,event,attempt',
-    ]);
-    const tipRead = d.gh(['api', `repos/${REPO}/git/ref/heads/main`, '--jq', '.object.sha']);
-    const tip = tipRead.stdout.trim();
-    const main =
-      runs.status === 0 && tipRead.status === 0 && /^[0-9a-f]{40}$/.test(tip)
-        ? mainState(runs.stdout, tip)
-        : runs.status === 0
-          ? {
-              red: false,
-              wait: true,
-              sha: '',
-              why: `main's tip unreadable (${oneLine(tipRead.stderr || tipRead.stdout, 200)})`,
-            }
-          : {
-              red: false,
-              wait: true,
-              sha: '',
-              why: `main CI unreadable (${oneLine(runs.stderr, 200)})`,
-            };
+    const { main, tip, tipRead } = readMain(d);
     // A ready head already on main merged, whatever the PR reads: GitHub can land a merge and lose
     // its event, and then main's tip gets no CI run either, so this goes before the wait on main.
     if (tipRead.status === 0 && /^[0-9a-f]{40}$/.test(tip) && headOnMain(r.head)) {
@@ -576,6 +527,8 @@ export function round(d, tried, attempts, tick) {
     const onTip = skipMainWait(d, main, queueOn, r, tip);
     if (main.wait && !onTip && !(queueOn && main.sha !== '')) {
       d.log(`${main.why}; next round`);
+      // Main's CI is running, about to run or about to be rerun: look again every 30 seconds.
+      if (pace) pace.mainWait = !!(main.running || main.firstRed || main.tipWait);
       // A tip with no usable run does not clear itself when GitHub never started its CI: say so once.
       if ('tipWait' in main && main.tipWait) {
         const n = (attempts.get(TIP_WAIT_KEY) ?? 0) + 1;
@@ -713,6 +666,15 @@ export function round(d, tried, attempts, tick) {
       attempts.set(`${TRAIN_KEY}${r.pr}@${r.head}`, 1);
       d.log(`#${r.pr} (${r.id}): ${oneLine(out.reason, 160)}; waits for the train roundtrip`);
     } else if (out.kind === 'main-red') {
+      // The next round reads main itself: it stops on a red second attempt and waits on a first one.
+      // A gate that keeps saying red while main reads green does not loop: the third time stops.
+      const n = (attempts.get(`main-red:${key}`) ?? 0) + 1;
+      attempts.set(`main-red:${key}`, n);
+      if (n < MAX_MAIN_RED) {
+        d.log(`#${r.pr}: ${oneLine(out.reason, 200)}; looking at main again before deciding`);
+        if (pace) pace.mainWait = true;
+        return { stop: null, merged };
+      }
       d.log(`stopped: ${oneLine(out.reason, 200)} (#${r.pr} waits)`);
       d.post(
         `merge runner stopped: main went red while the gate ran (#${r.pr} waits); ask a session to fix main, then start the runner again`
@@ -1028,7 +990,9 @@ export async function main(argv, inject = {}) {
         return EXIT_STOPPED;
       }
       const run = o.once ? undefined : d.trainRun;
-      const r = round(d, tried, attempts, () => trainTick(run, attempts, TRAIN_KEY, true));
+      /** @type {{ mainWait?: boolean }} */
+      const pace = {};
+      const r = round(d, tried, attempts, () => trainTick(run, attempts, TRAIN_KEY, true), pace);
       if (r.stop) {
         d.log(`exiting: ${r.stop}`);
         return EXIT_STOPPED;
@@ -1042,7 +1006,13 @@ export async function main(argv, inject = {}) {
       }
       if (!o.once) releaseTick(d.releaseRun, d); // never stops the runner
       if (o.once) return 0;
-      await sleep(o.interval * 1000);
+      if (pace.mainWait) {
+        await sleepForMain({
+          sleep,
+          interval: o.interval,
+          stillWaiting: () => readMain(d).main.wait,
+        });
+      } else await sleep(o.interval * 1000);
     }
   } finally {
     d.trainRun?.leave();

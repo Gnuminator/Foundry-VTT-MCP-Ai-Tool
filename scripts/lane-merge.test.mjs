@@ -10,6 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { unblocksMainLine } from './lane-merge/main-red.mjs';
+import { BUILD_TEST_CHECK, driftSkip } from './lane-merge/drift.mjs';
 import { REPO } from './lane-merge/constants.mjs';
 import { acceptLines, visualAcceptProblem } from './lane-merge/visual-accept.mjs';
 import {
@@ -179,6 +180,8 @@ function gate(o = {}) {
       return o.missing?.includes(sha) ? { status: 1, stdout: '', stderr: 'missing' } : ok();
     }
     if (key === 'git fetch -q') return { status: 128, stdout: '', stderr: 'not our ref' };
+    if (key === 'git merge-base --is-ancestor' && args[2] === 'aitool/main')
+      return o.containsMain ? ok() : { status: 1, stdout: '', stderr: '' };
     if (key === 'git merge-base aitool/main' && args[2] !== 'HEAD')
       return ok(`${'b'.repeat(40)}\n`);
     if (key === 'git diff --binary') return ok(`patch ${args[args.indexOf('--') - 1]}\n`);
@@ -4579,6 +4582,37 @@ test('infraCause: only when every failing guard failed to start a worker', () =>
   assert.match(infraCause(slow, ['a']), /gate timeout, not drift/);
   assert.match(infraCause(slow, ['a']), /infrastructure, not the PR/);
   assert.equal(infraCause(`${slow}  FAIL b\n`, ['a', 'b']), '');
+});
+
+const GREEN_CI = [
+  { __typename: 'CheckRun', name: 'build-test', status: 'COMPLETED', conclusion: 'SUCCESS' },
+  { __typename: 'CheckRun', name: BUILD_TEST_CHECK, status: 'COMPLETED', conclusion: 'SUCCESS' },
+  { __typename: 'CheckRun', name: 'ci-all-green', status: 'COMPLETED', conclusion: 'SUCCESS' },
+];
+const drifted = r => r.calls.some(c => isDriftCall(c[0], c.slice(1)));
+
+test('drift skip: a head that contains main and passed build-test runs no drift check', () => {
+  const r = gate({ rollup: GREEN_CI, containsMain: true, argv: ['--dry-run'] });
+  assert.equal(r.code, 0, r.text);
+  assert.ok(!drifted(r));
+  assert.match(r.text, /drift-check skipped: the head contains aitool\/main's tip/);
+});
+
+test('drift skip: behind main, no green build-test, or a changed guard list still drift-checks', () => {
+  assert.ok(drifted(gate({ rollup: GREEN_CI, argv: ['--dry-run'] })), 'main not in the head');
+  assert.ok(drifted(gate({ containsMain: true, argv: ['--dry-run'] })), 'no build-test (Node 24)');
+  for (const file of [
+    'scripts/checks.mjs',
+    'scripts/drift-check.mjs',
+    '.github/workflows/ci.yml',
+  ]) {
+    const skip = driftSkip(() => ({ status: 0, stdout: '', stderr: '' }), {
+      head: HEAD,
+      paths: ['docs/a.md', file],
+      rollup: GREEN_CI,
+    });
+    assert.equal(skip, null, file);
+  }
 });
 
 test('explainFailing: looks into at most three failing checks', () => {

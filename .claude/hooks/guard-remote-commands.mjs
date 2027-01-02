@@ -223,6 +223,524 @@ function recursiveModeOnSystem(text) {
   });
 }
 
+/**
+ * A small shell splitter, one pass. It finds what runs where, so that local work beside an ssh
+ * (a scratch `rm -rf`, a `grep` of a stage script, notes in a here-document) is not judged as work
+ * on the Pi. It returns `ok: false` whenever it is not sure (an open quote or here-document,
+ * unbalanced brackets), and then the whole command is judged as before.
+ *
+ * A unit is one pipeline or group at top level: { start, end, cmds, docs, writes }. A command is
+ * { words: [{ a, b, quotes: [{ a, b, q }] }] } with offsets into the text.
+ */
+function parseShell(text) {
+  const units = [];
+  const n = text.length;
+  let cmds = [];
+  let words = [];
+  let word = null;
+  let docs = [];
+  let writes = [];
+  let pending = [];
+  let unitStart = 0;
+  let depth = 0;
+  let ok = true;
+  let redirect = false;
+
+  const endWord = at => {
+    if (!word) return;
+    word.b = at;
+    const raw = text.slice(word.a, at);
+    if (raw === '{' && !words.length) depth++;
+    else if (raw === '}' && !words.length) depth--;
+    else if (redirect) writes.push(raw);
+    else words.push(word);
+    redirect = false;
+    word = null;
+  };
+  const endCmd = at => {
+    endWord(at);
+    if (words.length) cmds.push({ words });
+    words = [];
+  };
+  const endUnit = (at, next) => {
+    endCmd(at);
+    if (cmds.length || writes.length || docs.length) {
+      units.push({ start: unitStart, end: at, cmds, docs, writes });
+    }
+    cmds = [];
+    docs = [];
+    writes = [];
+    unitStart = next;
+  };
+  /** The index after the quoted string opening at `i`, or -1. */
+  const closeQuote = (i, q, escapes) => {
+    for (let j = i + 1; j < n; j++) {
+      if (text[j] === q) return j + 1;
+      if (escapes && text[j] === '\\') j++;
+    }
+    return -1;
+  };
+
+  let i = 0;
+  while (i < n && ok) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === '`') {
+      const ansi = c === "'" && text[i - 1] === '$';
+      const end = closeQuote(i, c, c !== "'" || ansi);
+      if (end < 0) {
+        ok = false;
+        break;
+      }
+      word ??= { a: i, quotes: [] };
+      word.quotes.push({ a: i + 1, b: end - 1, q: c });
+      i = end;
+    } else if (c === '\\') {
+      // A continued line joins; any other escaped character belongs to the word.
+      if (text[i + 1] === '\n') endWord(i);
+      else word ??= { a: i, quotes: [] };
+      i += 2;
+    } else if (c === '#' && !word) {
+      const eol = text.indexOf('\n', i);
+      i = eol < 0 ? n : eol;
+    } else if (c === ' ' || c === '\t' || c === '\r') {
+      endWord(i);
+      i++;
+    } else if (c === '\n') {
+      endWord(i);
+      let next = i + 1;
+      for (const doc of pending) {
+        let p = next;
+        let found = false;
+        while (p <= n) {
+          const eol = text.indexOf('\n', p);
+          const line = text.slice(p, eol < 0 ? n : eol).replace(/\r$/, '');
+          if ((doc.tabs ? line.replace(/^\t+/, '') : line) === doc.delim) {
+            doc.a = next;
+            doc.b = p;
+            next = eol < 0 ? n : eol + 1;
+            found = true;
+            break;
+          }
+          if (eol < 0) break;
+          p = eol + 1;
+        }
+        if (!found) ok = false;
+      }
+      pending = [];
+      if (depth === 0) endUnit(i, next);
+      else endCmd(i);
+      i = next;
+    } else if (c === '<' && text[i + 1] === '<' && text[i + 2] === '<') {
+      // A here-string (`<<< "text"`): the text is an ordinary word.
+      endWord(i);
+      i += 3;
+    } else if (c === '<' && text[i + 1] === '<') {
+      endWord(i);
+      const m = /<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([\w.-]+))/y;
+      m.lastIndex = i;
+      const h = m.exec(text);
+      if (!h) {
+        ok = false;
+        break;
+      }
+      const doc = { tabs: h[1] === '-', delim: h[2] ?? h[3] ?? h[4], a: 0, b: 0 };
+      pending.push(doc);
+      docs.push(doc);
+      i = m.lastIndex;
+    } else if (c === '>') {
+      // `2>&1` and `>&2` are not files.
+      if (word && /^\d*&?$/.test(text.slice(word.a, i))) word = null;
+      endWord(i);
+      const dup = /^>&\d*-?/.exec(text.slice(i, i + 5));
+      if (dup) i += dup[0].length;
+      else {
+        redirect = true;
+        i += text[i + 1] === '>' || text[i + 1] === '|' ? 2 : 1;
+      }
+    } else if (c === '&' && text[i + 1] === '>') {
+      endWord(i);
+      i++;
+    } else if (c === ';' || c === '&' || c === '|') {
+      const two = text[i + 1] === c;
+      const len = two ? 2 : 1;
+      endCmd(i);
+      if (depth === 0 && !(c === '|' && !two)) endUnit(i, i + len);
+      i += len;
+    } else if (c === '(') {
+      endCmd(i);
+      depth++;
+      i++;
+    } else if (c === ')') {
+      endCmd(i);
+      depth--;
+      if (depth < 0) ok = false;
+      i++;
+    } else {
+      word ??= { a: i, quotes: [] };
+      i++;
+    }
+  }
+  if (depth !== 0 || pending.length) ok = false;
+  if (ok) endUnit(n, n);
+  return { ok, units };
+}
+
+/** The words that run another command, which the command name comes after. */
+const SKIPPED_WORD =
+  /^(?:\w+=.*|-.*|\d+[smhd]?|sudo|doas|nohup|env|nice|ionice|timeout|setsid|stdbuf|time|then|do|else|elif|if|while|until|!)$/s;
+const unquoted = s => s.replace(/["']/g, '');
+const baseName = s => unquoted(s).split(/[\\/]/).pop();
+
+/** The index of the word that names the command (after assignments and wrappers), or -1. */
+function commandIndex(text, cmd) {
+  for (let i = 0; i < cmd.words.length; i++) {
+    if (!SKIPPED_WORD.test(text.slice(cmd.words[i].a, cmd.words[i].b))) return i;
+  }
+  return -1;
+}
+const commandName = (text, cmd) => {
+  const i = commandIndex(text, cmd);
+  return i < 0 ? '' : baseName(text.slice(cmd.words[i].a, cmd.words[i].b)).replace(/\.exe$/i, '');
+};
+
+const SEARCHERS = new Set(['grep', 'egrep', 'fgrep', 'rg']);
+const SHELL_RUNNERS = new Set(['ssh', 'plink', 'bash', 'sh', 'dash', 'zsh', 'su']);
+
+/**
+ * The command with the search patterns of grep and rg blanked out (`grep -E "reboot|ifup"` looks a
+ * word up, it does not run it), also inside the command strings given to ssh and `bash -c`. Same
+ * length as the input, so offsets stay valid. A pattern holding `$(` or a backtick runs something
+ * and stays.
+ */
+function maskSearchPatterns(text, level = 0) {
+  const parsed = parseShell(text);
+  if (!parsed.ok) return text;
+  const out = text.split('');
+  const blank = (a, b) => {
+    for (let i = a; i < b; i++) if (out[i] !== '\n') out[i] = 'x';
+  };
+  const recurse = (a, b) => {
+    if (level >= 2) return;
+    // Inside a double-quoted string \" is a quote of the inner command.
+    const inner = text.slice(a, b).replace(/\\(["$`\\])/g, ' $1');
+    const masked = maskSearchPatterns(inner, level + 1);
+    for (let i = 0; i < masked.length; i++) if (masked[i] !== inner[i]) out[a + i] = masked[i];
+  };
+  for (const unit of parsed.units) {
+    for (const cmd of unit.cmds) {
+      const at = commandIndex(text, cmd);
+      if (at < 0) continue;
+      const name = commandName(text, cmd);
+      const args = cmd.words.slice(at + 1);
+      // A search whose output is run (`grep '^rm' x | ssh`) is not only a search.
+      if (SEARCHERS.has(name) && !unit.cmds.some(c => SHELL_RUNNERS.has(commandName(text, c)))) {
+        const raw = args.map(w => text.slice(w.a, w.b));
+        if (raw.some(r => r.startsWith('--pre'))) continue;
+        const explicit = raw.flatMap((r, i) => (r === '-e' ? [i + 1] : []));
+        const first = raw.findIndex(r => !r.startsWith('-'));
+        for (const i of explicit.length ? explicit : first < 0 ? [] : [first]) {
+          for (const q of args[i]?.quotes ?? []) {
+            if (q.q === "'" || !/\$\(|`/.test(text.slice(q.a, q.b))) blank(q.a, q.b);
+          }
+        }
+      } else if (SHELL_RUNNERS.has(name)) {
+        for (const w of args) for (const q of w.quotes) recurse(q.a, q.b);
+      }
+    }
+    if (unit.cmds.some(cmd => SHELL_RUNNERS.has(commandName(text, cmd)))) {
+      for (const d of unit.docs) recurse(d.a, d.b);
+    }
+  }
+  return out.join('');
+}
+
+/** Names of the Pi: a command that mentions one is judged even without an ssh word of its own. */
+const PI_NAMES = /foundry-pi|192\.168\.1\.191|\.ts\.net\b/;
+/** Commands that only read the files they name. */
+const READERS = new Set(
+  'grep egrep fgrep rg cat head tail ls wc sed awk diff stat git echo printf cut sort uniq'.split(
+    ' '
+  )
+);
+
+/**
+ * The parts of the command that can reach the Pi, and the whole command when that cannot be told.
+ * Dropped: a pipeline with no ssh, scp, sftp, rsync or plink in it and no Pi name. Kept anyway:
+ * assignments and loops (their values go into a later remote command), `cd` (it says where fed
+ * files are), a command named by a variable, and one that writes a file another part may run.
+ */
+function remoteParts(command) {
+  const masked = maskSearchPatterns(command);
+  const parsed = parseShell(masked);
+  const whole = { text: masked, units: parsed.ok ? parsed.units : [] };
+  if (
+    !parsed.ok ||
+    /\w\s*\(\)\s*\{|\bfunction\s+\w|\balias\s|\beval\b|(?:\bdone|\bfi|\besac)\b[^\n;]*\||@["'][ \t]*\r?\n/.test(
+      masked
+    )
+  ) {
+    return whole;
+  }
+  const { units } = parsed;
+  const isData = u =>
+    u.docs.length > 0 &&
+    u.cmds.every(c => ['cat', 'tee'].includes(commandName(masked, c))) &&
+    (u.writes.length > 0 || u.cmds.some(c => commandName(masked, c) === 'tee'));
+  const textOf = u => {
+    const head = masked.slice(u.start, u.end);
+    return [head, ...u.docs.filter(d => d.a >= u.end).map(d => masked.slice(d.a, d.b))].join('\n');
+  };
+  const keep = units.map(u => {
+    const data = isData(u);
+    const own = data ? masked.slice(u.start, u.end) : textOf(u);
+    if (REMOTE.test(own) || PI_NAMES.test(own)) return true;
+    return u.cmds.some(c => {
+      const words = c.words.map(w => masked.slice(w.a, w.b));
+      const name = words[commandIndex(masked, c)] ?? '';
+      return (
+        /^["']?\$/.test(name) ||
+        /^(?:\w+\+?=|(?:export|local|declare|readonly|for|while|until|if|case|select|do|then|done|fi|esac)$)/.test(
+          words[0]
+        ) ||
+        /^(?:cd|pushd|popd)$/.test(name)
+      );
+    });
+  });
+  // A dropped part that writes a file another part runs (not only reads) is kept.
+  const targets = units.flatMap((u, i) => {
+    if (keep[i]) return [];
+    const tee = u.cmds
+      .filter(c => commandName(masked, c) === 'tee')
+      .flatMap(c => c.words.slice(commandIndex(masked, c) + 1))
+      .map(w => masked.slice(w.a, w.b));
+    // `cp x y` writes its last argument.
+    const copied = u.cmds
+      .filter(c => /^(?:cp|mv|ln|install)$/.test(commandName(masked, c)) && c.words.length > 2)
+      .map(c => masked.slice(c.words.at(-1).a, c.words.at(-1).b));
+    return [...u.writes, ...tee, ...copied]
+      .map(t => ({ i, name: baseName(t) }))
+      .filter(t => t.name && t.name !== 'null');
+  });
+  if (targets.length > 40) return whole;
+  const runners = units.map(u =>
+    u.cmds
+      .filter(c => !READERS.has(commandName(masked, c)))
+      .flatMap(c => c.words.map(w => masked.slice(w.a, w.b)))
+      .join(' ')
+  );
+  for (const t of targets) {
+    if (runners.some((r, j) => j !== t.i && r.includes(t.name))) keep[t.i] = true;
+  }
+  const kept = units.filter((_, i) => keep[i]);
+  return { text: kept.map(textOf).join('\n'), units };
+}
+
+/** A path as Node on Windows reads it: Git Bash writes C:/Users as /c/Users. */
+const nativePath = p =>
+  process.platform === 'win32' ? p.replace(/^\/([a-zA-Z])\//, (_, d) => `${d.toUpperCase()}:/`) : p;
+
+/** The folder of the call and every folder the command moves to with a literal `cd`. */
+function commandDirs(command, cwd) {
+  const dirs = [cwd];
+  for (const m of command.matchAll(
+    /(?:^|[;&|(\n])[^\S\n]*(?:cd|pushd)[^\S\n]+("[^"\n$]+"|'[^'\n]+'|[^\s;&|)"'$]+)/g
+  )) {
+    dirs.push(path.resolve(dirs.at(-1), nativePath(unquoted(m[1]))));
+    if (dirs.length > 8) break;
+  }
+  return dirs;
+}
+
+/** Repo scripts that open ssh themselves and change the Pi; the switch (if any) makes them a look. */
+const PI_SCRIPTS = new Map(
+  Object.entries({
+    'push-world.ps1': /^-NoUpload$/i,
+    'push-back.ps1': null,
+    'switch-world.ps1': /^-DryRun$/i,
+    'pull-snapshot.ps1': /^-DryRun$/i,
+    'pull-restic.ps1': /^-DryRun$/i,
+    'record-pull.ps1': null,
+    'set-discord-token.ps1': null,
+  })
+);
+const PI_SCRIPT_NAME = new RegExp([...PI_SCRIPTS.keys()].join('|').replaceAll('.', '\\.'), 'i');
+const SCRIPT_RUNNERS = new Set([
+  'pwsh',
+  'powershell',
+  'bash',
+  'sh',
+  'source',
+  '.',
+  'start',
+  'Start-Process',
+]);
+
+/** The repo scripts this command runs that change the Pi (reading or testing them does not count). */
+function piScriptsRun(command, level = 0) {
+  if (!PI_SCRIPT_NAME.test(command)) return [];
+  const parsed = parseShell(command);
+  // Not sure how it splits (a PowerShell backtick, say): naming the script is enough to ask.
+  if (!parsed.ok) return [PI_SCRIPT_NAME.exec(command)[0].toLowerCase()];
+  const out = [];
+  for (const unit of parsed.units) {
+    for (const cmd of unit.cmds) {
+      const at = commandIndex(command, cmd);
+      if (at < 0) continue;
+      const raw = cmd.words.map(w => command.slice(w.a, w.b));
+      let script = baseName(raw[at]).toLowerCase();
+      if (SCRIPT_RUNNERS.has(commandName(command, cmd))) {
+        script =
+          raw
+            .slice(at + 1)
+            .map(r => baseName(r).toLowerCase())
+            .find(r => PI_SCRIPTS.has(r)) ?? '';
+        if (level < 2) {
+          for (const w of cmd.words.slice(at + 1)) {
+            for (const q of w.quotes) out.push(...piScriptsRun(command.slice(q.a, q.b), level + 1));
+          }
+        }
+      }
+      if (!PI_SCRIPTS.has(script)) continue;
+      const safe = PI_SCRIPTS.get(script);
+      if (!(safe && raw.some(r => safe.test(r)))) out.push(script);
+    }
+  }
+  return out;
+}
+
+/** Firewall commands that only show the rules, and `passwd -S`, are blanked before the rules run. */
+const FIREWALL_READS = {
+  iptables: args => readsRules(args),
+  ip6tables: args => readsRules(args),
+  nft: args => {
+    const rest = args.filter(
+      a => !/^(?:-[najsyT]+|--(?:handle|numeric|json|stateless|terse))$/.test(a)
+    );
+    return rest[0] === 'list' || /^(?:-v|-V|--version)$/.test(rest[0] ?? '');
+  },
+  ufw: args =>
+    /^(?:status|version|--version|show|app)$/.test(args[0] ?? '') && !args.includes('update'),
+  'firewall-cmd': args =>
+    args.length > 0 &&
+    args.every(a =>
+      /^--(?:list|get|query|info)[\w-]*(?:=\S*)?$|^--(?:state|version|permanent|zone=\S+)$/.test(a)
+    ),
+};
+function readsRules(args) {
+  if (args.length === 1 && /^(?:-V|--version)$/.test(args[0])) return true;
+  let lists = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '-t' || a === '--table') i++;
+    else if (/^-[SLnvxw]+$/.test(a)) lists ||= /[SL]/.test(a);
+    else if (a === '--list' || a === '--list-rules') lists = true;
+    else if (!/^(?:--line-numbers|--numeric|--verbose|--exact|\d+|[A-Z][A-Z0-9_-]*)$/.test(a))
+      return false;
+  }
+  return lists;
+}
+const maskReads = text =>
+  text
+    .replace(
+      /\b(iptables|ip6tables|nft|ufw|firewall-cmd)\b([^\n;&|()<>'"`]*)/g,
+      (all, tool, rest) => {
+        const args = rest
+          .replace(/(?<=\s)\d$/, '')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        return FIREWALL_READS[tool](args) ? `_${rest}` : all;
+      }
+    )
+    .replace(/\bpasswd(?=[^\S\n]+(?:-S|--status)\b(?![^\n;&|]{0,80}[^\S\n]-[a-zA-RT-Z]))/g, '_');
+
+/** apt that installs or upgrades (not a simulation), dpkg -i, pip, npm and friends. */
+const APT_OPTIONS =
+  /(?:(?:(?:-[otc]|--option|--config-file|--target-release|--default-release)\s+(?!-)\S+\s+)|-\S+\s+)*/y;
+const installsPackages = text =>
+  scan(text, /\b(?:apt|apt-get|aptitude)\s+/g, APT_OPTIONS, (t, from, to) => {
+    if (/(?:^|\s)(?:-\w*s\w*|--simulate|--dry-run|--no-act)(?=\s)/.test(t.slice(from, to)))
+      return false;
+    const verb =
+      /(?:install|reinstall|upgrade|dist-upgrade|full-upgrade|build-dep)\b((?:[ \t]+-\S+)*)/y;
+    verb.lastIndex = to;
+    const m = verb.exec(t);
+    return Boolean(m) && !/\s(?:-s|--simulate|--dry-run|--no-act)(?=\s|$)/.test(m[1]);
+  }) ||
+  scan(text, /\bdpkg\s+/g, /(?:-\S+\s+)*/y, (t, from, to) =>
+    /(?:^|\s)(?:-i|--install|--unpack|--configure)(?=\s|$)/.test(t.slice(from, to + 12))
+  ) ||
+  /\b(?:pip3?|snap|dietpi-software)[ \t]+(?:-\S+[ \t]+)*install\b|\b(?:npm|pnpm|yarn)[ \t]+(?:-\S+[ \t]+)*(?:install|i|ci|add)(?=\s|$|[;&|)'"])/.test(
+    text
+  );
+
+/** `docker compose ... up` and the lib.sh wrapper for it: it creates and replaces containers. */
+const composeUp = text =>
+  followedInCommand(
+    text,
+    [
+      {
+        re: /\b(?:stack_compose|docker-compose|docker(?:[ \t]+(?:(?:-H|--host|--context|-c|--config|-l|--log-level|--tlscacert|--tlscert|--tlskey)[ \t]+(?!-)\S+|-\S+))*[ \t]+compose)\b/g,
+      },
+    ],
+    /(?<=\s)up(?=\s|$|[;&|)'"`])/g
+  );
+
+/**
+ * Writing a file under /opt (deleting and permissions in our own folders stay with their rules).
+ * One pass over the commands of a line, each regex linear in the command it reads.
+ */
+const OPT_PATH = /^(?:[\w.-]+@)?(?:[\w.-]+:)?\/opt(?:\/|$)/;
+const OPT_ARG = String.raw`[ \t=]*["']?\/opt(?=\/|["'\s)]|$)`;
+const optArg = options => new RegExp(String.raw`(?:^|[ \t])(?:${options})${OPT_ARG}`);
+/** Tool, then the option that names where it writes. */
+const OPT_OUTPUTS = [
+  [/\bcurl\b/, optArg('-o|--output')],
+  [/\bwget\b/, optArg('-O|-P|--output-document|--directory-prefix')],
+  [/\bunzip\b/, optArg('-d')],
+  [/\bdd\b/, new RegExp(String.raw`\bof=["']?\/opt\/`)],
+  [/\btar\b/, optArg('-C|--directory'), /(?:^|[ \t])(?:-[a-zA-Z]*x|x[a-zA-Z]*f\b|--extract)/],
+];
+const OPT_COPIERS = /\b(?:cp|ln|install|scp|rsync)\b/;
+const OPT_CHANGERS = /\b(?:tee|mv|truncate|touch|mkdir)\b|\bsed[ \t]+(?:-\S+[ \t]+)*-i/;
+function writesUnderOpt(text) {
+  if (!text.includes('/opt')) return false;
+  if (/>>?\|?[ \t]*["']?\/opt(?=\/|["'\s;&|)]|$)/m.test(text)) return true;
+  for (const part of text.split(/[\n;&|]/)) {
+    if (!part.includes('/opt')) continue;
+    for (const [tool, target, needs] of OPT_OUTPUTS) {
+      if (tool.test(part) && target.test(part) && (!needs || needs.test(part))) return true;
+    }
+    const changer = OPT_CHANGERS.exec(part);
+    if (changer && /[\s"']\/opt(?=\/|["'\s)]|$)/.test(part.slice(changer.index))) return true;
+    const copier = OPT_COPIERS.exec(part);
+    if (!copier) continue;
+    // The destination is the last argument that is not a redirect, or the folder given to -t.
+    const args = part
+      .slice(copier.index)
+      .replace(/\d*>[ \t]*\S+/g, ' ')
+      .split(/\s+/)
+      .map(unquote)
+      .filter(Boolean);
+    const dest = args.at(-1).replace(/[)'"]+$/, '');
+    if (OPT_PATH.test(dest)) return true;
+    const t = args.findIndex(a => /^(?:-t|--target-directory)/.test(a));
+    if (
+      t >= 0 &&
+      OPT_PATH.test(args[t].replace(/^(?:-t|--target-directory=?)/, '') || args[t + 1] || '')
+    )
+      return true;
+  }
+  return false;
+}
+
+/** Asked for commands written out, not for the reviewed stage scripts piped from the repo. */
+const DIRECT_ASK = [
+  [installsPackages, 'installing or upgrading packages'],
+  [composeUp, 'creating or replacing containers (docker compose up)'],
+  [writesUnderOpt, 'writing files under /opt'],
+];
+
 /** Rules that deny: the machine may not boot or log in again. */
 const DENY = [
   [/--no-preserve-root/, 'rm --no-preserve-root'],
@@ -415,7 +933,7 @@ const dockerDestroys = text =>
  * Rules that ask: allowed only with the user's explicit OK, every time.
  * Decision (L113, 2026-11-07): `docker restart`, `compose restart` and `compose up --force-recreate` ask like `docker stop`.
  * A raw ssh command never goes through the stage 24 quiet-table check, so the guard is the only place that asks.
- * Plain `compose up -d` and `ps` stay free. `TEST_ALLOW_CUTOVER=1` (container tests only) lets `MODE=up` start the live project unguarded.
+ * `ps` stays free; `compose up` asks too (DIRECT_ASK, unless a reviewed stage script does it). `TEST_ALLOW_CUTOVER=1` (container tests only) lets `MODE=up` start the live project unguarded.
  */
 const ASK = [
   [
@@ -424,8 +942,14 @@ const ASK = [
   ],
   [/\bTEST_ALLOW_CUTOVER=[^\s=]/, 'forcing the stage 24 cutover test switch on a real host'],
   [
-    word(
-      'useradd|adduser|userdel|deluser|usermod|groupadd|addgroup|groupdel|delgroup|groupmod|chpasswd|passwd'
+    // /etc/passwd is a file, not the passwd command (writing it asks as a critical file).
+    (
+      run => text =>
+        run(text.replaceAll('/etc/passwd', '/etc/_'))
+    )(
+      word(
+        'useradd|adduser|userdel|deluser|usermod|groupadd|addgroup|groupdel|delgroup|groupmod|chpasswd|passwd'
+      )
     ),
     'users or groups',
   ],
@@ -471,7 +995,7 @@ const ASK = [
     text =>
       followedInCommand(
         text,
-        [{ re: /\brm\b/g }, { re: /\bdietpi-backup\b/g }],
+        [{ re: /\brm\b/g }, { re: /(?<!\/mnt\/)(?<![\w.])dietpi-backup(?=[ \t])/g }],
         /\/mnt\/dietpi-backup/g
       ),
     'deleting system snapshots',
@@ -804,24 +1328,41 @@ function shNames(command) {
   return out;
 }
 
-/** Local script files the command feeds to the remote side. */
-function fedFiles(command, cwd, outsideStages = false) {
+/** Whether a file is one of the reviewed stage or drill scripts of this project (a worktree counts). */
+function isStageFile(file, cwd) {
+  const root = path.resolve(cwd.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0]);
+  const full = path.resolve(file);
+  return (
+    full.startsWith(root + path.sep) &&
+    /[\\/]scripts[\\/]pi[\\/](?:remote|drill)[\\/][^\\/]+$/.test(full)
+  );
+}
+
+/**
+ * Local script files the command feeds to the remote side, looked up from the call's folder and the
+ * folders it moves to with `cd`.
+ */
+function fedFiles(command, cwd, outsideStages = false, dirs = [cwd]) {
   const names = new Set();
   for (const m of command.matchAll(/<\s*("[^"]+"|'[^']+'|\S+)/g)) names.add(m[1]);
   for (const t of catPipeWords(command)) names.add(t);
   for (const t of shNames(command)) names.add(t);
   const texts = [];
+  const seen = new Set();
   for (const name of names) {
-    const clean = name.replace(/^["']|["']$/g, '');
-    const full = path.isAbsolute(clean) ? clean : path.join(cwd, clean);
-    // outsideStages: only files that are not the reviewed stage scripts (scripts/pi/remote/ of this checkout).
-    if (outsideStages && path.resolve(full).startsWith(path.resolve(cwd, 'scripts/pi/remote') + path.sep)) continue;
-    try {
-      if (existsSync(full) && statSync(full).isFile() && statSync(full).size < 2_000_000) {
-        texts.push(readFileSync(full, 'utf8'));
+    const clean = nativePath(name.replace(/^["']|["']$/g, ''));
+    for (const dir of path.isAbsolute(clean) ? [''] : dirs) {
+      const full = dir ? path.join(dir, clean) : clean;
+      // outsideStages: only files that are not the reviewed stage scripts.
+      if (seen.has(full) || (outsideStages && isStageFile(full, cwd))) continue;
+      seen.add(full);
+      try {
+        if (existsSync(full) && statSync(full).isFile() && statSync(full).size < 2_000_000) {
+          texts.push(readFileSync(full, 'utf8'));
+        }
+      } catch {
+        // unreadable: the command text is still checked
       }
-    } catch {
-      // unreadable: the command text is still checked
     }
   }
   return texts;
@@ -925,12 +1466,16 @@ const CLOUDFLARE_APPLY = /player-connector-cloudflare\.mjs(?:[^\n]|[\\`]\r?\n)*?
 const CLOUDFLARE_REASON =
   'player-connector-cloudflare.mjs --apply creates Cloudflare tokens, an Access application, a tunnel route and DNS, and sends the player login table to the Pi';
 
-/** The normal decision first (deny wins), then the Cloudflare --apply reason joins the ask list. */
+/**
+ * The normal decision first (deny wins), then the scripts that open ssh themselves (the Cloudflare
+ * --apply and the repo's PC scripts) join the ask list.
+ */
 export function decide(command, cwd = process.cwd()) {
   const base = decideRemote(command, cwd);
-  if (!CLOUDFLARE_APPLY.test(command)) return base;
-  if (base?.decision === 'deny') return base;
-  return { decision: 'ask', reasons: [...new Set([...(base?.reasons ?? []), CLOUDFLARE_REASON])] };
+  const extra = piScriptsRun(command).map(n => `${n} changes the Pi over ssh`);
+  if (CLOUDFLARE_APPLY.test(command)) extra.push(CLOUDFLARE_REASON);
+  if (!extra.length || base?.decision === 'deny') return base;
+  return { decision: 'ask', reasons: [...new Set([...(base?.reasons ?? []), ...extra])] };
 }
 
 const STACK_WRAPPER_DESTROYS =
@@ -938,11 +1483,15 @@ const STACK_WRAPPER_DESTROYS =
 
 function decideRemote(command, cwd) {
   if (!REMOTE.test(command)) return null;
-  const hosts = remoteHosts(command);
+  // Only the parts that reach the other machine, with search patterns blanked (remoteParts).
+  const kept = remoteParts(command).text;
+  if (!REMOTE.test(kept)) return null;
+  const hosts = remoteHosts(kept);
   if (hosts && hosts.every(h => LOCAL_HOSTS.has(h.toLowerCase()))) return null;
+  const dirs = commandDirs(command, cwd);
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
-  const parts = [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd)]
+  const parts = [kept, ...unquotedRemoteCommands(kept), ...fedFiles(kept, cwd, false, dirs)]
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)
     .map(lines => lines.join('\n'));
@@ -952,7 +1501,7 @@ function decideRemote(command, cwd) {
     starts.push(offset);
     offset += p.length + 1;
   }
-  const text = parts.join('\n');
+  const text = maskReads(parts.join('\n'));
   const removal = deletes(text, starts);
   const modes = modeChanges(text);
   const deny = [
@@ -963,15 +1512,20 @@ function decideRemote(command, cwd) {
   if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
   // lib.sh's stack_docker and stack_compose wrap the container verbs for the reviewed stage scripts (so the 20 bundles that
   // carry lib.sh do not ask). Written in the command itself or in a file that is not a stage script they ask like plain docker.
-  const direct = [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd, true)]
-    .flatMap(p => p.split('\n').filter(notComment))
-    .join('\n');
+  const direct = maskReads(
+    [kept, ...unquotedRemoteCommands(kept), ...fedFiles(kept, cwd, true, dirs)]
+      .flatMap(p => p.split('\n').filter(notComment))
+      .join('\n')
+  );
   const wrapperAsk = STACK_WRAPPER_DESTROYS.test(direct)
-    ? ['stopping, restarting or removing containers (stack_docker, stack_compose: the wrappers of lib.sh)']
+    ? [
+        'stopping, restarting or removing containers (stack_docker, stack_compose: the wrappers of lib.sh)',
+      ]
     : [];
   const ask = [
     ...ASK.filter(([rule]) => hit(rule, text)).map(([, why]) => why),
     ...wrapperAsk,
+    ...DIRECT_ASK.filter(([rule]) => hit(rule, direct)).map(([, why]) => why),
     ...removal.ask,
     ...modes.ask,
   ];

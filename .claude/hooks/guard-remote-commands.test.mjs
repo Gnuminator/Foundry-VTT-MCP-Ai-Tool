@@ -248,7 +248,6 @@ test('read-only docker commands over ssh are allowed', () => {
     "ssh foundry-pi 'docker inspect foundry-ai-tool-pi-foundry-1'",
     "ssh foundry-pi 'docker logs --tail 50 foundry-ai-tool-pi-bridge-1'",
     "ssh foundry-pi 'docker compose -f x.yml -p p ps'",
-    "ssh foundry-pi 'docker compose -f x.yml -p p up -d'",
     "ssh foundry-pi 'docker info'",
     "ssh foundry-pi 'docker compose -f x.yml -p p logs --tail 50 foundry'",
     "ssh foundry-pi 'docker compose -f x.yml -p p config'",
@@ -547,7 +546,7 @@ test('the older gaps from the PR #146 review are closed', () => {
     "ssh foundry-pi 'chown -R foundry:foundry /var/lib/foundry /var/lib/foundry-ai-tool'",
     "ssh foundry-pi 'chmod -R 755 /opt/foundry'",
     "ssh foundry-pi 'rm -- -rf'",
-    "ssh foundry-pi 'apt-get -o Acquire::Retries=3 install -y restic'",
+    "ssh foundry-pi 'apt-get -o Acquire::Retries=3 update'",
     "bash -c 'ssh localhost true'",
   ]) {
     assert.equal(kind(c), 'allow', `${c}: ${JSON.stringify(decide(c, repo))}`);
@@ -608,4 +607,145 @@ test('a Cloudflare --apply chained with a denied remote command still denies; a 
     mixed.reasons.some(r => r.includes('Cloudflare')),
     JSON.stringify(mixed)
   );
+});
+
+const all = (expected, commands) => {
+  for (const c of commands) {
+    assert.equal(kind(c), expected, `${c}: ${JSON.stringify(decide(c, repo))}`);
+  }
+};
+
+test('plain reads of the firewall, passwd and the snapshots pass', () => {
+  all('allow', [
+    "ssh foundry-pi 'iptables -S 2>/dev/null | head -40; ip6tables -S INPUT; iptables -t nat -L -n -v'",
+    "ssh foundry-pi 'nft list ruleset 2>/dev/null | head; nft -a list tables; (command -v nft && nft list ruleset) 2>&1'",
+    "ssh foundry-pi 'ufw status verbose; ufw --version; firewall-cmd --list-all'",
+    "ssh foundry-pi 'passwd -S root'",
+    'ssh foundry-pi \'awk -F: "{print \\$1}" /etc/passwd\'',
+    "ssh foundry-pi 'ls /mnt/dietpi-backup; ls -d /mnt/dietpi-backup/data/var; cat /boot/dietpi/.dietpi-backup_inc_exc'",
+    'ssh foundry-pi \'journalctl -b | grep -iE "ifup|reboot|docker stop|shutdown" | tail -5\'',
+    "ssh foundry-pi 'last -x reboot | head'",
+    'ssh foundry-pi "ss -Hltn; systemctl list-unit-files | grep -iE \\"ufw|nftables\\""',
+  ]);
+  all('ask', [
+    "ssh foundry-pi 'iptables -A INPUT -j DROP'",
+    "ssh foundry-pi 'iptables -S -F'",
+    "ssh foundry-pi 'iptables -L; iptables -F'",
+    "ssh foundry-pi 'nft flush ruleset'",
+    "ssh foundry-pi 'nft list ruleset; nft delete table inet x'",
+    "ssh foundry-pi 'ufw allow 22'",
+    "ssh foundry-pi 'firewall-cmd --add-port=80/tcp'",
+    "ssh foundry-pi 'passwd -S -d root'",
+    "ssh foundry-pi 'rm -rf /mnt/dietpi-backup/data_2'",
+    "ssh foundry-pi 'echo x >> /etc/passwd'",
+    'ssh foundry-pi \'grep x f | sh -c "reboot"\'',
+  ]);
+});
+
+test('local work beside an ssh is not work on the Pi', () => {
+  all('allow', [
+    'S="C:/tmp/s"; rm -rf "$S/live"; mkdir -p "$S/live"; ssh foundry-pi \'cd /var/lib/foundry && tar cf - x\' | tar xf - -C "$S/live"',
+    "grep -n 'docker stop' scripts/pi/remote/24-compose.sh; ssh foundry-pi 'docker ps'",
+    "sed -n 1,20p scripts/pi/remote/9-ssh-log.sh; ssh foundry-pi 'uptime'",
+    "cat >> notes.md <<'EOF'\nssh foundry-pi reboot is what the runbook says\nEOF\ngit status",
+    'rm -rf /tmp/scratch && grep -c reboot docs/dev/pi/worlds-and-trials.md',
+    'grep -nE "ssh |scp|reboot" scripts/pi/pull-snapshot.ps1',
+  ]);
+});
+
+test('what a local part hands to the Pi is still judged', () => {
+  all('ask', [
+    'CMD="reboot"; ssh foundry-pi "$CMD"',
+    "echo 'reboot' | ssh foundry-pi bash",
+    "echo 'reboot' > /tmp/x.sh; ssh foundry-pi bash < /tmp/x.sh",
+    "cat > /tmp/x.sh <<'EOF'\nreboot\nEOF\nssh foundry-pi bash < /tmp/x.sh",
+    "ssh foundry-pi bash <<'EOF'\nreboot\nEOF",
+    "ssh foundry-pi bash <<< 'reboot'",
+    'r() { ssh foundry-pi "$@"; }; r \'reboot\'',
+    'for h in foundry-pi; do ssh $h reboot; done',
+    "H=foundry-pi; $SSH foundry-pi 'reboot'; ssh foundry-pi true",
+    "bash -c 'ssh foundry-pi reboot'; echo done",
+    '@"\nreboot\n"@ | ssh foundry-pi bash',
+    "cd scripts/pi/remote && cat lib.sh 9-ssh-log.sh | ssh foundry-pi 'bash -s'",
+    'cp scripts/pi/remote/9-ssh-log.sh /tmp/run.sh; ssh foundry-pi bash < /tmp/run.sh',
+  ]);
+  all('deny', ['TARGET=/; ssh foundry-pi "rm -rf /"']);
+});
+
+test('installing packages, writing under /opt and compose up ask', () => {
+  all('ask', [
+    "ssh foundry-pi 'apt install -y restic'",
+    "ssh foundry-pi 'apt-get -o Acquire::Retries=3 install -y restic'",
+    "ssh foundry-pi 'apt-get upgrade'",
+    "ssh foundry-pi 'dpkg -i /tmp/x.deb'",
+    "ssh foundry-pi 'pip3 install x'",
+    "ssh foundry-pi 'npm install -g x'",
+    "ssh foundry-pi 'cd /opt/foundry-ai-tool/app && npm ci'",
+    "ssh foundry-pi 'echo x > /opt/foundry-ai-tool/x.env'",
+    "ssh foundry-pi 'echo x | tee -a /opt/foundry/x'",
+    'ssh foundry-pi "sed -i \'s/a/b/\' /opt/foundry-ai-tool/x"',
+    "ssh foundry-pi 'cp /tmp/x /opt/foundry-ai-tool/x'",
+    "ssh foundry-pi 'mv /tmp/x /opt/foundry-ai-tool/x'",
+    "ssh foundry-pi 'curl -sL https://x -o /opt/foundry/x'",
+    "ssh foundry-pi 'tar -xzf /tmp/x.tgz -C /opt/foundry'",
+    'scp x.yml foundry-pi:/opt/foundry-ai-tool/x.yml',
+    "ssh foundry-pi 'docker compose -f x.yml -p p up -d'",
+    "ssh foundry-pi 'docker-compose up -d'",
+    "cat scripts/pi/remote/lib.sh - | ssh foundry-pi 'bash -s; stack_compose up -d'",
+  ]);
+  all('allow', [
+    "ssh foundry-pi 'apt list --upgradable; apt-cache policy tailscale; apt-get -s upgrade; dpkg -l | head'",
+    "ssh foundry-pi 'apt-get update'",
+    "ssh foundry-pi 'cp /opt/foundry-ai-tool/x /tmp/x; tar -C /opt/foundry -cf - app | wc -c; cat /opt/foundry/x 2>/dev/null'",
+    'scp foundry-pi:/opt/foundry/x C:/tmp/x',
+    "ssh foundry-pi 'docker compose -p x ps --filter status=stopped; grep -c up /opt/foundry/x'",
+    "cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'APPLY=1 bash -s'",
+  ]);
+});
+
+test('the repo scripts that open ssh themselves ask, unless their switch only looks', () => {
+  all('ask', [
+    'pwsh -File scripts/pi/push-world.ps1 -World curse-of-strahd -PushBack',
+    '.\\scripts\\pi\\push-world.ps1 -World x',
+    '& .\\scripts\\pi\\switch-world.ps1 -World frostmaiden-training',
+    'pwsh -NoProfile -Command "& .\\scripts\\pi\\record-pull.ps1"',
+    '.\\scripts\\plan-b\\push-back.ps1',
+    'pwsh scripts/pi/pull-restic.ps1',
+    'pwsh scripts/pi/pull-snapshot.ps1',
+    'pwsh scripts/pi/set-discord-token.ps1',
+  ]);
+  all('allow', [
+    'pwsh scripts/pi/push-world.ps1 -World x -NoUpload',
+    '& .\\scripts\\pi\\switch-world.ps1 -World x -DryRun',
+    'pwsh scripts/pi/pull-snapshot.ps1 -Destination D:\\Test -DryRun',
+    'grep -n ssh scripts/pi/push-world.ps1',
+    'git log --oneline -3 -- scripts/pi/push-world.ps1',
+    'node --test scripts/pi/push-world.test.mjs',
+    'Get-Content .\\scripts\\pi\\switch-world.ps1',
+    '.\\deploy\\pi\\deployed-state.ps1',
+  ]);
+});
+
+test('the new rules stay linear on long crafted commands', () => {
+  const N = 20_000;
+  const rep = s => s.repeat(Math.ceil(N / s.length)).slice(0, N);
+  const P = 'ssh foundry-pi ';
+  for (const c of [
+    P + rep('apt -x '),
+    P + rep('dpkg -x '),
+    P + rep('tar /opt '),
+    P + rep('cp /opt '),
+    P + rep('curl /opt '),
+    P + rep('passwd -S '),
+    P + rep('iptables -S '),
+    rep('cd /x && '),
+    rep('cat > a <<E\nE\n') + P,
+    rep('echo x > f; ') + P,
+    rep('grep "a" x; ') + P,
+    rep('pwsh "push-world.ps1" '),
+    P + "'" + rep('grep "') + "'",
+  ]) {
+    const ms = bestMs(() => decide(c, repo), 200);
+    assert.ok(ms < 200, `${ms.toFixed(0)} ms for ${JSON.stringify(c.slice(0, 40))}...`);
+  }
 });

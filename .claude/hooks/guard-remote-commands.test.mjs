@@ -846,6 +846,17 @@ test('the gaps the eighth review of PR 1604 found stay closed', () => {
   }
 });
 
+test('the gaps the ninth review of PR 1604 found stay closed', () => {
+  // M1: an extra file (found by `cd`) does not come between two files read the way main reads them.
+  const root = mkdtempSync(path.join(tmpdir(), 'guard-fed-'));
+  mkdirSync(path.join(root, 'sub'));
+  writeFileSync(path.join(root, 'a'), 'rm -rf ');
+  writeFileSync(path.join(root, 'b'), '/etc\n');
+  writeFileSync(path.join(root, 'sub', 'a'), 'uptime\n');
+  const command = '(cd sub; ls); cat a b | ssh foundry-pi bash';
+  assert.equal(decide(command, root)?.decision, 'deny', command);
+});
+
 test('every repo script that opens ssh is listed as a change or as a look', () => {
   const looks = new Set([
     'fetch-kit-login.ps1',
@@ -912,6 +923,10 @@ test('the new rules stay linear on long crafted commands', () => {
     P + rep('"$('),
     P + "'" + rep('grep "') + "'",
     P + '"ls /opt ' + rep('1') + '"',
+    P + "'reboot; sed -" + 'i'.repeat(N) + "_ /opt/x'",
+    P + "'reboot; cp " + ')'.repeat(N) + "x /opt/y'",
+    rep('.\\push-world.ps1 '),
+    'cd session-notes; ' + rep('pull.ps1 '),
   ]) {
     const ms = bestMs(() => decide(c, repo), 200);
     assert.ok(ms < 200, `${ms.toFixed(0)} ms for ${JSON.stringify(c.slice(0, 40))}...`);

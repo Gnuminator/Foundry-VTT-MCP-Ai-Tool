@@ -521,14 +521,14 @@ const SCRIPT_READERS = new Set([
   ),
 ]);
 
-/** The listed script a word names, or ''. */
-function listedScript(word, command) {
+/** The listed script a word names, or ''. `lower` is the command, lower-cased once. */
+function listedScript(word, lower) {
   const full = unquoted(word).replaceAll('\\', '/').toLowerCase();
   for (const key of PI_SCRIPTS.keys()) {
     if (full === key || full.endsWith(`/${key}`)) return key;
     // `.\pull.ps1` from inside its folder.
     const [dir, base] = key.split('/');
-    if (base && baseName(full) === base && command.toLowerCase().includes(dir)) return key;
+    if (base && baseName(full) === base && lower.includes(dir)) return key;
   }
   return '';
 }
@@ -539,7 +539,9 @@ function piScriptsRun(command, level = 0) {
   const parsed = parseShell(command);
   // Not sure how it splits (a PowerShell backtick, say): naming the script is enough to ask.
   if (!parsed.ok) return [PI_SCRIPT_NAME.exec(command)[0].toLowerCase()];
-  const out = [];
+  // Sets and one pass each: thousands of words must not run past the hook's timeout.
+  const out = new Set();
+  const lower = command.toLowerCase();
   for (const unit of parsed.units) {
     for (const cmd of unit.cmds) {
       const at = commandIndex(command, cmd);
@@ -549,19 +551,27 @@ function piScriptsRun(command, level = 0) {
       if (SCRIPT_READERS.has(name)) continue;
       if (SCRIPT_RUNNERS.has(name) && level < 2) {
         for (const w of cmd.words.slice(at + 1)) {
-          for (const q of w.quotes) out.push(...piScriptsRun(command.slice(q.a, q.b), level + 1));
+          for (const q of w.quotes) {
+            for (const s of piScriptsRun(command.slice(q.a, q.b), level + 1)) out.add(s);
+          }
         }
       }
       // Any word: `$out = .\push-world.ps1`, `try { ... }`, `pwsh -File ...`.
+      const looks = new Map();
       for (const word of raw) {
-        const script = listedScript(word, command);
+        const script = listedScript(word, lower);
         if (!script) continue;
         const safe = PI_SCRIPTS.get(script);
-        if (!(safe && raw.some(r => safe.test(r)))) out.push(script);
+        if (safe && !looks.has(script))
+          looks.set(
+            script,
+            raw.some(r => safe.test(r))
+          );
+        if (!looks.get(script)) out.add(script);
       }
     }
   }
-  return out;
+  return [...out];
 }
 
 /** apt that installs or upgrades (not a simulation), dpkg -i, pip, npm and friends. */
@@ -619,7 +629,14 @@ const OPT_OUTPUTS = [
 const OPT_COPIERS = /\b(?:cp|ln|install|scp|rsync)\b/;
 const OPT_CHANGERS =
   /\b(?:tee|mv|truncate|touch|mkdir)\b|\bgit[ \t]+-C[ \t]+["']?\/opt\S*[ \t]+(?:pull|checkout|reset|clone|merge|apply)\b/;
-const IN_PLACE = /(?:^|\s)(?:-[a-zA-Z]*i[a-zA-Z.]*|--in-place(?:=\S*)?)(?=\s|$)/;
+// The letters before the first `i` leave `i` out, so a long word splits one way only.
+const IN_PLACE = /(?:^|\s)(?:-[a-hj-zA-Z]*i[a-zA-Z.]*|--in-place(?:=\S*)?)(?=\s|$)/;
+/** Without the quotes and `)` at the end (a loop: `[)'"]+$` re-reads a run per start). */
+const trimEnd = word => {
+  let end = word.length;
+  while (end && `)'"`.includes(word[end - 1])) end--;
+  return word.slice(0, end);
+};
 /** A `sed` script (`s|a|b|`), whose delimiter is not a shell separator. */
 const SED_SCRIPT = /\bs([|#,/])(?:(?!\1)[^\n]){0,200}\1(?:(?!\1)[^\n]){0,200}\1[a-z0-9]*;?/g;
 /** The arguments of a command that are not options or redirects, the command first. */
@@ -627,7 +644,7 @@ const plainArgs = part =>
   part
     .replace(/\d{0,3}>[ \t]*\S+/g, ' ')
     .split(/\s+/)
-    .map(a => unquote(a).replace(/[)'"]+$/, ''))
+    .map(a => trimEnd(unquote(a)))
     .filter(a => a && !a.startsWith('-'));
 
 /** A write relative to the folder, after a `cd /opt/...`. */
@@ -1277,33 +1294,45 @@ function isStageFile(file, cwd) {
 }
 
 /**
- * Local script files the command feeds to the remote side, looked up from the call's folder and the
- * folders it moves to with `cd`.
+ * Local script files the command feeds to the remote side. `main` is every name from the call's
+ * folder, in order. `extra` is what else it could be: the path as Git Bash reads it, and the folders
+ * the command moves to with `cd`. The two are kept apart so an extra file never lands between two of
+ * `main` or stands in for one (rules match across the join of two files).
  */
-function fedFiles(command, cwd, dirs, exempt = () => false) {
+function fedFiles(command, cwd, dirs) {
   const names = new Set();
   for (const m of command.matchAll(/<\s*("[^"]+"|'[^']+'|\S+)/g)) names.add(m[1]);
   for (const t of catPipeWords(command)) names.add(t);
   for (const t of shNames(command)) names.add(t);
-  const texts = [];
-  const seen = new Set();
-  for (const name of names) {
-    const clean = nativePath(name.replace(/^["']|["']$/g, ''));
-    for (const dir of path.isAbsolute(clean) ? [''] : dirs) {
-      const full = dir ? path.join(dir, clean) : clean;
-      // exempt: the reviewed stage scripts, for the rules not asked of them.
-      if (seen.has(full) || exempt(full)) continue;
-      seen.add(full);
-      try {
-        if (existsSync(full) && statSync(full).isFile() && statSync(full).size < 2_000_000) {
-          texts.push(readFileSync(full, 'utf8'));
-        }
-      } catch {
-        // unreadable: the command text is still checked
+  const main = [];
+  const extra = [];
+  const taken = new Set();
+  const read = (full, out) => {
+    try {
+      if (existsSync(full) && statSync(full).isFile() && statSync(full).size < 2_000_000) {
+        out.push({ full, text: readFileSync(full, 'utf8') });
       }
+    } catch {
+      // unreadable: the command text is still checked
+    }
+  };
+  const clean = name => name.replace(/^["']|["']$/g, '');
+  for (const name of names) {
+    const full = path.isAbsolute(clean(name)) ? clean(name) : path.join(cwd, clean(name));
+    taken.add(full);
+    read(full, main);
+  }
+  // Capped, so that many names cannot run the hook past its timeout.
+  for (const name of [...names].slice(0, 50)) {
+    const native = nativePath(clean(name));
+    for (const dir of path.isAbsolute(native) ? [''] : dirs) {
+      const full = dir ? path.join(dir, native) : native;
+      if (taken.has(full)) continue;
+      taken.add(full);
+      read(full, extra);
     }
   }
-  return texts;
+  return { main, extra };
 }
 
 /** ssh options that take an argument (the next word is not the host). */
@@ -1423,10 +1452,23 @@ function decideRemote(command, cwd) {
   if (!REMOTE.test(command)) return null;
   const hosts = remoteHosts(command);
   if (hosts && hosts.every(h => LOCAL_HOSTS.has(h.toLowerCase()))) return null;
-  const dirs = commandDirs(command, cwd);
+  const { main, extra } = fedFiles(command, cwd, commandDirs(command, cwd));
+  // Judged with main's files alone, then with the extra ones too: the stronger answer wins.
+  const results = [main, ...(extra.length ? [[...main, ...extra]] : [])].map(fed =>
+    judge(command, cwd, fed)
+  );
+  const deny = results.flatMap(r => r.deny);
+  if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
+  const ask = results.flatMap(r => r.ask);
+  if (ask.length) return { decision: 'ask', reasons: [...new Set(ask)] };
+  return null;
+}
+
+/** The reasons to deny or to ask, for the command and the files it feeds. */
+function judge(command, cwd, fed) {
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
-  const parts = [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd, dirs)]
+  const parts = [command, ...unquotedRemoteCommands(command), ...fed.map(f => f.text)]
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)
     .map(lines => lines.join('\n'));
@@ -1444,11 +1486,15 @@ function decideRemote(command, cwd) {
     ...removal.deny,
     ...modes.deny,
   ];
-  if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
+  if (deny.length) return { deny, ask: [] };
   // lib.sh's stack_docker and stack_compose wrap the container verbs for the reviewed stage scripts (so the 20 bundles that
   // carry lib.sh do not ask). Written in the command itself or in a file that is not a stage script they ask like plain docker.
   const writtenOut = exempt =>
-    [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd, dirs, exempt)]
+    [
+      command,
+      ...unquotedRemoteCommands(command),
+      ...fed.filter(f => !exempt(f.full)).map(f => f.text),
+    ]
       .flatMap(p => p.split('\n').filter(notComment))
       .join('\n')
       // A continued line is one command (`docker compose -f x \` then `up -d`).
@@ -1469,8 +1515,7 @@ function decideRemote(command, cwd) {
     ...removal.ask,
     ...modes.ask,
   ];
-  if (ask.length) return { decision: 'ask', reasons: [...new Set(ask)] };
-  return null;
+  return { deny: [], ask };
 }
 
 /**

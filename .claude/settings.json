@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dispatch.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-remote-commands.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-python-stdin.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-shell-edits.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-backlog.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-big-reads.mjs\"\"$CLAUDE_PROJECT_DIR/.claude/hooks/context-stop.mjs\"",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-dispatch.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-remote-commands.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-python-stdin.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-shell-edits.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-backlog.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-big-reads.mjs\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/context-stop.mjs\"",
             "timeout": 20,
             "onFailure": "block"
           }

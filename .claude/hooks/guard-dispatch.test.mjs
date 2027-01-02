@@ -71,6 +71,15 @@ for (const [tool, wanted] of [
   });
 }
 
+// The command line as the shell splits it: two paths that touch become one argument, and the hooks
+// in it are then silently gone.
+for (const event of ['PreToolUse', 'PostToolUse']) {
+  test(`the ${event} command is quoted paths with one space between them`, () => {
+    const [{ command }] = matching(event, 'Bash');
+    assert.match(command, /^node "[^"\s]+\.mjs"(?: "[^"\s]+\.mjs")+$/);
+  });
+}
+
 // --- the dispatcher answers as the single hooks did -------------------------------------------
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'guard-dispatch-'));
@@ -83,6 +92,13 @@ const runHook = (args, payload) => {
     encoding: 'utf8',
     env,
   });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
+};
+
+const runSettings = (command, payload) => {
+  const line = command.replaceAll('$CLAUDE_PROJECT_DIR', repo.replaceAll('\\', '/'));
+  const r = spawnSync(line, { shell: true, input: JSON.stringify(payload), encoding: 'utf8', env });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput : null;
 };
@@ -117,7 +133,8 @@ for (const [name, tool, command, mode, want] of CASES) {
     const files = filesOf(matching('PreToolUse', tool)[0].command).map(f => path.join(here, f));
     const alone = files.map(f => runHook([f], payload)).filter(a => a?.permissionDecision);
     const strongest = alone.map(a => a.permissionDecision).sort((a, b) => RANK[b] - RANK[a])[0];
-    const together = runHook([DISPATCH, ...files], payload);
+    // the command of settings.json itself, split by a shell as Claude Code does it
+    const together = runSettings(matching('PreToolUse', tool)[0].command, payload);
     assert.equal(strongest, want);
     assert.equal(together?.permissionDecision, want);
     for (const a of alone.filter(x => x.permissionDecision === want)) {

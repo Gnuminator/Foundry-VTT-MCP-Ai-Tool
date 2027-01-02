@@ -796,6 +796,14 @@ jobs:
           # (the version Foundry 14 ships) and skips without it.
           npm install --no-audit --no-fund --prefix C:/FoundryTest/app classic-level@3.0.0
 
+      # client-update.ps1 backs up the installer's two registry keys before it runs the setup, and
+      # stops when one is missing. An installed PC has them; the runner does not.
+      - name: The registry keys an installed PC has
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          New-Item -Force -Path 'HKCU:\Software\FoundryMCPServer' | Out-Null
+          New-Item -Force -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\FoundryMCPServer' | Out-Null
+
       - name: PowerShell tests
         if: steps.filter.outputs.run == 'true'
         run: node scripts/checks.mjs --run windows

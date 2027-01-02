@@ -1,12 +1,13 @@
 // Tests for guard-remote-commands.mjs:  node --test .claude/hooks/guard-remote-commands.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { bestMs } from './best-ms.mjs';
-import { decide, finalDecision } from './guard-remote-commands.mjs';
+import { decide, finalDecision, judgeInChild, PI_SCRIPTS } from './guard-remote-commands.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const kind = command => decide(command, repo)?.decision ?? 'allow';
@@ -248,7 +249,6 @@ test('read-only docker commands over ssh are allowed', () => {
     "ssh foundry-pi 'docker inspect foundry-ai-tool-pi-foundry-1'",
     "ssh foundry-pi 'docker logs --tail 50 foundry-ai-tool-pi-bridge-1'",
     "ssh foundry-pi 'docker compose -f x.yml -p p ps'",
-    "ssh foundry-pi 'docker compose -f x.yml -p p up -d'",
     "ssh foundry-pi 'docker info'",
     "ssh foundry-pi 'docker compose -f x.yml -p p logs --tail 50 foundry'",
     "ssh foundry-pi 'docker compose -f x.yml -p p config'",
@@ -547,7 +547,7 @@ test('the older gaps from the PR #146 review are closed', () => {
     "ssh foundry-pi 'chown -R foundry:foundry /var/lib/foundry /var/lib/foundry-ai-tool'",
     "ssh foundry-pi 'chmod -R 755 /opt/foundry'",
     "ssh foundry-pi 'rm -- -rf'",
-    "ssh foundry-pi 'apt-get -o Acquire::Retries=3 install -y restic'",
+    "ssh foundry-pi 'apt-get -o Acquire::Retries=3 update'",
     "bash -c 'ssh localhost true'",
   ]) {
     assert.equal(kind(c), 'allow', `${c}: ${JSON.stringify(decide(c, repo))}`);
@@ -608,4 +608,346 @@ test('a Cloudflare --apply chained with a denied remote command still denies; a 
     mixed.reasons.some(r => r.includes('Cloudflare')),
     JSON.stringify(mixed)
   );
+});
+
+const all = (expected, commands) => {
+  for (const c of commands) {
+    assert.equal(kind(c), expected, `${c}: ${JSON.stringify(decide(c, repo))}`);
+  }
+};
+
+// Reads of these still ask, as on main: every exception for them had a way past it (PR 1604).
+test('reads and changes of the firewall, passwd and the snapshots ask', () => {
+  all('ask', [
+    "ssh foundry-pi 'iptables -S 2>/dev/null | head -40; ip6tables -S INPUT; iptables -t nat -L -n -v'",
+    "ssh foundry-pi 'nft list ruleset 2>/dev/null | head; nft -a list tables; (command -v nft && nft list ruleset) 2>&1'",
+    "ssh foundry-pi 'ufw status verbose; ufw --version; firewall-cmd --list-all'",
+    "ssh foundry-pi 'passwd -S root'",
+    'ssh foundry-pi \'awk -F: "{print \\$1}" /etc/passwd\'',
+  ]);
+  all('allow', [
+    "ssh foundry-pi 'ls /mnt/dietpi-backup; ls -d /mnt/dietpi-backup/data/var; cat /boot/dietpi/.dietpi-backup_inc_exc'",
+  ]);
+  all('ask', [
+    "ssh foundry-pi 'iptables -A INPUT -j DROP'",
+    "ssh foundry-pi 'iptables -S -F'",
+    "ssh foundry-pi 'iptables -L; iptables -F'",
+    "ssh foundry-pi 'nft flush ruleset'",
+    "ssh foundry-pi 'nft list ruleset; nft delete table inet x'",
+    "ssh foundry-pi 'ufw allow 22'",
+    "ssh foundry-pi 'firewall-cmd --add-port=80/tcp'",
+    "ssh foundry-pi 'passwd -S -d root'",
+    "ssh foundry-pi 'rm -rf /mnt/dietpi-backup/data_2'",
+    "ssh foundry-pi 'echo x >> /etc/passwd'",
+    'ssh foundry-pi \'grep x f | sh -c "reboot"\'',
+    // A quote that opens after the read goes on with more of the command.
+    'ssh foundry-pi \'nft list "ruleset; flush ruleset"\'',
+    'ssh foundry-pi "sed -Ei \'s/a/b/\' /etc/passwd"',
+    'ssh foundry-pi "perl -pi -e \'s/a/b/\' /etc/passwd"',
+    "ssh foundry-pi 'dd if=/mnt/dietpi-backup/a of=/mnt/dietpi-backup/b'",
+    'ssh foundry-pi "sed -i \'s/a/b/\' /mnt/dietpi-backup/x"',
+    'ssh foundry-pi "iptables -S | grep 8080 | sed \'s/^-A/-D/\' | xargs -L1 iptables"',
+    'ssh foundry-pi "ufw status numbered | awk \'/8080/{print \\$2}\' | xargs -n1 ufw --force delete"',
+    'ssh foundry-pi "awk -F: \'/^test/{print \\$1}\' /etc/passwd | xargs -n1 userdel"',
+    "ssh foundry-pi 'iptables -S; command iptables -F'",
+    "ssh foundry-pi 'nft list ruleset 2>/dev/null \\; flush ruleset'",
+    "ssh foundry-pi 'firewall-cmd --permanent 2>/dev/null --add-port=80/tcp'",
+    'ssh foundry-pi "awk -F: -i inplace \'\\$3!=1000\' /etc/passwd"',
+    "ssh foundry-pi 'tar xf /mnt/dietpi-backup/a.tar -C /mnt/dietpi-backup/data'",
+    "ssh foundry-pi 'rmdir /mnt/dietpi-backup/a /mnt/dietpi-backup/b'",
+    "ssh foundry-pi 'rm -r ls /mnt/dietpi-backup/a'",
+  ]);
+  all('ask', [
+    "ssh foundry-pi 'for d in a b; do ls /mnt/dietpi-backup/data /mnt/dietpi-backup/data_2; done'",
+  ]);
+});
+
+test('what a local part hands to the Pi is still judged', () => {
+  all('ask', [
+    'CMD="reboot"; ssh foundry-pi "$CMD"',
+    "echo 'reboot' | ssh foundry-pi bash",
+    "echo 'reboot' > /tmp/x.sh; ssh foundry-pi bash < /tmp/x.sh",
+    "cat > /tmp/x.sh <<'EOF'\nreboot\nEOF\nssh foundry-pi bash < /tmp/x.sh",
+    "ssh foundry-pi bash <<'EOF'\nreboot\nEOF",
+    "ssh foundry-pi bash <<< 'reboot'",
+    'r() { ssh foundry-pi "$@"; }; r \'reboot\'',
+    'for h in foundry-pi; do ssh $h reboot; done',
+    "H=foundry-pi; $SSH foundry-pi 'reboot'; ssh foundry-pi true",
+    "bash -c 'ssh foundry-pi reboot'; echo done",
+    '@"\nreboot\n"@ | ssh foundry-pi bash',
+    "cd scripts/pi/remote && cat lib.sh 9-ssh-log.sh | ssh foundry-pi 'bash -s'",
+    'cp scripts/pi/remote/9-ssh-log.sh /tmp/run.sh; ssh foundry-pi bash < /tmp/run.sh',
+  ]);
+  all('deny', ['TARGET=/; ssh foundry-pi "rm -rf /"']);
+});
+
+test('installing packages, writing under /opt and compose up ask', () => {
+  all('ask', [
+    "ssh foundry-pi 'apt install -y restic'",
+    "ssh foundry-pi 'apt-get -o Acquire::Retries=3 install -y restic'",
+    "ssh foundry-pi 'apt-get upgrade'",
+    "ssh foundry-pi 'dpkg -i /tmp/x.deb'",
+    "ssh foundry-pi 'pip3 install x'",
+    "ssh foundry-pi 'npm install -g x'",
+    "ssh foundry-pi 'cd /opt/foundry-ai-tool/app && npm ci'",
+    "ssh foundry-pi 'echo x > /opt/foundry-ai-tool/x.env'",
+    "ssh foundry-pi 'echo x | tee -a /opt/foundry/x'",
+    'ssh foundry-pi "sed -i \'s/a/b/\' /opt/foundry-ai-tool/x"',
+    "ssh foundry-pi 'cp /tmp/x /opt/foundry-ai-tool/x'",
+    "ssh foundry-pi 'mv /tmp/x /opt/foundry-ai-tool/x'",
+    "ssh foundry-pi 'curl -sL https://x -o /opt/foundry/x'",
+    "ssh foundry-pi 'tar -xzf /tmp/x.tgz -C /opt/foundry'",
+    'scp x.yml foundry-pi:/opt/foundry-ai-tool/x.yml',
+    "ssh foundry-pi 'docker compose -f x.yml -p p up -d'",
+    "ssh foundry-pi 'docker-compose up -d'",
+    "cat scripts/pi/remote/lib.sh - | ssh foundry-pi 'bash -s; stack_compose up -d'",
+  ]);
+  all('allow', [
+    "ssh foundry-pi 'apt list --upgradable; apt-cache policy tailscale; apt-get -s upgrade; dpkg -l | head'",
+    "ssh foundry-pi 'apt-get update'",
+    "ssh foundry-pi 'cp /opt/foundry-ai-tool/x /tmp/x; tar -C /opt/foundry -cf - app | wc -c; cat /opt/foundry/x 2>/dev/null'",
+    'scp foundry-pi:/opt/foundry/x C:/tmp/x',
+    "ssh foundry-pi 'docker compose -p x ps --filter status=stopped; grep -c up /opt/foundry/x'",
+    "cat scripts/pi/remote/lib.sh scripts/pi/remote/lib-stack.sh scripts/pi/remote/25-modules.sh | ssh foundry-pi 'APPLY=1 bash -s'",
+  ]);
+});
+
+test('the repo scripts that open ssh themselves ask, unless their switch only looks', () => {
+  all('ask', [
+    'pwsh -File scripts/pi/push-world.ps1 -World curse-of-strahd -PushBack',
+    '.\\scripts\\pi\\push-world.ps1 -World x',
+    '& .\\scripts\\pi\\switch-world.ps1 -World frostmaiden-training',
+    'pwsh -NoProfile -Command "& .\\scripts\\pi\\record-pull.ps1"',
+    '.\\scripts\\plan-b\\push-back.ps1',
+    'pwsh scripts/pi/pull-restic.ps1',
+    'pwsh scripts/pi/pull-snapshot.ps1',
+    'pwsh scripts/pi/set-discord-token.ps1',
+  ]);
+  all('allow', [
+    'pwsh scripts/pi/push-world.ps1 -World x -NoUpload',
+    '& .\\scripts\\pi\\switch-world.ps1 -World x -DryRun',
+    'pwsh scripts/pi/pull-snapshot.ps1 -Destination D:\\Test -DryRun',
+    'grep -n ssh scripts/pi/push-world.ps1',
+    'git log --oneline -3 -- scripts/pi/push-world.ps1',
+    'node --test scripts/pi/push-world.test.mjs',
+    'Get-Content .\\scripts\\pi\\switch-world.ps1',
+    '.\\deploy\\pi\\deployed-state.ps1',
+  ]);
+});
+
+test('the gaps the review of PR 1604 found stay closed', () => {
+  all('ask', [
+    // H1: written here, piped with cat.
+    "echo 'reboot' > /tmp/x.sh; cat /tmp/x.sh | ssh foundry-pi bash",
+    "cat > run.sh <<'EOF'\nssh foundry-pi 'reboot'\nEOF\ncat run.sh | bash",
+    "'reboot' | Out-File C:\\tmp\\x.sh; Get-Content C:\\tmp\\x.sh | ssh foundry-pi bash",
+    "python -c \"open('x.sh','w').write('reboot')\"; ssh foundry-pi bash < x.sh",
+    // H2: a new quoting level inside $(...).
+    'OUT="$(ssh foundry-pi "uptime; reboot")"; echo "$OUT"',
+    'OUT="$(ssh foundry-pi "docker ps && docker stop x")"',
+    'ssh foundry-pi "$(echo "uptime; reboot")"',
+    // M1, M2.
+    'read -r CMD <<< \'reboot\'; ssh foundry-pi "$CMD"',
+    "printf -v CMD '%s' 'reboot'; ssh foundry-pi \"$CMD\"",
+    'set -- \'reboot\'; ssh foundry-pi "$@"',
+    'ssh foundry-pi \'grep "title=\\"" a.html; reboot; grep "id=\\"" b.html\'',
+    "grep 'reboot' cmds.txt | xargs -I{} ssh foundry-pi {}",
+    'grep \'reboot\' cmds.txt | while read -r c; do ssh foundry-pi "$c"; done',
+    // M3.
+    "ssh foundry-pi 'mv /mnt/dietpi-backup/data /mnt/dietpi-backup/old'",
+    "ssh foundry-pi 'rsync -a --delete /mnt/dietpi-backup/a/ /mnt/dietpi-backup/data/'",
+    "ssh foundry-pi 'nft list ruleset \\; flush ruleset'",
+    "ssh foundry-pi 'ufw app default allow'",
+    // M4.
+    'scp x.yml foundry-pi:/opt/foundry-ai-tool/x.yml 2>&1 | tail -3',
+    'rsync -a dist/ foundry-pi:/opt/foundry/ --delete',
+    'ssh foundry-pi "sed -i \'s|a|b|\' /opt/foundry-ai-tool/x.env"',
+    'ssh foundry-pi "sed -Ei \'s/a/b/;s/c/d/\' /opt/foundry-ai-tool/x.env"',
+    'ssh foundry-pi "sed --in-place -e \'s/a/b/\' /opt/foundry-ai-tool/x.env"',
+    "ssh foundry-pi 'cd /opt/foundry-ai-tool && git pull'",
+    "ssh foundry-pi 'cd /opt/foundry-ai-tool && tar xzf /tmp/x.tgz'",
+    "ssh foundry-pi 'git -C /opt/foundry-ai-tool pull'",
+    "ssh foundry-pi 'docker compose -f a.yml \\\nup -d'",
+    // M5.
+    '$out = .\\scripts\\pi\\push-world.ps1 -World x',
+    'try { .\\scripts\\pi\\push-world.ps1 -World x } catch { }',
+    'PowerShell -File scripts/pi/push-world.ps1',
+    'pwsh tools/session-notes/pull.ps1',
+    'bash scripts/pi/remote/put-runner-token.sh',
+  ]);
+  all('allow', [
+    'pwsh tools/session-notes/pull.ps1 -DryRun',
+    'OUT="$(ssh foundry-pi "uptime; df -h")"; echo "$OUT"',
+  ]);
+});
+
+test('the gaps the second review of PR 1604 found stay closed', () => {
+  all('deny', [
+    // H1: the pipeline goes on after the newline.
+    "echo 'rm -rf /etc' |\nssh foundry-pi bash",
+    "cat <<'EOF' |\nrm -rf /etc\nEOF\nssh foundry-pi bash",
+    // H2: names without a dot or slash.
+    "echo 'rm -rf /etc' > f; cat f | ssh foundry-pi bash",
+    // M2: an edit made by sed.
+    "sed -i 's|X|rm -rf /etc|' x.sh; ssh foundry-pi bash < x.sh",
+  ]);
+  all('ask', [
+    "printf 'apt-get purge -y docker-ce' |\n  ssh foundry-pi bash",
+    "'reboot' |\nssh foundry-pi bash",
+    "'reboot'\n| ssh foundry-pi bash",
+    "echo 'reboot' |\n\n# then send\nssh foundry-pi bash",
+    "echo 'reboot' |& ssh foundry-pi bash",
+    'ssh foundry-pi \'grep "reboot" f |\nsh\'',
+    "echo 'reboot' > cmds; ssh foundry-pi bash < cmds",
+    "echo 'reboot' > cmds; ssh foundry-pi bash <cmds",
+    "cat > run <<'EOF'\nssh foundry-pi reboot\nEOF\nbash run",
+    "echo 'reboot' > /tmp/x/a.sh; cat /tmp/x/*.sh | ssh foundry-pi bash",
+    "sed -i 's/X/apt-get purge docker-ce/' x.sh; ssh foundry-pi bash < x.sh",
+    // M1: the search result is run.
+    "ssh foundry-pi $(grep 'reboot' cmds.txt)",
+    'ssh foundry-pi "$(grep \'reboot\' cmds.txt)"',
+    "ssh foundry-pi bash < <(grep 'reboot' cmds.txt)",
+    'CMD=$(grep \'reboot\' cmds.txt); ssh foundry-pi "$CMD"',
+    "grep 'reboot' cmds.txt > x.sh; ssh foundry-pi bash < x.sh",
+    "grep 'reboot' cmds.txt | awk '{system(\"ssh foundry-pi \" $0)}'",
+    "ssh foundry-pi 'grep `reboot` x'",
+    "ssh foundry-pi `grep 'reboot' cmds.txt`",
+  ]);
+});
+
+test('the gaps the third review of PR 1604 found stay closed', () => {
+  all('deny', [
+    "echo 'rm -rf /etc' > /tmp/x/a.sh; sed 's/\\r$//' /tmp/x/*.sh | ssh foundry-pi bash",
+    "echo 'rm -rf /etc' > cmds; sed 's/\\r$//' cmds | ssh foundry-pi bash",
+  ]);
+  all('ask', [
+    "'reboot' > cmds; Get-Content cmds | ssh foundry-pi bash",
+    'ssh foundry-pi "grep \'reboot\' cmds.txt" | ssh foundry-pi bash',
+    'bash -c "grep \'reboot\' cmds.txt" | ssh foundry-pi bash',
+    'ssh foundry-pi "grep \'reboot\' cmds.txt" > x.sh; ssh foundry-pi bash < x.sh',
+  ]);
+  // A brace list names files too.
+  all('deny', ["echo 'rm -rf /etc' > x1.sh; cat x{1,2}.sh | ssh foundry-pi bash"]);
+  all('ask', ["echo 'reboot' > x1.sh; cat x{1..2}.sh | ssh foundry-pi bash"]);
+});
+
+test('the gaps the eighth review of PR 1604 found stay closed', () => {
+  // M1: no space after the separator.
+  all('ask', [
+    "ssh foundry-pi 'docker ps -q | xargs -r;sudo -u root reboot'",
+    "ssh foundry-pi 'echo a | xargs -n1|sudo -n reboot'",
+  ]);
+  // M2: only the stage folder of the call is exempt from the wrapper rule.
+  const root = mkdtempSync(path.join(tmpdir(), 'guard-stage-'));
+  for (const name of ['.claude/worktrees/lane/scripts/pi/remote', 'scripts/pi/drill']) {
+    mkdirSync(path.join(root, name), { recursive: true });
+    writeFileSync(path.join(root, name, 'x.sh'), 'stack_compose down\n');
+    const command = `ssh foundry-pi bash < ${name}/x.sh`;
+    assert.equal(decide(command, root)?.decision, 'ask', command);
+  }
+});
+
+test('the gaps the ninth review of PR 1604 found stay closed', () => {
+  // M1: an extra file (found by `cd`) does not come between two files read the way main reads them.
+  const root = mkdtempSync(path.join(tmpdir(), 'guard-fed-'));
+  mkdirSync(path.join(root, 'sub'));
+  writeFileSync(path.join(root, 'a'), 'rm -rf ');
+  writeFileSync(path.join(root, 'b'), '/etc\n');
+  writeFileSync(path.join(root, 'sub', 'a'), 'uptime\n');
+  const command = '(cd sub; ls); cat a b | ssh foundry-pi bash';
+  assert.equal(decide(command, root)?.decision, 'deny', command);
+});
+
+test('a check that does not finish in time denies the command', () => {
+  assert.equal(judgeInChild('ssh foundry-pi reboot', repo).decision, 'ask');
+  assert.equal(judgeInChild('ssh foundry-pi uptime', repo), null);
+  assert.equal(judgeInChild('ssh foundry-pi uptime', repo, 1).decision, 'deny');
+});
+
+test('the hook itself answers from the child', () => {
+  const hook = fileURLToPath(new URL('./guard-remote-commands.mjs', import.meta.url));
+  const run = command =>
+    spawnSync(process.execPath, [hook], {
+      input: JSON.stringify({ tool_input: { command }, cwd: repo, permission_mode: 'default' }),
+      encoding: 'utf8',
+    }).stdout;
+  assert.match(run('ssh foundry-pi reboot'), /"permissionDecision":"ask"/);
+  assert.equal(run('ssh foundry-pi uptime'), '');
+  assert.equal(run('git status'), '');
+});
+
+test('every repo script that opens ssh is listed as a change or as a look', () => {
+  const looks = new Set([
+    'fetch-kit-login.ps1',
+    'find-pi.ps1',
+    'space-check.ps1',
+    'prepare-sd.ps1',
+    'rebuild-drill.ps1',
+    'campaign-copy.ps1',
+    'deployed-state.ps1',
+    'deployed-state.sh',
+  ]);
+  const changes = [...PI_SCRIPTS.keys()].map(k => k.split('/').pop());
+  const unlisted = [];
+  const walk = dir => {
+    for (const e of readdirSync(path.join(repo, dir), { withFileTypes: true })) {
+      const file = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        // Reviewed stage scripts run on the Pi; the drill and container tests never contact it.
+        if (!/^(?:remote|drill|container-test|node_modules)$/.test(e.name)) walk(file);
+      } else if (/\.(?:ps1|sh)$/.test(e.name)) {
+        if (
+          !/(?:^|[^\w.-])(?:ssh|scp|sftp)(?=[^\w.-]|$)/m.test(
+            readFileSync(path.join(repo, file), 'utf8')
+          )
+        )
+          continue;
+        if (!looks.has(e.name) && !changes.includes(e.name)) unlisted.push(file);
+      }
+    }
+  };
+  for (const dir of ['scripts', 'tools', 'deploy']) walk(dir);
+  assert.deepEqual(
+    unlisted,
+    [],
+    'list it in PI_SCRIPTS (it changes the Pi) or here (it only looks)'
+  );
+});
+
+test('the new rules stay linear on long crafted commands', () => {
+  const N = 20_000;
+  const rep = s => s.repeat(Math.ceil(N / s.length)).slice(0, N);
+  const P = 'ssh foundry-pi ';
+  for (const c of [
+    P + rep('apt -x '),
+    P + rep('dpkg -x '),
+    P + rep('tar /opt '),
+    P + rep('cp /opt '),
+    P + rep('curl /opt '),
+    P + rep('passwd -S '),
+    P + rep('iptables -S '),
+    rep('cd /x && '),
+    rep('cat > a <<E\nE\n') + P,
+    rep('echo x > f; ') + P,
+    rep('grep "a" x; ') + P,
+    rep('pwsh "push-world.ps1" '),
+    P + 'reboot; ' + rep('grep a|'),
+    P + rep('<<a ') + '\n' + rep('b\n'),
+    'apt -' + 's'.repeat(N) + '. ' + P,
+    P + rep('done '),
+    P + rep('npm -'),
+    P + rep('docker -'),
+    P + rep('sed -'),
+    P + rep('s|'),
+    P + rep('"$('),
+    P + "'" + rep('grep "') + "'",
+    P + '"ls /opt ' + rep('1') + '"',
+    P + "'reboot; sed -" + 'i'.repeat(N) + "_ /opt/x'",
+    P + "'reboot; cp " + ')'.repeat(N) + "x /opt/y'",
+    rep('.\\push-world.ps1 '),
+    'cd session-notes; ' + rep('pull.ps1 '),
+  ]) {
+    const ms = bestMs(() => decide(c, repo), 200);
+    assert.ok(ms < 200, `${ms.toFixed(0)} ms for ${JSON.stringify(c.slice(0, 40))}...`);
+  }
 });

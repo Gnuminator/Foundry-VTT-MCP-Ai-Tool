@@ -16,10 +16,12 @@
 //
 // Every check runs in linear time: a hook that passes its timeout fails open, so a long crafted
 // command must not slow it down. Where one regex would re-read the rest of the line from every
-// possible start (`rm -rm -rm ...`), the search reads each stretch once and moves on.
+// possible start (`rm -rm -rm ...`), the search reads each stretch once and moves on. Behind that,
+// the checks run in a child process with a time limit, and a check that does not finish denies.
 //
 // Reads the hook payload (JSON) on stdin; prints a decision or nothing (allow).
 
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,10 +83,28 @@ const WRAPPER_ARGS = new Map(
     '!': '',
   }).map(([w, args]) => [w, new Set(args.split(' ').filter(Boolean))])
 );
-const WRAPPER = new RegExp(
-  String.raw`(?:^|[\s;&|(\`'"{])(${[...WRAPPER_ARGS.keys()].join('|')})(?=[^\S\n])`,
-  'g'
-);
+/**
+ * The search runs once per list and either hit counts: a longer list reads words differently (the
+ * options of `sudo` in `xargs -r;sudo -u root reboot` would be taken for those of `xargs`), so the
+ * extra wrappers are never added to the first list.
+ */
+const WRAPPER_LISTS = [
+  WRAPPER_ARGS,
+  new Map([
+    ...WRAPPER_ARGS,
+    ['xargs', new Set('-n -L -I -P -d -s -a -E'.split(' '))],
+    ['command', new Set()],
+  ]),
+].map(argsOf => ({
+  argsOf,
+  re: new RegExp(
+    String.raw`(?:^|[\s;&|(\`'"{])(${[...argsOf.keys()]
+      .join('|')
+      // `command -v x` only looks x up.
+      .replace('command', String.raw`command(?![^\S\n]+-[a-zA-Z]*[vV]\b)`)})(?=[^\S\n])`,
+    'g'
+  ),
+}));
 const TOKEN = /[^\S\n]+(\S+)/y;
 
 /**
@@ -93,10 +113,14 @@ const TOKEN = /[^\S\n]+(\S+)/y;
  * next wrapper goes on after the words a wrapper already read.
  */
 function afterWrapper(text, target) {
-  WRAPPER.lastIndex = 0;
-  for (let m; (m = WRAPPER.exec(text)); ) {
-    let args = WRAPPER_ARGS.get(m[1]);
-    let p = WRAPPER.lastIndex;
+  return WRAPPER_LISTS.some(list => afterWrapperIn(list, text, target));
+}
+
+function afterWrapperIn({ argsOf, re }, text, target) {
+  re.lastIndex = 0;
+  for (let m; (m = re.exec(text)); ) {
+    let args = argsOf.get(m[1]);
+    let p = re.lastIndex;
     for (;;) {
       TOKEN.lastIndex = p;
       const t = TOKEN.exec(text);
@@ -104,14 +128,14 @@ function afterWrapper(text, target) {
       target.lastIndex = TOKEN.lastIndex - t[1].length;
       if (target.test(text)) return true;
       const w = t[1];
-      if (WRAPPER_ARGS.has(w)) args = WRAPPER_ARGS.get(w);
+      if (argsOf.has(w)) args = argsOf.get(w);
       else if (w.startsWith('-')) {
         // TOKEN.lastIndex is after the option: read its argument.
         if (args.has(w) && !TOKEN.exec(text)) break;
       } else if (!/^\w+=/.test(w) && !/^\d/.test(w)) break;
       p = TOKEN.lastIndex;
     }
-    WRAPPER.lastIndex = Math.max(WRAPPER.lastIndex, p);
+    re.lastIndex = Math.max(re.lastIndex, p);
   }
   return false;
 }
@@ -222,6 +246,458 @@ function recursiveModeOnSystem(text) {
     return at < to || (at === to && t[to] === '\n');
   });
 }
+
+/**
+ * A small shell splitter, one pass, used only to find the repo scripts a command runs
+ * (piScriptsRun): it can add a prompt, never take one away. It returns `ok: false` whenever it is
+ * not sure (an open quote or here-document, unbalanced brackets), and then naming the script is
+ * enough.
+ *
+ * A unit is one pipeline or group at top level: { start, end, cmds, docs, writes }. A command is
+ * { words: [{ a, b, quotes: [{ a, b, q }] }] } with offsets into the text.
+ */
+function parseShell(text) {
+  const units = [];
+  const n = text.length;
+  let cmds = [];
+  let words = [];
+  let word = null;
+  let docs = [];
+  let writes = [];
+  let pending = [];
+  let unitStart = 0;
+  let depth = 0;
+  let ok = true;
+  let redirect = false;
+
+  const endWord = at => {
+    if (!word) return;
+    word.b = at;
+    const raw = text.slice(word.a, at);
+    if (raw === '{' && !words.length) depth++;
+    else if (raw === '}' && !words.length) depth--;
+    else if (redirect) writes.push(raw);
+    else words.push(word);
+    redirect = false;
+    word = null;
+  };
+  const endCmd = at => {
+    endWord(at);
+    if (words.length) cmds.push({ words });
+    words = [];
+  };
+  const endUnit = (at, next) => {
+    endCmd(at);
+    if (cmds.length || writes.length || docs.length) {
+      units.push({ start: unitStart, end: at, cmds, docs, writes });
+    }
+    cmds = [];
+    docs = [];
+    writes = [];
+    unitStart = next;
+  };
+  /**
+   * The index after the quoted string opening at `i`, or -1. Inside a double-quoted string bash
+   * starts a new quoting level in `$(...)` and backticks, so those are followed to their end
+   * (`"$(ssh host "a; b")"` is one string). Deeper than a few levels counts as unsure.
+   */
+  const closeQuote = (i, q, escapes, level = 0) => {
+    for (let j = i + 1; j < n; j++) {
+      if (text[j] === q) return j + 1;
+      if (escapes && text[j] === '\\') j++;
+      else if (q === '"' && (text[j] === '`' || (text[j] === '$' && text[j + 1] === '('))) {
+        const end =
+          text[j] === '`' ? closeQuote(j, '`', true, level + 1) : closeParen(j + 1, level + 1);
+        if (end < 0) return -1;
+        j = end - 1;
+      }
+    }
+    return -1;
+  };
+  /** The index after the `)` that closes the `(` at `i`, or -1. */
+  const closeParen = (i, level) => {
+    if (level > 4) return -1;
+    let open = 1;
+    for (let j = i + 1; j < n; j++) {
+      const c = text[j];
+      if (c === '\\') j++;
+      else if (c === '"' || c === "'" || c === '`') {
+        const end = closeQuote(j, c, c !== "'", level);
+        if (end < 0) return -1;
+        j = end - 1;
+      } else if (c === '(') open++;
+      else if (c === ')' && --open === 0) return j + 1;
+    }
+    return -1;
+  };
+
+  let i = 0;
+  while (i < n && ok) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === '`') {
+      const ansi = c === "'" && text[i - 1] === '$';
+      const end = closeQuote(i, c, c !== "'" || ansi);
+      if (end < 0) {
+        ok = false;
+        break;
+      }
+      word ??= { a: i, quotes: [] };
+      word.quotes.push({ a: i + 1, b: end - 1, q: c });
+      i = end;
+    } else if (c === '\\') {
+      // A continued line joins; any other escaped character belongs to the word.
+      if (text[i + 1] === '\n') endWord(i);
+      else word ??= { a: i, quotes: [] };
+      i += 2;
+    } else if (c === '#' && !word) {
+      const eol = text.indexOf('\n', i);
+      i = eol < 0 ? n : eol;
+    } else if (c === ' ' || c === '\t' || c === '\r') {
+      endWord(i);
+      i++;
+    } else if (c === '\n') {
+      endWord(i);
+      let next = i + 1;
+      for (const doc of pending) {
+        let p = next;
+        let found = false;
+        while (p <= n) {
+          const eol = text.indexOf('\n', p);
+          const line = text.slice(p, eol < 0 ? n : eol).replace(/\r$/, '');
+          if ((doc.tabs ? line.replace(/^\t+/, '') : line) === doc.delim) {
+            doc.a = next;
+            doc.b = p;
+            next = eol < 0 ? n : eol + 1;
+            found = true;
+            break;
+          }
+          if (eol < 0) break;
+          p = eol + 1;
+        }
+        if (!found) {
+          ok = false;
+          break;
+        }
+      }
+      pending = [];
+      if (depth === 0) endUnit(i, next);
+      else endCmd(i);
+      i = next;
+    } else if (c === '<' && text[i + 1] === '<' && text[i + 2] === '<') {
+      // A here-string (`<<< "text"`): the text is an ordinary word.
+      endWord(i);
+      i += 3;
+    } else if (c === '<' && text[i + 1] === '<') {
+      endWord(i);
+      const m = /<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([\w.-]+))/y;
+      m.lastIndex = i;
+      const h = m.exec(text);
+      if (!h) {
+        ok = false;
+        break;
+      }
+      // A quoted delimiter keeps the body as it is; otherwise \" in it is a plain quote.
+      const raw = h[2] !== undefined || h[3] !== undefined || h[0].includes('\\');
+      const doc = { tabs: h[1] === '-', delim: h[2] ?? h[3] ?? h[4], raw, a: 0, b: 0 };
+      pending.push(doc);
+      docs.push(doc);
+      i = m.lastIndex;
+    } else if (c === '>') {
+      // `2>&1` and `>&2` are not files.
+      if (word && /^\d*&?$/.test(text.slice(word.a, i))) word = null;
+      endWord(i);
+      const dup = /^>&\d*-?/.exec(text.slice(i, i + 5));
+      if (dup) i += dup[0].length;
+      else {
+        redirect = true;
+        i += text[i + 1] === '>' || text[i + 1] === '|' ? 2 : 1;
+      }
+    } else if (c === '&' && text[i + 1] === '>') {
+      endWord(i);
+      i++;
+    } else if (c === ';' || c === '&' || c === '|') {
+      const two = text[i + 1] === c;
+      const len = two ? 2 : 1;
+      endCmd(i);
+      if (depth === 0 && !(c === '|' && !two)) endUnit(i, i + len);
+      i += len;
+    } else if (c === '(') {
+      endCmd(i);
+      depth++;
+      i++;
+    } else if (c === ')') {
+      endCmd(i);
+      depth--;
+      if (depth < 0) ok = false;
+      i++;
+    } else {
+      word ??= { a: i, quotes: [] };
+      i++;
+    }
+  }
+  if (depth !== 0 || pending.length) ok = false;
+  if (ok) endUnit(n, n);
+  return { ok, units };
+}
+
+/** The words that run another command, which the command name comes after. */
+const SKIPPED_WORD =
+  /^(?:\w+=.*|-.*|\d+[smhd]?|sudo|doas|nohup|env|nice|ionice|timeout|setsid|stdbuf|time|then|do|else|elif|if|while|until|!)$/s;
+const unquoted = s => s.replace(/["']/g, '');
+const baseName = s => unquoted(s).split(/[\\/]/).pop();
+
+/** The index of the word that names the command (after assignments and wrappers), or -1. */
+function commandIndex(text, cmd) {
+  for (let i = 0; i < cmd.words.length; i++) {
+    if (!SKIPPED_WORD.test(text.slice(cmd.words[i].a, cmd.words[i].b))) return i;
+  }
+  return -1;
+}
+const commandName = (text, cmd) => {
+  const i = commandIndex(text, cmd);
+  return i < 0 ? '' : baseName(text.slice(cmd.words[i].a, cmd.words[i].b)).replace(/\.exe$/i, '');
+};
+
+/** Commands that only read the files they name. */
+const READERS = new Set(
+  'grep egrep fgrep rg cat head tail ls wc sed awk diff stat git echo printf cut sort uniq tr'.split(
+    ' '
+  )
+);
+/** A path as Node on Windows reads it: Git Bash writes C:/Users as /c/Users. */
+const nativePath = p =>
+  process.platform === 'win32' ? p.replace(/^\/([a-zA-Z])\//, (_, d) => `${d.toUpperCase()}:/`) : p;
+
+/** The folder of the call and every folder the command moves to with a literal `cd`. */
+function commandDirs(command, cwd) {
+  const dirs = [cwd];
+  for (const m of command.matchAll(
+    /(?:^|[;&|(\n])[^\S\n]*(?:cd|pushd)[^\S\n]+("[^"\n$]+"|'[^'\n]+'|[^\s;&|)"'$]+)/g
+  )) {
+    dirs.push(path.resolve(dirs.at(-1), nativePath(unquoted(m[1]))));
+    if (dirs.length > 8) break;
+  }
+  return dirs;
+}
+
+/**
+ * Repo scripts that open ssh themselves and change the Pi; the switch (if any) makes them a look.
+ * A name with a folder is matched with it (`pull.ps1` alone is too common). A test lists every
+ * script that opens ssh, so a new one cannot slip past.
+ */
+export const PI_SCRIPTS = new Map(
+  Object.entries({
+    'push-world.ps1': /^-NoUpload$/i,
+    'push-back.ps1': null,
+    'switch-world.ps1': /^-DryRun$/i,
+    'pull-snapshot.ps1': /^-DryRun$/i,
+    'pull-restic.ps1': /^-DryRun$/i,
+    'record-pull.ps1': null,
+    'set-discord-token.ps1': null,
+    'put-runner-token.sh': null,
+    'session-notes/pull.ps1': /^-DryRun$/i,
+  })
+);
+const PI_SCRIPT_NAME = new RegExp(
+  [...PI_SCRIPTS.keys()]
+    .map(k => k.split('/').pop())
+    .join('|')
+    .replaceAll('.', '\\.'),
+  'i'
+);
+const SCRIPT_RUNNERS = new Set([
+  'pwsh',
+  'powershell',
+  'bash',
+  'sh',
+  'source',
+  '.',
+  'start',
+  'start-process',
+]);
+/** Commands that name a script without running it. */
+const SCRIPT_READERS = new Set([
+  ...READERS,
+  ...'gh code notepad npx npm node prettier eslint rm cp mv get-content gc type select-string sls get-help test-path get-item get-childitem dir copy-item write-output write-host'.split(
+    ' '
+  ),
+]);
+
+/** The listed script a word names, or ''. `lower` is the command, lower-cased once. */
+function listedScript(word, lower) {
+  const full = unquoted(word).replaceAll('\\', '/').toLowerCase();
+  for (const key of PI_SCRIPTS.keys()) {
+    if (full === key || full.endsWith(`/${key}`)) return key;
+    // `.\pull.ps1` from inside its folder.
+    const [dir, base] = key.split('/');
+    if (base && baseName(full) === base && lower.includes(dir)) return key;
+  }
+  return '';
+}
+
+/** The repo scripts this command runs that change the Pi (reading or testing them does not count). */
+function piScriptsRun(command, level = 0) {
+  if (!PI_SCRIPT_NAME.test(command)) return [];
+  const parsed = parseShell(command);
+  // Not sure how it splits (a PowerShell backtick, say): naming the script is enough to ask.
+  if (!parsed.ok) return [PI_SCRIPT_NAME.exec(command)[0].toLowerCase()];
+  // Sets and one pass each: thousands of words must not run past the hook's timeout.
+  const out = new Set();
+  const lower = command.toLowerCase();
+  for (const unit of parsed.units) {
+    for (const cmd of unit.cmds) {
+      const at = commandIndex(command, cmd);
+      if (at < 0) continue;
+      const raw = cmd.words.map(w => command.slice(w.a, w.b));
+      const name = commandName(command, cmd).toLowerCase();
+      if (SCRIPT_READERS.has(name)) continue;
+      if (SCRIPT_RUNNERS.has(name) && level < 2) {
+        for (const w of cmd.words.slice(at + 1)) {
+          for (const q of w.quotes) {
+            for (const s of piScriptsRun(command.slice(q.a, q.b), level + 1)) out.add(s);
+          }
+        }
+      }
+      // Any word: `$out = .\push-world.ps1`, `try { ... }`, `pwsh -File ...`.
+      const looks = new Map();
+      for (const word of raw) {
+        const script = listedScript(word, lower);
+        if (!script) continue;
+        const safe = PI_SCRIPTS.get(script);
+        if (safe && !looks.has(script))
+          looks.set(
+            script,
+            raw.some(r => safe.test(r))
+          );
+        if (!looks.get(script)) out.add(script);
+      }
+    }
+  }
+  return [...out];
+}
+
+/** apt that installs or upgrades (not a simulation), dpkg -i, pip, npm and friends. */
+const APT_OPTIONS =
+  /(?:(?:(?:-[otc]|--option|--config-file|--target-release|--default-release)\s+(?!-)\S+\s+)|-\S+\s+)*/y;
+const installsPackages = text =>
+  scan(text, /\b(?:apt|apt-get|aptitude)\s+/g, APT_OPTIONS, (t, from, to) => {
+    if (t.slice(from, to).split(/\s+/).some(isSimulate)) return false;
+    const verb =
+      /(?:install|reinstall|upgrade|dist-upgrade|full-upgrade|build-dep)\b((?:[ \t]+-\S+)*)/y;
+    verb.lastIndex = to;
+    const m = verb.exec(t);
+    return Boolean(m) && !m[1].split(/\s+/).some(isSimulate);
+  }) ||
+  scan(text, /\bdpkg\s+/g, /(?:-\S+\s+)*/y, (t, from, to) =>
+    /(?:^|\s)(?:-i|--install|--unpack|--configure)(?=\s|$)/.test(t.slice(from, to + 12))
+  ) ||
+  scan(text, /\b(?:pip3?|snap|dietpi-software)[ \t]+/g, /(?:-\S+[ \t]+)*/y, tailAt(/install\b/y)) ||
+  scan(
+    text,
+    /\b(?:npm|pnpm|yarn)[ \t]+/g,
+    /(?:-\S+[ \t]+)*/y,
+    tailAt(/(?:install|i|ci|add)(?=\s|$|[;&|)'"])/y)
+  );
+/** `-s`, `-qs` and friends: apt only prints what it would do. */
+const isSimulate = w =>
+  w === '--simulate' ||
+  w === '--dry-run' ||
+  w === '--no-act' ||
+  (/^-[a-zA-Z]+$/.test(w) && w.includes('s'));
+
+/** `docker compose ... up` and the lib.sh wrapper for it: it creates and replaces containers. */
+const composeUp = text =>
+  followedInCommand(
+    text,
+    [{ re: /\b(?:stack_compose|docker-compose)\b|(?<![\w./-])compose(?![\w.-])/g }],
+    /(?<=\s)up(?=\s|$|[;&|)'"`])/g
+  );
+
+/**
+ * Writing a file under /opt (deleting and permissions in our own folders stay with their rules).
+ * One pass over the commands of a line, each regex linear in the command it reads.
+ */
+const OPT_PATH = /^(?:[\w.-]+@)?(?:[\w.-]+:)?\/opt(?:\/|$)/;
+const OPT_ARG = String.raw`[ \t=]*["']?\/opt(?=\/|["'\s)]|$)`;
+const optArg = options => new RegExp(String.raw`(?:^|[ \t])(?:${options})${OPT_ARG}`);
+/** Tool, then the option that names where it writes. */
+const OPT_OUTPUTS = [
+  [/\bcurl\b/, optArg('-o|--output')],
+  [/\bwget\b/, optArg('-O|-P|--output-document|--directory-prefix')],
+  [/\bunzip\b/, optArg('-d')],
+  [/\bdd\b/, new RegExp(String.raw`\bof=["']?\/opt\/`)],
+  [/\btar\b/, optArg('-C|--directory'), /(?:^|[ \t])(?:-[a-zA-Z]*x|x[a-zA-Z]*f\b|--extract)/],
+];
+const OPT_COPIERS = /\b(?:cp|ln|install|scp|rsync)\b/;
+const OPT_CHANGERS =
+  /\b(?:tee|mv|truncate|touch|mkdir)\b|\bgit[ \t]+-C[ \t]+["']?\/opt\S*[ \t]+(?:pull|checkout|reset|clone|merge|apply)\b/;
+// The letters before the first `i` leave `i` out, so a long word splits one way only.
+const IN_PLACE = /(?:^|\s)(?:-[a-hj-zA-Z]*i[a-zA-Z.]*|--in-place(?:=\S*)?)(?=\s|$)/;
+/** Without the quotes and `)` at the end (a loop: `[)'"]+$` re-reads a run per start). */
+const trimEnd = word => {
+  let end = word.length;
+  while (end && `)'"`.includes(word[end - 1])) end--;
+  return word.slice(0, end);
+};
+/** A `sed` script (`s|a|b|`), whose delimiter is not a shell separator. */
+const SED_SCRIPT = /\bs([|#,/])(?:(?!\1)[^\n]){0,200}\1(?:(?!\1)[^\n]){0,200}\1[a-z0-9]*;?/g;
+/** The arguments of a command that are not options or redirects, the command first. */
+const plainArgs = part =>
+  part
+    .replace(/\d{0,3}>[ \t]*\S+/g, ' ')
+    .split(/\s+/)
+    .map(a => trimEnd(unquote(a)))
+    .filter(a => a && !a.startsWith('-'));
+
+/** A write relative to the folder, after a `cd /opt/...`. */
+function writesAfterCd(parts) {
+  return parts.some(
+    part =>
+      /\bgit[ \t]+(?:pull|checkout|reset|clone|merge|apply)\b|\btee\b/.test(part) ||
+      (/\btar\b/.test(part) && /(?:^|[ \t])(?:-[a-zA-Z]*x|x[a-zA-Z]*f\b|--extract)/.test(part)) ||
+      (/\bsed\b/.test(part) && IN_PLACE.test(part)) ||
+      />>?[ \t]*["']?(?![/&$\d'"])[\w.~-]/.test(part) ||
+      (/\b(?:cp|mv|ln|install)\b/.test(part) &&
+        !plainArgs(part.slice(/\b(?:cp|mv|ln|install)\b/.exec(part).index))
+          .at(-1)
+          .startsWith('/'))
+  );
+}
+
+function writesUnderOpt(source) {
+  if (!source.includes('/opt')) return false;
+  // `2>&1` would split a command, and so would the delimiter of a sed script.
+  const text = source.replace(/\d{0,3}>&\d{0,3}-?/g, ' ').replace(SED_SCRIPT, 'S ');
+  if (/>>?\|?[ \t]*["']?\/opt(?=\/|["'\s;&|)]|$)/m.test(text)) return true;
+  const parts = text.split(/[\n;&|]/);
+  const cd = parts.findIndex(p => /\bcd[ \t]+["']?\/opt\b/.test(p));
+  if (cd >= 0 && writesAfterCd(parts.slice(cd + 1))) return true;
+  for (const part of parts) {
+    if (!part.includes('/opt')) continue;
+    for (const [tool, target, needs] of OPT_OUTPUTS) {
+      if (tool.test(part) && target.test(part) && (!needs || needs.test(part))) return true;
+    }
+    const changer = OPT_CHANGERS.exec(part);
+    if (changer && /[\s"']\/opt(?=\/|["'\s)]|$)/.test(part.slice(changer.index))) return true;
+    if (/\bsed\b/.test(part) && IN_PLACE.test(part) && /[\s"']\/opt(?=\/|["'\s)]|$)/.test(part))
+      return true;
+    const copier = OPT_COPIERS.exec(part);
+    if (!copier) continue;
+    // Any argument after the command and the first source may be a destination, or -t's folder.
+    const args = plainArgs(part.slice(copier.index));
+    if (args.slice(2).some(a => OPT_PATH.test(a))) return true;
+    const t = /(?:^|\s)(?:-t|--target-directory)[ \t=]*(\S+)/.exec(part.slice(copier.index));
+    if (t && OPT_PATH.test(unquote(t[1]))) return true;
+  }
+  return false;
+}
+
+/** Asked for commands written out, not for the reviewed stage scripts piped from the repo. */
+const DIRECT_ASK = [
+  [installsPackages, 'installing or upgrading packages'],
+  [composeUp, 'creating or replacing containers (docker compose up)'],
+  [writesUnderOpt, 'writing files under /opt'],
+];
 
 /** Rules that deny: the machine may not boot or log in again. */
 const DENY = [
@@ -415,7 +891,7 @@ const dockerDestroys = text =>
  * Rules that ask: allowed only with the user's explicit OK, every time.
  * Decision (L113, 2026-11-07): `docker restart`, `compose restart` and `compose up --force-recreate` ask like `docker stop`.
  * A raw ssh command never goes through the stage 24 quiet-table check, so the guard is the only place that asks.
- * Plain `compose up -d` and `ps` stay free. `TEST_ALLOW_CUTOVER=1` (container tests only) lets `MODE=up` start the live project unguarded.
+ * `ps` stays free; `compose up` asks too (DIRECT_ASK, unless a reviewed stage script does it). `TEST_ALLOW_CUTOVER=1` (container tests only) lets `MODE=up` start the live project unguarded.
  */
 const ASK = [
   [
@@ -468,12 +944,17 @@ const ASK = [
   [keysPathInVariable, 'SSH login keys (path in a variable)'],
   [/\bdietpi-backup\s+-1\b/, 'restoring a system snapshot'],
   [
+    // The folder's own name counts, so two paths in one command ask.
     text =>
       followedInCommand(
         text,
-        [{ re: /\brm\b/g }, { re: /\bdietpi-backup\b/g }],
+        [
+          { re: /\b(?:rm|mv|rsync|truncate|cp|tee|dd|install|ln|unlink|shred|chmod|chown)\b/g },
+          { re: /\bsed\b[^\n;&|]{0,80}?[ \t](?:-[a-zA-Z]*i|--in-place)/g, run: true },
+          { re: /\bdietpi-backup\b/g },
+        ],
         /\/mnt\/dietpi-backup/g
-      ),
+      ) || />>?\|?[ \t]*["']?\/mnt\/dietpi-backup/.test(text),
     'deleting system snapshots',
   ],
   [
@@ -804,27 +1285,56 @@ function shNames(command) {
   return out;
 }
 
-/** Local script files the command feeds to the remote side. */
-function fedFiles(command, cwd, outsideStages = false) {
+/** Whether a file is one of the reviewed stage or drill scripts of this project (a worktree counts). */
+function isStageFile(file, cwd) {
+  const root = path.resolve(cwd.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0]);
+  const full = path.resolve(file);
+  return (
+    full.startsWith(root + path.sep) &&
+    /[\\/]scripts[\\/]pi[\\/](?:remote|drill)[\\/][^\\/]+$/.test(full)
+  );
+}
+
+/**
+ * Local script files the command feeds to the remote side. `main` is every name from the call's
+ * folder, in order. `extra` is what else it could be: the path as Git Bash reads it, and the folders
+ * the command moves to with `cd`. The two are kept apart so an extra file never lands between two of
+ * `main` or stands in for one (rules match across the join of two files).
+ */
+function fedFiles(command, cwd, dirs) {
   const names = new Set();
   for (const m of command.matchAll(/<\s*("[^"]+"|'[^']+'|\S+)/g)) names.add(m[1]);
   for (const t of catPipeWords(command)) names.add(t);
   for (const t of shNames(command)) names.add(t);
-  const texts = [];
-  for (const name of names) {
-    const clean = name.replace(/^["']|["']$/g, '');
-    const full = path.isAbsolute(clean) ? clean : path.join(cwd, clean);
-    // outsideStages: only files that are not the reviewed stage scripts (scripts/pi/remote/ of this checkout).
-    if (outsideStages && path.resolve(full).startsWith(path.resolve(cwd, 'scripts/pi/remote') + path.sep)) continue;
+  const main = [];
+  const extra = [];
+  const taken = new Set();
+  const read = (full, out) => {
     try {
       if (existsSync(full) && statSync(full).isFile() && statSync(full).size < 2_000_000) {
-        texts.push(readFileSync(full, 'utf8'));
+        out.push({ full, text: readFileSync(full, 'utf8') });
       }
     } catch {
       // unreadable: the command text is still checked
     }
+  };
+  const clean = name => name.replace(/^["']|["']$/g, '');
+  for (const name of names) {
+    const full = path.isAbsolute(clean(name)) ? clean(name) : path.join(cwd, clean(name));
+    taken.add(full);
+    read(full, main);
   }
-  return texts;
+  // Capped, so that many names cannot run the hook past its timeout.
+  for (const name of [...names].slice(0, 50)) {
+    const native = nativePath(clean(name));
+    for (const dir of path.isAbsolute(native) ? [''] : dirs) {
+      const full = dir ? path.join(dir, native) : native;
+      if (taken.has(full)) continue;
+      taken.add(full);
+      read(full, extra);
+    }
+  }
+  return { main, extra };
 }
 
 /** ssh options that take an argument (the next word is not the host). */
@@ -925,12 +1435,16 @@ const CLOUDFLARE_APPLY = /player-connector-cloudflare\.mjs(?:[^\n]|[\\`]\r?\n)*?
 const CLOUDFLARE_REASON =
   'player-connector-cloudflare.mjs --apply creates Cloudflare tokens, an Access application, a tunnel route and DNS, and sends the player login table to the Pi';
 
-/** The normal decision first (deny wins), then the Cloudflare --apply reason joins the ask list. */
+/**
+ * The normal decision first (deny wins), then the scripts that open ssh themselves (the Cloudflare
+ * --apply and the repo's PC scripts) join the ask list.
+ */
 export function decide(command, cwd = process.cwd()) {
   const base = decideRemote(command, cwd);
-  if (!CLOUDFLARE_APPLY.test(command)) return base;
-  if (base?.decision === 'deny') return base;
-  return { decision: 'ask', reasons: [...new Set([...(base?.reasons ?? []), CLOUDFLARE_REASON])] };
+  const extra = piScriptsRun(command).map(n => `${n} changes the Pi over ssh`);
+  if (CLOUDFLARE_APPLY.test(command)) extra.push(CLOUDFLARE_REASON);
+  if (!extra.length || base?.decision === 'deny') return base;
+  return { decision: 'ask', reasons: [...new Set([...(base?.reasons ?? []), ...extra])] };
 }
 
 const STACK_WRAPPER_DESTROYS =
@@ -940,9 +1454,23 @@ function decideRemote(command, cwd) {
   if (!REMOTE.test(command)) return null;
   const hosts = remoteHosts(command);
   if (hosts && hosts.every(h => LOCAL_HOSTS.has(h.toLowerCase()))) return null;
+  const { main, extra } = fedFiles(command, cwd, commandDirs(command, cwd));
+  // Judged with main's files alone, then with the extra ones too: the stronger answer wins.
+  const results = [main, ...(extra.length ? [[...main, ...extra]] : [])].map(fed =>
+    judge(command, cwd, fed)
+  );
+  const deny = results.flatMap(r => r.deny);
+  if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
+  const ask = results.flatMap(r => r.ask);
+  if (ask.length) return { decision: 'ask', reasons: [...new Set(ask)] };
+  return null;
+}
+
+/** The reasons to deny or to ask, for the command and the files it feeds. */
+function judge(command, cwd, fed) {
   // The command, its unquoted remote part and each fed file, without comment lines; `starts` are
   // the offsets where each one begins in the joined text.
-  const parts = [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd)]
+  const parts = [command, ...unquotedRemoteCommands(command), ...fed.map(f => f.text)]
     .map(p => p.split('\n').filter(notComment))
     .filter(lines => lines.length)
     .map(lines => lines.join('\n'));
@@ -960,23 +1488,36 @@ function decideRemote(command, cwd) {
     ...removal.deny,
     ...modes.deny,
   ];
-  if (deny.length) return { decision: 'deny', reasons: [...new Set(deny)] };
+  if (deny.length) return { deny, ask: [] };
   // lib.sh's stack_docker and stack_compose wrap the container verbs for the reviewed stage scripts (so the 20 bundles that
   // carry lib.sh do not ask). Written in the command itself or in a file that is not a stage script they ask like plain docker.
-  const direct = [command, ...unquotedRemoteCommands(command), ...fedFiles(command, cwd, true)]
-    .flatMap(p => p.split('\n').filter(notComment))
-    .join('\n');
-  const wrapperAsk = STACK_WRAPPER_DESTROYS.test(direct)
-    ? ['stopping, restarting or removing containers (stack_docker, stack_compose: the wrappers of lib.sh)']
+  const writtenOut = exempt =>
+    [
+      command,
+      ...unquotedRemoteCommands(command),
+      ...fed.filter(f => !exempt(f.full)).map(f => f.text),
+    ]
+      .flatMap(p => p.split('\n').filter(notComment))
+      .join('\n')
+      // A continued line is one command (`docker compose -f x \` then `up -d`).
+      .replace(/\\\r?\n/g, ' ');
+  // The wrapper rule exempts only the stage folder of the call, narrower than DIRECT_ASK below.
+  const stageDir = path.resolve(cwd, 'scripts/pi/remote') + path.sep;
+  const wrapped = writtenOut(file => path.resolve(file).startsWith(stageDir));
+  const direct = writtenOut(file => isStageFile(file, cwd));
+  const wrapperAsk = STACK_WRAPPER_DESTROYS.test(wrapped)
+    ? [
+        'stopping, restarting or removing containers (stack_docker, stack_compose: the wrappers of lib.sh)',
+      ]
     : [];
   const ask = [
     ...ASK.filter(([rule]) => hit(rule, text)).map(([, why]) => why),
     ...wrapperAsk,
+    ...DIRECT_ASK.filter(([rule]) => hit(rule, direct)).map(([, why]) => why),
     ...removal.ask,
     ...modes.ask,
   ];
-  if (ask.length) return { decision: 'ask', reasons: [...new Set(ask)] };
-  return null;
+  return { deny: [], ask };
 }
 
 /**
@@ -991,11 +1532,59 @@ export function finalDecision(decision, mode) {
   return decision;
 }
 
-function main() {
+/** Under the hook's timeout of 10 s (.claude/settings.json), with time left to answer. */
+const JUDGE_MS = 8000;
+
+/** Whether decide() can have anything to say (cheap tests, so other commands start no child). */
+const mayConcern = command =>
+  REMOTE.test(command) ||
+  PI_SCRIPT_NAME.test(command) ||
+  command.includes('player-connector-cloudflare');
+
+/**
+ * decide() in a child process with a time limit. A hook that passes its own timeout lets the
+ * command through, so a check that is too slow (or dies) denies it instead.
+ */
+export function judgeInChild(command, cwd, ms = JUDGE_MS) {
+  const child = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--judge'], {
+    input: JSON.stringify({ command, cwd }),
+    encoding: 'utf8',
+    timeout: ms,
+    killSignal: 'SIGKILL',
+    windowsHide: true,
+  });
+  if (child.status === 0) {
+    try {
+      return JSON.parse(child.stdout).result;
+    } catch {
+      // an answer that cannot be read counts as a failed check
+    }
+  }
+  return {
+    decision: 'deny',
+    reasons: ['the check did not finish'],
+    message:
+      'Blocked by .claude/hooks/guard-remote-commands.mjs: the Pi safety check did not finish in time or failed, and nothing passes unchecked. Shorten the command or the files it feeds.',
+  };
+}
+
+function onInput(handle) {
   let raw = '';
   process.stdin.setEncoding('utf8');
   process.stdin.on('data', chunk => (raw += chunk));
-  process.stdin.on('end', () => {
+  process.stdin.on('end', () => handle(raw));
+}
+
+/** The child of judgeInChild. */
+function judgeMain() {
+  onInput(raw => {
+    const { command, cwd } = JSON.parse(raw);
+    process.stdout.write(JSON.stringify({ result: decide(command, cwd) }));
+  });
+}
+
+function main() {
+  onInput(raw => {
     let command;
     let cwd = process.cwd();
     let mode;
@@ -1007,12 +1596,14 @@ function main() {
     } catch {
       return; // not a payload we understand: allow
     }
-    const result = decide(command, cwd);
+    if (!mayConcern(command)) return;
+    const result = judgeInChild(command, cwd);
     if (!result) return;
     const decision = finalDecision(result.decision, mode);
     const list = result.reasons.join('; ');
-    const reason =
-      result.decision === 'deny'
+    const reason = result.message
+      ? result.message
+      : result.decision === 'deny'
         ? `Blocked by .claude/hooks/guard-remote-commands.mjs (the Pi safety rule): ${list}. This can make the machine unusable; the user runs it by hand if it is really needed.`
         : decision === 'deny'
           ? `Blocked by .claude/hooks/guard-remote-commands.mjs: the Pi safety rule needs the user's explicit OK for: ${list}. This session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Ask the user in chat; to approve, the user switches this session to the default permission mode and confirms the prompt.`
@@ -1030,5 +1621,6 @@ function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main();
+  if (process.argv[2] === '--judge') judgeMain();
+  else main();
 }

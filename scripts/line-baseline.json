@@ -1,7 +1,7 @@
 {
   "limit": 1000,
   "files": {
-    ".claude/hooks/guard-remote-commands.mjs": 1034,
+    ".claude/hooks/guard-remote-commands.mjs": 1626,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1413,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1099,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1217,
@@ -444,6 +444,66 @@
       "file": "packages/foundry-module/src/play-recorder.ts",
       "lines": 2161,
       "reason": "I-208: recordClientHealth needs the recorder's private build/push; only 18 lines, the logic lives in player-health*.ts",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1534,
+      "reason": "The Pi guard stays one file: a guard-* helper would fail the registration test and another name would leave the Opus review list; adds the shell splitter and the new rules (audit-pi-guard).",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1588,
+      "reason": "The Pi guard stays one file: a guard-* helper would fail the registration test and another name would leave the Opus review list; adds the shell splitter and the new rules (audit-pi-guard).",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1735,
+      "reason": "The Pi guard stays one file: a guard-* helper would fail the registration test and another name would leave the Opus review list; adds the shell splitter and the new rules (audit-pi-guard).",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1790,
+      "reason": "Fixes for the second Opus review of PR 1604 (pipes broken across lines, bare file names, search output that is run); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1795,
+      "reason": "Fixes for the third Opus review of PR 1604 (bare names read by any local command; a search one quoting level down); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1796,
+      "reason": "Brace lists count as globs (PR 1604 review, round 4); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1603,
+      "reason": "Read passes made allowlist-like after PR 1604 review round 6; the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1532,
+      "reason": "Fixes for the eighth Opus review of PR 1604 (second wrapper list, main's stage exemption for the wrapper rule); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1573,
+      "reason": "Fixes for the ninth Opus review of PR 1604 (main's fed files judged alone as well as with the extra ones; linear patterns); the guard stays one file so it keeps the guard name and the Opus review list.",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1626,
+      "reason": "Time limit for the guard's checks after the tenth Opus review of PR 1604 (fail closed); the guard stays one file so it keeps the guard name and the Opus review list.",
       "pr": ""
     }
   ]

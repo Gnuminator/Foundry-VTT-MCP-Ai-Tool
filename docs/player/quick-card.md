@@ -31,12 +31,12 @@ the right end. Or type `/r 1d20` in the chat and press **Enter**.
 bottom, pick a weapon or cantrip and say when. When it happens, press **Now! Attack** (your
 reaction).
 
-**Shield.** Casting it does **not** change your AC by itself. You put it on:
+**Shield.** Casting it puts its +5 AC on you by itself.
 
 1. Cast Shield from your sheet and say "Shield". If it asks, pick **Use** (spends a spell slot) or
    **(free casting)**, then **Cast Spell**.
-2. On your card in the chat, under **Effects**, press **Apply**. No button? Ask the GM.
-3. Check your sheet: AC is 5 higher until your next turn starts.
+2. Check your sheet: AC is 5 higher until your next turn starts. Not higher? Ask the GM.
+3. Cast it by mistake? Press **Refund** on your card in the chat.
 
 **A buff for friends (Bless).** Target the friends (**T**, **Shift** for more), then cast. They get
 it at once. Nobody targeted? Your card in the chat shows the party's faces: click the ones who get

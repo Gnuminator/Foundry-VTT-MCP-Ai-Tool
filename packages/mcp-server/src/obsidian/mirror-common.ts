@@ -74,9 +74,10 @@ export const MIRROR_STATUS_PATH = `${MIRROR_ROOT}/_status.md`;
  * 7: scene and journal notes link their prep note (I-121); 8: scene notes list who is here
  * (the NPC and PC notes of their tokens); 9: compendium actor links in page notes go to the
  * world NPC that stands for them (source first, then a unique name); 10: NPC and scene notes
- * list the sessions they were seen in (R4) and carry `last_seen`.
+ * list the sessions they were seen in (R4) and carry `last_seen`; 11: campaign page transcript
+ * times are plain text (the transcripts are not in the GM vault).
  */
-const MIRROR_RENDER_VERSION = 10;
+const MIRROR_RENDER_VERSION = 11;
 
 /**
  * A module signature as the notes store it: with the renderer version and, optionally, a short

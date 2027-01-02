@@ -18,7 +18,7 @@ describe('campaign pages in the mirror', () => {
     expect(isCampaignPageHtml('<p>other</p>')).toBe(false);
   });
 
-  it('turns relations, transcript refs and session headings into wikilinks', () => {
+  it('turns relations and session headings into wikilinks, transcript times into plain text', () => {
     let html = renderNewPage('npcs', { summary: { da: 'Kort', en: 'Short' } });
     html = addRelation(html, 'en', { to: 'Bram', en: 'friend' })!;
     html = addTimelineLine(html, 'en', {
@@ -30,7 +30,8 @@ describe('campaign pages in the mirror', () => {
     const prepared = prepareCampaignHtml(html);
     const md = prepared.restore(htmlToMarkdown(prepared.html, link));
     expect(md).toContain('[[Bram]]: friend');
-    expect(md).toContain('[[transcript.en#^u000001|00:10]] Said hello');
+    expect(md).toContain('00:10 Said hello');
+    expect(md).not.toContain('transcript.en');
     expect(md).toContain('[[Session 00]]');
     expect(md).toContain('*new*');
     expect(md).not.toContain('CAMPAIGNLINK');

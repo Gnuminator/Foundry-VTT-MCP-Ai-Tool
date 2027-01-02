@@ -27,6 +27,7 @@ import {
   findNodeTests,
   WINDOWS_PS1_TESTS,
   windowsApplies,
+  windowsTestEnv,
 } from './checks.mjs';
 import {
   STEPS,
@@ -231,6 +232,14 @@ test('windowsApplies: pushes, releases, Windows inputs and unreadable diffs run 
       no
     ),
     true
+  );
+});
+
+test('windowsTestEnv: drops PSModulePath in any case and makes TEMP and TMP long', () => {
+  const env = { PSMODULEPATH: 'x', Temp: 'C:\\A~1', TMP: 'C:\\A~1', Path: 'p' };
+  assert.deepEqual(
+    windowsTestEnv(env, p => p.replace('A~1', 'Admin')),
+    { Temp: 'C:\\Admin', TMP: 'C:\\Admin', Path: 'p' }
   );
 });
 

@@ -669,12 +669,31 @@ function changedAgainstBase() {
   return r.stdout.split('\n').filter(Boolean);
 }
 
+/**
+ * The environment of the Windows group. PSModulePath goes: the runner's step shell is PowerShell 7,
+ * and a Windows PowerShell 5.1 child that inherits its module path cannot load `Get-FileHash`.
+ * TEMP and TMP become the long path: the runner's is an 8.3 name (`RUNNER~1`), which a script that
+ * cuts a file's full path at the length of its root gets wrong.
+ * @param {NodeJS.ProcessEnv} env @param {(p: string) => string} [longPath]
+ */
+export function windowsTestEnv(env, longPath = fs.realpathSync.native) {
+  /** @type {NodeJS.ProcessEnv} */
+  const out = {};
+  for (const [key, value] of Object.entries(env)) {
+    const k = key.toLowerCase();
+    if (k === 'psmodulepath') continue;
+    out[key] = (k === 'temp' || k === 'tmp') && value ? longPath(value) : value;
+  }
+  return out;
+}
+
 /** Runs one check with its output on this process's own stdout. @param {Check} c */
 function execCheck(c) {
+  const env = { ...process.env, ...(c.env ?? {}) };
   const r = spawnSync(c.cmd, c.args, {
     stdio: 'inherit',
     cwd: c.cwd ? path.resolve(c.cwd) : process.cwd(),
-    env: { ...process.env, ...(c.env ?? {}) },
+    env: c.group === 'windows' && process.platform === 'win32' ? windowsTestEnv(env) : env,
     shell: process.platform === 'win32', // npm is npm.cmd there
   });
   if (r.error) throw r.error;

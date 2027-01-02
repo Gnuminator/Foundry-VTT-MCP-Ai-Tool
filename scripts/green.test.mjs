@@ -25,6 +25,10 @@ import {
   PI_GROUP_PATHS,
   TEST_FOLDER_EXCEPTIONS,
   findNodeTests,
+  WINDOWS_PS1_TESTS,
+  WINDOWS_PS1_SUITES,
+  windowsApplies,
+  windowsTestEnv,
 } from './checks.mjs';
 import {
   STEPS,
@@ -176,15 +180,89 @@ test('parity: the build-test jobs call every CI group once; the ARM job calls th
   // Each group job runs only the groups the build does not feed, in CI_GROUPS order.
   assert.deepEqual(calledGroups('build-test-steps'), ['tools', 'build', 'kit', 'unit', 'smoke']);
   assert.ok(called.length >= 6 && called.length <= 10, `${called.length} groups`);
-  assert.deepEqual(calledGroups('build-test-arm'), Object.keys(NAMED_GROUPS));
+  assert.deepEqual(calledGroups('build-test-arm'), ['arm']);
+  assert.deepEqual(calledGroups('windows-tests'), ['windows']);
+  assert.deepEqual(Object.keys(NAMED_GROUPS), ['arm', 'windows']);
   for (const job of Object.keys(ciDoc.jobs)) {
     for (const g of calledGroups(job))
       assert.ok(RUN_GROUPS.includes(g), `${job} calls unknown ${g}`);
   }
 });
 
+test('Windows job: every test that starts PowerShell is listed, and every listed file exists', () => {
+  const starts = /\b(spawn|spawnSync|execFile|execFileSync)\(\s*['"](pwsh|powershell(\.exe)?)['"]/;
+  const walked = ['.claude/hooks', 'scripts', 'installer', 'deploy', 'tools'].flatMap(d =>
+    findNodeTests(d)
+  );
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const listed = [...WINDOWS_PS1_TESTS, ...Object.keys(WINDOWS_PS1_SUITES)];
+  const missing = walked.filter(
+    f => starts.test(fs.readFileSync(path.join(root, f), 'utf8')) && !listed.includes(f)
+  );
+  assert.deepEqual(
+    missing,
+    [],
+    'add the test to WINDOWS_PS1_TESTS (or _SUITES) in scripts/checks.mjs'
+  );
+  for (const f of listed) assert.ok(walked.includes(f), `${f} is gone`);
+  // A renamed suite would run nothing and stay green, so the name must stand in its file.
+  for (const [f, suite] of Object.entries(WINDOWS_PS1_SUITES)) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    assert.ok(src.includes(`'${suite}'`), `${f} has no suite named ${suite}`);
+  }
+});
+
+test('windowsApplies: pushes, releases, Windows inputs and unreadable diffs run the Windows job', () => {
+  const files =
+    (...f) =>
+    () =>
+      f;
+  const no = () => false;
+  assert.equal(windowsApplies('push', files(), no), true);
+  assert.equal(windowsApplies('merge_group', files(), no), true);
+  assert.equal(windowsApplies('pull_request', files('README.md'), no), false);
+  assert.equal(
+    windowsApplies('pull_request', files('CHANGELOG.md'), () => true),
+    true
+  );
+  for (const f of [
+    'installer/nsis/client-update.ps1',
+    'scripts/plan-b/start.mjs',
+    'scripts/test-env/lock-lib.mjs',
+    'tools/session-notes/auto.ps1',
+    'scripts/data-folder.test.mjs',
+    'scripts/data-folder.mjs',
+    'scripts/pi/world-refs.mjs',
+    'packages/discord-bot/announce/announce.mjs',
+    '.github/workflows/ci.yml',
+  ])
+    assert.equal(windowsApplies('pull_request', files(f), no), true, f);
+  assert.equal(
+    windowsApplies(
+      'pull_request',
+      () => {
+        throw new Error('no diff');
+      },
+      no
+    ),
+    true
+  );
+});
+
+test('windowsTestEnv: drops PSModulePath in any case and makes TEMP and TMP long', () => {
+  const env = { PSMODULEPATH: 'x', Temp: 'C:\\A~1', TMP: 'C:\\A~1', Path: 'p' };
+  assert.deepEqual(
+    windowsTestEnv(env, p => p.replace('A~1', 'Admin')),
+    { Temp: 'C:\\Admin', TMP: 'C:\\Admin', Path: 'p' }
+  );
+});
+
 test('folder walk: every script test under the walked folders is in a check or a named exception', () => {
-  const run = new Set(ALL_CHECKS.flatMap(c => c.args).filter(a => a.endsWith('.test.mjs')));
+  const run = new Set(
+    ALL_CHECKS.filter(c => c.group !== 'windows')
+      .flatMap(c => c.args)
+      .filter(a => a.endsWith('.test.mjs'))
+  );
   const ex = Object.keys(TEST_FOLDER_EXCEPTIONS);
   const isEx = f => ex.some(x => f === x || (x.endsWith('/') && f.startsWith(x)));
   const walked = ['.claude/hooks', 'scripts', 'installer', 'deploy', 'tools'].flatMap(d =>

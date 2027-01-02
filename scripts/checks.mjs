@@ -22,6 +22,7 @@
  *
  *   node scripts/checks.mjs --list         print every entry: name, group and where it runs
  *   node scripts/checks.mjs --run <group>  run a CI group; table of checks and seconds to the job summary
+ *   node scripts/checks.mjs --applies windows   `run=true|false` for the Windows job's later steps
  *   node scripts/checks.mjs --matrix pi    the matrix of the Pi container job, as JSON
  *   node scripts/checks.mjs --matrix e2e|visual   the shard list of a Playwright job, as JSON
  */
@@ -134,6 +135,47 @@ const PI_TESTS_IN_SCRIPTS_GROUP = [
   'scripts/pi/runtime-imports.test.mjs',
   'scripts/pi/world-switches.test.mjs',
 ];
+
+/**
+ * The node tests that run a `.ps1` file for real. The Linux jobs run them too where they can, but
+ * the Windows-only cases skip there, so the CI job `windows-tests` runs the whole list again on
+ * Windows. `green.test.mjs` fails when a test starts PowerShell and is not listed.
+ */
+export const WINDOWS_PS1_TESTS = [
+  'installer/nsis/client-update.test.mjs',
+  'installer/nsis/configure-claude.test.mjs',
+  'scripts/away/away-preflight.test.mjs',
+  'scripts/data-folder.test.mjs',
+  'scripts/gpu-lock.test.mjs',
+  'scripts/pi/backup-pull-record.test.mjs',
+  'scripts/pi/fetch-kit-login.test.mjs',
+  'scripts/pi/pull-destination.test.mjs',
+  'scripts/pi/push-world.test.mjs',
+  'scripts/pi/space-check.test.mjs',
+  'scripts/plan-b/plan-b.test.mjs',
+  'scripts/test-kit/test/lock-note.test.mjs',
+  'scripts/test-kit/test/stop-decision.test.mjs',
+  'scripts/test-kit/test/sync-watch.test.mjs',
+  'scripts/test-kit/test/test-env-safety.test.mjs',
+  'scripts/test-kit/test/world-verified.test.mjs',
+  'scripts/tv/start-table-viewer.test.mjs',
+  'scripts/voice-image-hash.test.mjs',
+];
+
+/**
+ * Files that are mostly long bash suites (minutes in Git Bash, and Linux runs them) with a suite or
+ * two that run a .ps1: the Windows job runs only the named suites, by their exact `describe` name.
+ */
+export const WINDOWS_PS1_SUITES = {
+  'scripts/pi/pi-stage-safety.test.mjs': 'set-discord-token.ps1 passes FORCE through',
+  'scripts/pi/switch-world.test.mjs': 'switch-world.ps1',
+};
+
+/** The `--test-name-pattern` arguments for WINDOWS_PS1_SUITES. */
+const suitePatterns = () =>
+  Object.values(WINDOWS_PS1_SUITES).map(
+    name => `--test-name-pattern=^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+  );
 
 /**
  * A step that runs `node --test` on every `*.test.mjs` found under `dirs` (a folder walk, not a
@@ -293,6 +335,42 @@ export const CHECKS = [
     args: ['--test', 'scripts/pi/cutover-guard-container.test.mjs'],
     env: { ...CI, PI_CUTOVER_CONTAINER: '1' },
   },
+  // The Windows job (`--run windows`). Green does not run these: its own steps already hold them,
+  // and they run for real on a Windows PC there.
+  {
+    name: 'windows-ps1-tests',
+    group: 'windows',
+    steps: false,
+    cmd: 'node',
+    args: ['--test', '--test-timeout=180000', ...WINDOWS_PS1_TESTS],
+    env: CI,
+  },
+  {
+    name: 'windows-ps1-suites',
+    group: 'windows',
+    steps: false,
+    cmd: 'node',
+    args: ['--test', ...suitePatterns(), ...Object.keys(WINDOWS_PS1_SUITES)],
+    env: CI,
+  },
+  {
+    name: 'windows-ps1-pytest',
+    group: 'windows',
+    steps: false,
+    cmd: 'python',
+    args: [
+      '-m',
+      'pytest',
+      '-p',
+      'no:cacheprovider',
+      '-vv',
+      '-rs',
+      'tests/test_auto_ps1.py',
+      'tests/test_data_folder.py',
+    ],
+    cwd: 'tools/session-notes',
+    env: CI,
+  },
   // Drift guards that are not steps of their own: CI and green run these tests inside the workspace
   // test steps above (so `steps: false`), drift runs them alone on the merged tree.
   {
@@ -395,6 +473,7 @@ export const NAMED_GROUPS = {
     'split-smoke',
     'validate-manifest',
   ],
+  windows: ['windows-ps1-tests', 'windows-ps1-suites', 'windows-ps1-pytest'],
 };
 
 /** Every group `--run` knows. */
@@ -568,6 +647,44 @@ export function piGroupApplies(event, changedFiles) {
   }
 }
 
+/**
+ * What the Windows job's tests read: every .ps1, the folders they drive (the Pi scripts too: their
+ * bundle builds and push-back skip on Linux), the data folder rule, the Discord announce script that
+ * auto.ps1 runs, and the job itself.
+ */
+export const WINDOWS_PATHS =
+  /(\.ps1$|^scripts\/(plan-b|test-env|pi)\/|^tools\/session-notes\/|^packages\/discord-bot\/announce\/|^scripts\/(data-folder\.mjs|machine-paths\.json|checks\.mjs)$|^\.github\/workflows\/ci\.yml$)/;
+
+/**
+ * Whether the Windows job has to run. Every event but a pull request runs it; a pull request runs
+ * it when it changes a Windows input, or when it is a release (the root version changed): a release
+ * has no local full run, so this job is its only Windows check. A diff that cannot be read runs it.
+ * @param {string} event GITHUB_EVENT_NAME
+ * @param {() => string[]} changedFiles
+ * @param {() => boolean} isRelease
+ */
+export function windowsApplies(event, changedFiles, isRelease) {
+  if (event !== 'pull_request') return true;
+  try {
+    if (isRelease()) return true;
+    return changedFiles().some(
+      f => WINDOWS_PATHS.test(f) || WINDOWS_PS1_TESTS.includes(f) || f in WINDOWS_PS1_SUITES
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** True when the merge commit changes the root package.json version against its first parent. */
+function versionChangedAgainstBase() {
+  const version = (/** @type {string} */ rev) => {
+    const r = spawnSync('git', ['show', `${rev}:package.json`], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git show ${rev}:package.json failed`);
+    return JSON.parse(r.stdout).version;
+  };
+  return version('HEAD^1') !== version('HEAD');
+}
+
 /** The files the merge commit changes against its first parent (the PR base in CI). */
 function changedAgainstBase() {
   const r = spawnSync(
@@ -579,13 +696,34 @@ function changedAgainstBase() {
   return r.stdout.split('\n').filter(Boolean);
 }
 
+/**
+ * The environment of the Windows group. PSModulePath goes: the runner's step shell is PowerShell 7,
+ * and a Windows PowerShell 5.1 child that inherits its module path cannot load `Get-FileHash`.
+ * TEMP and TMP become the long path: the runner's is an 8.3 name (`RUNNER~1`), which a script that
+ * cuts a file's full path at the length of its root gets wrong.
+ * @param {NodeJS.ProcessEnv} env @param {(p: string) => string} [longPath]
+ */
+export function windowsTestEnv(env, longPath = fs.realpathSync.native) {
+  /** @type {NodeJS.ProcessEnv} */
+  const out = {};
+  for (const [key, value] of Object.entries(env)) {
+    const k = key.toLowerCase();
+    if (k === 'psmodulepath') continue;
+    out[key] = (k === 'temp' || k === 'tmp') && value ? longPath(value) : value;
+  }
+  return out;
+}
+
 /** Runs one check with its output on this process's own stdout. @param {Check} c */
 function execCheck(c) {
+  const env = { ...process.env, ...(c.env ?? {}) };
   const r = spawnSync(c.cmd, c.args, {
     stdio: 'inherit',
     cwd: c.cwd ? path.resolve(c.cwd) : process.cwd(),
-    env: { ...process.env, ...(c.env ?? {}) },
-    shell: process.platform === 'win32', // npm is npm.cmd there
+    env: c.group === 'windows' && process.platform === 'win32' ? windowsTestEnv(env) : env,
+    // npm and npx are .cmd files on Windows; the others start directly, so an argument with a
+    // space or a `^` (a test name pattern) reaches them as written.
+    shell: process.platform === 'win32' && /^np[mx]$/.test(c.cmd),
   });
   if (r.error) throw r.error;
   return r.status ?? 1;
@@ -654,6 +792,15 @@ if (entry === 'mismatch') {
     else {
       console.error('checks: --matrix needs a name: pi, e2e or visual');
       process.exitCode = 2;
+    }
+  } else if (process.argv.includes('--applies')) {
+    const name = process.argv[process.argv.indexOf('--applies') + 1];
+    if (name !== 'windows') {
+      console.error('checks: --applies needs a name: windows');
+      process.exitCode = 2;
+    } else {
+      const event = process.env.GITHUB_EVENT_NAME ?? '';
+      console.log(`run=${windowsApplies(event, changedAgainstBase, versionChangedAgainstBase)}`);
     }
   } else if (process.argv.includes('--run')) {
     const name = process.argv[process.argv.indexOf('--run') + 1];

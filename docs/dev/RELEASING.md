@@ -28,7 +28,9 @@ Start from a clean, up-to-date checkout of `main` (the main checkout, or a workt
    `--tested 14.370 6.1.1`): it rewrites `shared/src/tested-versions.ts`, which the pre-flight check "Tested
    Foundry and dnd5e versions" reads. A release PR that changes it is not a pure version bump, so it carries a
    `changelog.d` fragment.
-3. **Check.** `npm run green`.
+3. **Check.** CI green on the release PR's head commit; no full local run. Before pushing,
+   `npm run version:check` from step 2 is enough. The Windows tests (the `.ps1` scripts) come from the CI
+   job `windows-tests`, which always runs on a release PR.
 4. **Land it.** Commit on a branch (`Release vX.Y.Z`), open a PR, merge through the normal gate (the `lane` skill).
    The PR needs no `changelog.d` fragment: the gate sees a release PR and passes its changelog check
    (`lane:merge: changelog: a release PR ...`) when it changes only `CHANGELOG.md`, deletes `changelog.d/*.md`

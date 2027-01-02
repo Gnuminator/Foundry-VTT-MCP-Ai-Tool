@@ -384,6 +384,26 @@ export default {
         const i = now.turns.findIndex(c => c.tokenId === summonTokenId);
         t.equal(now.turns[i - 1]?.tokenId, hero.tokenId, 'the summon sits right under its owner');
         t.equal(now.turns[i].summonOf, now.turns[i - 1].id, 'and shares their turn');
+        // The placement click now and then lands squares away, even half off the map, where
+        // Foundry refuses every move: put the summon on free floor two squares below its owner.
+        await gmPage.evaluate(
+          async ({ sceneId, summonTokenId, heroTokenId }) => {
+            const scene = game.scenes.get(sceneId);
+            const owner = scene.tokens.get(heroTokenId);
+            await scene.tokens
+              .get(summonTokenId)
+              .update(
+                { x: owner.x, y: owner.y + 2 * scene.grid.size },
+                { animate: false, teleport: true }
+              );
+          },
+          { sceneId, summonTokenId, heroTokenId: hero.tokenId }
+        );
+        await waitFor(
+          async () =>
+            (await player.evaluate(TOKEN_AT, { tokenId: summonTokenId })).x === (await own()).x,
+          { label: 'the summon below its owner', timeoutMs: 8000, intervalMs: 500 }
+        );
       }
     );
 
@@ -452,7 +472,11 @@ export default {
         const start = await own();
         await dragToken(gmPage, hero.tokenId, 9);
         const answer = await gmPage.evaluate(ANSWER_MOVE_DIALOG, { action: 'cancel' });
-        t.check(answer.asked, 'Foundry asked before moving it', answer);
+        t.check(answer.asked, 'Foundry asked before moving it', {
+          ...answer,
+          start,
+          now: await own(),
+        });
         await sleep(2000);
         const after = await own();
         t.equal({ x: after.x, y: after.y }, { x: start.x, y: start.y }, 'what the player sees');

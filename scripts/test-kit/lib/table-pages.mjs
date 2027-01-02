@@ -75,21 +75,31 @@ export async function dragToken(page, tokenId, squares) {
   const at = await page.evaluate(TOKEN_AT, { tokenId });
   const sign = at.x - at.offset + squares * at.grid < at.width - at.grid * 2 ? 1 : -1;
   const to = { x: at.centre.x + sign * squares * at.grid, y: at.centre.y };
-  const screen = await page.evaluate(SCREEN_POINTS, { from: at.centre, to });
-  // Pauses between the events: Foundry drops a drag whose pointer jumps in the same frame.
-  await page.mouse.move(screen.from.x, screen.from.y);
-  await page.waitForTimeout(300);
-  await page.mouse.down();
-  await page.waitForTimeout(100);
-  for (let i = 1; i <= 8; i++) {
-    await page.mouse.move(
-      screen.from.x + ((screen.to.x - screen.from.x) * i) / 8,
-      screen.from.y + ((screen.to.y - screen.from.y) * i) / 8
-    );
-    await page.waitForTimeout(50);
+  // Foundry now and then misses a whole drag (no preview token under the pointer): then it goes
+  // again. A move the game itself refuses still ends with the token where it was.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const screen = await page.evaluate(SCREEN_POINTS, { from: at.centre, to });
+    // Pauses between the events: Foundry drops a drag whose pointer jumps in the same frame.
+    await page.mouse.move(screen.from.x, screen.from.y);
+    await page.waitForTimeout(300);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    for (let i = 1; i <= 8; i++) {
+      await page.mouse.move(
+        screen.from.x + ((screen.to.x - screen.from.x) * i) / 8,
+        screen.from.y + ((screen.to.y - screen.from.y) * i) / 8
+      );
+      await page.waitForTimeout(50);
+    }
+    await page.waitForTimeout(200);
+    const dragging = await page.evaluate(() => canvas.tokens.preview.children.length > 0);
+    await page.mouse.up();
+    if (dragging) break;
+    console.log(`drag of token ${tokenId}: Foundry saw no drag (attempt ${attempt})`);
+    // Long enough that the next press is not read as a double click, which opens the sheet.
+    await page.waitForTimeout(800);
+    await page.evaluate(CLOSE_WINDOWS);
   }
-  await page.waitForTimeout(200);
-  await page.mouse.up();
   return { from: { x: at.x, y: at.y }, to: { x: at.x + sign * squares * at.grid, y: at.y } };
 }
 

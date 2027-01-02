@@ -174,3 +174,21 @@ test('a failure is flaky when the same job of the same commit also passed', asyn
   assert.equal(report.unread, 0);
   assert.match(formatTests(report), /run 2 attempt 1 \(aaaaaaa\): flaky one/);
 });
+
+test('logs that cannot be read are named, also when nothing else was found', async () => {
+  const runs = [{ databaseId: 1, attempt: 1, headSha: 'cccccccccc', conclusion: 'failure' }];
+  const report = await collectFailedTests(runs, async () => {
+    throw new Error('rate limit');
+  });
+  assert.match(formatTests(report), /none found\n\(1 logs or job lists could not be read\)/);
+});
+
+test('a job that failed in a cancelled run is counted', async () => {
+  const runs = [{ databaseId: 1, attempt: 1, headSha: 'dddddddddd', conclusion: 'cancelled' }];
+  const report = await collectFailedTests(runs, async args =>
+    args.includes('--json')
+      ? JSON.stringify({ jobs: [{ name: 'unit', conclusion: 'failure' }] })
+      : [logLine('unit', '✖ failing tests:'), logLine('unit', '✖ cut short (1ms)')].join('\n')
+  );
+  assert.deepEqual(report.top, [{ test: 'cut short', failed: 1, flaky: 0 }]);
+});

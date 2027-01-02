@@ -238,14 +238,15 @@ export function rankFailedTests(failures, passes, top = TOP) {
 /** The by-name table and the failed names of each run. */
 export function formatTests(report) {
   const head = `Failed tests in the last ${report.runs} runs (top ${TOP}; flaky = the same job passed on the same commit)`;
-  if (!report.top.length) return `${head}\nnone found`;
+  // Before the early return: an unreadable log must not read as "nothing failed".
+  const unread = report.unread ? [`(${report.unread} logs or job lists could not be read)`] : [];
+  if (!report.top.length) return [head, 'none found', ...unread].join('\n');
   const rows = report.top.map(
     r => `${String(r.failed).padStart(6)}  ${String(r.flaky).padStart(5)}  ${r.test}`
   );
   const perRun = report.perRun.map(
     r => `run ${r.runId} attempt ${r.attempt} (${r.sha.slice(0, 7)}): ${r.tests.join('; ')}`
   );
-  const unread = report.unread ? [`(${report.unread} logs or job lists could not be read)`] : [];
   return [head, 'failed  flaky  test', ...rows, '', 'Per run', ...perRun, ...unread].join('\n');
 }
 
@@ -299,9 +300,10 @@ export async function collectFailedTests(runs, call = gh) {
     return jobs;
   };
 
-  // Every attempt of a run that is red or was rerun.
+  // Every attempt of a run that is red, was rerun, or was cancelled (a job can have failed
+  // before a newer push cancelled the run). Only runs with a red job get their log read.
   const attempts = recent
-    .filter(r => r.attempt > 1 || RED.has(r.conclusion))
+    .filter(r => r.attempt > 1 || RED.has(r.conclusion) || r.conclusion === 'cancelled')
     .flatMap(run => Array.from({ length: run.attempt }, (_, i) => ({ run, attempt: i + 1 })));
   await pool(attempts, async ({ run, attempt }) => {
     try {

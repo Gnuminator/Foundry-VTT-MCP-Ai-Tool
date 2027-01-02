@@ -149,11 +149,9 @@ export const WINDOWS_PS1_TESTS = [
   'scripts/gpu-lock.test.mjs',
   'scripts/pi/backup-pull-record.test.mjs',
   'scripts/pi/fetch-kit-login.test.mjs',
-  'scripts/pi/pi-stage-safety.test.mjs',
   'scripts/pi/pull-destination.test.mjs',
   'scripts/pi/push-world.test.mjs',
   'scripts/pi/space-check.test.mjs',
-  'scripts/pi/switch-world.test.mjs',
   'scripts/plan-b/plan-b.test.mjs',
   'scripts/test-kit/test/lock-note.test.mjs',
   'scripts/test-kit/test/stop-decision.test.mjs',
@@ -163,6 +161,21 @@ export const WINDOWS_PS1_TESTS = [
   'scripts/tv/start-table-viewer.test.mjs',
   'scripts/voice-image-hash.test.mjs',
 ];
+
+/**
+ * Files that are mostly long bash suites (minutes in Git Bash, and Linux runs them) with a suite or
+ * two that run a .ps1: the Windows job runs only the named suites, by their exact `describe` name.
+ */
+export const WINDOWS_PS1_SUITES = {
+  'scripts/pi/pi-stage-safety.test.mjs': 'set-discord-token.ps1 passes FORCE through',
+  'scripts/pi/switch-world.test.mjs': 'switch-world.ps1',
+};
+
+/** The `--test-name-pattern` arguments for WINDOWS_PS1_SUITES. */
+const suitePatterns = () =>
+  Object.values(WINDOWS_PS1_SUITES).map(
+    name => `--test-name-pattern=^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+  );
 
 /**
  * A step that runs `node --test` on every `*.test.mjs` found under `dirs` (a folder walk, not a
@@ -333,6 +346,14 @@ export const CHECKS = [
     env: CI,
   },
   {
+    name: 'windows-ps1-suites',
+    group: 'windows',
+    steps: false,
+    cmd: 'node',
+    args: ['--test', ...suitePatterns(), ...Object.keys(WINDOWS_PS1_SUITES)],
+    env: CI,
+  },
+  {
     name: 'windows-ps1-pytest',
     group: 'windows',
     steps: false,
@@ -452,7 +473,7 @@ export const NAMED_GROUPS = {
     'split-smoke',
     'validate-manifest',
   ],
-  windows: ['windows-ps1-tests', 'windows-ps1-pytest'],
+  windows: ['windows-ps1-tests', 'windows-ps1-suites', 'windows-ps1-pytest'],
 };
 
 /** Every group `--run` knows. */
@@ -646,7 +667,9 @@ export function windowsApplies(event, changedFiles, isRelease) {
   if (event !== 'pull_request') return true;
   try {
     if (isRelease()) return true;
-    return changedFiles().some(f => WINDOWS_PATHS.test(f) || WINDOWS_PS1_TESTS.includes(f));
+    return changedFiles().some(
+      f => WINDOWS_PATHS.test(f) || WINDOWS_PS1_TESTS.includes(f) || f in WINDOWS_PS1_SUITES
+    );
   } catch {
     return true;
   }
@@ -698,7 +721,9 @@ function execCheck(c) {
     stdio: 'inherit',
     cwd: c.cwd ? path.resolve(c.cwd) : process.cwd(),
     env: c.group === 'windows' && process.platform === 'win32' ? windowsTestEnv(env) : env,
-    shell: process.platform === 'win32', // npm is npm.cmd there
+    // npm and npx are .cmd files on Windows; the others start directly, so an argument with a
+    // space or a `^` (a test name pattern) reaches them as written.
+    shell: process.platform === 'win32' && /^np[mx]$/.test(c.cmd),
   });
   if (r.error) throw r.error;
   return r.status ?? 1;

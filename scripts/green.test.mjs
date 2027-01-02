@@ -26,6 +26,7 @@ import {
   TEST_FOLDER_EXCEPTIONS,
   findNodeTests,
   WINDOWS_PS1_TESTS,
+  WINDOWS_PS1_SUITES,
   windowsApplies,
   windowsTestEnv,
 } from './checks.mjs';
@@ -194,11 +195,21 @@ test('Windows job: every test that starts PowerShell is listed, and every listed
     findNodeTests(d)
   );
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const listed = [...WINDOWS_PS1_TESTS, ...Object.keys(WINDOWS_PS1_SUITES)];
   const missing = walked.filter(
-    f => starts.test(fs.readFileSync(path.join(root, f), 'utf8')) && !WINDOWS_PS1_TESTS.includes(f)
+    f => starts.test(fs.readFileSync(path.join(root, f), 'utf8')) && !listed.includes(f)
   );
-  assert.deepEqual(missing, [], 'add the test to WINDOWS_PS1_TESTS in scripts/checks.mjs');
-  for (const f of WINDOWS_PS1_TESTS) assert.ok(walked.includes(f), `${f} is gone`);
+  assert.deepEqual(
+    missing,
+    [],
+    'add the test to WINDOWS_PS1_TESTS (or _SUITES) in scripts/checks.mjs'
+  );
+  for (const f of listed) assert.ok(walked.includes(f), `${f} is gone`);
+  // A renamed suite would run nothing and stay green, so the name must stand in its file.
+  for (const [f, suite] of Object.entries(WINDOWS_PS1_SUITES)) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    assert.ok(src.includes(`'${suite}'`), `${f} has no suite named ${suite}`);
+  }
 });
 
 test('windowsApplies: pushes, releases, Windows inputs and unreadable diffs run the Windows job', () => {

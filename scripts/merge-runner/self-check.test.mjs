@@ -18,7 +18,9 @@ import {
   importClosure,
   makeSelfCheck,
   refShas,
+  beforeRoundtrip,
   reexec,
+  runnerEntries,
   selfCheck,
   updateCheckout,
 } from './self-check.mjs';
@@ -178,11 +180,11 @@ test('importClosure: follows relative imports transitively, ignores packages, no
 
 test('importClosure: the real runner closure holds the runner, its modules and this module', () => {
   const root = path.resolve(scripts, '..');
-  const files = importClosure(
-    [path.join(scripts, 'merge-runner.mjs'), path.join(scripts, 'backlog.mjs')],
-    root
-  );
+  const files = importClosure(runnerEntries(scripts), root);
   for (const f of [
+    'scripts/merge-runner/train-worker.mjs',
+    'scripts/merge-runner/ensure-scene.mjs',
+    'scripts/merge-runner/gh-cache.mjs',
     'scripts/backlog.mjs',
     'scripts/planner-state.mjs',
     'scripts/merge-runner.mjs',
@@ -559,6 +561,63 @@ test('main: unchanged code runs the round as before; --once never checks', async
     );
     assert.equal(c.calls.self, 1);
     assert.equal(c.calls.read, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('beforeRoundtrip: only a queued run is checked; a change or an unreadable main holds it', () => {
+  const queued = { phase: () => 'queued' };
+  let calls = 0;
+  const check = Object.assign(() => (calls++, null), { stale: () => false });
+  assert.deepEqual(beforeRoundtrip(check, { phase: () => 'idle' }), { ok: true, result: null });
+  assert.deepEqual(beforeRoundtrip(check, undefined), { ok: true, result: null });
+  assert.equal(calls, 0);
+  assert.deepEqual(beforeRoundtrip(check, queued), { ok: true, result: null });
+  assert.deepEqual(beforeRoundtrip(undefined, queued), { ok: true, result: null });
+  const restart = { action: 'restart', why: 'x', files: [] };
+  assert.deepEqual(
+    beforeRoundtrip(() => /** @type {any} */ (restart), queued),
+    {
+      ok: false,
+      result: restart,
+    }
+  );
+  const held = Object.assign(() => null, { stale: () => true });
+  assert.deepEqual(beforeRoundtrip(held, queued), { ok: false, result: null });
+});
+
+test('makeSelfCheck: a merged change to the train worker updates the checkout; a failed fetch is stale', () => {
+  const { dir, g } = repo();
+  try {
+    fs.mkdirSync(path.join(dir, 'w'));
+    fs.writeFileSync(path.join(dir, 'w', 'ensure-scene.mjs'), 'export const a = 1;\n');
+    fs.writeFileSync(path.join(dir, 'w', 'train-worker.mjs'), "import './ensure-scene.mjs';\n");
+    g(['add', '.']);
+    g(['commit', '-q', '-m', 'worker']);
+    const before = g(['rev-parse', 'HEAD']).stdout.trim();
+    fs.writeFileSync(path.join(dir, 'w', 'ensure-scene.mjs'), 'export const a = 2;\n');
+    g(['commit', '-qam', 'change']);
+    g(['update-ref', 'refs/remotes/aitool/main', 'HEAD']);
+    g(['reset', '-q', '--hard', before]);
+    let online = false;
+    const check = makeSelfCheck({
+      entry: path.join(dir, 'w', 'train-worker.mjs'),
+      repoRoot: dir,
+      ref: 'aitool/main',
+      remote: 'aitool',
+      branch: 'main',
+      log: () => {},
+      run: args =>
+        args[0] === 'fetch' ? { status: online ? 0 : 1, stdout: '', stderr: '' } : g(args),
+    });
+    assert.ok(check);
+    assert.equal(check(), null);
+    assert.equal(check.stale?.(), true);
+    online = true;
+    assert.equal(check()?.action, 'restart');
+    assert.equal(check.stale?.(), false);
+    assert.match(fs.readFileSync(path.join(dir, 'w', 'ensure-scene.mjs'), 'utf8'), /a = 2/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

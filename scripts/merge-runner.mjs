@@ -66,9 +66,9 @@
  * Release step (merge-runner/release-ready.mjs): a `release-*` item whose dependencies have all
  * merged gets live:roundtrip, one #pr-log line and one Waiting item. Never tags, never the Pi.
  *
- * Its own code: at the start of each round (not with --once) it compares its files (this one,
- * backlog.mjs and what they import) with aitool/main (merge-runner/self-check.mjs). When they
- * differ it fast-forwards the main checkout and runs the runner again as a child, same arguments
+ * Its own code: at the start of each round and before each roundtrip (not with --once) it compares
+ * its files (this one, backlog.mjs, the train worker and what they import) with aitool/main
+ * (merge-runner/self-check.mjs). When they differ it fast-forwards the main checkout and runs the runner again as a child, same arguments
  * and output (the scheduled task has no restart count): the first process stays as the parent and
  * starts each new child. A failed update is tried again next round; the third in a row posts one
  * line and exits 3, as do five restarts in a row that each lived under a minute. The first process
@@ -100,7 +100,14 @@ import { mainState, sleepForMain } from './merge-runner/main-wait.mjs';
 import { openLeft } from './merge-runner/open-steps.mjs';
 import { defaultGateCheckout } from './merge-runner/gate-checkout.mjs';
 import { commentRefusal, makeRefresh, refreshStep } from './merge-runner/refresh.mjs';
-import { EXIT_RESTART, makeSelfCheck, reexec } from './merge-runner/self-check.mjs';
+import {
+  EXIT_RESTART,
+  beforeRoundtrip,
+  makeSelfCheck,
+  reexec,
+  runnerEntries,
+} from './merge-runner/self-check.mjs';
+import { cachedGh } from './merge-runner/gh-cache.mjs';
 import { startLiveness } from './merge-runner/liveness.mjs';
 import { isRunnerProcess, takeRunnerLock } from './merge-runner/runner-lock.mjs';
 import { makeTrainDeps, makeTrainRun, trainTick } from './merge-runner/train-run.mjs';
@@ -236,7 +243,7 @@ const norm = p => {
  *   ghosts?: () => { run: number, names: string[] }[],
  *   trainRemove?: (pr: number) => void,
  *   trainAdd?: (pr: number, head: string) => void,
- *   selfCheck?: () => import('./merge-runner/self-check.mjs').SelfCheckResult | null,
+ *   selfCheck?: import('./merge-runner/self-check.mjs').SelfCheck,
  *   baseCurrent?: (r: { pr: number, head: string }, tip: string) => boolean,
  *   unready?: (backlogText: string) => import('./merge-runner/unready.mjs').Unready[],
  *   noticeSeen?: (key: string) => boolean,
@@ -920,7 +927,7 @@ function realDeps(o) {
     },
     log: stamp,
     ...makeUnreadyDeps({ sh, repo: REPO, vault: o.vault }),
-    ...makeQueueDeps({ sh, stamp, repo: REPO }),
+    ...makeQueueDeps({ sh: cachedGh(sh), stamp, repo: REPO }),
     ...makeBaseDeps({ sh, repo: REPO }),
     trainRun: makeTrainRun(trainDeps),
     releaseRun: makeReleaseRun(
@@ -928,8 +935,7 @@ function realDeps(o) {
     ),
     selfCheck:
       makeSelfCheck({
-        // backlog.mjs is started as its own process for every Backlog write: its code counts too.
-        entry: [fileURLToPath(import.meta.url), path.join(here, 'backlog.mjs')],
+        entry: runnerEntries(here),
         repoRoot: path.resolve(here, '..'),
         ref: MAIN,
         remote: 'aitool',
@@ -979,32 +985,49 @@ export async function main(argv, inject = {}) {
     const tried = new Set();
     /** @type {Map<string, number>} */
     const attempts = new Map();
+    /** Ends the runner for changed code: restart, or stop with one line. */
+    const forCode = (/** @type {import('./merge-runner/self-check.mjs').SelfCheckResult} */ sc) => {
+      d.log(`exiting: ${sc.why}`);
+      if (sc.action === 'restart') return EXIT_RESTART;
+      d.post(
+        `merge runner stopped: ${sc.why}; update the main checkout, then start the runner again`
+      );
+      return EXIT_STOPPED;
+    };
+    const check = o.once ? undefined : d.selfCheck;
     for (;;) {
-      const sc = o.once ? null : d.selfCheck?.();
-      if (sc) {
-        d.log(`exiting: ${sc.why}`);
-        if (sc.action === 'restart') return EXIT_RESTART;
-        d.post(
-          `merge runner stopped: ${sc.why}; update the main checkout, then start the runner again`
-        );
-        return EXIT_STOPPED;
-      }
+      const sc = check?.();
+      if (sc) return forCode(sc);
       const run = o.once ? undefined : d.trainRun;
       /** @type {{ mainWait?: boolean }} */
       const pace = {};
-      const r = round(d, tried, attempts, () => trainTick(run, attempts, TRAIN_KEY, true), pace);
+      /** @type {import('./merge-runner/self-check.mjs').SelfCheckResult | null} */
+      let code = null;
+      const train = (/** @type {boolean} */ onlyQueued) => {
+        const now = beforeRoundtrip(check, run);
+        code = now.result;
+        if (code) return { stop: code.why };
+        return now.ok ? trainTick(run, attempts, TRAIN_KEY, onlyQueued) : {};
+      };
+      const r = round(d, tried, attempts, () => train(true), pace);
+      if (code) return forCode(code);
       if (r.stop) {
         d.log(`exiting: ${r.stop}`);
         return EXIT_STOPPED;
       }
       // PRs the gate turned away for the full train: the runner queues for test server A, runs the
       // roundtrip and resets the train itself (merge-runner/train-run.mjs); the others went on above.
-      const tr = trainTick(run, attempts, TRAIN_KEY);
+      const tr = train(false);
+      if (code) return forCode(code);
       if (tr.stop) {
         d.log(`exiting: ${tr.stop}`);
         return EXIT_STOPPED;
       }
-      if (!o.once) releaseTick(d.releaseRun, d); // never stops the runner
+      if (!o.once) {
+        const now = beforeRoundtrip(check, d.releaseRun);
+        if (now.result) return forCode(now.result);
+        if (now.ok) releaseTick(d.releaseRun, d); // never stops the runner
+      }
       if (o.once) return 0;
       if (pace.mainWait) {
         await sleepForMain({

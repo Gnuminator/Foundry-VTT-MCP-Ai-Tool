@@ -268,6 +268,7 @@ export function readMain(d) {
   const tipRead = d.gh(['api', `repos/${REPO}/git/ref/heads/main`, '--jq', '.object.sha']);
   const tip = tipRead.stdout.trim();
   const unknown = (/** @type {string} */ why) => ({ red: false, wait: true, sha: '', why });
+  /** @type {ReturnType<typeof mainState>} */
   const main =
     runs.status === 0 && tipRead.status === 0 && /^[0-9a-f]{40}$/.test(tip)
       ? mainState(runs.stdout, tip)

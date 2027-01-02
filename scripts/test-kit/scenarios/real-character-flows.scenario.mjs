@@ -179,6 +179,28 @@ const READ_COMBATS = () => ({
 });
 
 /**
+ * Runs in the Foundry GM page: wait until the fight on a scene has not been written for 1.5 s
+ * (10 s at most).
+ */
+const SETTLED_COMBAT = async ({ sceneId }) => {
+  const stamp = () =>
+    JSON.stringify(
+      game.combats
+        .filter(c => c.scene?.id === sceneId)
+        .map(c => [c._stats?.modifiedTime, c.combatants.map(x => x._stats?.modifiedTime)])
+    );
+  let last = stamp();
+  let quiet = 0;
+  for (let i = 0; i < 50 && quiet < 1500; i++) {
+    await new Promise(r => setTimeout(r, 200));
+    const now = stamp();
+    quiet = now === last ? quiet + 200 : 0;
+    last = now;
+  }
+  return quiet >= 1500;
+};
+
+/**
  * Runs in the Foundry GM page: put this client in the headless state the Pi's Assistant GM runs in
  * (`core.noCanvas` on, no canvas drawn). Reports what it could do.
  */
@@ -636,6 +658,9 @@ export default {
       t.equal((state.combatants || []).length, 2, 'get-combat-state finds the fight');
       const moved = await t.tool('advance-combat-turn', {});
       t.check(moved.success === true, 'advance-combat-turn on the unviewed fight', moved);
+      // The tool answers before the turn's own follow-up writes (Automated Conditions' cadence, the
+      // module's first-turn flag) have landed; a plan made before they do is refused as "modified".
+      await page.evaluate(SETTLED_COMBAT, { sceneId: made.sceneId });
       const ended = await t.guarded.planApply('plan-combat-change', { action: 'end' });
       open.push(ended.changeId);
       t.equal(

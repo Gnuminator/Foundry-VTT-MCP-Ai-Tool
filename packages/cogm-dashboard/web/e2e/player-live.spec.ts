@@ -5,7 +5,7 @@
 // the fake until the test lets it go.
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-import { apiBody, fakeCommonRoutes } from './support';
+import { apiBody, fakeCommonRoutes, settle } from './support';
 
 const ME_KEY = 'e2e-me-key';
 const MARA = { userId: 'u1', name: 'Mara' };
@@ -351,10 +351,14 @@ for (const [name, answer] of [
 ] as const) {
   test(`${name} leaves out the private card and keeps the rest of the page`, async ({ page }) => {
     await fakeTable(page, table(), { who: MARA });
-    await page.route('**/api/me', route => route.fulfill(answer));
+    // A sheet in the refused answer: a page that ignored the status would show the card.
+    await page.route('**/api/me', route =>
+      route.fulfill({ status: answer.status, json: { ...answer.json, sheets: [BRENNA] } })
+    );
     const me = page.waitForResponse('**/api/me');
     await page.goto('/player');
     await me;
+    await settle(page);
 
     await expect(page.locator('#world')).toHaveText('Harbor Town');
     await expect(page.locator('#mine')).toBeHidden();
@@ -407,6 +411,8 @@ test('one character needs no character choice, and the token goes with it', asyn
   const uploads = await fakePortrait(page, { json: {} });
   await page.goto('/player');
 
+  // The field starts hidden in the page, so wait for the character before judging it.
+  await expect(page.locator('#mine-chars')).toContainText('Brenna');
   await expect(page.locator('#portrait-actor-field')).toBeHidden();
   await page.locator('#portrait-file').setInputFiles(PICTURE);
   await expect(page.locator('#portrait-note')).toHaveText('Done.');
@@ -429,12 +435,12 @@ test('a file that is not a picture is turned away without being sent', async ({ 
 for (const [name, answer, line] of [
   [
     'a refusal with its own words',
-    { status: 403, json: { error: 'Not your character.' } },
+    { status: 409, json: { error: 'Not your character.' } },
     'Not your character.',
   ],
   [
     'a server failure',
-    { status: 500, json: { error: 'stack trace' } },
+    { status: 502, json: { error: 'stack trace' } },
     'Could not save your picture. Ask your GM.',
   ],
 ] as const) {
@@ -442,6 +448,7 @@ for (const [name, answer, line] of [
     await fakeTable(page, table(), { who: MARA });
     const uploads = await fakePortrait(page, answer);
     await page.goto('/player');
+    await expect(page.locator('#mine-chars')).toContainText('Brenna');
 
     await page.locator('#portrait-file').setInputFiles(PICTURE);
     await expect(page.locator('#portrait-note')).toHaveText(line);

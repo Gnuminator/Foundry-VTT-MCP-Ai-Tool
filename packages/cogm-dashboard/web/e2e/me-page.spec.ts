@@ -4,7 +4,7 @@
 // values only.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { fakeCommonRoutes } from './support';
+import { fakeCommonRoutes, settle } from './support';
 
 const NOT_VALID = 'This link is not valid. Ask your GM for a new one.';
 const CLOSED = 'The table is not open right now. Try again later.';
@@ -113,8 +113,13 @@ test('a link that never worked says so on the page, with no stale bar', async ({
   await page.goto('/me');
 
   await expect(page.locator('#me-main')).toHaveText(NOT_VALID);
+  // The page skips a tick while a read is in flight, so a third read means the second was
+  // handled: that is the one that would show the bar.
   await page.clock.runFor(8000);
   await expect.poll(() => reads).toBeGreaterThanOrEqual(2);
+  await settle(page);
+  await page.clock.runFor(8000);
+  await expect.poll(() => reads).toBeGreaterThanOrEqual(3);
   await expect(page.locator('#me-updated')).toContainText('Not updated');
   await expect(page.locator('#me-stale')).toBeHidden();
 });

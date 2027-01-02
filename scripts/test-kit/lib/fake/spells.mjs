@@ -470,7 +470,8 @@ export function fakeExerciseSpell(w, args) {
     if (Object.keys(rolled).length) out.rolled = rolled;
     if (spec.applyTemp && rolled.heal?.[0])
       out.hp = { value: actor.hp.value, temp: rolled.heal[0].total };
-    if (spec.apply) {
+    // `selfApply` is the module's own doing after the cast; the fake shows the same result.
+    if (spec.apply || spec.selfApply) {
       const effects = facts.effects.filter(
         (/** @type {any} */ e) => !spec.effectName || e.name === spec.effectName
       );

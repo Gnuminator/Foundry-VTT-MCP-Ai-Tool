@@ -620,7 +620,7 @@ export const DEEP_SPELL_CHECKS = [
     title: 'Shield: a reaction that adds 5 to Armor Class',
     spells: ['Shield'],
     who: ctx => ctx.caster(1),
-    cast: ([e]) => ({ casts: [{ uuid: e.uuid, apply: true }] }),
+    cast: ([e]) => ({ casts: [{ uuid: e.uuid, selfApply: true }] }), // the module applies it
     judge({ cast, problems, notes }) {
       expectEqual(problems, 'CONTENT', 'Shield activation', cast.facts.itemActivation, 'reaction');
       const was = cast.applied?.before?.[AC]?.value;

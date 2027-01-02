@@ -35,5 +35,4 @@ None. The only setting is the on/off state (`gm-vision.active`, client scope, hi
 
 ## Sources
 
-- <https://github.com/dev7355608/gm-vision>, `module.json` and `script.js` in `C:\FoundryTestC\data\Data\modules\gm-vision` (the source is one bundled file; the toggle and the keybinding were read there).
-- Live: the setting toggle and the lighting control icon, server C.
+- <https://github.com/dev7355608/gm-vision>; `module.json`, `script.js` (one bundled file) in the module folder (server C).

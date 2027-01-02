@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.368 / dnd5e 6.0.6, module 8.0.1, 2026-10-28 (loaded on test server A with Sequencer, socketlib and the free JB2A; attack rolls driven through the same dnd5e activity API the bridge uses; the editor menus were not clicked through, marked "(not verified)").
 
-**Verdict: optional.** Version 8.0.1 is Foundry 14 only and plays JB2A effects when an item is used, and it fires on the bridge's attack rolls once a target is set (use-item's own targeting is likely broken, see below). But it needs Sequencer, socketlib and a JB2A module, compiles a large database at every load and with only the free JB2A set many spells will not animate. Worth it only if Danni wants spell effects.
+**Verdict: optional.** Version 8.0.10 (the pinned one; checked above on 8.0.1) is Foundry 14 only and plays JB2A effects when an item is used, and it fires on the bridge's attack rolls once a target is set. But it needs Sequencer, socketlib and a JB2A module, compiles a large database at every load and with only the free JB2A set many spells will not animate. Worth it only if Danni wants spell effects.
 
 **For Danni's guides:** When a character attacks or casts, a matching spell effect plays on the map by itself, so you do not have to set anything up for most spells.
 
@@ -34,7 +34,7 @@ Keys are `autoanimations.<key>`.
 
 - **Triggers.** On dnd5e 6 without MIDI QOL it listens to `dnd5e.rollAttackV2`, `dnd5e.rollDamageV2` and `dnd5e.postUseActivity` (the last only for activities with no damage). The bridge uses `item.use`, `activity.use`, `rollAttack` and `rollDamage` (`actor-builder.ts`), which call those hooks in the GM browser that hosts the bridge. So `use-item`, `request-attack-roll` and `use-npc-activity` can animate, the same as a click on the sheet.
 - **Seen live.** An attack roll from an activity (`rollAttack`, the call the bridge makes) with a target selected fired the module's hooks (`aa.preAnimationStart`, `aa.animationStart`) and a Sequencer effect for both Test Hero weapons tried (Longsword +1 and Handaxe). With no target the module started its workflow, then stopped after `aa.preAnimationStart` with no effect.
-- **What can stop it.** Targets come from the GM client's `game.user.targets`. `use-item` sets them through `game.user.updateTokenTargets` (`actor-builder.ts`), and that method does not exist on Foundry 14.368 (`typeof` gave `undefined`), so a `targets` argument to `use-item` is likely to throw instead of targeting. Follow-up: use `token.object.setTarget(true, { releaseOthers: true })`. (the tool call itself was not run)
+- **What can stop it.** Targets come from the GM client's `game.user.targets`. `use-item` sets them through the canvas token layer (`setTargets`), or, on a headless GM with no canvas (the Pi's Assistant GM), by adding the token documents to that set (`data-access/actor-use.ts`). It refuses when a target is not on the active scene, and reports targets not set when the GM views another scene or the canvas is still loading.
 - The animation also needs a token for the actor on the scene the GM is viewing; no token means a silent no-op. Anything that changes data without these hooks (a hand-made chat message, a document update) plays nothing.
 - **Data.** It stores `flags.autoanimations` on Items and Active Effects, and on tiles it places. An item copied or written by a tool keeps the flag.
 - **Chat.** No chat messages of its own.
@@ -53,6 +53,4 @@ Keys are `autoanimations.<key>`.
 
 ## Sources
 
-- Repo: https://github.com/theripper93/autoanimations; wiki: https://api.theripper93.com/modulewiki/autoanimations/free
-- `C:\FoundryTest\data\Data\modules\autoanimations\module.json`, `README.md`, `lang\en.json`, `dist\autoanimations.js` (searched, minified).
-- Repo: `packages/foundry-module/src/data-access/actor-builder.ts`; dnd5e 6.0.6 `dnd5e.mjs` for the hook names.
+- <https://github.com/theripper93/autoanimations>; `module.json`, `dist/autoanimations.js` in the module folder; our `data-access/actor-use.ts`.

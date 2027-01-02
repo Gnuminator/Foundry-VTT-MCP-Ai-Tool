@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.368 / dnd5e 6.0.6, module 4.3.0, 2026-10-28 (loaded on test server A; settings, scene controls, the journal and the chat card read from the live world; the Effects Manager window was not opened, marked "(not verified)").
 
-**Verdict: keep.** It is a dependency of Automated Animations, so drop it only together with that module. Version 4.3.0 is verified on Foundry 14 and does nothing until another module asks it for an effect. It leaves two traces in the world: a `sequencerDatabase` journal and a one-time GM whisper after an update.
+**Verdict: keep.** It is a dependency of Automated Animations, so drop it only together with that module. The pinned 4.3.2 (checked above on 4.3.0) is verified on Foundry 14 and does nothing until another module asks it for an effect. It leaves two traces in the world: a `sequencerDatabase` journal and a one-time GM whisper after an update.
 
 **For Danni's guides:** You will not touch this one; it is the engine that plays spell effects and has to stay on while animations are on.
 
@@ -19,14 +19,14 @@ An effect engine for the canvas. Other modules and macros chain effects, sounds 
 
 Keys are `sequencer.<key>`.
 
-| Label (client)            | Key                         | Scope  | Default   | Our value / reason                                      |
-| ------------------------- | --------------------------- | ------ | --------- | ------------------------------------------------------- |
-| Effects enabled           | `effectsEnabled`            | client | on        | a player on a weak PC may switch it off (reload needed) |
-| Sounds enabled            | `soundsEnabled`             | client | on        | leave                                                   |
-| Create effects permission | `permissions-effect-create` | world  | Player    | leave: five trusted friends (D-065)                     |
-| Delete effects permission | `permissions-effect-delete` | world  | Assistant | leave                                                   |
-| Preload permission        | `permissions-preload`       | world  | Trusted   | leave                                                   |
-| Sidebar tools             | `showSidebarTools`          | client | on        | off for players who find the extra buttons confusing    |
+| Label (client)                   | Key                         | Scope  | Default   | Our value / reason                                      |
+| -------------------------------- | --------------------------- | ------ | --------- | ------------------------------------------------------- |
+| Enable Effects                   | `effectsEnabled`            | client | on        | a player on a weak PC may switch it off (reload needed) |
+| Enable Sounds                    | `soundsEnabled`             | client | on        | leave                                                   |
+| Sequencer: Play Effects          | `permissions-effect-create` | world  | Player    | leave: five trusted friends (D-065)                     |
+| Sequencer: Remove All Effects    | `permissions-effect-delete` | world  | Assistant | leave                                                   |
+| Sequencer: Preloading for others | `permissions-preload`       | world  | Trusted   | leave                                                   |
+| Show Sequencer Tools             | `showSidebarTools`          | client | on        | off for players who find the extra buttons confusing    |
 
 ## How it interacts with the AI Tool
 
@@ -48,5 +48,4 @@ Keys are `sequencer.<key>`.
 
 ## Sources
 
-- Repo: https://github.com/fantasycalendar/FoundryVTT-Sequencer
-- `C:\FoundryTest\data\Data\modules\sequencer\module.json`, `languages\en-EN.json`, `dist\sequencer.js` (searched, 1.29 MB), `typings\`.
+- <https://github.com/fantasycalendar/FoundryVTT-Sequencer>; `module.json`, `languages/en-EN.json`, `dist/sequencer.js` in the module folder.

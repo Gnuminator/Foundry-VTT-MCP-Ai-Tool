@@ -34,5 +34,4 @@ None of its own. Dice So Nice's per-player settings decide which dice each playe
 
 ## Sources
 
-- <https://github.com/LyncsCwtsh/fvtt-module-Nice-more-Dice>, `module.json` and `Used Assets Credits.txt` in `C:\FoundryTestC\data\Data\modules\nice-more-dice`.
-- Live: `game.dice3d.DiceFactory.systems` and a roll on server C.
+- <https://github.com/LyncsCwtsh/fvtt-module-Nice-more-Dice>; `module.json`, `Used Assets Credits.txt` in the module folder (server C).

@@ -58,7 +58,4 @@ Checked 2026-12-27 on Foundry 14.370 with a GM and a player, on the campaign cop
 
 ## Sources
 
-- Repo and README: `C:\FoundryTest\data\Data\modules\monks-tokenbar\README.md`, `CHANGELOG.md`, `module.json`; upstream https://github.com/ironmonk88/monks-tokenbar.
-- Source read: `settings.js`, `apps/tokenbar.js`, `apps/savingthrow.js`.
-- Vault `Dev/Foundry AI Tool/Design/Module walkthrough plan.md` (2026-10-04 findings).
-- Repo: `packages/foundry-module/src/play-recorder.ts` (what counts as a save).
+- <https://github.com/ironmonk88/monks-tokenbar>; `module.json`, `settings.js`, `apps/tokenbar.js` in the module folder; our `packages/foundry-module/src/play-recorder.ts`.

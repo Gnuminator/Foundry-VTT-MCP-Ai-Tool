@@ -1,6 +1,6 @@
 # FXMaster (`fxmaster`)
 
-Verified on Foundry 14.369 / dnd5e 6.0.6, module 8.4.2, 2026-10-28 (test server B; a weather effect, its scene flag, and our scene mood write alongside it were driven live; the Effects panel itself, filters and the Foundry-wide "above fog" option were not opened).
+Verified on Foundry 14.369 / dnd5e 6.0.6, module 8.4.2, 2026-10-28 (test server B; a weather effect, its scene flag, and our scene mood write alongside it were driven live; the Effects panel itself and filters were not opened). Settings and manifest read again from the pinned 8.6.1 on 2027-01-02.
 
 **Verdict: keep.** Danni picked it and we keep it (2026-11-04). Its welcome card in chat is public: delete it before players join. Rain, fog and drifting embers on the map suit a gloomy horror campaign and cost nothing in play, but Automated Animations with Sequencer and JB2A already cover spell effects, and this adds one more module to learn. Add it if Danni wants fog and weather on the map.
 
@@ -13,19 +13,18 @@ Scene-wide particle weather and screen filters (rain, snow, fog, embers, bats an
 ## Where its UI is
 
 - Scene controls get an **Effects** group (control name `effects`) for the GM, with panels for particle effects, filters and specials.
-- Configure Settings > FXMaster: seen live, 9 visible settings, below.
-- On the first GM load it posts a "Welcome to Gambit's FXMaster V8.4.2" chat card.
+- Configure Settings > FXMaster, below.
+- On the first GM load it posts a "Welcome to Gambit's FXMaster" chat card with the version.
 
 ## Settings we use and why
 
 Keys are `fxmaster.<key>`; defaults unless noted.
 
-| Label (client)                   | Key                        | Scope  | Value | Why                                              |
-| -------------------------------- | -------------------------- | ------ | ----- | ------------------------------------------------ |
-| Enable Effects                   | `enable`                   | client | on    | a player on a weak PC may switch it off          |
-| Display Effects Above Fog/Vision | `displayEffectsOverVision` | world  | off   | leave; on draws weather over the fog of war      |
-| Disable Effects For Everybody    | `disableAll`               | world  | off   | the emergency off switch if a table PC struggles |
-| Enable Tooltips                  | `enableTooltips`           | world  | on    | leave                                            |
+| Label (client)                | Key              | Scope  | Value | Why                                              |
+| ----------------------------- | ---------------- | ------ | ----- | ------------------------------------------------ |
+| Enable Effects                | `enable`         | client | on    | a player on a weak PC may switch it off          |
+| Disable Effects For Everybody | `disableAll`     | world  | off   | the emergency off switch if a table PC struggles |
+| Enable Tooltips               | `enableTooltips` | world  | on    | leave                                            |
 
 ## How it interacts with the AI Tool
 
@@ -44,5 +43,4 @@ Keys are `fxmaster.<key>`; defaults unless noted.
 
 ## Sources
 
-- Repo: https://github.com/gambit07/fxmaster
-- `C:\FoundryTestB\data\Data\modules\fxmaster\module.json`; settings and scene flags read live.
+- <https://github.com/gambit07/fxmaster>; `module.json`, `fxmaster.js`, `lang/en.json` in the module folder; settings and scene flags read live.

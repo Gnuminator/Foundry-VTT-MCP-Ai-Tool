@@ -56,7 +56,4 @@ Keys are `vtta-tokenizer.<key>`; defaults are from `dist/main.js` and the values
 
 ## Sources
 
-- <https://github.com/MrPrimate/tokenizer>, `module.json`; `LICENSE.md`.
-- `C:\FoundryTest\data\Data\modules\vtta-tokenizer\dist\main.js` (settings, header controls, FilePicker use), `lang\en.json`.
-- Repo: `docs/dev/pi/licensed-content.md`, `scripts/pi/world-refs.mjs`, `scripts/pi/world-refs.test.mjs`, `scripts/pi/push-world.ps1`, `scripts/pi/remote/11-world.sh`.
-- Core: `C:\FoundryTest\app\client\helpers\client-settings.mjs` (scope fallback).
+- <https://github.com/MrPrimate/tokenizer>; `module.json`, `LICENSE.md`, `dist/main.js` in the module folder; our `docs/dev/pi/licensed-content.md`.

@@ -59,6 +59,4 @@ Grep of `packages/`, `docs/`, `scripts/` finds no mention of the module. Source 
 
 ## Sources
 
-- Repo: https://github.com/STBaf/NotYourTurn ; `README.md`, `changelog.md` on disk.
-- `C:\FoundryTest\data\Data\modules\NotYourTurn\module.json`, `NotYourTurn.js` (hooks, role check), `src\settings.js`, `lang\en.json`.
-- Repo: `packages/foundry-module/src/data-access/combat.ts`, `live-plan-token.ts`, `data-access/scenes-tokens.ts`.
+- <https://github.com/STBaf/NotYourTurn>; `module.json`, `NotYourTurn.js`, `src/settings.js` in the module folder; our `packages/foundry-module/src/data-access/combat.ts`.

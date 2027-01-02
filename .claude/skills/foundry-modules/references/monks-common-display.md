@@ -44,6 +44,4 @@ We leave defaults. If the table has a TV, set these:
 
 ## Sources
 
-- <https://github.com/ironmonk108/monks-common-display>, `README.md`, `module.json` in `C:\FoundryTestC\data\Data\modules\monks-common-display`.
-- Live: `game.settings.settings` for the namespace and the opened configure window, server C.
-- Vault `Design/Module walkthrough plan.md` (group C, no load errors).
+- <https://github.com/ironmonk108/monks-common-display>; `README.md`, `module.json` in the module folder (server C); vault `Design/Module walkthrough plan.md`.

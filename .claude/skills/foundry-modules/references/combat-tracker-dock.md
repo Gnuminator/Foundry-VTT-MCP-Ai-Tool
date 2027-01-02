@@ -46,6 +46,4 @@ We leave everything at its default. These are the ones that matter at the table:
 
 ## Sources
 
-- <https://github.com/theripper93/combat-tracker-dock>, `module.json` in `C:\FoundryTestC\data\Data\modules\combat-tracker-dock`.
-- Live: console, `game.settings.settings` for the namespace, a started combat on server C.
-- Vault `Design/Module walkthrough plan.md` (group C, 2026-10-04).
+- <https://github.com/theripper93/combat-tracker-dock>; `module.json` in the module folder (server C); vault `Design/Module walkthrough plan.md`.

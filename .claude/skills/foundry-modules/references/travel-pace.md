@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.368 / dnd5e 6.0.6, module 5.3.1, 2026-10-28 (loaded on test server A; a calculation sent through its API; the dialog itself was not clicked through, so dialog claims are marked "(not verified)").
 
-**Verdict: keep.** Version 5.3.1 is small (a 16 KB script), has no hidden data and answers the question a Strahd table asks all the time: how long to reach the next place. It only touches world time when the GM clicks a button. Its one cost is the `3ds-atlas` dependency.
+**Verdict: keep.** The pinned 5.4.1 (checked above on 5.3.1; needs dnd5e 6.1.0 and Foundry 14) is small (a 16 KB script), has no hidden data and answers the question a Strahd table asks all the time: how long to reach the next place. It only touches world time when the GM clicks a button. Its one cost is the `3ds-atlas` dependency.
 
 **For Danni's guides:** Type in a distance and a pace and it tells you how long the trip takes, then posts it to chat; you click one button to move the clock forward.
 
@@ -41,7 +41,7 @@ The README still mentions a "Use Metric System" setting; 5.3.1 has none, so unit
 
 ## Gotchas on Foundry 14 / dnd5e 6
 
-- Verified on Foundry 14.367 and dnd5e 6.0.0; it breaks below dnd5e 5.3. It reads dnd5e 6's `system.attributes.travel.speeds` and `movement.speed`.
+- 5.4.1 declares Foundry 14 and dnd5e 6.1.0 (minimum and verified). It reads dnd5e 6's `system.attributes.travel.speeds` and `movement.speed`.
 - Day length comes from the active calendar (`game.time.calendar`), so a calendar with a different day length changes the result.
 - The calculator tool sits in the Token controls group (seen live). No `lang` folder ships; the chat card showed real words, but check the dialog labels for raw keys (not verified).
 - Removing it leaves only the six world settings and old chat flags.
@@ -49,5 +49,4 @@ The README still mentions a "Use Metric System" setting; 5.3.1 has none, so unit
 
 ## Sources
 
-- Repo: https://github.com/Sayshal/travel-pace
-- `C:\FoundryTest\data\Data\modules\travel-pace\module.json`, `README.md`, `release_notes.txt`, `templates\chat-message.hbs`, `travel-pace.mjs` (read in full).
+- <https://github.com/Sayshal/travel-pace>; `module.json`, `travel-pace.mjs`, `templates/chat-message.hbs` in the module folder.

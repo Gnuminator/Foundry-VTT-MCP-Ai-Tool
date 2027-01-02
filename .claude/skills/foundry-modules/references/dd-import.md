@@ -38,6 +38,4 @@ Verified on Foundry 14.369 / dnd5e 6.0.6, module 6.1.1, 2026-10-28 (test server 
 
 ## Sources
 
-- Manifest in `C:\FoundryTestC\data\Data\modules\dd-import\module.json` (authors Moo Man, m42e, jacquie; no repository URL in the manifest).
-- Live: the Scenes directory buttons and the settings registry on server C.
-- Vault `Design/Module inventory (Frostmaiden world).md` (old world list).
+- No repository URL in the manifest; `module.json` in the module folder (server C); vault `Design/Module inventory (Frostmaiden world).md`.

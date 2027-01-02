@@ -43,5 +43,4 @@ Key prefix `dae.`; defaults unless noted.
 
 ## Sources
 
-- Manifest and source on disk: `C:\FoundryTest\data\Data\modules\dae` (`module.json`, `module/settings.js`, `dae.js`).
-- Vault `Dev/Foundry AI Tool/Design/Module walkthrough plan.md` (2026-10-04).
+- `module.json`, `module/settings.js`, `dae.js` in `C:\FoundryTest\data\Data\modules\dae`; vault `Dev/Foundry AI Tool/Design/Module walkthrough plan.md`.

@@ -55,6 +55,4 @@ No interaction found. Grep of `packages/`, `docs/`, `scripts/` shows no code tha
 
 ## Sources
 
-- Repo: https://github.com/Larkinabout/fvtt-token-action-hud-dnd5e
-- `C:\FoundryTest\data\Data\modules\token-action-hud-dnd5e\module.json`, `readme.md`, `languages\en.json`, `scripts\token-action-hud-dnd5e.min.js` (setting registration and defaults).
-- Repo greps: `packages/foundry-module/src/data-access/actor-builder.ts` (our activity use and roll calls).
+- <https://github.com/Larkinabout/fvtt-token-action-hud-dnd5e>; `module.json`, `scripts/token-action-hud-dnd5e.min.js` in the module folder; our `actor-builder.ts`.

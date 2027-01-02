@@ -8,9 +8,9 @@ Verified on Foundry 14.368 / dnd5e 6.0.6, module 2.2.0, 2026-10-28 (test server 
 
 ## What it does
 
-Version 3.0.0 since the Pi switch of 2026-12-10 (this page was written on 2.2.0), the official 2024 Player's Handbook module (made by the Foundry team). It holds the book as a journal and the matching game data as compendium packs. It needs Foundry 13 or newer (verified 14) and dnd5e 5.1.9 or newer. It adds a script (`scripts/dnd-players-handbook.mjs`, with a journal sheet in `scripts/apps/journal-sheet.mjs`) and styles for the book layout. The module itself only stores a "Last Version" setting (`PHB.SETTING.VERSION`) to decide whether to show a changelog.
+Version 3.0.0 since the Pi switch of 2026-12-10 (this page was written on 2.2.0), the official 2024 Player's Handbook module (made by the Foundry team). It holds the book as a journal and the matching game data as compendium packs. It needs Foundry 14 and dnd5e 6.1.0 or newer. It adds a script (`scripts/dnd-players-handbook.mjs`, with a journal sheet in `scripts/apps/journal-sheet.mjs`) and styles for the book layout. The module itself only stores a "Last Version" setting (`PHB.SETTING.VERSION`) to decide whether to show a changelog.
 
-Packs (name, label, type, entry count on 14.368; from `module.json` and the live compendium list):
+Packs (name, label, type, entry count seen on 2.2.0, 14.368; from `module.json` and the live compendium list):
 
 | Pack        | Label             | Type         | Entries | Holds                                                 |
 | ----------- | ----------------- | ------------ | ------- | ----------------------------------------------------- |
@@ -29,7 +29,7 @@ Ownership on every pack: Players are Observers, Assistant GMs are Owners.
 
 - Compendium tab: the packs above, listed as `... [dnd-players-handbook]`. The `content` pack opens as a table-of-contents journal.
 - Actor Studio's source picker lists these packs by that suffix.
-- No settings screen of its own beyond the hidden version setting (`lastVersion`, 2.2.0 on B).
+- No settings screen of its own beyond the hidden version setting (`lastVersion`).
 - On the first world load after an update it opens a "Player's Handbook Changelog" window (per user, "don't show again"); a player sees it too.
 
 ## Settings we use and why
@@ -52,7 +52,7 @@ Its own setting does not matter. What matters is which other tools point at it:
 
 ## Gotchas on Foundry 14 / dnd5e 6
 
-- Manifest says dnd5e 5.1.9 or newer with no maximum, so dnd5e 6 is allowed. Foundry minimum is 13, verified 14.
+- Manifest says dnd5e 6.1.0 or newer with no maximum, and Foundry minimum and verified 14.
 - If Actor Studio shows each option twice, a dnd5e system pack is also ticked in the sources; untick it (`docs/gm/prepare-session-0.md`).
 - Pack names end in `[dnd-players-handbook]` in pickers; the pack ids are `dnd-players-handbook.<name>`, which is how settings must spell them.
 - Removing the module breaks every "came from" link and any Actor Studio source that names it (not verified for all cases).
@@ -61,5 +61,4 @@ Its own setting does not matter. What matters is which other tools point at it:
 
 ## Sources
 
-- `C:\FoundryTest\data\Data\modules\dnd-players-handbook\module.json`, `lang/en.json`, `scripts/` and `styles/` (listing only; pack contents not read)
-- `packages/foundry-module/src/data-access/rules-search.ts`, `docs/dev/PI-SETUP.md` (stage 13, private modules), `docs/gm/prepare-session-0.md` section 3, vault `Content module build plan.md`
+- `module.json`, `lang/en.json` in the module folder (pack contents not read); our `data-access/rules-search.ts`, `docs/dev/PI-SETUP.md` (stage 13).

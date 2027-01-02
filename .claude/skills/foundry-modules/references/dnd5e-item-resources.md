@@ -36,5 +36,4 @@ None. There is nothing to set world wide; every choice is on the item.
 
 ## Sources
 
-- <https://github.com/misthero/dnd5e-item-resources>, `README.md`, `CHANGELOG.md`, `module.json` in `C:\FoundryTestC\data\Data\modules\dnd5e-item-resources`.
-- Live: Second Wind item sheet on Test Hero, server C.
+- <https://github.com/misthero/dnd5e-item-resources>; `README.md`, `CHANGELOG.md`, `module.json` in the module folder (server C).

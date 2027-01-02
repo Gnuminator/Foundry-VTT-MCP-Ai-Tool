@@ -2,7 +2,7 @@
 
 Verified on Foundry 14.369 / dnd5e 6.0.6, module 2.10.4, 2026-10-28 (test server B; a message in a language a character knows and one in a language they do not, seen as GM and as the Player, were driven live; the language picker beside the chat box, the settings menu and fonts were not opened).
 
-**Verdict: optional.** It is a good fit for a campaign with languages at the table: players who do not know a language see scrambled letters. The cost is that every line needs a language choice, and the real text stays readable to anything of ours that reads chat. Add it if Danni wants language puzzles.
+**Verdict: optional.** On the Strahd list and installed on the Pi (2.11.1; checked above on 2.10.4). It is a good fit for a campaign with languages at the table: players who do not know a language see scrambled letters. The cost is that every line needs a language choice, and the real text stays readable to anything of ours that reads chat.
 
 **For Danni's guides:** Pick a language before you speak; players who do not know it see gibberish, everyone else reads it.
 
@@ -44,5 +44,4 @@ Keys are `polyglot.<key>`; most are registered hidden.
 
 ## Sources
 
-- Repo: https://github.com/mclemente/fvtt-module-polyglot
-- `C:\FoundryTestB\data\Data\modules\polyglot\module.json`; settings and messages read live.
+- <https://github.com/mclemente/fvtt-module-polyglot>; `module.json` in the module folder; settings and messages read live.

@@ -42,5 +42,4 @@ One footprint in chat: on the first load as GM it posted a whisper from "3DS:ATL
 
 ## Sources
 
-- Repo: https://github.com/Sayshal/3ds-atlas
-- `C:\FoundryTest\data\Data\modules\3ds-atlas\module.json`, `release_notes.txt`, `lang\en.json`, `3ds-atlas.mjs` (searched, minified), `templates\`.
+- <https://github.com/Sayshal/3ds-atlas>; `module.json`, `release_notes.txt`, `lang/en.json`, `3ds-atlas.mjs` (minified, searched) in the module folder.

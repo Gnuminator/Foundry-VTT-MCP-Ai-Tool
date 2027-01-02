@@ -45,7 +45,12 @@ export const TOOLS_ONLY_TAG = 'tools-only';
  * `strahd-kit` is a throwaway copy of the campaign world for the licensed Curse of Strahd scenarios,
  * made again from the campaign world whenever it is needed (as on the Pi); never the campaign itself.
  */
-export const KIT_WORLDS = ['ai-tool-kit-srd', 'ai-tool-kit-licensed', 'strahd-kit', 'ai-tool-kit-modules'];
+export const KIT_WORLDS = [
+  'ai-tool-kit-srd',
+  'ai-tool-kit-licensed',
+  'strahd-kit',
+  'ai-tool-kit-modules',
+];
 
 /** The kit's own world. */
 export const DEFAULT_KIT_WORLD = 'ai-tool-kit-srd';
@@ -334,7 +339,7 @@ export const GM_ACTIONS = {
    * regions and tokens and the world actors a summon made). `slots` sets slots first (a number left; more than
    * the actor has gets an override). CastSpec: {uuid, as?: 'spell'|'pact'|'ritual', slot?: 'spell3'|'pact', scroll?: {level},
    * activity?: index, activityType?, concentration?: false, noForce?: true (no forced slot), rolls?: ('attack'|'damage'|'heal')[],
-   * applyTemp?: true (healing roll as temporary hit points), apply?: true (copy the spell's effects onto the caster),
+   * applyTemp?: true (healing roll as temporary hit points), apply?: true (copy the spell's effects onto the caster), selfApply?: true (the module applies them itself; only read before and after),
    * effectName?, read?: paths, region?: true (a Region from the template data; needs sceneId), summon?: true (place the
    * summon; needs sceneId)}. CastResult: {uuid, name, itemId, level, school, properties, method, activities: [{type, name}],
    * noActivities?, activityIndex, facts: {type, name, activation, itemActivation, consumesSlot, concentration, range, duration,

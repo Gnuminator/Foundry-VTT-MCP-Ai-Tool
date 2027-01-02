@@ -543,6 +543,10 @@ async function exerciseSpell(args) {
       if (spec.slot) usage.spell = { slot: spec.slot };
       if (spec.concentration === false) usage.concentration = { begin: false };
       let results;
+      // A self-applied spell (Shield) changes the caster on its own: read before the cast.
+      const selfPaths = ['system.attributes.ac.value', ...(spec.read ?? [])];
+      const selfBefore = spec.selfApply ? readPaths(selfPaths) : null;
+      const selfEffects = new Set(actor.effects.map(e => e.id));
       const use = activity.use(usage, { configure: false }, {});
       use.catch(() => {});
       let timer;
@@ -584,6 +588,18 @@ async function exerciseSpell(args) {
         quantity: num(item.system.quantity),
       };
       if (!result.ok) return result;
+
+      if (spec.selfApply) {
+        // The module creates the effect from a hook after the cast, so give it a few seconds.
+        const made = () => actor.effects.filter(e => !selfEffects.has(e.id));
+        for (let i = 0; i < 50 && !made().length; i++) await new Promise(r => setTimeout(r, 100));
+        result.applied = {
+          count: made().length,
+          statuses: arr(actor.statuses),
+          before: selfBefore,
+          during: readPaths(selfPaths),
+        };
+      }
 
       // The item the rolls use: a clone carrying the scaling the cast chose, as the system does.
       let rollItem = item;

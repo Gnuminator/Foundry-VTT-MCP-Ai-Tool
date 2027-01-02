@@ -30,7 +30,6 @@ import {
   parseUsageLog,
   priceOf,
   figuresFor,
-  isProductPr,
   usageLogFile,
   weeklyPoints,
 } from './usage-week.mjs';
@@ -40,6 +39,8 @@ import { localParts } from './usage-pace.mjs';
 
 const NOW = new Date(2026, 9, 10, 12, 0); // local noon, 10 Oct 2026
 const at = (day, hour = 10, minute = 0) => new Date(2026, 9, day, hour, minute);
+// The log fixture resets on Friday morning 9 Oct.
+const FIXTURE_RESET = at(9, 7).toISOString();
 
 // An API response whose context is exactly `ctx` (input 100, the rest cache read), no output.
 function resp(id, when, model, ctx, extra = {}) {
@@ -325,13 +326,23 @@ test('findTranscripts: only this project, main-thread files before subagents', (
   }
 });
 
+test('weeklyPoints: a big drop inside one week is noise, not a reset', () => {
+  const points = weeklyPoints([
+    { t: at(5).getTime(), v: 50 },
+    { t: at(6).getTime(), v: 20 },
+    { t: at(7).getTime(), v: 55 },
+  ]);
+  assert.equal(points.get('2026-10-07'), 5);
+  assert.equal(points.get('2026-10-06'), undefined);
+});
+
 test('parseUsageLog and weeklyPoints: two PC sections, blanks skipped, a weekly reset, noise ignored', () => {
   const readings = parseUsageLog(LOG);
   assert.deepEqual(
     readings.map(r => r.v),
     [40, 53, 13, 12, 20, 27]
   );
-  const points = weeklyPoints(readings);
+  const points = weeklyPoints(readings, FIXTURE_RESET);
   assert.equal(points.get('2026-10-08'), 13); // 40 -> 53
   assert.equal(points.get('2026-10-09'), 13 + 7); // reset to 13 counts from 0; 12 is noise; 13 -> 20
   assert.equal(points.get('2026-10-10'), 7); // 20 -> 27 (the other PC's section)
@@ -342,7 +353,14 @@ test('parseUsageLog and weeklyPoints: two PC sections, blanks skipped, a weekly 
 test('buildReport: sessions, startup, share, tokens, cost, Opus share, PRs and weekly points per day', async () => {
   const f = fixture();
   try {
-    const r = await buildReport({ root: f.projects, now: NOW, days: 7, prs, usageLog: LOG });
+    const r = await buildReport({
+      root: f.projects,
+      now: NOW,
+      days: 7,
+      prs,
+      usageLog: LOG,
+      weeklyResets: FIXTURE_RESET,
+    });
     assert.equal(r.window.from, '2026-10-04');
     assert.equal(r.window.to, '2026-10-10');
     assert.equal(r.days.length, 7);
@@ -422,7 +440,7 @@ test('buildReport: without PRs or the Usage log those columns are unknown, not z
     assert.equal(r.days[0].prs, null);
     assert.deepEqual(
       r.figures.filter(t => t.value === null).map(t => t.name),
-      ['M tokens per PR', 'weekly % a day', 'weekly points per PR']
+      ['M tokens per PR', 'weekly % a day']
     );
     const text = formatReport(r);
     assert.match(text, /n\/a/);
@@ -434,7 +452,14 @@ test('buildReport: without PRs or the Usage log those columns are unknown, not z
 test('the window limits days and files: --days 1 reads only today', async () => {
   const f = fixture();
   try {
-    const r = await buildReport({ root: f.projects, now: NOW, days: 1, prs, usageLog: LOG });
+    const r = await buildReport({
+      root: f.projects,
+      now: NOW,
+      days: 1,
+      prs,
+      usageLog: LOG,
+      weeklyResets: FIXTURE_RESET,
+    });
     assert.equal(r.days.length, 1);
     assert.equal(r.total.sessions, 1);
     assert.equal(r.total.tokens, 215_000);
@@ -455,50 +480,14 @@ test('figures line: numbers only, no limit, pass or fail wording', async () => {
     assert.doesNotMatch(line, /share/); // the startup share target was dropped (D-122 log, 2026-10-17)
     assert.match(line, /M\/PR 0\.5 \|/);
     assert.match(line, /sessions\/day 0\.3 \|/);
-    assert.match(line, /weekly %\/day 13\.3 \|/);
-    assert.match(line, /weekly pts\/PR 13\.3$/); // 40 points over 3 merged PRs
+    assert.match(line, /weekly %\/day 13\.3$/);
+    assert.match(line, /weekly %\/day 13\.3$/); // 40 points over 3 merged PRs
     // pace is information only (the user, 2026-11-11): nothing in the figures reads as a limit
     assert.doesNotMatch(line, /\bok\b|over|<=|target|limit/i);
     for (const x of r.figures) assert.deepEqual(Object.keys(x), ['name', 'value', 'unit']);
   } finally {
     f.cleanup();
   }
-});
-
-test('weekly points per PR counts product PRs only: packages/ or shared/ files', async () => {
-  assert.equal(isProductPr({ files: [{ path: 'docs/a.md' }, { path: 'packages/x/y.ts' }] }), true);
-  assert.equal(isProductPr({ files: [{ path: 'shared/src/a.ts' }] }), true);
-  assert.equal(isProductPr({ files: [{ path: 'docs/a.md' }, { path: 'scripts/b.mjs' }] }), false);
-  assert.equal(isProductPr({ files: [] }), false);
-  assert.equal(isProductPr({ number: 1 }), true); // no file list: counted, never dropped
-  const f = fixture();
-  try {
-    const mixed = [
-      { number: 1, mergedAt: prs[0].mergedAt, files: [{ path: 'packages/a.ts' }] },
-      { number: 2, mergedAt: prs[0].mergedAt, files: [{ path: 'docs/a.md' }] },
-      { number: 3, mergedAt: prs[1].mergedAt, files: [{ path: 'docs/b.md' }] },
-    ];
-    const r = await buildReport({ root: f.projects, now: NOW, days: 7, prs: mixed, usageLog: LOG });
-    assert.equal(r.total.prs, 3);
-    assert.equal(r.total.productPrs, 1);
-    // all the window's points over the one product PR; the day row divides its own points
-    assert.equal(r.total.pointsPerPr, r.total.weeklyPoints);
-    assert.equal(
-      r.days.find(d => d.productPrs).pointsPerPr,
-      r.days.find(d => d.productPrs).weeklyPoints
-    );
-  } finally {
-    f.cleanup();
-  }
-});
-
-test('figuresFor: weekly points per merged PR is points over PRs, unknown without PRs', () => {
-  const total = { startup: 1, tokensPerPr: 2, sessions: 14, weeklyPoints: 30, coveredDays: 6 };
-  const byName = fs => Object.fromEntries(fs.map(x => [x.name, x.value]));
-  assert.equal(byName(figuresFor({ ...total, pointsPerPr: 7.5 }, 7))['weekly points per PR'], 7.5);
-  assert.equal(byName(figuresFor(total, 7))['weekly points per PR'], null);
-  assert.equal(byName(figuresFor(total, 7))['weekly % a day'], 5);
-  assert.equal(byName(figuresFor(total, 7))['sessions a day'], 2);
 });
 
 test('familyOf and formatModels: turns per model, main thread and subagents, with the cost share', async () => {
@@ -618,7 +607,7 @@ test('main --json prints the raw numbers; the text form ends with the run time',
     assert.equal(j.total.sessions, 2);
     assert.equal(j.total.weeklyPoints, 40);
     assert.equal(j.total.prs, null);
-    assert.equal(j.figures.length, 5);
+    assert.equal(j.figures.length, 4);
     assert.equal(j.targets, undefined);
     assert.ok(j.notes.some(n => /merged PRs skipped/.test(n)));
     assert.equal(typeof j.runMs, 'number');

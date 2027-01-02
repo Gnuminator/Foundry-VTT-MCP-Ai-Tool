@@ -14,7 +14,6 @@ const report = (from, to, over = {}) => ({
     { name: 'M tokens per PR', value: 24.249, unit: 'M' },
     { name: 'sessions a day', value: 12.34, unit: 'sessions' },
     { name: 'weekly % a day', value: null, unit: 'points' },
-    { name: 'weekly points per PR', value: 3.456, unit: 'points' },
   ],
   ...over,
 });
@@ -40,7 +39,6 @@ test('a section lists numbers only; unknown values are left out, not 0', () => {
       '- startup: 77822',
       '- tokens-m-per-pr: 24.2',
       '- sessions-a-day: 12.3',
-      '- weekly-points-per-pr: 3.5',
     ].join('\n')
   );
   // pace is information only (the user, 2026-11-11): no limit or pass/fail line comes back
@@ -108,7 +106,10 @@ test('upsert drops the old -limit and -ok lines from sections it carries over', 
   ].join('\n');
   const text = upsert(old, report('2026-10-17', '2026-10-23'));
   assert.doesNotMatch(text, /-limit|-ok/);
-  assert.match(text, /## 2026-10-10\n- from: 2026-10-10\n- startup: 80000\n- weekly-points-a-day: 10\.3\n- advisor-calls: 4/);
+  assert.match(
+    text,
+    /## 2026-10-10\n- from: 2026-10-10\n- startup: 80000\n- weekly-points-a-day: 10\.3\n- advisor-calls: 4/
+  );
 });
 
 test('--write-vault writes the note into the vault', async () => {
@@ -124,7 +125,7 @@ test('--write-vault writes the note into the vault', async () => {
     await main(['--write-vault'], env, { write: s => (out += s) });
     const file = noteFile(dir);
     assert.ok(existsSync(file));
-    assert.match(readFileSync(file, 'utf8'), /## 2026-10-18\n- from: 2026-10-18\n- to: 2026-10-24/);
+    assert.match(readFileSync(file, 'utf8'), /## 2026-10-17\n- from: 2026-10-17\n- to: 2026-10-23/);
     assert.match(out, /Weekly check\.md/);
     writeNote(file, report('2026-10-11', '2026-10-17'));
     assert.equal(splitSections(readFileSync(file, 'utf8')).length, 2);

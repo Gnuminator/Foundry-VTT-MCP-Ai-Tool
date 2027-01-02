@@ -6,8 +6,8 @@
 //   - from: 2026-10-17
 //   - to: 2026-10-23
 //   - startup: 77822
-//   ... the same kind of line for tokens-m-per-pr, sessions-a-day, weekly-points-a-day and
-//   weekly-points-per-pr. Numbers only: no limits and no ok flags (pace is information only, the
+//   ... the same kind of line for tokens-m-per-pr, sessions-a-day and weekly-points-a-day.
+//   Numbers only: no limits and no ok flags (pace is information only, the
 //   user 2026-11-11).
 //   - pace-profile-weeks / pace-active-hours-weekday / pace-active-hours-weekend (usage-pace.mjs)
 //   - tool-calls / tool-errors / tools-used / tools-never-used (MCP tool call log; only when calls
@@ -22,7 +22,6 @@ const KEYS = [
   ['M tokens per PR', 'tokens-m-per-pr', 1],
   ['sessions a day', 'sessions-a-day', 1],
   ['weekly % a day', 'weekly-points-a-day', 1],
-  ['weekly points per PR', 'weekly-points-per-pr', 1],
 ];
 
 export function noteFile(vaultDir) {
@@ -86,7 +85,10 @@ export function upsert(existing, report) {
   // sections from before 2026-11-11 carry `-limit` and `-ok` lines: drop them as they pass through
   const rest = splitSections(existing || '')
     .filter(([d]) => d !== id)
-    .map(([d, s]) => [d, s.replace(/^- [a-z-]+-(?:limit|ok): .*(?:\r?\n|$)/gm, '').trimEnd()]);
+    .map(([d, s]) => [
+      d,
+      s.replace(/^- (?:[a-z-]+-(?:limit|ok)|weekly-points-per-pr): .*(?:\r?\n|$)/gm, '').trimEnd(),
+    ]);
   const all = [[id, sectionFor(report)], ...rest].sort((a, b) =>
     a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0
   );

@@ -24,9 +24,12 @@ const base = ['--weekly', '79', '--weekly-resets', '2026-10-24T05:00:00.111Z'];
 test('plan lines in the board order, models lower-cased', () => {
   const opts = parseArgs([
     ...base,
-    '--five-hour', '7%',
-    '--five-hour-resets', '2026-10-23T18:50:00Z',
-    '--model', 'Sonnet=41',
+    '--five-hour',
+    '7%',
+    '--five-hour-resets',
+    '2026-10-23T18:50:00Z',
+    '--model',
+    'Sonnet=41',
   ]);
   assert.deepEqual(planLines(opts, NOW), [
     'updated: 2026-10-23T14:05:00.000Z',
@@ -60,7 +63,6 @@ test('check lines come from the figures and skip unknown values', () => {
       { name: 'M tokens per PR', value: 16.44 },
       { name: 'sessions a day', value: 14.84 },
       { name: 'weekly % a day', value: null },
-      { name: 'weekly points per PR', value: 3.456 },
     ],
   };
   assert.deepEqual(checkLines(report), [
@@ -69,10 +71,7 @@ test('check lines come from the figures and skip unknown values', () => {
     'check-startup: 74321',
     'check-m-tokens-per-pr: 16.4',
     'check-sessions-a-day: 14.8',
-    'check-weekly-points-per-pr: 3.5',
   ]);
-  report.figures[4].value = null;
-  assert.ok(!checkLines(report).some(l => l.startsWith('check-weekly-points-per-pr')));
 });
 
 test('renderNote has frontmatter and no free text beyond the fixed lines', () => {
@@ -85,9 +84,13 @@ test('main writes the note into the vault folder (no check)', async () => {
   try {
     mkdirSync(path.join(vault, 'Dev', 'Foundry AI Tool'), { recursive: true });
     let said = '';
-    await main([...base, '--no-check'], { USAGE_WEEK_VAULT: vault, USAGE_WEEK_NOW: NOW.toISOString() }, {
-      write: s => (said += s),
-    });
+    await main(
+      [...base, '--no-check'],
+      { USAGE_WEEK_VAULT: vault, USAGE_WEEK_NOW: NOW.toISOString() },
+      {
+        write: s => (said += s),
+      }
+    );
     const text = readFileSync(noteFile(vault), 'utf8');
     assert.match(text, /weekly-percent: 79/);
     assert.doesNotMatch(text, /check-/);
@@ -103,7 +106,12 @@ test('main with the check reads an empty transcript folder without failing', asy
     let said = '';
     await main(
       [...base, '--stdout'],
-      { USAGE_WEEK_ROOT: root, USAGE_WEEK_VAULT: root, USAGE_WEEK_GH: 'off', USAGE_WEEK_NOW: NOW.toISOString() },
+      {
+        USAGE_WEEK_ROOT: root,
+        USAGE_WEEK_VAULT: root,
+        USAGE_WEEK_GH: 'off',
+        USAGE_WEEK_NOW: NOW.toISOString(),
+      },
       { write: s => (said += s) }
     );
     assert.match(said, /check-from: 2026-10-17/);
@@ -121,12 +129,20 @@ test('the first run after the reset writes the closed week once, later runs writ
     const weekFile = path.join(root, 'Dev', 'Foundry AI Tool', 'Weekly check.md');
     const sections = () => (readFileSync(weekFile, 'utf8').match(/^## /gm) || []).length;
     let said = '';
-    await main(args, { ...env, USAGE_WEEK_NOW: '2026-10-24T07:00:00Z' }, { write: s => (said += s) });
+    await main(
+      args,
+      { ...env, USAGE_WEEK_NOW: '2026-10-24T07:00:00Z' },
+      { write: s => (said += s) }
+    );
     assert.equal(sections(), 1);
-    assert.match(readFileSync(weekFile, 'utf8'), /^## 2026-10-18$/m);
-    assert.match(said, /closed week 2026-10-18/);
+    assert.match(readFileSync(weekFile, 'utf8'), /^## 2026-10-17$/m);
+    assert.match(said, /closed week 2026-10-17/);
     said = '';
-    await main(args, { ...env, USAGE_WEEK_NOW: '2026-10-26T09:00:00Z' }, { write: s => (said += s) });
+    await main(
+      args,
+      { ...env, USAGE_WEEK_NOW: '2026-10-26T09:00:00Z' },
+      { write: s => (said += s) }
+    );
     assert.equal(sections(), 1);
     assert.doesNotMatch(said, /closed week/);
     // the next reset closes the next week: a second section
@@ -149,7 +165,12 @@ test('a closed-week write failure still writes Usage now.md', async () => {
     let said = '';
     await main(
       ['--weekly', '3', '--weekly-resets', '2026-10-31T05:00:00.111Z'],
-      { USAGE_WEEK_ROOT: root, USAGE_WEEK_VAULT: root, USAGE_WEEK_GH: 'off', USAGE_WEEK_NOW: '2026-10-24T07:00:00Z' },
+      {
+        USAGE_WEEK_ROOT: root,
+        USAGE_WEEK_VAULT: root,
+        USAGE_WEEK_GH: 'off',
+        USAGE_WEEK_NOW: '2026-10-24T07:00:00Z',
+      },
       { write: s => (said += s) }
     );
     assert.match(said, /closed week skipped/);
@@ -180,7 +201,11 @@ test('pace lines: expected, delta, projection, active hours left and profile wee
   assert.ok(get('pace-active-hours-left') > 0 && get('pace-active-hours-left') < 12);
   assert.equal(get('pace-profile-weeks'), 0);
   // too early in the week: no projection line; no profile or no weekly value: no lines at all
-  const early = paceLines({ pace: { profile: FALLBACK_PROFILE } }, opts, new Date('2026-10-17T08:00:00Z'));
+  const early = paceLines(
+    { pace: { profile: FALLBACK_PROFILE } },
+    opts,
+    new Date('2026-10-17T08:00:00Z')
+  );
   assert.ok(!early.some(l => l.startsWith('pace-projected-percent')));
   assert.deepEqual(paceLines({ pace: null }, opts, now), []);
   assert.deepEqual(paceLines({ pace: { profile: FALLBACK_PROFILE } }, parseArgs([]), now), []);
@@ -198,7 +223,12 @@ test('main with the check writes the pace lines from the usage log', async () =>
     let said = '';
     await main(
       [...base, '--stdout'],
-      { USAGE_WEEK_ROOT: root, USAGE_WEEK_VAULT: root, USAGE_WEEK_GH: 'off', USAGE_WEEK_NOW: NOW.toISOString() },
+      {
+        USAGE_WEEK_ROOT: root,
+        USAGE_WEEK_VAULT: root,
+        USAGE_WEEK_GH: 'off',
+        USAGE_WEEK_NOW: NOW.toISOString(),
+      },
       { write: s => (said += s) }
     );
     assert.match(said, /pace-expected-percent: \d/);

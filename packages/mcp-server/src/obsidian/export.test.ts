@@ -933,6 +933,17 @@ describe('O3 play-log export (Stats/, session Stats section)', () => {
         sceneId: null,
         data: { name: 'Alice', isGM: false },
       },
+      // A second player: two at once make an unmarked group a play session.
+      {
+        v: 2,
+        key: 'user-join:user2',
+        t: T0 - 900,
+        seq: 30,
+        kind: 'user-join',
+        userId: 'user2',
+        sceneId: null,
+        data: { name: 'Bob', isGM: false },
+      },
       {
         v: 2,
         key: 'scene:scene1',
@@ -1182,7 +1193,7 @@ describe('O3 play-log export (Stats/, session Stats section)', () => {
       path.join(campaignDir(vaultDir, PLAY_WORLD), sessionPath as string),
       'utf8'
     );
-    expect(session).toContain('play_records: 17');
+    expect(session).toContain('play_records: 18');
     expect(session).toContain('combats: 1');
     expect(session).toContain('combat_rounds: 2');
     expect(session).toContain('party_damage_dealt: 13');

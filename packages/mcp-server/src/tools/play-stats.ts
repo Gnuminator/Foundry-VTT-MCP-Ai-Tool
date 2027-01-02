@@ -129,6 +129,8 @@ export class PlayStatsTools {
         campaign: model.campaign,
         dice: model.dice,
         sessionCount: model.sessions.length,
+        // When each counted session ran (the player vault cuts its logs to these).
+        sessionSpans: model.sessions.map(s => ({ startedAt: s.startedAt, endedAt: s.endedAt })),
         session,
         pcs,
         fights: buildFightsReport(model.sessions),

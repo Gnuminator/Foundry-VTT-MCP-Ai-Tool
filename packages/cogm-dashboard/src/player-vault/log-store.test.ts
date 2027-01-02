@@ -11,6 +11,8 @@ import {
   PLAYER_LOG_SESSION_GAP_MS,
   PLAYER_LOG_TRIMMED_TYPE,
   PlayerLogStore,
+  playedSessions,
+  playedSpans,
 } from './log-store.js';
 
 const logger = new Logger('error');
@@ -278,5 +280,35 @@ describe('PlayerLogStore', () => {
     expect(store.append('w', [ev('a', T0)])).toBe(1);
     await expect(store.flush()).resolves.toBeUndefined();
     expect(store.has('w')).toBe(true);
+  });
+});
+
+describe('playedSessions', () => {
+  const log = (label: string, ...times: number[]) => ({
+    label,
+    events: times.map(t => ev(`e${t}`, t)),
+  });
+  const spans = playedSpans({
+    sessionSpans: [
+      {
+        startedAt: new Date(T0 + HOUR).toISOString(),
+        endedAt: new Date(T0 + 2 * HOUR).toISOString(),
+      },
+    ],
+  });
+
+  it('cuts a finished log to the counted sessions and drops a log with nothing left', () => {
+    const out = playedSessions(
+      [log('2026-10-03', T0, T0 + HOUR, T0 + 3 * HOUR), log('2026-10-04', T0 + 30 * HOUR)],
+      spans,
+      T0 + 100 * HOUR
+    );
+    expect(out.map(s => [s.label, s.events.length])).toEqual([['2026-10-03', 1]]);
+  });
+
+  it('leaves a session that can still be running, and everything when the bridge does not say', () => {
+    const running = [log('2026-10-03', T0)];
+    expect(playedSessions(running, spans, T0 + HOUR)).toEqual(running);
+    expect(playedSessions(running, playedSpans({}), T0 + 100 * HOUR)).toEqual(running);
   });
 });

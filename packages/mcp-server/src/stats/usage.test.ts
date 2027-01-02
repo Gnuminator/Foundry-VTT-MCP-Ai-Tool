@@ -113,12 +113,16 @@ describe('buildUsageModel', () => {
   });
 
   it('counts one view per page load, adding up the time of the later reports', () => {
-    const view = (t: number, clientId: string): UsageEvent => ({
-      ...(events()[1] as UsageEvent),
-      key: `${clientId}:${t}`,
-      clientId,
-      t,
-    });
+    const view = (t: number, clientId: string): UsageEvent => {
+      const event = usageEvent({
+        t,
+        name: 'dash.main.view',
+        kind: 'view',
+        who: GM,
+        durationMs: 90_000,
+      });
+      return { ...event, key: `${clientId}:${t}`, clientId };
+    };
     const m = buildUsageModel({
       events: [view(T, 'load1'), view(T + MIN, 'load1'), view(T + 2 * MIN, 'load2')],
       catalog: CATALOG,

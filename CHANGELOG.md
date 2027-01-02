@@ -4,7 +4,7 @@
 
 ## v0.39.0 (released 2027-01-02): one bar for your turn, buffs and Shield that apply themselves, and ready for Foundry 14.371
 
-**Wire contracts:** nothing was renamed or removed: no tool, bridge handler, module id, socket channel or settings namespace. Additive: optional `waitingOnDialog`, spell `method`, agenda `unclear`, `rules` and `unsorted` counts, the `fight` option of `plan-room-setup` practice, the `notice-spots` module request and a `client-health` record kind kept in its own file. `roll-npc-check` may now leave out `formula` and `total` while the roll waits on a dialog.
+**Wire contracts:** nothing was renamed or removed: no tool, bridge handler, module id, socket channel or settings namespace. Additive: optional `waitingOnDialog`, spell `method`, agenda `unclear`, `rules` and `unsorted` counts, the `fight` option of `plan-room-setup` practice, the `notice-spots` module request, the `gm.whoSees` query between browsers and a `client-health` record kind kept in its own file. `roll-npc-check` may now leave out `formula` and `total` while the roll waits on a dialog.
 
 ### Fixes
 
@@ -182,8 +182,7 @@
   short commit id with a clear message; `set-user-password` warns before it replaces another world's test login and
   stage 39 tries that login; stages 3 and 14 say that a world last verified on an older Foundry needs one manual
   launch; the deploy and watch docs match the containers that exist now.
-- **Ready for Foundry 14.371:** the Pi images and stage 2 use Node 24.22.3, which 14.371 needs
-  (Plan B and test docs follow).
+- **Ready for Foundry 14.371:** the Pi images and stage 2 use Node 24.22.3, which 14.371 needs.
 - **dnd5e 6.1.2:** stage 14 now tries 6.1.2 (release zip pinned by its sha256).
 - **Signing in to the Pi from the PC:** with 14.371 and `proxySSL` on, `http://foundry-pi:30000`
   reloads the join page. The test kit's Pi soak opens its own ssh forward to `127.0.0.1`, and the

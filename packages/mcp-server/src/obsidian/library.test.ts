@@ -37,6 +37,8 @@ import { statBlockMarkdown } from './stat-block-md.js';
 import { rmTmp } from '../test-support/rm-tmp.js';
 
 const WORLD = 'test-world';
+/** A clock that stands still, so a busy PC cannot run a work deadline out. */
+const NOW = Date.now();
 const PACK = 'world.test-bestiary';
 const SPELLS = 'world.test-spells';
 const CLASSES = 'world.test-classes';
@@ -518,7 +520,7 @@ function deps(over: Partial<LibrarySyncDeps> = {}): LibrarySyncDeps {
     campaignRoot,
     worldId: WORLD,
     openBase: 'http://localhost:3100',
-    now: () => Date.now(),
+    now: () => NOW,
     linkContext: (fromPath, uuid, selfName) => ({ ...linkCtx(fromPath), pageUuid: uuid, selfName }),
     assertTrash: () => Promise.resolve(),
     trashBlocked: null,
@@ -586,7 +588,7 @@ afterEach(async () => {
 describe('LibrarySync', () => {
   it('allocates every path from the index first, then writes the notes in batches', async () => {
     const sync = new LibrarySync(WORLD);
-    expect(sync.refreshDue([PACK, SPELLS], Date.now())).toBe(true);
+    expect(sync.refreshDue([PACK, SPELLS], NOW)).toBe(true);
     await sync.refresh([PACK, SPELLS], deps());
     expect(sync.pending).toBe(3);
     // Links work before any note is written (world notes render with them right away).
@@ -606,7 +608,7 @@ describe('LibrarySync', () => {
     expect(links.legacy('world.unknown', id(1))).toBeNull();
     expect(links.spellByName?.('Frost Spark')).toBeTruthy();
 
-    expect(await sync.work(Date.now() + 10_000, deps())).toBe(3);
+    expect(await sync.work(NOW + 10_000, deps())).toBe(3);
     expect(sync.pending).toBe(0);
     expect(await files()).toEqual([
       'AI Tool/Library/Books/Without a book.md',
@@ -647,7 +649,7 @@ describe('LibrarySync', () => {
   it('writes the "Without a book" note only after a complete refresh', async () => {
     const sync = new LibrarySync(WORLD);
     await sync.refresh([PACK, SPELLS], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     const noBookPath = path.join(
       dir,
       'Campaigns',
@@ -668,7 +670,7 @@ describe('LibrarySync', () => {
   it('fetches nothing again while the signatures stay the same, and only the changed one after', async () => {
     const first = new LibrarySync(WORLD);
     await first.refresh([PACK, SPELLS], deps());
-    await first.work(Date.now() + 10_000, deps());
+    await first.work(NOW + 10_000, deps());
     fake.documentCalls = [];
     // A restart: a fresh sync finds the notes and their signatures.
     const second = new LibrarySync(WORLD);
@@ -678,14 +680,14 @@ describe('LibrarySync', () => {
     second.requestRefresh();
     await second.refresh([PACK, SPELLS], deps());
     expect(second.pending).toBe(1);
-    await second.work(Date.now() + 10_000, deps());
+    await second.work(NOW + 10_000, deps());
     expect(fake.documentCalls).toEqual([[WEASEL]]);
   });
 
   it('trashes notes whose document left the packs, but keeps a missing pack and edited notes', async () => {
     const sync = new LibrarySync(WORLD);
     await sync.refresh([PACK, SPELLS], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     const spark2024 = path.join(
       dir,
       'Campaigns',
@@ -721,7 +723,7 @@ describe('LibrarySync', () => {
   it('never overwrites a Library note the GM edited', async () => {
     const sync = new LibrarySync(WORLD);
     await sync.refresh([PACK], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     const weasel = path.join(
       dir,
       'Campaigns',
@@ -731,7 +733,7 @@ describe('LibrarySync', () => {
     await fsp.appendFile(weasel, '\nEdited.\n');
     sync.forceRender();
     await sync.refresh([PACK], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     expect(await fsp.readFile(weasel, 'utf8')).toContain('Edited.');
     expect(sync.status([PACK]).skipped).toEqual([
       { path: 'AI Tool/Library/Monsters/Other/Snow Weasel.md', reason: 'edited in Obsidian' },
@@ -758,14 +760,14 @@ describe('LibrarySync', () => {
     fake.docs = new Map([warden, embers].map(r => [r.uuid, doc(r)]));
     const sync = new LibrarySync(WORLD);
     await sync.refresh([CLASSES], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     const note = path.join(dir, 'Campaigns', WORLD, 'AI Tool/Library/Classes/Other/Warden.md');
     expect(await fsp.readFile(note, 'utf8')).not.toContain('## Subclasses');
     // A subclass is added to the pack: the class note's lookups touched it, so it re-renders.
     fake.rows = [warden, embers];
     fake.documentCalls = [];
     expect((await sync.refresh([CLASSES], deps())).membershipChanged).toBe(true);
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     expect(fake.documentCalls.flat().sort()).toEqual([WARDEN, PATH].sort());
     expect(await fsp.readFile(note, 'utf8')).toContain(
       '## Subclasses\n\n- [Path of Embers](../../Subclasses/Other/Path%20of%20Embers.md)'
@@ -776,7 +778,7 @@ describe('LibrarySync', () => {
     const restarted = new LibrarySync(WORLD);
     expect((await restarted.refresh([CLASSES], deps())).membershipChanged).toBe(true);
     expect(restarted.pending).toBe(1);
-    await restarted.work(Date.now() + 10_000, deps());
+    await restarted.work(NOW + 10_000, deps());
     expect(await fsp.readFile(note, 'utf8')).not.toContain('## Subclasses');
   });
 
@@ -825,7 +827,7 @@ describe('LibrarySync', () => {
   it('leaves notes in place when git would see the vault trash', async () => {
     const sync = new LibrarySync(WORLD);
     await sync.refresh([PACK, SPELLS], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     await sync.refresh([PACK], deps({ trashBlocked: 'git does not ignore the trash' }));
     expect((await files()).filter(f => !f.includes('/Books/'))).toHaveLength(3);
     expect(
@@ -849,7 +851,7 @@ describe('LibrarySync by kind, then book (I-100)', () => {
     withBooks();
     const sync = new LibrarySync(WORLD);
     await sync.refresh([PACK, SPELLS], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     expect(await files()).toEqual([
       'AI Tool/Library/Books/Test Bestiary (2024).base',
       'AI Tool/Library/Books/Test Bestiary (2024).md',
@@ -890,7 +892,7 @@ describe('LibrarySync by kind, then book (I-100)', () => {
   it('moves notes of the old flat layout into their book folder once, with no copy left behind', async () => {
     const first = new LibrarySync(WORLD);
     await first.refresh([PACK, SPELLS], deps());
-    await first.work(Date.now() + 10_000, deps());
+    await first.work(NOW + 10_000, deps());
     // A note as an older bridge wrote it: straight in the kind folder.
     await fsp.rename(
       campaign('AI Tool/Library/Monsters/Other/Snow Weasel.md'),
@@ -904,7 +906,7 @@ describe('LibrarySync by kind, then book (I-100)', () => {
       'AI Tool/Library/Monsters/Test Bestiary (2024)/Snow Weasel.md'
     );
     expect(restarted.pending).toBe(3);
-    await restarted.work(Date.now() + 10_000, deps());
+    await restarted.work(NOW + 10_000, deps());
     expect((await files()).filter(f => f.endsWith('.md') && !f.includes('/Books/'))).toEqual([
       'AI Tool/Library/Monsters/Test Bestiary (2024)/Snow Weasel.md',
       'AI Tool/Library/Spells/Test Spellbook/Frost Spark (2014).md',
@@ -925,14 +927,14 @@ describe('LibrarySync by kind, then book (I-100)', () => {
   it('keeps an edited note at its old path and says so in the status', async () => {
     const sync = new LibrarySync(WORLD);
     await sync.refresh([PACK], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     const old = 'AI Tool/Library/Monsters/Other/Snow Weasel.md';
     await fsp.appendFile(campaign(old), '\nMy own note.\n');
     withBooks();
     sync.requestRefresh();
     await sync.refresh([PACK], deps());
     expect(sync.links().byUuid(WEASEL)?.notePath).toBe(old);
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     expect(await fsp.readFile(campaign(old), 'utf8')).toContain('My own note.');
     expect((await files()).filter(f => f.endsWith('.md') && !f.includes('/Books/'))).toEqual([old]);
     expect(sync.status([PACK]).skipped).toEqual([{ path: old, reason: KEPT_AT_OLD_PATH }]);
@@ -958,7 +960,7 @@ describe('LibrarySync by kind, then book (I-100)', () => {
     fake.docs = new Map([warden, embers].map(r => [r.uuid, doc(r)]));
     const sync = new LibrarySync(WORLD);
     await sync.refresh([CLASSES], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     const classNote = campaign('AI Tool/Library/Classes/Test Spellbook/Warden.md');
     expect(await fsp.readFile(classNote, 'utf8')).toContain(
       '- [Path of Embers](../../Subclasses/Test%20Spellbook/Path%20of%20Embers.md)'
@@ -968,7 +970,7 @@ describe('LibrarySync by kind, then book (I-100)', () => {
     fake.documentCalls = [];
     sync.requestRefresh();
     expect((await sync.refresh([CLASSES], deps())).membershipChanged).toBe(true);
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     expect(fake.documentCalls.flat().sort()).toEqual([WARDEN, PATH].sort());
     expect(await fsp.readFile(classNote, 'utf8')).toContain(
       '- [Path of Embers](../../Subclasses/Test%20Bestiary%20%282024%29/Path%20of%20Embers.md)'
@@ -985,7 +987,7 @@ describe('LibrarySync by kind, then book (I-100)', () => {
     ];
     sync.requestRefresh();
     await sync.refresh([CLASSES], deps());
-    await sync.work(Date.now() + 10_000, deps());
+    await sync.work(NOW + 10_000, deps());
     expect((await files()).filter(f => f.endsWith('.base'))).toEqual([
       'AI Tool/Library/Books/Test Bestiary (2024).base',
     ]);

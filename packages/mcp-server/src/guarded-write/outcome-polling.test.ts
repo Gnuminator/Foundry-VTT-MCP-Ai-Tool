@@ -35,18 +35,15 @@ beforeEach(async () => {
   applyOptions.length = 0;
   applyImpl = (data): Promise<any> => foundry.query(APPLY, data);
   outcomeImpl = (): Promise<any> => Promise.reject(new Error('not configured'));
-  service = makeService(GENEROUS_DEADLINE_MS);
+  // The outcome deadline reads Date.now(). The clock stands still unless a test moves it, so a
+  // stalled event loop on a busy PC cannot make a recovery give up. Timers stay real.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  service = makeService();
 });
 
-/**
- * The deadline is wall-clock time. Tests that expect a recovery must not race it: a stall of
- * the event loop (the gate runs many suites at once) longer than a short deadline made them
- * give up ("no answer within 0 s"). Only the give-up test uses the short one.
- */
-const GENEROUS_DEADLINE_MS = 5_000;
-const SHORT_DEADLINE_MS = 80;
+const OUTCOME_DEADLINE_MS = 5_000;
 
-function makeService(outcomeDeadlineMs: number): GuardedWriteService {
+function makeService(): GuardedWriteService {
   const store = new VaultStore({ dataDir });
   return new GuardedWriteService({
     foundryClient: {
@@ -64,11 +61,12 @@ function makeService(outcomeDeadlineMs: number): GuardedWriteService {
     audit: new AuditLog(store),
     logger,
     outcomePollIntervalMs: 5,
-    outcomeDeadlineMs,
+    outcomeDeadlineMs: OUTCOME_DEADLINE_MS,
   });
 }
 
 afterEach(async () => {
+  vi.useRealTimers();
   await fsp.rm(dataDir, { recursive: true, force: true });
 });
 
@@ -182,12 +180,17 @@ describe('apply timeout and outcome polling (PB-04)', () => {
   });
 
   it('gives up when the deadline passes while the link stays down', async () => {
-    service = makeService(SHORT_DEADLINE_MS);
     applyImpl = (): Promise<any> => Promise.reject(new Error(LOST));
-    outcomeImpl = (): Promise<any> => Promise.reject(new Error('not connected'));
-    const started = Date.now();
-    await expect(planAndApply()).rejects.toThrow(/may or may not have been applied/);
-    expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_DEADLINE_MS - 5);
+    let polls = 0;
+    outcomeImpl = (): Promise<any> => {
+      polls += 1;
+      vi.setSystemTime(Date.now() + OUTCOME_DEADLINE_MS / 5); // each poll costs a fifth
+      return Promise.reject(new Error('not connected'));
+    };
+    await expect(planAndApply()).rejects.toThrow(
+      /may or may not have been applied in Foundry \(no answer within 5 s\)/
+    );
+    expect(polls).toBe(5);
     expect(logger.error).toHaveBeenCalledTimes(1);
   });
 

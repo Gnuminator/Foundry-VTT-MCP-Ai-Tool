@@ -2,8 +2,9 @@
 // A ci-health table for the Board and the weekly check (I-160): how CI ran in the last 24 hours and
 // the last 7 days, from `gh run list` for the workflow ci.yml.
 //
-//   npm run ci:health               the table (24 h and 7 d)
-//   npm run ci:health -- --json     the same as JSON
+//   npm run ci:health                  the table (24 h and 7 d) and the failed tests by name
+//   npm run ci:health -- --no-tests    the table only (reading the logs takes a minute or two)
+//   npm run ci:health -- --json        the window table as JSON
 //
 // A run counts in a window by its createdAt. Duration is wall time, updatedAt minus startedAt, of
 // runs that finished (success or failure; a cancelled run is counted, not timed). A "red main" is a
@@ -143,7 +144,7 @@ export function fetchRuns(limit = 1000) {
         '--limit',
         String(limit),
         '--json',
-        'createdAt,startedAt,updatedAt,status,conclusion,event',
+        'createdAt,startedAt,updatedAt,status,conclusion,event,databaseId,attempt,headSha',
       ],
       { timeout: 60_000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
       (err, stdout) => {
@@ -156,6 +157,202 @@ export function fetchRuns(limit = 1000) {
       }
     );
   });
+}
+
+// ---------------------------------------------------------------------------
+// Failed tests by name, read from the logs of the last TEST_RUNS runs
+// ---------------------------------------------------------------------------
+
+export const TEST_RUNS = 100;
+const TOP = 10;
+
+// eslint-disable-next-line no-control-regex -- strips the log's colour codes
+const ANSI = /\u001b\[[0-9;]*m/g;
+const VITEST = /^\s*FAIL\s+(?:\|[^|]+\|\s+)?(\S+\.(?:test|spec)\.[cm]?[jt]sx?)( > .+?| \[ .+ \])?$/;
+const PLAYWRIGHT =
+  /^\s*✘\s+\d+\s+(?:\[[^\]]+\] › )?(\S+\.spec\.[cm]?[jt]s):\d+:\d+ › (.+?)(?: \(retry #\d+\))?(?: \([\d.]+(?:ms|s|m)\))?$/;
+const NODE_SUMMARY = /^✖ failing tests:$/;
+const NODE_FAILED = /^✖ (.+?) \([\d.]+ms\)$/;
+
+/** A job name without the suffix a dispatched run adds. */
+const jobName = name => name.replace(/ \[dispatch\]$/, '');
+
+/**
+ * The failed tests in one `gh run view --log-failed` text (vitest, node:test, Playwright).
+ * @param {string} log lines of `job<TAB>step<TAB>timestamp message`
+ * @returns {{ job: string, test: string }[]} one entry per job and test
+ */
+export function parseFailedTests(log) {
+  /** @type {Map<string, { job: string, test: string }>} */
+  const found = new Map();
+  const inSummary = new Set(); // jobs past node's "failing tests:" line
+  const add = (job, test) => found.set(`${job}|${test}`, { job, test });
+  for (const raw of log.split(/\r?\n/)) {
+    const parts = raw.split('\t');
+    if (parts.length < 3) continue;
+    const job = jobName(parts[0]);
+    const text = parts
+      .slice(2)
+      .join('\t')
+      .replace(ANSI, '')
+      .replace(/^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '')
+      .trimEnd();
+    let m;
+    if ((m = VITEST.exec(text))) {
+      add(job, m[2]?.startsWith(' > ') ? `${m[1]}${m[2]}` : m[1]);
+    } else if ((m = PLAYWRIGHT.exec(text))) {
+      add(job, `${m[1]} › ${m[2]}`);
+    } else if (NODE_SUMMARY.test(text)) {
+      // The summary repeats the leaf tests only, not their suites.
+      inSummary.add(job);
+    } else if (inSummary.has(job)) {
+      if ((m = NODE_FAILED.exec(text))) add(job, m[1]);
+      else if (/^(?:▶|ℹ)/.test(text)) inSummary.delete(job);
+    }
+  }
+  return [...found.values()];
+}
+
+/**
+ * Count failed runs per test. A failure is flaky when the same job of the same commit also
+ * passed (a rerun, or another run of that commit).
+ * @param {{ runId: number, attempt: number, sha: string, job: string, test: string }[]} failures
+ * @param {Set<string>} passes `sha|job` of every job that passed
+ */
+export function rankFailedTests(failures, passes, top = TOP) {
+  /** @type {Map<string, { test: string, failed: Set<string>, flaky: Set<string> }>} */
+  const byName = new Map();
+  for (const f of failures) {
+    const row = byName.get(f.test) ?? { test: f.test, failed: new Set(), flaky: new Set() };
+    const occurrence = `${f.runId}/${f.attempt}`;
+    row.failed.add(occurrence);
+    if (passes.has(`${f.sha}|${f.job}`)) row.flaky.add(occurrence);
+    byName.set(f.test, row);
+  }
+  return [...byName.values()]
+    .map(r => ({ test: r.test, failed: r.failed.size, flaky: r.flaky.size }))
+    .sort((a, b) => b.failed - a.failed || b.flaky - a.flaky || a.test.localeCompare(b.test))
+    .slice(0, top);
+}
+
+/** The by-name table and the failed names of each run. */
+export function formatTests(report) {
+  const head = `Failed tests in the last ${report.runs} runs (top ${TOP}; flaky = the same job passed on the same commit)`;
+  // Before the early return: an unreadable log must not read as "nothing failed".
+  const unread = report.unread ? [`(${report.unread} logs or job lists could not be read)`] : [];
+  if (!report.top.length) return [head, 'none found', ...unread].join('\n');
+  const rows = report.top.map(
+    r => `${String(r.failed).padStart(6)}  ${String(r.flaky).padStart(5)}  ${r.test}`
+  );
+  const perRun = report.perRun.map(
+    r => `run ${r.runId} attempt ${r.attempt} (${r.sha.slice(0, 7)}): ${r.tests.join('; ')}`
+  );
+  return [head, 'failed  flaky  test', ...rows, '', 'Per run', ...perRun, ...unread].join('\n');
+}
+
+/** `gh` output as text. */
+function gh(args) {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'gh',
+      args,
+      { timeout: 120_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true },
+      (err, stdout) => (err ? reject(err) : resolve(stdout))
+    );
+  });
+}
+
+/** Run `fn` over the items, a few at a time. */
+async function pool(items, fn, width = 4) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: width }, async () => {
+      while (next < items.length) await fn(items[next++]);
+    })
+  );
+}
+
+/**
+ * Read the jobs and failed logs of the runs that failed or were rerun.
+ * @param {{ databaseId: number, attempt: number, headSha: string, status?: string, conclusion?: string }[]} runs newest first
+ */
+export async function collectFailedTests(runs, call = gh) {
+  const recent = runs.slice(0, TEST_RUNS);
+  const failures = [];
+  const passes = new Set();
+  let unread = 0;
+  const jobsOf = async (run, attempt) => {
+    const out = await call([
+      'run',
+      'view',
+      String(run.databaseId),
+      '--repo',
+      REPO,
+      '--attempt',
+      String(attempt),
+      '--json',
+      'jobs',
+    ]);
+    const jobs = JSON.parse(out).jobs ?? [];
+    for (const j of jobs) {
+      if (j.conclusion === 'success') passes.add(`${run.headSha}|${jobName(j.name)}`);
+    }
+    return jobs;
+  };
+
+  // Every attempt of a run that is red, was rerun, or was cancelled (a job can have failed
+  // before a newer push cancelled the run). Only runs with a red job get their log read.
+  const attempts = recent
+    .filter(r => r.attempt > 1 || RED.has(r.conclusion) || r.conclusion === 'cancelled')
+    .flatMap(run => Array.from({ length: run.attempt }, (_, i) => ({ run, attempt: i + 1 })));
+  await pool(attempts, async ({ run, attempt }) => {
+    try {
+      const jobs = await jobsOf(run, attempt);
+      if (!jobs.some(j => RED.has(j.conclusion))) return;
+      const log = await call([
+        'run',
+        'view',
+        String(run.databaseId),
+        '--repo',
+        REPO,
+        '--attempt',
+        String(attempt),
+        '--log-failed',
+      ]);
+      for (const f of parseFailedTests(log)) {
+        failures.push({ runId: run.databaseId, attempt, sha: run.headSha, ...f });
+      }
+    } catch {
+      unread += 1;
+    }
+  });
+
+  // Other green runs of a failed commit also count as a pass.
+  const failedShas = new Set(failures.map(f => f.sha));
+  await pool(
+    recent.filter(r => failedShas.has(r.headSha) && r.conclusion === 'success' && r.attempt === 1),
+    async run => {
+      try {
+        await jobsOf(run, 1);
+      } catch {
+        unread += 1;
+      }
+    }
+  );
+
+  const perRun = new Map();
+  for (const f of failures) {
+    const key = `${f.runId}/${f.attempt}`;
+    const row = perRun.get(key) ?? { runId: f.runId, attempt: f.attempt, sha: f.sha, tests: [] };
+    if (!row.tests.includes(f.test)) row.tests.push(f.test);
+    perRun.set(key, row);
+  }
+  return {
+    runs: recent.length,
+    top: rankFailedTests(failures, passes),
+    perRun: [...perRun.values()].sort((a, b) => b.runId - a.runId || b.attempt - a.attempt),
+    unread,
+  };
 }
 
 /** Workflows that run rarely or by hand; their last run is shown under the table. */
@@ -200,7 +397,8 @@ export function fetchLastRun(workflow) {
 }
 
 export async function main(argv = process.argv.slice(2), out = process.stdout, now = new Date()) {
-  const summaries = buildCiHealth(await fetchRuns(), now);
+  const runs = await fetchRuns();
+  const summaries = buildCiHealth(runs, now);
   if (argv.includes('--json')) {
     out.write(`${JSON.stringify(summaries, null, 2)}\n`);
     return;
@@ -212,6 +410,8 @@ export async function main(argv = process.argv.slice(2), out = process.stdout, n
     others.push(lastRunLine(w, await fetchLastRun(w).catch(() => undefined)));
   }
   out.write(`${formatTable(summaries)}\n${others.join('\n')}\n`);
+  if (argv.includes('--no-tests')) return;
+  out.write(`\n${formatTests(await collectFailedTests(runs))}\n`);
 }
 
 const self = fileURLToPath(import.meta.url);

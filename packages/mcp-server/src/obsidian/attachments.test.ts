@@ -12,6 +12,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AttachmentStore, type Fetcher } from './attachments.js';
 import { rmTmp } from '../test-support/rm-tmp.js';
 
+/** A clock that stands still, so a busy PC cannot run a flush deadline out. */
+const NOW = Date.now();
+
 let dir: string;
 let fetched: string[];
 
@@ -34,7 +37,7 @@ const okFetcher: Fetcher = url => {
 };
 
 function store(fetcher: Fetcher = okFetcher, origin: string | null = null): AttachmentStore {
-  const s = new AttachmentStore(dir, 'test-world', origin, fetcher, () => Date.now());
+  const s = new AttachmentStore(dir, 'test-world', origin, fetcher, () => NOW);
   s.setAllowed(true, null);
   return s;
 }
@@ -98,9 +101,9 @@ describe('AttachmentStore copies', () => {
     s.embed('maps/a.jpg', '');
     s.embed('maps/a.jpg', '');
     s.embed('tokens/b c.png', '');
-    expect(await s.flush(Date.now() + 10_000)).toBe(0); // no origin yet
+    expect(await s.flush(NOW + 10_000)).toBe(0); // no origin yet
     s.setOrigin('http://localhost:30001');
-    expect(await s.flush(Date.now() + 10_000)).toBe(2);
+    expect(await s.flush(NOW + 10_000)).toBe(2);
     expect(fetched.sort()).toEqual([
       'http://localhost:30001/maps/a.jpg',
       'http://localhost:30001/tokens/b%20c.png',
@@ -110,7 +113,7 @@ describe('AttachmentStore copies', () => {
       'utf8'
     );
     expect(copy).toBe('bytes of http://localhost:30001/maps/a.jpg');
-    expect(await s.flush(Date.now() + 10_000)).toBe(0);
+    expect(await s.flush(NOW + 10_000)).toBe(0);
     expect(fetched).toHaveLength(2);
     expect(s.status()).toMatchObject({ copied: 2, pending: 0, failed: [], blocked: null });
   });
@@ -119,7 +122,7 @@ describe('AttachmentStore copies', () => {
     const s = store(okFetcher, 'http://foundry.internal:30000');
     s.setOrigin('https://public.example');
     s.embed('maps/a.jpg', '');
-    await s.flush(Date.now() + 10_000);
+    await s.flush(NOW + 10_000);
     expect(fetched).toEqual(['http://foundry.internal:30000/maps/a.jpg']);
   });
 
@@ -134,7 +137,7 @@ describe('AttachmentStore copies', () => {
     s.setOrigin('http://localhost:30001');
     s.embed('maps/a.jpg', '');
     s.embed('maps/b.jpg', '');
-    expect(await s.flush(Date.now() + 10_000)).toBe(0);
+    expect(await s.flush(NOW + 10_000)).toBe(0);
     const failed = s
       .status()
       .failed.map(f => `${f.path}: ${f.error}`)
@@ -150,9 +153,9 @@ describe('AttachmentStore copies', () => {
     const first = store();
     first.embed('maps/a.jpg', '');
     // No origin: nothing is fetched, but the manifest is saved.
-    await first.flush(Date.now() + 10_000);
+    await first.flush(NOW + 10_000);
     const second = store(okFetcher, 'http://localhost:30001');
-    expect(await second.flush(Date.now() + 10_000)).toBe(1);
+    expect(await second.flush(NOW + 10_000)).toBe(1);
     expect(fetched).toEqual(['http://localhost:30001/maps/a.jpg']);
   });
 
@@ -164,7 +167,7 @@ describe('AttachmentStore copies', () => {
       'AI Tool/Attachments/maps/a.jpg'
     );
     s.embed('maps/a.jpg', '');
-    await s.flush(Date.now() + 10_000);
+    await s.flush(NOW + 10_000);
     expect(fetched).toEqual(['https://host.example/foundry/maps/a.jpg']);
   });
 
@@ -188,12 +191,12 @@ describe('AttachmentStore copies', () => {
       'test-world',
       'http://localhost:30001',
       endless,
-      Date.now,
+      () => NOW,
       1000
     );
     s.setAllowed(true, null);
     s.embed('maps/huge.png', '');
-    expect(await s.flush(Date.now() + 10_000)).toBe(0);
+    expect(await s.flush(NOW + 10_000)).toBe(0);
     expect(s.status().failed[0]?.error).toContain('larger than 1000 bytes');
     expect(pulled).toBeLessThan(10);
     await expect(
@@ -212,7 +215,7 @@ describe('AttachmentStore copies', () => {
       })
     );
     const s = store(okFetcher, 'http://localhost:30001');
-    await s.flush(Date.now() + 10_000);
+    await s.flush(NOW + 10_000);
     expect(fetched).toEqual(['http://localhost:30001/ok/fine.png']);
   });
 });
@@ -238,7 +241,7 @@ describe('AttachmentStore names', () => {
     const first = store();
     const upper = first.embed('Maps/Town.png', '');
     const lower = first.embed('maps/town.png', '');
-    await first.flush(Date.now() + 10_000);
+    await first.flush(NOW + 10_000);
     const second = store();
     await second.load();
     expect(second.embed('maps/town.png', '')).toBe(lower);
@@ -268,15 +271,15 @@ describe('AttachmentStore cleanup', () => {
     s.embed('maps/a.jpg', '');
     s.endOwner(true);
     const trashed: string[] = [];
-    expect(await s.collectGarbage(Date.now() + 10_000, trashInto(trashed))).toBe(0);
+    expect(await s.collectGarbage(NOW + 10_000, trashInto(trashed))).toBe(0);
     // B's note was edited (not written): its old embeds stay counted.
     s.beginOwner('B');
     s.endOwner(false);
-    expect(await s.collectGarbage(Date.now() + 10_000, trashInto(trashed))).toBe(0);
+    expect(await s.collectGarbage(NOW + 10_000, trashInto(trashed))).toBe(0);
     // B re-renders without images: b goes to the trash, a stays.
     s.beginOwner('B');
     s.endOwner(true);
-    expect(await s.collectGarbage(Date.now() + 10_000, trashInto(trashed))).toBe(1);
+    expect(await s.collectGarbage(NOW + 10_000, trashInto(trashed))).toBe(1);
     expect(trashed).toEqual(['AI Tool/Attachments/maps/b.jpg']);
     expect(s.status().pending).toBe(1);
   });
@@ -287,12 +290,12 @@ describe('AttachmentStore cleanup', () => {
     first.embed('maps/a.jpg', '');
     first.endOwner(true);
     first.embed('maps/loose.jpg', ''); // outside any owner: unknown
-    await first.flush(Date.now() + 10_000);
+    await first.flush(NOW + 10_000);
     const second = store();
     await second.load();
     second.dropOwner('A');
     const trashed: string[] = [];
-    await second.collectGarbage(Date.now() + 10_000, trashInto(trashed));
+    await second.collectGarbage(NOW + 10_000, trashInto(trashed));
     expect(trashed).toEqual(['AI Tool/Attachments/maps/a.jpg']);
   });
 });

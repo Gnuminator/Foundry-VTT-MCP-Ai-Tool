@@ -1,7 +1,16 @@
 // Tests for `npm run ci:health` (scripts/ci-health.mjs) and its lines in the Weekly check note.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCiHealth, ciLines, formatTable, lastRunLine, summarizeRuns } from '../ci-health.mjs';
+import {
+  buildCiHealth,
+  ciLines,
+  collectFailedTests,
+  formatTable,
+  formatTests,
+  lastRunLine,
+  parseFailedTests,
+  summarizeRuns,
+} from '../ci-health.mjs';
 import { sectionFor } from './weekly-check-note.mjs';
 
 const NOW = new Date('2026-11-18T12:00:00Z');
@@ -116,4 +125,70 @@ test('the Saturday section gets the ci lines, and none when gh gave no runs', ()
   const report = { window: { from: '2026-11-15', to: '2026-11-18' }, figures: [], ci: week };
   assert.match(sectionFor(report), /- ci-runs: 3\n- ci-failed: 1/);
   assert.doesNotMatch(sectionFor({ ...report, ci: undefined }), /ci-/);
+});
+
+const logLine = (job, text) => `${job}\tUNKNOWN STEP\t2027-01-02T10:00:00.1234567Z ${text}`;
+
+test('failed test names are read from vitest, node and Playwright lines', () => {
+  const log = [
+    logLine('build-test (steps)', ' FAIL  src/a.test.ts > group > renders'),
+    logLine('build-test (steps) [dispatch]', ' FAIL  src/a.test.ts > group > renders'),
+    logLine('pi (scripts)', '✖ stage 5 on the container stack (22484.204062ms)'),
+    logLine('pi (scripts)', '✖ failing tests:'),
+    logLine('pi (scripts)', '✖ the scenarios pass (22482.5ms)'),
+    logLine('static', '✖ 1 problem (1 error, 0 warnings)'),
+    logLine(
+      'dashboard-e2e shard 1/3',
+      '  ✘  160 web/e2e/folds.spec.ts:471:3 › the log › counts alone (retry #1) (1.2s)'
+    ),
+  ].join('\n');
+  assert.deepEqual(
+    parseFailedTests(log).map(f => f.test),
+    [
+      'src/a.test.ts > group > renders',
+      'the scenarios pass',
+      'web/e2e/folds.spec.ts › the log › counts alone',
+    ]
+  );
+});
+
+test('a failure is flaky when the same job of the same commit also passed', async () => {
+  const runs = [
+    { databaseId: 2, attempt: 2, headSha: 'aaaaaaaaaa', conclusion: 'success' },
+    { databaseId: 1, attempt: 1, headSha: 'bbbbbbbbbb', conclusion: 'failure' },
+  ];
+  const call = async args => {
+    const [id, attempt] = [args[2], args[args.indexOf('--attempt') + 1]];
+    if (args.includes('--json')) {
+      const conclusion = id === '2' && attempt === '2' ? 'success' : 'failure';
+      return JSON.stringify({ jobs: [{ name: 'unit', conclusion }] });
+    }
+    const name = id === '2' ? 'flaky one' : 'broken one';
+    return [logLine('unit', '✖ failing tests:'), logLine('unit', `✖ ${name} (1ms)`)].join('\n');
+  };
+  const report = await collectFailedTests(runs, call);
+  assert.deepEqual(report.top, [
+    { test: 'flaky one', failed: 1, flaky: 1 },
+    { test: 'broken one', failed: 1, flaky: 0 },
+  ]);
+  assert.equal(report.unread, 0);
+  assert.match(formatTests(report), /run 2 attempt 1 \(aaaaaaa\): flaky one/);
+});
+
+test('logs that cannot be read are named, also when nothing else was found', async () => {
+  const runs = [{ databaseId: 1, attempt: 1, headSha: 'cccccccccc', conclusion: 'failure' }];
+  const report = await collectFailedTests(runs, async () => {
+    throw new Error('rate limit');
+  });
+  assert.match(formatTests(report), /none found\n\(1 logs or job lists could not be read\)/);
+});
+
+test('a job that failed in a cancelled run is counted', async () => {
+  const runs = [{ databaseId: 1, attempt: 1, headSha: 'dddddddddd', conclusion: 'cancelled' }];
+  const report = await collectFailedTests(runs, async args =>
+    args.includes('--json')
+      ? JSON.stringify({ jobs: [{ name: 'unit', conclusion: 'failure' }] })
+      : [logLine('unit', '✖ failing tests:'), logLine('unit', '✖ cut short (1ms)')].join('\n')
+  );
+  assert.deepEqual(report.top, [{ test: 'cut short', failed: 1, flaky: 0 }]);
 });

@@ -1,8 +1,8 @@
 /**
  * The settings rows of the `foundry-controls` sweep: the "Foundry AI Tool" section of Configure
  * Settings, a sample of its feature switches, its three menus (the GM guide link, the creature
- * index window, the join page look dialog), and the same screen as a player sees it (no section at
- * all: the module's settings are world settings, which players do not get).
+ * index window, the join page look dialog), and the same screen as a player sees it (only their own
+ * per-user settings, PLAYER_SETTINGS; the module's world settings and menus are not theirs).
  */
 import { launchBrowser } from './gm.mjs';
 import {
@@ -183,7 +183,8 @@ export async function settingsRows(sweep, { t, gm, player }) {
       seen = await playerSettings(player);
       // A player's own settings (the My turn strip) are theirs to see; nothing else of the module is.
       const others = seen.moduleLabels.filter(l => !PLAYER_SETTINGS.includes(l));
-      if (seen.menus.length || seen.labelsSeen.length || others.length) {
+      const blindTab = seen.moduleTab && !seen.moduleLabels.length; // the label selector read nothing
+      if (seen.menus.length || seen.labelsSeen.length || others.length || blindTab) {
         throw new Error(
           `a player sees ${[...seen.labelsSeen, ...others].slice(0, 3).join(', ') || 'a module menu'}`
         );

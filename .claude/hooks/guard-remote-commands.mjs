@@ -1583,40 +1583,40 @@ function judgeMain() {
   });
 }
 
+/** The JSON to print for a hook payload, or '' to allow. Also run by guard-dispatch.mjs. */
+export function run(payload) {
+  const command = String(payload?.tool_input?.command ?? '');
+  const cwd = typeof payload?.cwd === 'string' ? payload.cwd : process.cwd();
+  const mode = typeof payload?.permission_mode === 'string' ? payload.permission_mode : undefined;
+  if (!mayConcern(command)) return '';
+  const result = judgeInChild(command, cwd);
+  if (!result) return '';
+  const decision = finalDecision(result.decision, mode);
+  const list = result.reasons.join('; ');
+  const reason = result.message
+    ? result.message
+    : result.decision === 'deny'
+      ? `Blocked by .claude/hooks/guard-remote-commands.mjs (the Pi safety rule): ${list}. This can make the machine unusable; the user runs it by hand if it is really needed.`
+      : decision === 'deny'
+        ? `Blocked by .claude/hooks/guard-remote-commands.mjs: the Pi safety rule needs the user's explicit OK for: ${list}. This session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Ask the user in chat; to approve, the user switches this session to the default permission mode and confirms the prompt.`
+        : `The Pi safety rule (CLAUDE.md) needs the user's explicit OK for: ${list}. Confirm only if you asked for exactly this.`;
+  return JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: decision,
+      permissionDecisionReason: reason,
+    },
+  });
+}
+
 function main() {
   onInput(raw => {
-    let command;
-    let cwd = process.cwd();
-    let mode;
     try {
-      const payload = JSON.parse(raw);
-      command = String(payload?.tool_input?.command ?? '');
-      if (typeof payload?.cwd === 'string') cwd = payload.cwd;
-      if (typeof payload?.permission_mode === 'string') mode = payload.permission_mode;
-    } catch {
-      return; // not a payload we understand: allow
+      const out = run(JSON.parse(raw));
+      if (out) process.stdout.write(out);
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err; // not JSON: allow
     }
-    if (!mayConcern(command)) return;
-    const result = judgeInChild(command, cwd);
-    if (!result) return;
-    const decision = finalDecision(result.decision, mode);
-    const list = result.reasons.join('; ');
-    const reason = result.message
-      ? result.message
-      : result.decision === 'deny'
-        ? `Blocked by .claude/hooks/guard-remote-commands.mjs (the Pi safety rule): ${list}. This can make the machine unusable; the user runs it by hand if it is really needed.`
-        : decision === 'deny'
-          ? `Blocked by .claude/hooks/guard-remote-commands.mjs: the Pi safety rule needs the user's explicit OK for: ${list}. This session runs in "${mode ?? 'an unknown'}" permission mode, where an approval prompt would be answered without the user. Ask the user in chat; to approve, the user switches this session to the default permission mode and confirms the prompt.`
-          : `The Pi safety rule (CLAUDE.md) needs the user's explicit OK for: ${list}. Confirm only if you asked for exactly this.`;
-    process.stdout.write(
-      JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: decision,
-          permissionDecisionReason: reason,
-        },
-      })
-    );
   });
 }
 

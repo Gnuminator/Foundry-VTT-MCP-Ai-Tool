@@ -1,12 +1,12 @@
 // Tests for guard-remote-commands.mjs:  node --test .claude/hooks/guard-remote-commands.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { bestMs } from './best-ms.mjs';
-import { decide, finalDecision } from './guard-remote-commands.mjs';
+import { decide, finalDecision, PI_SCRIPTS } from './guard-remote-commands.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const kind = command => decide(command, repo)?.decision ?? 'allow';
@@ -726,6 +726,91 @@ test('the repo scripts that open ssh themselves ask, unless their switch only lo
   ]);
 });
 
+test('the gaps the review of PR 1604 found stay closed', () => {
+  all('ask', [
+    // H1: written here, piped with cat.
+    "echo 'reboot' > /tmp/x.sh; cat /tmp/x.sh | ssh foundry-pi bash",
+    "cat > run.sh <<'EOF'\nssh foundry-pi 'reboot'\nEOF\ncat run.sh | bash",
+    "'reboot' | Out-File C:\\tmp\\x.sh; Get-Content C:\\tmp\\x.sh | ssh foundry-pi bash",
+    "python -c \"open('x.sh','w').write('reboot')\"; ssh foundry-pi bash < x.sh",
+    // H2: a new quoting level inside $(...).
+    'OUT="$(ssh foundry-pi "uptime; reboot")"; echo "$OUT"',
+    'OUT="$(ssh foundry-pi "docker ps && docker stop x")"',
+    'ssh foundry-pi "$(echo "uptime; reboot")"',
+    // M1, M2.
+    'read -r CMD <<< \'reboot\'; ssh foundry-pi "$CMD"',
+    "printf -v CMD '%s' 'reboot'; ssh foundry-pi \"$CMD\"",
+    'set -- \'reboot\'; ssh foundry-pi "$@"',
+    'ssh foundry-pi \'grep "title=\\"" a.html; reboot; grep "id=\\"" b.html\'',
+    "grep 'reboot' cmds.txt | xargs -I{} ssh foundry-pi {}",
+    'grep \'reboot\' cmds.txt | while read -r c; do ssh foundry-pi "$c"; done',
+    // M3.
+    "ssh foundry-pi 'mv /mnt/dietpi-backup/data /mnt/dietpi-backup/old'",
+    "ssh foundry-pi 'rsync -a --delete /mnt/dietpi-backup/a/ /mnt/dietpi-backup/data/'",
+    "ssh foundry-pi 'nft list ruleset \\; flush ruleset'",
+    "ssh foundry-pi 'ufw app default allow'",
+    // M4.
+    'scp x.yml foundry-pi:/opt/foundry-ai-tool/x.yml 2>&1 | tail -3',
+    'rsync -a dist/ foundry-pi:/opt/foundry/ --delete',
+    'ssh foundry-pi "sed -i \'s|a|b|\' /opt/foundry-ai-tool/x.env"',
+    'ssh foundry-pi "sed -Ei \'s/a/b/;s/c/d/\' /opt/foundry-ai-tool/x.env"',
+    'ssh foundry-pi "sed --in-place -e \'s/a/b/\' /opt/foundry-ai-tool/x.env"',
+    "ssh foundry-pi 'cd /opt/foundry-ai-tool && git pull'",
+    "ssh foundry-pi 'cd /opt/foundry-ai-tool && tar xzf /tmp/x.tgz'",
+    "ssh foundry-pi 'git -C /opt/foundry-ai-tool pull'",
+    "ssh foundry-pi 'docker compose -f a.yml \\\nup -d'",
+    // M5.
+    '$out = .\\scripts\\pi\\push-world.ps1 -World x',
+    'try { .\\scripts\\pi\\push-world.ps1 -World x } catch { }',
+    'PowerShell -File scripts/pi/push-world.ps1',
+    'pwsh tools/session-notes/pull.ps1',
+    'bash scripts/pi/remote/put-runner-token.sh',
+  ]);
+  all('allow', [
+    'pwsh tools/session-notes/pull.ps1 -DryRun',
+    "ssh foundry-pi 'ufw app list; ufw app info OpenSSH'",
+    'OUT="$(ssh foundry-pi "uptime; df -h")"; echo "$OUT"',
+  ]);
+});
+
+test('every repo script that opens ssh is listed as a change or as a look', () => {
+  const looks = new Set([
+    'fetch-kit-login.ps1',
+    'find-pi.ps1',
+    'space-check.ps1',
+    'prepare-sd.ps1',
+    'rebuild-drill.ps1',
+    'campaign-copy.ps1',
+    'deployed-state.ps1',
+    'deployed-state.sh',
+  ]);
+  const changes = [...PI_SCRIPTS.keys()].map(k => k.split('/').pop());
+  const unlisted = [];
+  const walk = dir => {
+    for (const e of readdirSync(path.join(repo, dir), { withFileTypes: true })) {
+      const file = `${dir}/${e.name}`;
+      if (e.isDirectory()) {
+        // Reviewed stage scripts run on the Pi; the drill and container tests never contact it.
+        if (!/^(?:remote|drill|container-test|node_modules)$/.test(e.name)) walk(file);
+      } else if (/\.(?:ps1|sh)$/.test(e.name)) {
+        if (
+          !/(?:^|[^\w.-])(?:ssh|scp|sftp)(?=[^\w.-]|$)/m.test(
+            readFileSync(path.join(repo, file), 'utf8')
+          )
+        )
+          continue;
+        if (!looks.has(e.name) && !changes.includes(e.name)) unlisted.push(file);
+      }
+    }
+  };
+  for (const dir of ['scripts', 'tools', 'deploy']) walk(dir);
+  assert.deepEqual(
+    unlisted,
+    [],
+    'list it in PI_SCRIPTS (it changes the Pi) or here (it only looks)'
+  );
+});
+
 test('the new rules stay linear on long crafted commands', () => {
   const N = 20_000;
   const rep = s => s.repeat(Math.ceil(N / s.length)).slice(0, N);
@@ -743,6 +828,15 @@ test('the new rules stay linear on long crafted commands', () => {
     rep('echo x > f; ') + P,
     rep('grep "a" x; ') + P,
     rep('pwsh "push-world.ps1" '),
+    P + 'reboot; ' + rep('grep a|'),
+    P + rep('<<a ') + '\n' + rep('b\n'),
+    'apt -' + 's'.repeat(N) + '. ' + P,
+    P + rep('done '),
+    P + rep('npm -'),
+    P + rep('docker -'),
+    P + rep('sed -'),
+    P + rep('s|'),
+    P + rep('"$('),
     P + "'" + rep('grep "') + "'",
   ]) {
     const ms = bestMs(() => decide(c, repo), 200);

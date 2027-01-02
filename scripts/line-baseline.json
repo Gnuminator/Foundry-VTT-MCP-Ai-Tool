@@ -1,7 +1,7 @@
 {
   "limit": 1000,
   "files": {
-    ".claude/hooks/guard-remote-commands.mjs": 1588,
+    ".claude/hooks/guard-remote-commands.mjs": 1735,
     "packages/foundry-module/src/data-access/actor-builder.ts": 1413,
     "packages/foundry-module/src/data-access/guarded-write.ts": 1099,
     "packages/foundry-module/src/data-access/player-rolls.ts": 1217,
@@ -455,6 +455,12 @@
     {
       "file": ".claude/hooks/guard-remote-commands.mjs",
       "lines": 1588,
+      "reason": "The Pi guard stays one file: a guard-* helper would fail the registration test and another name would leave the Opus review list; adds the shell splitter and the new rules (audit-pi-guard).",
+      "pr": ""
+    },
+    {
+      "file": ".claude/hooks/guard-remote-commands.mjs",
+      "lines": 1735,
       "reason": "The Pi guard stays one file: a guard-* helper would fail the registration test and another name would leave the Opus review list; adds the shell splitter and the new rules (audit-pi-guard).",
       "pr": ""
     }

@@ -11,6 +11,7 @@ import { main } from '../merge-runner.mjs';
 import {
   CHILD_ENV,
   EXIT_RESTART,
+  MAX_HELD_ROUNDTRIPS,
   MAX_QUICK_RESTARTS,
   QUICK_RESTART_MS,
   changedFiles,
@@ -587,6 +588,16 @@ test('beforeRoundtrip: only a queued run is checked; a change or an unreadable m
   assert.deepEqual(beforeRoundtrip(held, queued), { ok: false, result: null });
 });
 
+test('beforeRoundtrip: a run held too long gives up its place in the queue', () => {
+  let left = 0;
+  const run = { phase: () => 'queued', leave: () => left++ };
+  const held = Object.assign(() => null, { stale: () => true });
+  for (let i = 0; i < MAX_HELD_ROUNDTRIPS - 1; i++) beforeRoundtrip(held, run);
+  assert.equal(left, 0);
+  beforeRoundtrip(held, run);
+  assert.equal(left, 1);
+});
+
 test('makeSelfCheck: a merged change to the train worker updates the checkout; a failed fetch is stale', () => {
   const { dir, g } = repo();
   try {
@@ -615,6 +626,12 @@ test('makeSelfCheck: a merged change to the train worker updates the checkout; a
     assert.equal(check(), null);
     assert.equal(check.stale?.(), true);
     online = true;
+    // A dirty checkout: looks before a roundtrip never use up the three tries and never stop.
+    fs.writeFileSync(path.join(dir, 'w', 'train-worker.mjs'), 'dirty\n');
+    for (let i = 0; i < 5; i++) assert.equal(check({ hold: true }), null);
+    assert.equal(check.stale?.(), true);
+    assert.equal(check(), null, 'the first counted try');
+    g(['checkout', '-q', '--', 'w/train-worker.mjs']);
     assert.equal(check()?.action, 'restart');
     assert.equal(check.stale?.(), false);
     assert.match(fs.readFileSync(path.join(dir, 'w', 'ensure-scene.mjs'), 'utf8'), /a = 2/);

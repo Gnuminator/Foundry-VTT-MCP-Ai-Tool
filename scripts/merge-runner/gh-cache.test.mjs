@@ -10,7 +10,9 @@ const checksPath = (/** @type {number} */ n) => [
 ];
 const listArgs = ['run', 'list', '-R', 'o/r', '-w', 'ci.yml'];
 const runsJson = (/** @type {[number, number][]} */ runs) =>
-  JSON.stringify(runs.map(([databaseId, n]) => ({ databaseId, headSha: sha(n) })));
+  JSON.stringify(
+    runs.map(([databaseId, n]) => ({ databaseId, headSha: sha(n), status: 'completed' }))
+  );
 const checksJson = (/** @type {string[]} */ ...states) =>
   JSON.stringify({ check_runs: states.map(status => ({ status })) });
 
@@ -47,6 +49,31 @@ test('a finished commit is read once; a new run of it reads it again', () => {
   f.gh('gh', listArgs);
   f.gh('gh', checksPath(1));
   assert.equal(reads(f.calls), 2);
+});
+
+test('nothing is kept while a run of the commit is still going', () => {
+  let reads = 0;
+  let status = 'in_progress';
+  const gh = cachedGh((cmd, args) => {
+    if (args[0] === 'api') reads++;
+    const stdout =
+      args[0] === 'run'
+        ? JSON.stringify([
+            { databaseId: 1, headSha: sha(1), status: 'completed' },
+            { databaseId: 2, headSha: sha(1), status },
+          ])
+        : checksJson('completed');
+    return { status: 0, stdout, stderr: '' };
+  });
+  gh('gh', listArgs);
+  gh('gh', checksPath(1));
+  gh('gh', checksPath(1));
+  assert.equal(reads, 2);
+  status = 'completed';
+  gh('gh', listArgs);
+  gh('gh', checksPath(1));
+  gh('gh', checksPath(1));
+  assert.equal(reads, 3);
 });
 
 test('an unfinished check, an unknown commit and a failed read are never cached', () => {

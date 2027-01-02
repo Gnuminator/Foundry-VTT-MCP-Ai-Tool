@@ -4,8 +4,9 @@
  * lane). Measured: the stuck-check search (findGhosts) read the check runs of every CI run of the
  * last six hours on every round, about 270 requests an hour with 7 runs and 500 with 15.
  *
- *   - A commit whose checks are all completed is read once. It is read again when `gh run list`
- *     shows another set of runs for it (a new run brings new checks).
+ *   - A commit whose CI runs and checks are all completed is read once. It is read again when
+ *     `gh run list` shows another run or attempt for it. While a run is still going it may add
+ *     checks, so nothing is kept then.
  *   - main's ruleset is read at most every RULES_TTL_MS.
  *
  * Wraps the `sh` that queue.mjs gets; every other call goes straight through.
@@ -38,7 +39,7 @@ function allCompleted(stdout) {
  * @returns {(cmd: string, args: string[]) => R}
  */
 export function cachedGh(sh, now = Date.now) {
-  /** commit sha to the ids of its CI runs, from the last `run list` */
+  /** commit sha to its CI runs (id and attempt), from the last `run list`; none while one runs */
   const runIds = new Map();
   /** @type {Map<string, { key: string, result: R }>} */
   const checks = new Map();
@@ -48,13 +49,23 @@ export function cachedGh(sh, now = Date.now) {
   /** @param {string} stdout */
   const noteRuns = stdout => {
     try {
-      /** @type {Map<string, number[]>} */
+      /** @type {Map<string, any[]>} */
       const bySha = new Map();
       for (const r of JSON.parse(stdout)) {
         if (!r?.headSha || !r.databaseId) continue;
-        bySha.set(r.headSha, [...(bySha.get(r.headSha) ?? []), r.databaseId]);
+        bySha.set(r.headSha, [...(bySha.get(r.headSha) ?? []), r]);
       }
-      for (const [sha, ids] of bySha) runIds.set(sha, ids.sort().join(','));
+      for (const [sha, runs] of bySha) {
+        if (runs.some(r => r.status !== 'completed')) runIds.delete(sha);
+        else
+          runIds.set(
+            sha,
+            runs
+              .map(r => `${r.databaseId}.${r.attempt ?? 1}`)
+              .sort()
+              .join(',')
+          );
+      }
     } catch {
       /* unreadable: the next list */
     }

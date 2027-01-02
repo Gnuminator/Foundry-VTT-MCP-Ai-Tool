@@ -280,6 +280,17 @@ test('rate limited: no pull request is read as the limit when that is why', () =
   ]);
 });
 
+test('a drift log that quotes a rate limit stays a drift refusal', () => {
+  const out = [
+    '  FAIL tail: API rate limit exceeded',
+    'lane:merge: refused because (1) drift: drift-check failed (guards: lint baseline) (log says secondary rate limit)',
+  ].join('\n');
+  const f = fake(out, 1);
+  assert.equal(main({ argv: ['--vault', '/none'], run: f.run, log: f.log }), 1);
+  assert.doesNotMatch(f.out.join('\n'), /rate limited/);
+  assert.match(f.out.join('\n'), /lint:ratchet/);
+});
+
 test('rateLimitLine: budget left and no limit text is not a rate limit', () => {
   const ok = JSON.stringify({ resources: { core: { remaining: 9 }, graphql: { remaining: 9 } } });
   assert.equal(

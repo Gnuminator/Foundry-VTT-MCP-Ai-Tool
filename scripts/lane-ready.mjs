@@ -272,9 +272,13 @@ export function main(o = {}) {
   const output = `${gate.stdout}\n${gate.stderr}`;
   const passed = gate.status === 0 && new RegExp(`^lane:merge: OK #${n}\\b`, 'm').test(output);
   if (!passed) {
-    const limited = rateLimitLine(run, output);
+    // Only gh's own words and the gate's verdict, never a drift-check log tail that quotes them.
+    const said = [gate.stderr, ...gateProblems(output).filter(p => !p.startsWith('drift:'))];
+    const limited = rateLimitLine(run, said.join('\n'));
     if (limited) {
       log(`lane:ready: NOT ready #${n}: ${limited}`);
+      // What needs no GitHub call stands.
+      for (const p of gateProblems(output).filter(x => /^(local|review):/.test(x))) log(`  - ${p}`);
       return 1;
     }
     // A full merge train is not the lane's to fix: the runner runs live:roundtrip and --train-reset

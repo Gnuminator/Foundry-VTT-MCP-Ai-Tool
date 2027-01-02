@@ -33,6 +33,8 @@ export const EXIT_RESTART = 75;
 /** A restart whose child lived less than this is "quick"; this many in a row stop the runner. */
 export const QUICK_RESTART_MS = 60_000;
 export const MAX_QUICK_RESTARTS = 5;
+/** Rounds a roundtrip is held before the runner gives up its place in the test server queue. */
+export const MAX_HELD_ROUNDTRIPS = 5;
 /** Failed updates of the checkout in a row (one per round) before the runner stops. */
 export const MAX_UPDATE_FAILURES = 3;
 
@@ -136,7 +138,10 @@ export function updateCheckout(git, ref) {
 
 /**
  * @typedef {{ action: 'restart' | 'stop', why: string, files: string[] }} SelfCheckResult
- * @typedef {(() => SelfCheckResult | null) & { stale?: () => boolean }} SelfCheck
+ * @typedef {((o?: { hold?: boolean }) => SelfCheckResult | null) &
+ *   { stale?: () => boolean }} SelfCheck
+ * `hold`: the extra look before a roundtrip. It restarts for changed code but a failed update there
+ * does not count towards MAX_UPDATE_FAILURES, which counts rounds.
  */
 
 /**
@@ -217,16 +222,24 @@ export const runnerEntries = scriptsDir =>
 /**
  * A roundtrip (merge train or release) starts the train worker from this checkout, so before one the
  * checkout has to be on main. Only a queued run can start one. `ok` false: do not run it now; `result`
- * is set when the runner has to restart or stop, and null when main could not be read or the update
- * failed (the next round tries again).
- * @param {SelfCheck | undefined} check @param {{ phase: () => string } | undefined} run
+ * is set when the runner has to restart, and null when main could not be read or the update
+ * failed (the next round tries again; after MAX_HELD_ROUNDTRIPS the queue place is given up, so a
+ * held runner does not block the test server).
+ * @param {SelfCheck | undefined} check
+ * @param {{ phase: () => string, leave?: () => void } | undefined} run
  * @returns {{ ok: boolean, result: SelfCheckResult | null }}
  */
 export function beforeRoundtrip(check, run) {
   if (!check || run?.phase() !== 'queued') return { ok: true, result: null };
-  const result = check();
-  return { ok: !result && !check.stale?.(), result };
+  const result = check({ hold: true });
+  const ok = !result && !check.stale?.();
+  const held = ok || result ? 0 : (heldRounds.get(run) ?? 0) + 1;
+  heldRounds.set(run, held % MAX_HELD_ROUNDTRIPS);
+  if (held === MAX_HELD_ROUNDTRIPS) run.leave?.();
+  return { ok, result };
 }
+/** @type {WeakMap<object, number>} */
+const heldRounds = new WeakMap();
 
 /**
  * The real check for a runner whose entry files are `entry` in the checkout `repoRoot`. Fingerprints
@@ -262,8 +275,10 @@ export function makeSelfCheck(o) {
   }
   const state = { failures: 0 };
   let unread = false;
-  const check = () =>
-    selfCheck(
+  let behind = false;
+  const check = (/** @type {{ hold?: boolean }} */ { hold = false } = {}) => {
+    const counted = hold ? { failures: 0 } : state;
+    const result = selfCheck(
       {
         loaded,
         fetchMain: () => {
@@ -280,9 +295,12 @@ export function makeSelfCheck(o) {
         diskShas: f => diskShas(git, f),
         log: o.log,
       },
-      state
+      counted
     );
-  return Object.assign(check, { stale: () => unread || state.failures > 0 });
+    behind = counted.failures > 0;
+    return result;
+  };
+  return Object.assign(check, { stale: () => unread || behind });
 }
 
 /**
